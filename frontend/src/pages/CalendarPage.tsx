@@ -4,6 +4,7 @@ import type { Calendar, Garden, NewTask, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
+import { daySigns, drawable } from '../moon'
 import { TaskForm } from '../TaskForm'
 import { ConfirmButton, Dialog, Failed, Loading, useAction } from '../ui'
 
@@ -106,6 +107,14 @@ export function CalendarPage() {
       <aside>
         <section>
           <h2>{longDay(day)}</h2>
+          <ul className="signs">
+            {daySigns(day).map((s) => (
+              <li key={s.name}>
+                <span className="entry-icon" aria-hidden="true">{drawable(s.icon)}</span>
+                <span><strong>{s.name}</strong><small>{s.about}</small></span>
+              </li>
+            ))}
+          </ul>
           {!chosen && <p className="hint">Nic na ten dzień.</p>}
           {chosen && (
             <ul className="entries">
@@ -211,15 +220,19 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
     items.push({ key: p.species_id, className: 'planted', icon: species?.emoji ?? '🌱', text: `${species?.name ?? ''}${times}` })
   }
   const hidden = items.length - SHOWN_PER_DAY
+  const signs = daySigns(day)
   const classes = ['day', outside && 'outside', day === now && 'today']
   return (
     <button
       className={classes.filter(Boolean).join(' ')}
       aria-pressed={chosen}
-      aria-label={`${longDay(day)}, ${count(items.length, 'wpis', 'wpisy', 'wpisów')}`}
+      aria-label={[longDay(day), ...signs.map((s) => s.name), count(items.length, 'wpis', 'wpisy', 'wpisów')].join(', ')}
       onClick={onChoose}
     >
-      <span className="number">{Number(day.slice(8))}</span>
+      <span className="date">
+        <span className="number">{Number(day.slice(8))}</span>
+        {signs.map((s) => <span key={s.name} className="sign" title={s.name}>{drawable(s.icon)}</span>)}
+      </span>
       {items.slice(0, SHOWN_PER_DAY).map((i) => (
         <span key={i.key} className={`chip ${i.className}`}><span>{i.icon}</span> <span className="chip-text">{i.text}</span></span>
       ))}
