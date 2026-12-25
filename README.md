@@ -78,6 +78,13 @@ to an app it knows, so the Google Cloud project that has the web client also nee
 with package `com.mwalczak.garden` and the SHA-1 that the workflow shows in its summary. The app itself uses the web
 client's ID, which it gets from the API.
 
+To save the key, keep the file this makes in a password manager (it holds the key and its password). To put it back on a
+new server, before the Android workflow runs there and makes another key: `kubectl create -f garden-klucz.yaml`.
+
+```sh
+ssh debian@garden.walczaki.com "KUBECONFIG=~/.kube/config kubectl -n garden get secret garden-android-signing -o yaml | grep -vE 'resourceVersion:|uid:|creationTimestamp:'" > garden-klucz.yaml
+```
+
 ## Deployment
 
 Pushes to `main` run CI. When it passes, **Build and deploy** pushes both images to GHCR and applies `k8s.yaml` to k3s
