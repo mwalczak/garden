@@ -18,7 +18,7 @@ pub enum ApiError {
     Forbidden(String),
     NotFound(String),
     Conflict(String),
-    /// Seconds until the session may call again.
+    /// Seconds until the caller may call again.
     TooManyRequests(u64),
     /// A feature that is not configured on this server.
     Unavailable(String),
@@ -44,6 +44,17 @@ impl ApiError {
     pub fn conflict(msg: impl Into<String>) -> Self {
         Self::Conflict(msg.into())
     }
+
+    /// Says which item of a batch the error is about, e.g. `update[3]`.
+    pub fn at(self, list: &str, index: usize) -> Self {
+        let at = |m| format!("{list}[{index}]: {m}");
+        match self {
+            Self::BadRequest(m) => Self::BadRequest(at(m)),
+            Self::NotFound(m) => Self::NotFound(at(m)),
+            Self::Conflict(m) => Self::Conflict(at(m)),
+            other => other,
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -53,7 +64,7 @@ impl IntoResponse for ApiError {
             Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
                 "unauthorized",
-                "missing, invalid or expired session; send `Authorization: Bearer <token>`".to_owned(),
+                "missing, invalid or expired session or agent key; send `Authorization: Bearer <token>`".to_owned(),
             ),
             Self::InvalidCredential(m) => (StatusCode::UNAUTHORIZED, "unauthorized", m),
             Self::Forbidden(m) => (StatusCode::FORBIDDEN, "forbidden", m),

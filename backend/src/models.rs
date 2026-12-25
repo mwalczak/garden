@@ -86,3 +86,21 @@ pub fn text(field: &str, s: &str, max: usize) -> ApiResult<String> {
 pub fn notes(s: Option<String>) -> ApiResult<Option<String>> {
     non_blank(s).map(|s| text("notes", &s, 4000)).transpose()
 }
+
+const MAX_BATCH: usize = 1000;
+
+/// Refuses a batch with too many items: `sizes` are the lengths of its lists.
+pub fn check_batch(sizes: &[usize]) -> ApiResult<()> {
+    match sizes.iter().sum::<usize>() {
+        n if n > MAX_BATCH => {
+            Err(ApiError::bad_request(format!("a batch can have at most {MAX_BATCH} items; split it into several")))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Makes the garden's batches run one after another, so that two can't lock the same records in a different order.
+pub async fn lock_for_batch(db: &mut sqlx::PgConnection, garden_id: uuid::Uuid) -> sqlx::Result<()> {
+    sqlx::query("SELECT 1 FROM gardens WHERE id = $1 FOR NO KEY UPDATE").bind(garden_id).execute(db).await?;
+    Ok(())
+}

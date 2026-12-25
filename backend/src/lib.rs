@@ -6,6 +6,7 @@ pub mod google;
 pub mod models;
 pub mod ratelimit;
 pub mod routes;
+pub mod sealed;
 pub mod seed;
 
 use std::sync::Arc;
@@ -23,8 +24,10 @@ pub struct AppState {
     pub public_url: Option<String>,
     /// Origins of the web app, allowed to call the API from a browser.
     pub web_origins: Vec<String>,
-    /// Requests per session per minute.
+    /// Requests per session or agent key per minute.
     pub rate_limiter: Arc<ratelimit::RateLimiter>,
     /// Sign-in with Google; `None` when `GOOGLE_CLIENT_ID` is not set.
     pub google: Option<Arc<google::GoogleAuth>>,
+    /// Encrypts agent keys, so people can see theirs again (`KEY_SECRET`).
+    pub sealer: sealed::Sealer,
 }

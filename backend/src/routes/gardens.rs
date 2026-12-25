@@ -8,7 +8,7 @@ use uuid::Uuid;
 use super::{
     areas::{self, Area, NewArea},
     plants::Plant,
-    species::Species,
+    species::{self, Species},
 };
 use crate::{
     AppState,
@@ -176,10 +176,7 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
         .await?
         .ok_or_else(|| ApiError::not_found("garden"))?;
     let areas = areas::load_all(&mut *db, id).await?;
-    let species = sqlx::query_as("SELECT * FROM species WHERE garden_id = $1 ORDER BY lower(name)")
-        .bind(id)
-        .fetch_all(&mut *db)
-        .await?;
+    let species = species::load_all(&mut *db, id).await?;
     let plants = sqlx::query_as("SELECT * FROM plants WHERE garden_id = $1 ORDER BY id").bind(id).fetch_all(db).await?;
     Ok(Garden { id, name, role, created_at, areas, species, plants })
 }

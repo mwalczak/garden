@@ -35,6 +35,7 @@ impl TestApp {
             web_origins: vec!["https://garden.test".to_owned()],
             rate_limiter: Arc::new(garden_api::ratelimit::RateLimiter::new(0)),
             google: Some(Arc::new(google)),
+            sealer: garden_api::sealed::Sealer::new([7; 32]),
         });
         Self { router, db }
     }
@@ -438,4 +439,219 @@ async fn public_link(db: PgPool) {
     }
     assert_ne!(open().await.1["public_token"], token.as_str(), "a new link is a new secret");
     assert_eq!(app.call(Method::GET, &public, "", Value::Null).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn agent_keys(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, ..) = app.garden(&ola).await;
+    let path = "/v1/me/agent-key";
+    let key_of = |v: &Value| v["key"].as_str().unwrap().to_owned();
+
+    let first = app.get(path, &ola).await;
+    let key = key_of(&first);
+    assert!(key.starts_with("garden_agent_") && first["last_used_at"].is_null(), "{first}");
+    assert_eq!(key_of(&app.get(path, &ola).await), key, "it can be shown again");
+    let jans_key = key_of(&app.get(path, &jan).await);
+    assert_ne!(jans_key, key);
+
+    // It acts as its user, and only in their gardens.
+    assert_eq!(app.get("/v1/me", &key).await["email"], "ola@example.com");
+    app.post(&format!("{garden}/tasks"), &key, json!({ "kind": "watering", "due_on": "2026-05-01" })).await;
+    assert_eq!(app.call(Method::GET, &garden, &jans_key, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert!(app.get(path, &ola).await["last_used_at"].is_string());
+
+    // The key itself is the user's business.
+    for (method, path) in [(Method::GET, path), (Method::POST, path), (Method::POST, "/v1/auth/sign-out")] {
+        let (status, _) = app.call(method.clone(), path, &key, Value::Null).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+
+    let new_key = key_of(&app.post(path, &ola, Value::Null).await);
+    assert_ne!(new_key, key);
+    assert_eq!(app.call(Method::GET, "/v1/me", &key, Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    app.get("/v1/me", &new_key).await;
+    app.get("/v1/me", &jans_key).await;
+    app.get("/v1/me", &ola).await;
+}
+
+#[sqlx::test]
+async fn agent_guide(db: PgPool) {
+    let app = TestApp::new(db);
+    let request = Request::builder().uri("/skills/garden/SKILL.md").body(Body::empty()).unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let guide = response.into_body().collect().await.unwrap().to_bytes();
+    let guide = std::str::from_utf8(&guide).unwrap();
+    assert!(guide.starts_with("---\nname: garden\n") && !guide.contains("<API_URL>"));
+}
+
+#[sqlx::test]
+async fn species_batch(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, used) = app.garden(&ola).await;
+    let (_, _, foreign) = app.garden(&jan).await;
+    let batch = format!("{garden}/species/batch");
+    let send = |body: Value| app.call(Method::POST, &batch, &ola, body);
+    let before = app.get(&format!("{garden}/species"), &ola).await;
+    let (a, b, c) = (&before[1], &before[2], &before[3]);
+
+    // Two swap names, one goes, and its name is free for a new one.
+    let (status, done) = send(json!({
+        "delete": [c["id"]],
+        "update": [{ "id": a["id"], "name": b["name"] }, { "id": b["id"], "name": a["name"], "notes": "Podlewaj" }],
+        "create": [{ "name": c["name"], "emoji": "🌱", "kind": "herb" }],
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!((&done["updated"][0]["name"], &done["updated"][0]["kind"]), (&b["name"], &a["kind"]));
+    assert_eq!((&done["updated"][1]["name"], &done["updated"][1]["notes"]), (&a["name"], &json!("Podlewaj")));
+    let (_, cleared) = send(json!({ "update": [{ "id": b["id"], "notes": null }] })).await;
+    assert_eq!((&cleared["updated"][0]["notes"], &cleared["updated"][0]["name"]), (&Value::Null, &a["name"]));
+
+    // Anything wrong undoes all of it.
+    app.post(&format!("{garden}/plants"), &ola, json!({ "area_id": area, "species_id": used, "x": 1, "y": 1 })).await;
+    let after = app.get(&format!("{garden}/species"), &ola).await;
+    let new = json!({ "name": "Malina", "emoji": "🍓", "kind": "fruit" });
+    let ok = json!({ "id": a["id"], "name": "Inna" });
+    for (body, status, message) in [
+        (json!({ "create": [new, new] }), StatusCode::CONFLICT, "create[1]: already exists"),
+        (
+            json!({ "update": [ok, { "id": b["id"], "name": "inna" }] }),
+            StatusCode::CONFLICT,
+            "update[1]: already exists",
+        ),
+        (
+            json!({ "update": [ok, { "id": foreign, "name": "x" }] }),
+            StatusCode::NOT_FOUND,
+            "update[1]: species not found",
+        ),
+        (
+            json!({ "update": [ok, { "id": b["id"], "name": " " }] }),
+            StatusCode::BAD_REQUEST,
+            "update[1]: name must not",
+        ),
+        (json!({ "delete": [a["id"], used] }), StatusCode::CONFLICT, "delete[1]: plants of this species"),
+        (json!({ "delete": vec![used.clone(); 1001] }), StatusCode::BAD_REQUEST, "at most 1000"),
+    ] {
+        let (got, error) = send(body).await;
+        assert_eq!(got, status, "{error}");
+        assert!(error["message"].as_str().unwrap().contains(message), "{error}");
+    }
+    assert_eq!(app.get(&format!("{garden}/species"), &ola).await, after);
+    assert_eq!(app.call(Method::POST, &batch, &jan, json!({})).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn plant_batch(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let small = app.post(&format!("{garden}/areas"), &ola, json!({ "name": "Tył", "width": 2, "height": 2 })).await;
+    let other = app.get(&format!("{garden}/species"), &ola).await[5]["id"].clone();
+    let plants = format!("{garden}/plants");
+    let batch = format!("{plants}/batch");
+    let at = |x: f64| json!({ "area_id": area, "species_id": species, "x": x, "y": 1 });
+
+    let created = app.post(&batch, &ola, json!({ "create": [at(1.0), at(2.0), at(8.0)] })).await["created"].clone();
+    let id = |i: usize| created[i]["id"].clone();
+    // To another species, to another area, and away.
+    let changes = json!({
+        "update": [{ "id": id(0), "species_id": other }, { "id": id(1), "area_id": small["id"], "x": 1.5 }],
+        "delete": [id(2)],
+    });
+    let done = app.post(&batch, &ola, changes).await;
+    assert_eq!((&done["updated"][0]["species_id"], &done["updated"][0]["x"]), (&other, &json!(1.0)));
+    assert_eq!(done["updated"][1]["area_id"], small["id"]);
+    let listed = |query: String| {
+        let (app, plants, ola) = (&app, &plants, &ola);
+        async move { app.get(&format!("{plants}{query}"), ola).await.as_array().unwrap().len() }
+    };
+    assert_eq!(listed(String::new()).await, 2);
+    assert_eq!(listed(format!("?species_id={}", other.as_str().unwrap())).await, 1);
+    assert_eq!(listed(format!("?area_id={area}&species_id={species}")).await, 0);
+
+    // The place is checked on the area it moves to, and a failed batch changes nothing.
+    let bad = json!({ "create": [at(1.0)], "update": [{ "id": id(0), "area_id": small["id"], "x": 5 }] });
+    let (status, error) = app.call(Method::POST, &batch, &ola, bad).await;
+    assert_eq!(
+        (status, &error["message"]),
+        (StatusCode::BAD_REQUEST, &json!("update[0]: the plant is outside the area"))
+    );
+    assert_eq!(listed(format!("?area_id={area}")).await, 1);
+}
+
+#[sqlx::test]
+async fn task_batch(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let tasks = format!("{garden}/tasks");
+    let batch = format!("{tasks}/batch");
+    let task = |kind: &str, due: &str| json!({ "kind": kind, "due_on": due, "repeat_days": 10, "species_id": species });
+    let new = json!({ "create": [task("watering", "2026-05-01"), task("pruning", "2026-05-02"), task("other", "2026-05-03")] });
+    let created = app.post(&batch, &ola, new).await["created"].clone();
+    let id = |i: usize| created[i]["id"].clone();
+
+    let done = app
+        .post(
+            &batch,
+            &ola,
+            json!({
+                "complete": [{ "id": id(0), "done_on": "2026-05-04" }],
+                "update": [{ "id": id(1), "species_id": null, "area_id": area, "notes": "Nisko" }],
+                "delete": [id(2)],
+            }),
+        )
+        .await;
+    assert_eq!(done["completed"][0]["next"]["due_on"], "2026-05-14");
+    let updated = &done["updated"][0];
+    assert_eq!((&updated["species_id"], &updated["area_id"]), (&Value::Null, &json!(area)));
+    assert_eq!((&updated["due_on"], &updated["repeat_days"]), (&json!("2026-05-02"), &json!(10)));
+
+    for (query, count) in [
+        ("", 3),
+        ("?open=true", 2),
+        ("?open=false", 1),
+        ("?kind=watering", 2),
+        ("?from=2026-05-03&to=2026-05-10", 1),
+        (&format!("?area_id={area}"), 1),
+    ] {
+        assert_eq!(app.get(&format!("{tasks}{query}"), &ola).await.as_array().unwrap().len(), count, "{query}");
+    }
+    let again =
+        json!({ "create": [task("other", "2026-05-03")], "complete": [{ "id": id(0), "done_on": "2026-05-05" }] });
+    let (status, error) = app.call(Method::POST, &batch, &ola, again).await;
+    assert_eq!((status, &error["message"]), (StatusCode::CONFLICT, &json!("complete[0]: the task is already done")));
+    assert_eq!(app.get(&tasks, &ola).await.as_array().unwrap().len(), 3);
+}
+
+#[sqlx::test]
+async fn paint_rectangles(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, _) = app.garden(&ola).await;
+    let path = format!("{garden}/areas/{area}/zones");
+    let paint = |rects: Value| app.call(Method::PUT, &path, &ola, json!({ "zone": "grass", "rects": rects }));
+    let rect = |row: i64, col: i64, rows: i64, cols: i64| json!({ "row": row, "col": col, "rows": rows, "cols": cols });
+    assert_eq!(paint(json!([rect(0, 0, 5, 10)])).await.0, StatusCode::NO_CONTENT);
+    let water =
+        json!({ "zone": "water", "cells": [{ "row": 4, "col": 9 }], "rects": [rect(1, 2, 2, 3), rect(2, 2, 1, 1)] });
+    assert_eq!(app.call(Method::PUT, &path, &ola, water).await.0, StatusCode::NO_CONTENT);
+    let max = i64::from(i32::MAX);
+    for bad in [
+        rect(0, 0, 6, 1),
+        rect(4, 0, 2, 1),
+        rect(0, 9, 1, 2),
+        rect(-1, 0, 1, 1),
+        rect(0, 0, 0, 1),
+        rect(max, max, max, max),
+    ] {
+        assert_eq!(paint(json!([bad])).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let plan = app.get(&garden, &ola).await;
+    let zones = plan["areas"][0]["zones"].as_array().unwrap();
+    assert_eq!((zones.len(), zones.iter().filter(|z| z["zone"] == "water").count()), (50, 7));
 }

@@ -1,5 +1,5 @@
 # Applied by .github/workflows/deploy.yml, which fills in the PLACEHOLDERs and creates the secrets: `garden` from
-# repository secrets, `garden-db` (the database password) once on the server, and `ghcr` for pulling images.
+# repository secrets, `garden-db` (the database password) and `garden-keys` once on the server, and `ghcr` for pulling images.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -87,6 +87,9 @@ spec:
               valueFrom: { secretKeyRef: { name: garden, key: GOOGLE_CLIENT_ID } }
             - name: SEED_OWNER_EMAIL
               valueFrom: { secretKeyRef: { name: garden, key: SEED_OWNER_EMAIL } }
+            # Encrypts agent keys, so people can see theirs again; made once on the server by the deploy.
+            - name: KEY_SECRET
+              valueFrom: { secretKeyRef: { name: garden-keys, key: KEY_SECRET } }
             # Unique per workflow run, so re-running the deploy after changing secrets restarts the pod.
             - { name: DEPLOY_ID, value: DEPLOY_ID_PLACEHOLDER }
           ports:

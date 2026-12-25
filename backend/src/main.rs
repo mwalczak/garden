@@ -53,6 +53,13 @@ async fn serve() -> Result<()> {
         web_origins: config.web_origins.clone(),
         rate_limiter: Arc::new(garden_api::ratelimit::RateLimiter::new(config.rate_limit_per_minute)),
         google: config.google_client_id.clone().map(garden_api::google::GoogleAuth::new).transpose()?.map(Arc::new),
+        sealer: match &config.key_secret {
+            Some(secret) => garden_api::sealed::Sealer::from_hex(secret)?,
+            None => {
+                tracing::warn!("KEY_SECRET is not set; agent keys can be shown only until the next restart");
+                garden_api::sealed::Sealer::new(rand::random())
+            }
+        },
     };
     if state.google.is_none() {
         tracing::warn!("GOOGLE_CLIENT_ID is not set; nobody can sign in");

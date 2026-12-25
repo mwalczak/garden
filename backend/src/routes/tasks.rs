@@ -1,15 +1,16 @@
 use axum::{extract::State, http::StatusCode};
 use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use sqlx::PgConnection;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::{
     AppState,
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
-    extract::{ItemId, Json},
-    models::{TaskKind, double_option, notes},
+    extract::{ItemId, Json, Query},
+    models::{TaskKind, check_batch, double_option, lock_for_batch, notes},
 };
 
 /// Care work: planned for `due_on`, done on `done_on`. It may concern an area, every plant of a species, or one
@@ -33,6 +34,53 @@ fn check_repeat(days: Option<i32>) -> ApiResult<Option<i32>> {
         Some(d) if !(1..=3650).contains(&d) => Err(ApiError::bad_request("repeat_days must be from 1 to 3650")),
         _ => Ok(days),
     }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct TaskFilter {
+    /// `true`: only tasks still to do. `false`: only done ones.
+    pub open: Option<bool>,
+    /// Only tasks done, or else due, on this day or later.
+    pub from: Option<NaiveDate>,
+    /// Only tasks done, or else due, on this day or earlier.
+    pub to: Option<NaiveDate>,
+    pub kind: Option<TaskKind>,
+    pub area_id: Option<Uuid>,
+    pub species_id: Option<Uuid>,
+    pub plant_id: Option<Uuid>,
+}
+
+/// List tasks, by the day they were done or are due.
+#[utoipa::path(
+    get, operation_id = "listTasks", path = "/v1/gardens/{garden_id}/tasks", tag = "calendar",
+    params(("garden_id" = Uuid, Path), TaskFilter),
+    responses((status = 200, body = Vec<Task>), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    Query(filter): Query<TaskFilter>,
+) -> ApiResult<Json<Vec<Task>>> {
+    let tasks = sqlx::query_as(
+        "SELECT * FROM tasks WHERE garden_id = $1 AND ($2::bool IS NULL OR (done_on IS NULL) = $2)
+           AND ($3::date IS NULL OR COALESCE(done_on, due_on) >= $3)
+           AND ($4::date IS NULL OR COALESCE(done_on, due_on) <= $4)
+           AND ($5::text IS NULL OR kind = $5) AND ($6::uuid IS NULL OR area_id = $6)
+           AND ($7::uuid IS NULL OR species_id = $7) AND ($8::uuid IS NULL OR plant_id = $8)
+         ORDER BY COALESCE(done_on, due_on), id",
+    )
+    .bind(garden_id)
+    .bind(filter.open)
+    .bind(filter.from)
+    .bind(filter.to)
+    .bind(filter.kind)
+    .bind(filter.area_id)
+    .bind(filter.species_id)
+    .bind(filter.plant_id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(tasks))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -63,6 +111,12 @@ pub async fn create(
     Json(body): Json<CreateTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
     let mut tx = state.db.begin().await?;
+    let task = insert(&mut tx, garden_id, body).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(task)))
+}
+
+async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> ApiResult<Task> {
     let task: Task = sqlx::query_as(
         "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, due_on, done_on, repeat_days)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
@@ -77,22 +131,16 @@ pub async fn create(
     .bind(body.due_on)
     .bind(body.done_on)
     .bind(check_repeat(body.repeat_days)?)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut *db)
     .await?;
     if let Some(done_on) = task.done_on {
-        plan_next(&mut tx, garden_id, &task, done_on).await?;
+        plan_next(db, garden_id, &task, done_on).await?;
     }
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(task)))
+    Ok(task)
 }
 
 /// Plans the task that follows a completed repeating one.
-async fn plan_next(
-    db: &mut sqlx::PgConnection,
-    garden_id: Uuid,
-    task: &Task,
-    done_on: NaiveDate,
-) -> ApiResult<Option<Task>> {
+async fn plan_next(db: &mut PgConnection, garden_id: Uuid, task: &Task, done_on: NaiveDate) -> ApiResult<Option<Task>> {
     let Some(days) = task.repeat_days else { return Ok(None) };
     let due_on = done_on
         .checked_add_days(Days::new(days.unsigned_abs().into()))
@@ -122,6 +170,15 @@ pub struct UpdateTask {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<i32>)]
     pub repeat_days: Option<Option<i32>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub area_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub species_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub plant_id: Option<Option<Uuid>>,
 }
 
 /// Change a task.
@@ -136,10 +193,17 @@ pub async fn update(
     ItemId(id): ItemId,
     Json(body): Json<UpdateTask>,
 ) -> ApiResult<Json<Task>> {
+    Ok(Json(change(&mut *state.db.acquire().await?, garden_id, id, body).await?))
+}
+
+async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTask) -> ApiResult<Task> {
     sqlx::query_as(
         "UPDATE tasks SET kind = COALESCE($3, kind), due_on = COALESCE($4, due_on),
            notes = CASE WHEN $5 THEN $6 ELSE notes END,
-           repeat_days = CASE WHEN $7 THEN $8 ELSE repeat_days END, updated_at = now()
+           repeat_days = CASE WHEN $7 THEN $8 ELSE repeat_days END,
+           area_id = CASE WHEN $9 THEN $10 ELSE area_id END,
+           species_id = CASE WHEN $11 THEN $12 ELSE species_id END,
+           plant_id = CASE WHEN $13 THEN $14 ELSE plant_id END, updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -150,9 +214,14 @@ pub async fn update(
     .bind(notes(body.notes.flatten())?)
     .bind(body.repeat_days.is_some())
     .bind(check_repeat(body.repeat_days.flatten())?)
-    .fetch_optional(&state.db)
+    .bind(body.area_id.is_some())
+    .bind(body.area_id.flatten())
+    .bind(body.species_id.is_some())
+    .bind(body.species_id.flatten())
+    .bind(body.plant_id.is_some())
+    .bind(body.plant_id.flatten())
+    .fetch_optional(db)
     .await?
-    .map(Json)
     .ok_or_else(|| ApiError::not_found("task"))
 }
 
@@ -167,15 +236,17 @@ pub async fn delete(
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
-    let deleted = sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND id = $2")
-        .bind(garden_id)
-        .bind(id)
-        .execute(&state.db)
-        .await?;
+    remove(&mut *state.db.acquire().await?, garden_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
+    let deleted =
+        sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::not_found("task"));
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -207,26 +278,31 @@ pub async fn complete(
     Json(body): Json<CompleteTask>,
 ) -> ApiResult<Json<Completed>> {
     let mut tx = state.db.begin().await?;
+    let completed = finish(&mut tx, garden_id, id, body.done_on).await?;
+    tx.commit().await?;
+    Ok(Json(completed))
+}
+
+async fn finish(db: &mut PgConnection, garden_id: Uuid, id: Uuid, done_on: NaiveDate) -> ApiResult<Completed> {
     let task: Option<Task> = sqlx::query_as(
         "UPDATE tasks SET done_on = $3, updated_at = now()
          WHERE garden_id = $1 AND id = $2 AND done_on IS NULL RETURNING *",
     )
     .bind(garden_id)
     .bind(id)
-    .bind(body.done_on)
-    .fetch_optional(&mut *tx)
+    .bind(done_on)
+    .fetch_optional(&mut *db)
     .await?;
     let Some(task) = task else {
         let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tasks WHERE garden_id = $1 AND id = $2)")
             .bind(garden_id)
             .bind(id)
-            .fetch_one(&mut *tx)
+            .fetch_one(db)
             .await?;
         return Err(if exists { ApiError::conflict("the task is already done") } else { ApiError::not_found("task") });
     };
-    let next = plan_next(&mut tx, garden_id, &task, body.done_on).await?;
-    tx.commit().await?;
-    Ok(Json(Completed { task, next }))
+    let next = plan_next(db, garden_id, &task, done_on).await?;
+    Ok(Completed { task, next })
 }
 
 /// Mark a done task as not done.
@@ -258,4 +334,78 @@ pub async fn reopen(
         .await?;
     tx.commit().await?;
     Ok(Json(task))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct TaskBatch {
+    /// Tasks to delete. Done first.
+    #[serde(default)]
+    pub delete: Vec<Uuid>,
+    #[serde(default)]
+    pub update: Vec<TaskChange>,
+    /// Tasks to mark as done, after the changes above.
+    #[serde(default)]
+    pub complete: Vec<TaskDone>,
+    /// Tasks to plan or record. Done last.
+    #[serde(default)]
+    pub create: Vec<CreateTask>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct TaskChange {
+    pub id: Uuid,
+    #[serde(flatten)]
+    pub change: UpdateTask,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct TaskDone {
+    pub id: Uuid,
+    /// The day the work was done, in the user's time zone.
+    pub done_on: NaiveDate,
+}
+
+/// The records after the changes, in the order they were sent.
+#[derive(Serialize, ToSchema)]
+pub struct TaskBatchResult {
+    pub updated: Vec<Task>,
+    pub completed: Vec<Completed>,
+    pub created: Vec<Task>,
+}
+
+/// Plan, change, complete and delete many tasks at once.
+///
+/// At most 1000 items. All of it is done, or nothing: an error says which item is wrong, e.g. `complete[3]: the task
+/// is already done`.
+#[utoipa::path(
+    post, operation_id = "batchTasks", path = "/v1/gardens/{garden_id}/tasks/batch", tag = "calendar",
+    params(("garden_id" = Uuid, Path)), request_body = TaskBatch,
+    responses((status = 200, body = TaskBatchResult), (status = 400, body = ErrorBody),
+              (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "A task is already done"))
+)]
+pub async fn batch(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    Json(body): Json<TaskBatch>,
+) -> ApiResult<Json<TaskBatchResult>> {
+    check_batch(&[body.delete.len(), body.update.len(), body.complete.len(), body.create.len()])?;
+    let mut tx = state.db.begin().await?;
+    lock_for_batch(&mut tx, garden_id).await?;
+    for (i, id) in body.delete.into_iter().enumerate() {
+        remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?;
+    }
+    let mut updated = Vec::with_capacity(body.update.len());
+    for (i, item) in body.update.into_iter().enumerate() {
+        updated.push(change(&mut tx, garden_id, item.id, item.change).await.map_err(|e| e.at("update", i))?);
+    }
+    let mut completed = Vec::with_capacity(body.complete.len());
+    for (i, item) in body.complete.into_iter().enumerate() {
+        completed.push(finish(&mut tx, garden_id, item.id, item.done_on).await.map_err(|e| e.at("complete", i))?);
+    }
+    let mut created = Vec::with_capacity(body.create.len());
+    for (i, item) in body.create.into_iter().enumerate() {
+        created.push(insert(&mut tx, garden_id, item).await.map_err(|e| e.at("create", i))?);
+    }
+    tx.commit().await?;
+    Ok(Json(TaskBatchResult { updated, completed, created }))
 }

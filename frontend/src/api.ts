@@ -9,6 +9,8 @@ export type TaskKind =
   | 'protecting' | 'other'
 
 export interface User { id: string; email: string; name: string | null }
+/** The key for the user's AI agents; `key` is null when the server can no longer show it. */
+export interface AgentKey { key: string | null; created_at: string; last_used_at: string | null }
 /** `viewer`: through the public link, without an account. */
 export type GardenRole = 'owner' | 'member' | 'viewer'
 export interface GardenSummary { id: string; name: string; role: GardenRole; owner_name: string | null; areas: number; plants: number }
@@ -49,7 +51,7 @@ export interface Calendar {
   upcoming: { date: string; task_id: string }[]
 }
 
-const API_URL: string = import.meta.env.VITE_API_URL
+export const API_URL: string = import.meta.env.VITE_API_URL
 const TOKEN_KEY = 'garden.session'
 
 export class ApiError extends Error {
@@ -126,6 +128,8 @@ export const api = {
     session.clear()
   },
   me: () => call<User>('GET', '/v1/me'),
+  agentKey: () => call<AgentKey>('GET', '/v1/me/agent-key'),
+  resetAgentKey: () => call<AgentKey>('POST', '/v1/me/agent-key'),
 
   gardens: () => call<GardenSummary[]>('GET', '/v1/gardens'),
   createGarden: (body: { name: string; areas: NewArea[] }) => call<Garden>('POST', '/v1/gardens', body),

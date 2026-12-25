@@ -1,7 +1,8 @@
 use axum::{extract::State, http::StatusCode};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use sqlx::PgConnection;
+use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::areas::lock_size;
@@ -9,8 +10,8 @@ use crate::{
     AppState,
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
-    extract::{ItemId, Json},
-    models::{double_option, notes},
+    extract::{ItemId, Json, Query},
+    models::{check_batch, double_option, lock_for_batch, notes},
 };
 
 const MAX_PLANTS: i64 = 10_000;
@@ -39,6 +40,48 @@ fn check_place(x: f64, y: f64, spread: f64, (width, height): (i32, i32)) -> ApiR
     Ok(())
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PlantFilter {
+    /// Only plants on this area.
+    pub area_id: Option<Uuid>,
+    /// Only plants of this species.
+    pub species_id: Option<Uuid>,
+}
+
+/// List the plants on the plan.
+#[utoipa::path(
+    get, operation_id = "listPlants", path = "/v1/gardens/{garden_id}/plants", tag = "plants",
+    params(("garden_id" = Uuid, Path), PlantFilter),
+    responses((status = 200, body = Vec<Plant>), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    Query(filter): Query<PlantFilter>,
+) -> ApiResult<Json<Vec<Plant>>> {
+    let plants = sqlx::query_as(
+        "SELECT * FROM plants WHERE garden_id = $1 AND ($2::uuid IS NULL OR area_id = $2)
+           AND ($3::uuid IS NULL OR species_id = $3) ORDER BY id",
+    )
+    .bind(garden_id)
+    .bind(filter.area_id)
+    .bind(filter.species_id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(plants))
+}
+
+/// Refuses `adding` more plants when the garden would have too many.
+async fn check_room(db: &mut PgConnection, garden_id: Uuid, adding: usize) -> ApiResult<()> {
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM plants WHERE garden_id = $1").bind(garden_id).fetch_one(db).await?;
+    if count + adding as i64 > MAX_PLANTS {
+        return Err(ApiError::conflict(format!("a garden can have at most {MAX_PLANTS} plants")));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct CreatePlant {
     pub area_id: Uuid,
@@ -63,16 +106,17 @@ pub async fn create(
     EditableGarden(garden_id): EditableGarden,
     Json(body): Json<CreatePlant>,
 ) -> ApiResult<(StatusCode, Json<Plant>)> {
-    let spread = body.spread.unwrap_or(1.0);
     let mut tx = state.db.begin().await?;
-    check_place(body.x, body.y, spread, lock_size(&mut tx, garden_id, body.area_id).await?)?;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM plants WHERE garden_id = $1")
-        .bind(garden_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if count >= MAX_PLANTS {
-        return Err(ApiError::conflict(format!("a garden can have at most {MAX_PLANTS} plants")));
-    }
+    check_room(&mut tx, garden_id, 1).await?;
+    let plant = insert(&mut tx, garden_id, body).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(plant)))
+}
+
+/// Run it in a transaction, which keeps the area's size locked.
+async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> ApiResult<Plant> {
+    let spread = body.spread.unwrap_or(1.0);
+    check_place(body.x, body.y, spread, lock_size(&mut *db, garden_id, body.area_id).await?)?;
     let plant = sqlx::query_as(
         "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
@@ -86,14 +130,15 @@ pub async fn create(
     .bind(spread)
     .bind(body.planted_on)
     .bind(notes(body.notes)?)
-    .fetch_one(&mut *tx)
+    .fetch_one(db)
     .await?;
-    tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(plant)))
+    Ok(plant)
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct UpdatePlant {
+    /// Moves the plant to another area; `x` and `y` are counted there.
+    pub area_id: Option<Uuid>,
     pub species_id: Option<Uuid>,
     pub x: Option<f64>,
     pub y: Option<f64>,
@@ -119,18 +164,26 @@ pub async fn update(
     Json(body): Json<UpdatePlant>,
 ) -> ApiResult<Json<Plant>> {
     let mut tx = state.db.begin().await?;
-    let area_id: Uuid = sqlx::query_scalar("SELECT area_id FROM plants WHERE garden_id = $1 AND id = $2")
+    let plant = change(&mut tx, garden_id, id, body).await?;
+    tx.commit().await?;
+    Ok(Json(plant))
+}
+
+/// Run it in a transaction, to be rolled back on an error: the place is checked after the change.
+async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePlant) -> ApiResult<Plant> {
+    let old_area_id: Uuid = sqlx::query_scalar("SELECT area_id FROM plants WHERE garden_id = $1 AND id = $2")
         .bind(garden_id)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *db)
         .await?
         .ok_or_else(|| ApiError::not_found("plant"))?;
-    let size = lock_size(&mut tx, garden_id, area_id).await?;
+    let area_id = body.area_id.unwrap_or(old_area_id);
+    let size = lock_size(&mut *db, garden_id, area_id).await?;
     let plant: Plant = sqlx::query_as(
         "UPDATE plants SET species_id = COALESCE($3, species_id), x = COALESCE($4, x), y = COALESCE($5, y),
            spread = COALESCE($6, spread), planted_on = CASE WHEN $7 THEN $8 ELSE planted_on END,
-           notes = CASE WHEN $9 THEN $10 ELSE notes END, updated_at = now()
-         WHERE garden_id = $1 AND id = $2 RETURNING *",
+           notes = CASE WHEN $9 THEN $10 ELSE notes END, area_id = $11, updated_at = now()
+         WHERE garden_id = $1 AND id = $2 AND area_id = $12 RETURNING *",
     )
     .bind(garden_id)
     .bind(id)
@@ -142,13 +195,13 @@ pub async fn update(
     .bind(body.planted_on.flatten())
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
-    .fetch_optional(&mut *tx)
+    .bind(area_id)
+    .bind(old_area_id)
+    .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("plant"))?;
-    // Checked after the update, which is rolled back when the place is wrong.
     check_place(plant.x, plant.y, plant.spread, size)?;
-    tx.commit().await?;
-    Ok(Json(plant))
+    Ok(plant)
 }
 
 /// Take a plant off the plan. Tasks about it stay in the calendar.
@@ -162,13 +215,75 @@ pub async fn delete(
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
-    let deleted = sqlx::query("DELETE FROM plants WHERE garden_id = $1 AND id = $2")
-        .bind(garden_id)
-        .bind(id)
-        .execute(&state.db)
-        .await?;
+    remove(&mut *state.db.acquire().await?, garden_id, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
+    let deleted =
+        sqlx::query("DELETE FROM plants WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::not_found("plant"));
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PlantBatch {
+    /// Plants to take off the plan. Done first.
+    #[serde(default)]
+    pub delete: Vec<Uuid>,
+    #[serde(default)]
+    pub update: Vec<PlantChange>,
+    /// Plants to add. Done last.
+    #[serde(default)]
+    pub create: Vec<CreatePlant>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PlantChange {
+    pub id: Uuid,
+    #[serde(flatten)]
+    pub change: UpdatePlant,
+}
+
+/// The records after the changes, in the order they were sent.
+#[derive(Serialize, ToSchema)]
+pub struct PlantBatchResult {
+    pub updated: Vec<Plant>,
+    pub created: Vec<Plant>,
+}
+
+/// Add, change and remove many plants at once.
+///
+/// At most 1000 items. All of it is done, or nothing: an error says which item is wrong, e.g. `create[3]: the plant
+/// is outside the area`.
+#[utoipa::path(
+    post, operation_id = "batchPlants", path = "/v1/gardens/{garden_id}/plants/batch", tag = "plants",
+    params(("garden_id" = Uuid, Path)), request_body = PlantBatch,
+    responses((status = 200, body = PlantBatchResult), (status = 400, body = ErrorBody),
+              (status = 404, body = ErrorBody), (status = 409, body = ErrorBody, description = "Too many plants"))
+)]
+pub async fn batch(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    Json(body): Json<PlantBatch>,
+) -> ApiResult<Json<PlantBatchResult>> {
+    check_batch(&[body.delete.len(), body.update.len(), body.create.len()])?;
+    let mut tx = state.db.begin().await?;
+    lock_for_batch(&mut tx, garden_id).await?;
+    for (i, id) in body.delete.into_iter().enumerate() {
+        remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?;
+    }
+    let mut updated = Vec::with_capacity(body.update.len());
+    for (i, item) in body.update.into_iter().enumerate() {
+        updated.push(change(&mut tx, garden_id, item.id, item.change).await.map_err(|e| e.at("update", i))?);
+    }
+    check_room(&mut tx, garden_id, body.create.len()).await?;
+    let mut created = Vec::with_capacity(body.create.len());
+    for (i, item) in body.create.into_iter().enumerate() {
+        created.push(insert(&mut tx, garden_id, item).await.map_err(|e| e.at("create", i))?);
+    }
+    tx.commit().await?;
+    Ok(Json(PlantBatchResult { updated, created }))
 }

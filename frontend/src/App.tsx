@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import { api, session, setOnSignedOut, type User } from './api'
 import { GardenLayout, PublicLayout } from './garden'
+import { AgentPage } from './pages/AgentPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { GardensPage } from './pages/GardensPage'
 import { PlanPage } from './pages/PlanPage'
@@ -55,11 +56,13 @@ function SignedInApp() {
         <Link to="/" className="brand">
           <img src="/icon.svg" alt="" width="28" height="28" /> Ogród
         </Link>
+        <Link to="/agent" className="top-link">Agent AI</Link>
         <span className="who">{user.name ?? user.email}</span>
         <button className="quiet" onClick={signOut}>Wyloguj</button>
       </header>
       <Routes>
         <Route path="/" element={<GardensPage />} />
+        <Route path="/agent" element={<AgentPage />} />
         <Route path="/ogrod/:gardenId" element={<GardenLayout />}>
           <Route index element={<PlanPage />} />
           <Route path="kalendarz" element={<CalendarPage />} />

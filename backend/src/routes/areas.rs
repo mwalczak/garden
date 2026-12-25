@@ -16,6 +16,7 @@ use crate::{
 
 const MAX_AREAS: i64 = 30;
 const MAX_SIDE: i32 = 200;
+const MAX_RECTS: usize = 1000;
 
 /// A rectangle of ground, e.g. the front yard. Sizes are in metres.
 #[derive(Serialize, ToSchema)]
@@ -232,7 +233,11 @@ pub async fn delete(
 
 #[derive(Deserialize, ToSchema)]
 pub struct Paint {
+    #[serde(default)]
     pub cells: Vec<CellPosition>,
+    /// Whole rectangles to paint, at most 1000, besides `cells`.
+    #[serde(default)]
+    pub rects: Vec<CellRect>,
     /// What covers the cells now; `null` unmarks them.
     pub zone: Option<Zone>,
 }
@@ -241,6 +246,15 @@ pub struct Paint {
 pub struct CellPosition {
     pub row: i32,
     pub col: i32,
+}
+
+/// A rectangle of square metres: `rows` down and `cols` to the right from its top left cell.
+#[derive(Deserialize, ToSchema)]
+pub struct CellRect {
+    pub row: i32,
+    pub col: i32,
+    pub rows: i32,
+    pub cols: i32,
 }
 
 /// Paint square metres of an area with a zone.
@@ -257,11 +271,26 @@ pub async fn paint(
 ) -> ApiResult<StatusCode> {
     let mut tx = state.db.begin().await?;
     let (width, height) = lock_size(&mut tx, garden_id, id).await?;
-    if body.cells.iter().any(|c| !(0..height).contains(&c.row) || !(0..width).contains(&c.col)) {
-        return Err(ApiError::bad_request("a cell is outside the area"));
+    if body.rects.len() > MAX_RECTS {
+        return Err(ApiError::bad_request(format!("at most {MAX_RECTS} rects at once")));
     }
-    let rows: Vec<i32> = body.cells.iter().map(|c| c.row).collect();
-    let cols: Vec<i32> = body.cells.iter().map(|c| c.col).collect();
+    let singles = body.cells.into_iter().map(|CellPosition { row, col }| CellRect { row, col, rows: 1, cols: 1 });
+    let mut painted = vec![false; (width * height) as usize];
+    for CellRect { row, col, rows, cols } in singles.chain(body.rects) {
+        // No overflow: the sizes are checked against the area before they are added.
+        let fits = (1..=height).contains(&rows)
+            && (1..=width).contains(&cols)
+            && (0..=height - rows).contains(&row)
+            && (0..=width - cols).contains(&col);
+        if !fits {
+            return Err(ApiError::bad_request("a cell is outside the area"));
+        }
+        for r in row..row + rows {
+            painted[(r * width + col) as usize..(r * width + col + cols) as usize].fill(true);
+        }
+    }
+    let (rows, cols): (Vec<i32>, Vec<i32>) =
+        (0..width * height).filter(|i| painted[*i as usize]).map(|i| (i / width, i % width)).unzip();
     set_zone(&mut tx, id, &rows, &cols, body.zone).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

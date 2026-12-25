@@ -8,12 +8,15 @@ pub struct Config {
     pub public_url: Option<String>,
     /// Origins of the web app, for CORS.
     pub web_origins: Vec<String>,
-    /// Requests per session per minute; 0 turns limiting off.
+    /// Requests per session or agent key per minute; 0 turns limiting off.
     pub rate_limit_per_minute: u32,
     /// OAuth client ID for sign-in with Google; without it, nobody can sign in.
     pub google_client_id: Option<String>,
     /// Who gets the "Veggie Palace" starting garden.
     pub seed_owner_email: Option<String>,
+    /// 64 hex characters for encrypting agent keys. Without it a random one is used, and agent keys made before a
+    /// restart keep working but can no longer be shown.
+    pub key_secret: Option<String>,
 }
 
 impl Config {
@@ -35,6 +38,7 @@ impl Config {
                 .unwrap_or(600),
             google_client_id: var("GOOGLE_CLIENT_ID"),
             seed_owner_email: var("SEED_OWNER_EMAIL"),
+            key_secret: var("KEY_SECRET"),
         })
     }
 }

@@ -28,6 +28,10 @@ pub use areas::set_zone;
 
 use crate::AppState;
 
+/// The guide AI agents follow, served with this server's URL filled in.
+const AGENT_GUIDE: &str = include_str!("../../skills/garden/SKILL.md");
+const AGENT_GUIDE_PATH: &str = "/skills/garden/SKILL.md";
+
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -37,12 +41,14 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted and the tasks in a range of dates.",
+what was planted and the tasks in a range of dates.\n\n\
+**AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
+guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.",
     ),
     modifiers(&BearerAuth),
     security(("session" = [])),
     tags(
-        (name = "auth", description = "Signing in and out"),
+        (name = "auth", description = "Signing in and out, and the key for AI agents"),
         (name = "gardens", description = "The caller's gardens"),
         (name = "areas", description = "Rectangles of ground and what covers them"),
         (name = "species", description = "The garden's list of plants to choose from"),
@@ -70,14 +76,17 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::google))
         .routes(routes!(auth::sign_out))
         .routes(routes!(auth::me))
+        .routes(routes!(auth::agent_key, auth::reset_agent_key))
         .routes(routes!(gardens::list, gardens::create))
         .routes(routes!(gardens::get, gardens::update, gardens::delete))
         .routes(routes!(areas::create))
         .routes(routes!(areas::update, areas::delete))
         .routes(routes!(areas::paint))
-        .routes(routes!(species::create))
+        .routes(routes!(species::list, species::create))
+        .routes(routes!(species::batch))
         .routes(routes!(species::update, species::delete))
-        .routes(routes!(plants::create))
+        .routes(routes!(plants::list, plants::create))
+        .routes(routes!(plants::batch))
         .routes(routes!(plants::update, plants::delete))
         .routes(routes!(sharing::get))
         .routes(routes!(sharing::open_link, sharing::close_link))
@@ -87,7 +96,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(sharing::public_garden))
         .routes(routes!(sharing::public_calendar))
         .routes(routes!(calendar::get))
-        .routes(routes!(tasks::create))
+        .routes(routes!(tasks::list, tasks::create))
+        .routes(routes!(tasks::batch))
         .routes(routes!(tasks::update, tasks::delete))
         .routes(routes!(tasks::complete))
         .routes(routes!(tasks::reopen))
@@ -97,7 +107,7 @@ fn api_router() -> OpenApiRouter<AppState> {
 pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
     let (_, mut doc) = api_router().split_for_parts();
     doc.servers = Some(vec![utoipa::openapi::Server::new(public_url.unwrap_or("/"))]);
-    // Every operation needs a session, except those declared with `security(())`. Responses declared without a
+    // Every operation needs a session or an agent key, except those declared with `security(())`. Responses declared without a
     // description get the standard one for their status.
     let error = |description: &str| {
         ResponseBuilder::new()
@@ -111,7 +121,9 @@ pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
             let public = operation.security.as_ref().is_some_and(|s| s.iter().all(|r| r == &Default::default()));
             let responses = &mut operation.responses.responses;
             if !public {
-                responses.entry("401".to_owned()).or_insert_with(|| error("Missing or expired session").into());
+                responses
+                    .entry("401".to_owned())
+                    .or_insert_with(|| error("Missing, invalid or expired session or agent key").into());
                 responses
                     .entry("429".to_owned())
                     .or_insert_with(|| error("Too many requests; see `Retry-After`").into());
@@ -131,6 +143,7 @@ pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
 
 pub fn app(state: AppState) -> Router {
     let doc = openapi(state.public_url.as_deref()).to_json().expect("OpenAPI document serializes");
+    let guide = AGENT_GUIDE.replace("<API_URL>", state.public_url.as_deref().unwrap_or(""));
     let origins: Vec<HeaderValue> = state.web_origins.iter().filter_map(|o| o.parse().ok()).collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
@@ -141,6 +154,10 @@ pub fn app(state: AppState) -> Router {
     router
         .route("/healthz", get(|| async { "ok" }))
         .route("/openapi.json", get(move || async move { ([(header::CONTENT_TYPE, "application/json")], doc) }))
+        .route(
+            AGENT_GUIDE_PATH,
+            get(move || async move { ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], guide) }),
+        )
         .route("/", get(|| async { Redirect::to("/docs") }))
         .route("/docs", get(docs))
         .layer(cors)

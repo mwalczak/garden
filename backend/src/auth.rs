@@ -1,7 +1,10 @@
-//! Sessions and the authenticated caller.
+//! Sessions, agent keys and the authenticated caller.
 //!
 //! A session token is `garden_` and 32 random bytes; only its SHA-256 is stored. Web and mobile apps get one by
 //! signing in with Google and send it as `Authorization: Bearer <token>`.
+//!
+//! Each user also has one key for their AI agents, `garden_agent_` and 32 random bytes, sent the same way. It does not
+//! expire, but the user can reset it. It gives access to everything except the key itself.
 use axum::{
     extract::{FromRequestParts, RawPathParams},
     http::{header, request::Parts},
@@ -13,9 +16,10 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{AppState, error::ApiError};
+use crate::{AppState, error::ApiError, sealed::Sealer};
 
 const SESSION_DAYS: i64 = 90;
+const AGENT_KEY_PREFIX: &str = "garden_agent_";
 
 #[derive(Serialize, ToSchema)]
 pub struct Session {
@@ -46,6 +50,49 @@ pub async fn create_session(db: &mut PgConnection, user_id: Uuid) -> sqlx::Resul
     Ok(Session { token, expires_at })
 }
 
+/// A user's key for their AI agents.
+#[derive(Serialize, ToSchema)]
+pub struct AgentKey {
+    /// Send as `Authorization: Bearer <key>`. `null` if it can't be shown any more, because the server's secret
+    /// changed: reset it.
+    pub key: Option<String>,
+    pub created_at: DateTime<Utc>,
+    /// To the minute.
+    pub last_used_at: Option<DateTime<Utc>>,
+}
+
+/// The user's agent key, made if they have none.
+pub async fn agent_key(db: &mut PgConnection, sealer: &Sealer, user_id: Uuid) -> sqlx::Result<AgentKey> {
+    // Two first requests at once: the second keeps the first one's key.
+    insert_agent_key(&mut *db, sealer, user_id).await?;
+    let (sealed, created_at, last_used_at): (Vec<u8>, _, _) =
+        sqlx::query_as("SELECT sealed, created_at, last_used_at FROM agent_keys WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_one(db)
+            .await?;
+    Ok(AgentKey { key: sealer.open(&sealed), created_at, last_used_at })
+}
+
+/// Replaces the user's agent key; the old one stops working. Run it in a transaction.
+pub async fn reset_agent_key(db: &mut PgConnection, sealer: &Sealer, user_id: Uuid) -> sqlx::Result<AgentKey> {
+    sqlx::query("DELETE FROM agent_keys WHERE user_id = $1").bind(user_id).execute(&mut *db).await?;
+    agent_key(db, sealer, user_id).await
+}
+
+async fn insert_agent_key(db: &mut PgConnection, sealer: &Sealer, user_id: Uuid) -> sqlx::Result<()> {
+    let key = format!("{AGENT_KEY_PREFIX}{}", hex::encode(rand::random::<[u8; 32]>()));
+    sqlx::query(
+        "INSERT INTO agent_keys (user_id, id, hash, sealed) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id) DO NOTHING",
+    )
+    .bind(user_id)
+    .bind(Uuid::now_v7())
+    .bind(hash_token(&key))
+    .bind(sealer.seal(&key))
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// The user with this e-mail, created if needed.
 pub async fn ensure_user(db: &mut PgConnection, email: &str) -> sqlx::Result<Uuid> {
     sqlx::query_scalar(
@@ -58,12 +105,14 @@ pub async fn ensure_user(db: &mut PgConnection, email: &str) -> sqlx::Result<Uui
     .await
 }
 
-/// Who is calling.
+/// Who is calling: a user, from an app or through their AI agent.
 #[derive(Clone, Debug, sqlx::FromRow)]
 pub struct Principal {
     pub id: Uuid,
     pub email: String,
-    pub session_id: Uuid,
+    /// The session, or the agent key when `is_agent`.
+    pub credential_id: Uuid,
+    pub is_agent: bool,
 }
 
 impl FromRequestParts<AppState> for Principal {
@@ -77,16 +126,48 @@ impl FromRequestParts<AppState> for Principal {
             .and_then(|v| v.strip_prefix("Bearer "))
             .map(str::trim)
             .ok_or(ApiError::Unauthorized)?;
-        let user: Self = sqlx::query_as(
-            "SELECT u.id, u.email, s.id AS session_id FROM sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.hash = $1 AND s.expires_at > now()",
-        )
-        .bind(hash_token(token))
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::Unauthorized)?;
-        state.rate_limiter.check(user.session_id).map_err(ApiError::TooManyRequests)?;
+        let query = if token.starts_with(AGENT_KEY_PREFIX) {
+            "SELECT u.id, u.email, k.id AS credential_id, true AS is_agent
+             FROM agent_keys k JOIN users u ON u.id = k.user_id WHERE k.hash = $1"
+        } else {
+            "SELECT u.id, u.email, s.id AS credential_id, false AS is_agent
+             FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = $1 AND s.expires_at > now()"
+        };
+        let user: Self = sqlx::query_as(query)
+            .bind(hash_token(token))
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::Unauthorized)?;
+        state.rate_limiter.check(user.credential_id).map_err(ApiError::TooManyRequests)?;
+        if user.is_agent {
+            sqlx::query(
+                "UPDATE agent_keys SET last_used_at = now()
+                 WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')",
+            )
+            .bind(user.credential_id)
+            .execute(&state.db)
+            .await?;
+        }
         Ok(user)
+    }
+}
+
+/// A user signed in to an app, not their agent: for signing out and the agent key itself.
+#[derive(Clone, Debug)]
+pub struct SignedInUser {
+    pub id: Uuid,
+    pub session_id: Uuid,
+}
+
+impl FromRequestParts<AppState> for SignedInUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let user = Principal::from_request_parts(parts, state).await?;
+        if user.is_agent {
+            return Err(ApiError::Forbidden("an agent key can't do this; the user can, in the app".to_owned()));
+        }
+        Ok(Self { id: user.id, session_id: user.credential_id })
     }
 }
 

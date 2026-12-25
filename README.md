@@ -23,6 +23,11 @@ to scale and keep track of what was planted and what needs doing.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats.
+- **Agent key**: each user has one key for their AI agents, shown in the web app inside a prompt to paste, and can reset
+  it. An agent can do everything its user can, except see or reset the key. It follows the
+  [guide](backend/skills/garden/SKILL.md), served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`
+  operations for many changes at once, done all together or not at all. Only the key's hash and a copy encrypted with
+  the server's `KEY_SECRET` are stored.
 
 ## Development
 
@@ -48,8 +53,8 @@ browser's local storage as `garden.session`.
 ## Deployment
 
 Pushes to `main` run CI. When it passes, **Build and deploy** pushes both images to GHCR and applies `k8s.yaml` to k3s
-over SSH (namespace `garden`), and it rebuilds everything weekly for security fixes. The database password is
-generated on the server on the first deploy. Back up the Postgres volume.
+over SSH (namespace `garden`), and it rebuilds everything weekly for security fixes. The database password and
+`KEY_SECRET` are generated on the server on the first deploy. Back up the Postgres volume.
 
 Repository settings → Secrets and variables → Actions:
 

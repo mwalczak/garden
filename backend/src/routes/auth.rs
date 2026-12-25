@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    auth::{self, Principal, Session},
+    auth::{self, AgentKey, Principal, Session, SignedInUser},
     error::{ApiError, ApiResult, ErrorBody},
     extract::Json,
     google::{GoogleUser, VerifyError},
@@ -106,9 +106,10 @@ async fn find_or_register(db: &mut sqlx::PgConnection, account: GoogleUser) -> A
 
 /// Sign out: ends the current session.
 #[utoipa::path(
-    post, operation_id = "signOut", path = "/v1/auth/sign-out", tag = "auth", responses((status = 204))
+    post, operation_id = "signOut", path = "/v1/auth/sign-out", tag = "auth",
+    responses((status = 204), (status = 403, body = ErrorBody, description = "Called with an agent key"))
 )]
-pub async fn sign_out(State(state): State<AppState>, user: Principal) -> ApiResult<StatusCode> {
+pub async fn sign_out(State(state): State<AppState>, user: SignedInUser) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM sessions WHERE id = $1").bind(user.session_id).execute(&state.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -118,4 +119,30 @@ pub async fn sign_out(State(state): State<AppState>, user: Principal) -> ApiResu
 pub async fn me(State(state): State<AppState>, user: Principal) -> ApiResult<Json<User>> {
     let me = sqlx::query_as("SELECT id, email, name FROM users WHERE id = $1").bind(user.id).fetch_one(&state.db);
     Ok(Json(me.await?))
+}
+
+/// Your key for AI agents.
+///
+/// Each user has one, made the first time it is asked for. With it, an agent can do everything the user can, except
+/// see or reset the key. The guide for agents is at `/skills/garden/SKILL.md`.
+#[utoipa::path(
+    get, operation_id = "getAgentKey", path = "/v1/me/agent-key", tag = "auth",
+    responses((status = 200, body = AgentKey),
+              (status = 403, body = ErrorBody, description = "Called with an agent key"))
+)]
+pub async fn agent_key(State(state): State<AppState>, user: SignedInUser) -> ApiResult<Json<AgentKey>> {
+    Ok(Json(auth::agent_key(&mut *state.db.acquire().await?, &state.sealer, user.id).await?))
+}
+
+/// Replace your key for AI agents. The old one stops working at once.
+#[utoipa::path(
+    post, operation_id = "resetAgentKey", path = "/v1/me/agent-key", tag = "auth",
+    responses((status = 200, body = AgentKey),
+              (status = 403, body = ErrorBody, description = "Called with an agent key"))
+)]
+pub async fn reset_agent_key(State(state): State<AppState>, user: SignedInUser) -> ApiResult<Json<AgentKey>> {
+    let mut tx = state.db.begin().await?;
+    let key = auth::reset_agent_key(&mut tx, &state.sealer, user.id).await?;
+    tx.commit().await?;
+    Ok(Json(key))
 }
