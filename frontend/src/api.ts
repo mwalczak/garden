@@ -31,7 +31,22 @@ export interface NewPlant {
   notes: string | null
 }
 export interface Plant extends NewPlant { id: string }
-export interface Garden { id: string; name: string; role: GardenRole; areas: Area[]; species: Species[]; plants: Plant[] }
+/** Where the garden is, for sunrise and the like. */
+export interface Location { place: string; latitude: number; longitude: number; time_zone: string }
+/** A town or village found by its name. */
+export interface Place { name: string; region: string | null; country: string | null; latitude: number; longitude: number; time_zone: string }
+export type MoonPhase = 'new_moon' | 'first_quarter' | 'full_moon' | 'last_quarter'
+export interface Garden {
+  id: string
+  name: string
+  role: GardenRole
+  location: Location | null
+  /** The phases on whose days the garden rests. */
+  rest_phases: MoonPhase[]
+  areas: Area[]
+  species: Species[]
+  plants: Plant[]
+}
 export interface NewTask {
   kind: TaskKind
   notes: string | null
@@ -125,6 +140,7 @@ const CONFLICTS: [string, string][] = [
 ]
 
 function messageFor(status: number, detail?: string, code?: string): string {
+  if (code === 'unavailable') return 'Wyszukiwanie miejscowości chwilowo nie działa. Spróbuj ponownie za chwilę.'
   if (code === 'reports_unavailable') return 'Zgłoszenia są chwilowo niedostępne. Spróbuj ponownie za chwilę.'
   switch (status) {
     case 403: return 'Tylko właściciel ogrodu może to zrobić.'
@@ -157,7 +173,9 @@ export const api = {
   gardens: () => call<GardenSummary[]>('GET', '/v1/gardens'),
   createGarden: (body: { name: string; areas: NewArea[] }) => call<Garden>('POST', '/v1/gardens', body),
   garden: (id: string) => call<Garden>('GET', `/v1/gardens/${id}`),
-  renameGarden: (id: string, name: string) => call<void>('PATCH', `/v1/gardens/${id}`, { name }),
+  updateGarden: (id: string, body: Partial<Pick<Garden, 'name' | 'location' | 'rest_phases'>>) =>
+    call<void>('PATCH', `/v1/gardens/${id}`, body),
+  places: (q: string) => call<Place[]>('GET', `/v1/places?q=${encodeURIComponent(q)}`),
   deleteGarden: (id: string) => call<void>('DELETE', `/v1/gardens/${id}`),
 
   reportOptions: () => call<ReportOptions>('GET', '/v1/reports/options'),

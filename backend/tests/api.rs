@@ -7,7 +7,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use garden_api::{AppState, auth, google::GoogleAuth, pmo::Pmo};
+use garden_api::{AppState, auth, google::GoogleAuth, places::Places, pmo::Pmo};
 use http_body_util::BodyExt;
 use jsonwebtoken::{
     Algorithm, EncodingKey, Header, encode,
@@ -30,10 +30,14 @@ struct TestApp {
 
 impl TestApp {
     fn new(db: PgPool) -> Self {
-        Self::with_pmo(db, None)
+        Self::with(db, None, "http://127.0.0.1:9")
     }
 
     fn with_pmo(db: PgPool, pmo: Option<Pmo>) -> Self {
+        Self::with(db, pmo, "http://127.0.0.1:9")
+    }
+
+    fn with(db: PgPool, pmo: Option<Pmo>, places_url: &str) -> Self {
         let mut jwk = Jwk::from_encoding_key(&EncodingKey::from_rsa_pem(TEST_KEY).unwrap(), Algorithm::RS256).unwrap();
         jwk.common.key_id = Some("test-kid".to_owned());
         let google = GoogleAuth::with_keys(CLIENT_ID.to_owned(), JwkSet { keys: vec![jwk] });
@@ -46,6 +50,7 @@ impl TestApp {
             google: Some(Arc::new(google)),
             sealer: garden_api::sealed::Sealer::new([7; 32]),
             pmo: pmo.map(Arc::new),
+            places: Arc::new(Places::new(places_url).unwrap()),
             photos: Arc::new(garden_api::photos::PhotoStore::new(photos.path()).unwrap()),
         });
         Self { router, db, photos }
@@ -212,6 +217,68 @@ async fn gardens_are_private(db: PgPool) {
     .await;
     let hers = app.get(&garden, &ola).await;
     assert_eq!((hers["plants"].as_array().unwrap().len(), hers["name"].as_str()), (1, Some("Mój ogród")));
+}
+
+#[sqlx::test]
+async fn where_the_garden_is(db: PgPool) {
+    // Stands in for the geocoding service.
+    let found = json!({ "results": [
+        { "name": "Piaseczno", "latitude": 52.0814, "longitude": 21.02397, "timezone": "Europe/Warsaw", "country": "Polska",
+          "admin1": "Województwo mazowieckie", "admin2": "Powiat piaseczyński", "population": 36278 },
+        { "name": "No time zone", "latitude": 1, "longitude": 2 },
+    ] });
+    let service = Router::new().route(
+        "/v1/search",
+        axum::routing::get(move |request: AxumRequest| async move {
+            Json(if request.uri().query().unwrap().starts_with("name=Piasec&") { found } else { json!({}) })
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let app = TestApp::with(db.clone(), None, &url);
+    let token = app.user("ola@example.com").await;
+    let (garden, ..) = app.garden(&token).await;
+
+    let places = app.get("/v1/places?q=Piasec", &token).await;
+    assert_eq!(places.as_array().unwrap().len(), 1);
+    assert_eq!(places[0]["region"], "Województwo mazowieckie, Powiat piaseczyński");
+    assert_eq!(app.get("/v1/places?q=Xyz", &token).await, json!([]));
+    assert_eq!(app.call(Method::GET, "/v1/places?q=%20a", &token, Value::Null).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(app.call(Method::GET, "/v1/places?q=Piasec", "", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    let offline = TestApp::new(db);
+    let (status, _) = offline.call(Method::GET, "/v1/places?q=Piasec", &token, Value::Null).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    let new = app.get(&garden, &token).await;
+    assert_eq!((&new["location"], &new["rest_phases"]), (&Value::Null, &json!(["new_moon", "full_moon"])));
+    let change = async |body: Value| app.call(Method::PATCH, &garden, &token, body).await.0;
+    let place =
+        json!({ "place": "Piaseczno", "latitude": 52.0814, "longitude": 21.02397, "time_zone": "Europe/Warsaw" });
+    assert_eq!(change(json!({ "location": place })).await, StatusCode::NO_CONTENT);
+    let phases = json!(["last_quarter", "new_moon", "new_moon"]);
+    assert_eq!(change(json!({ "rest_phases": phases })).await, StatusCode::NO_CONTENT);
+    let changed = app.get(&garden, &token).await;
+    assert_eq!(changed["name"], "Mój ogród");
+    assert_eq!(
+        changed["location"],
+        json!({ "place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw" })
+    );
+    assert_eq!(changed["rest_phases"], json!(["new_moon", "last_quarter"]));
+
+    for (field, value) in [("time_zone", json!("Mars/Base")), ("latitude", json!(91)), ("place", json!(" "))] {
+        let mut wrong = place.clone();
+        wrong[field] = value;
+        assert_eq!(change(json!({ "location": wrong })).await, StatusCode::BAD_REQUEST, "{field}");
+    }
+    assert_eq!(change(json!({ "rest_phases": ["half_moon"] })).await, StatusCode::BAD_REQUEST);
+
+    // Not for strangers.
+    let link = app.call(Method::PUT, &format!("{garden}/public-link"), &token, Value::Null).await.1;
+    let public = app.get(&format!("/v1/public/{}", link["public_token"].as_str().unwrap()), "").await;
+    assert_eq!((&public["location"], &public["rest_phases"]), (&Value::Null, &changed["rest_phases"]));
+    assert_eq!(change(json!({ "location": null })).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&garden, &token).await["location"], Value::Null);
 }
 
 #[sqlx::test]

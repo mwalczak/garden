@@ -15,7 +15,7 @@ use crate::{
     auth::{EditableGarden, GardenAccess, GardenRole, OwnedGarden, Principal, email_key},
     error::{ApiError, ApiResult, ErrorBody},
     extract::Json,
-    models::{PlantKind, text},
+    models::{MoonPhase, PlantKind, double_option, text},
 };
 
 const MAX_GARDENS: i64 = 20;
@@ -75,6 +75,40 @@ pub struct GardenSummary {
     pub created_at: DateTime<Utc>,
 }
 
+/// Where a garden is. Sunrise, sunset, moonrise and moonset depend on it.
+#[derive(Clone, Serialize, Deserialize, ToSchema)]
+pub struct Location {
+    /// The town or village, for people.
+    #[schema(example = "Piaseczno")]
+    pub place: String,
+    /// Kept to 0.01 of a degree, about a kilometre.
+    #[schema(example = 52.08)]
+    pub latitude: f64,
+    #[schema(example = 21.02)]
+    pub longitude: f64,
+    /// Its name in the IANA database.
+    #[schema(example = "Europe/Warsaw")]
+    pub time_zone: String,
+}
+
+impl Location {
+    fn checked(self) -> ApiResult<Self> {
+        if !(-90.0..=90.0).contains(&self.latitude) || !(-180.0..=180.0).contains(&self.longitude) {
+            return Err(ApiError::bad_request("latitude must be from -90 to 90 and longitude from -180 to 180"));
+        }
+        if self.time_zone.parse::<chrono_tz::Tz>().is_err() {
+            return Err(ApiError::bad_request("time_zone is not a known time zone, such as Europe/Warsaw"));
+        }
+        let round = |degrees: f64| (degrees * 100.0).round() / 100.0;
+        Ok(Self {
+            place: text("place", &self.place, 100)?,
+            latitude: round(self.latitude),
+            longitude: round(self.longitude),
+            time_zone: self.time_zone,
+        })
+    }
+}
+
 /// A whole garden: everything needed to draw its plan.
 #[derive(Serialize, ToSchema)]
 pub struct Garden {
@@ -83,6 +117,10 @@ pub struct Garden {
     /// What the caller may do.
     pub role: GardenRole,
     pub created_at: DateTime<Utc>,
+    /// `null` until someone picks a place, and through the public link.
+    pub location: Option<Location>,
+    /// Days of these phases of the moon are for rest: the calendar advises against sowing and planting.
+    pub rest_phases: Vec<MoonPhase>,
     pub areas: Vec<Area>,
     /// By name.
     pub species: Vec<Species>,
@@ -169,24 +207,57 @@ pub async fn get(State(state): State<AppState>, garden: GardenAccess) -> ApiResu
     Ok(Json(load(&mut *state.db.acquire().await?, garden.id, garden.role).await?))
 }
 
+#[derive(sqlx::FromRow)]
+struct GardenRow {
+    name: String,
+    created_at: DateTime<Utc>,
+    place: Option<String>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    time_zone: Option<String>,
+    rest_phases: Vec<MoonPhase>,
+}
+
 pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResult<Garden> {
-    let (name, created_at) = sqlx::query_as("SELECT name, created_at FROM gardens WHERE id = $1")
+    let row: GardenRow = sqlx::query_as("SELECT * FROM gardens WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *db)
         .await?
         .ok_or_else(|| ApiError::not_found("garden"))?;
+    let location = match (row.place, row.latitude, row.longitude, row.time_zone) {
+        (Some(place), Some(latitude), Some(longitude), Some(time_zone)) => {
+            Some(Location { place, latitude, longitude, time_zone })
+        }
+        _ => None,
+    };
     let areas = areas::load_all(&mut *db, id).await?;
     let species = species::load_all(&mut *db, id).await?;
     let plants = sqlx::query_as("SELECT * FROM plants WHERE garden_id = $1 ORDER BY id").bind(id).fetch_all(db).await?;
-    Ok(Garden { id, name, role, created_at, areas, species, plants })
+    Ok(Garden {
+        id,
+        name: row.name,
+        role,
+        created_at: row.created_at,
+        location,
+        rest_phases: row.rest_phases,
+        areas,
+        species,
+        plants,
+    })
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct UpdateGarden {
-    pub name: String,
+    pub name: Option<String>,
+    /// Where the garden is; `GET /v1/places` finds a place by its name. `null` forgets it.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Location>)]
+    pub location: Option<Option<Location>>,
+    /// The whole new list; empty for no rest days.
+    pub rest_phases: Option<Vec<MoonPhase>>,
 }
 
-/// Rename a garden.
+/// Rename a garden, say where it is, or choose its rest days.
 #[utoipa::path(
     patch, operation_id = "updateGarden", path = "/v1/gardens/{garden_id}", tag = "gardens",
     params(("garden_id" = Uuid, Path)), request_body = UpdateGarden,
@@ -197,11 +268,30 @@ pub async fn update(
     EditableGarden(id): EditableGarden,
     Json(body): Json<UpdateGarden>,
 ) -> ApiResult<StatusCode> {
-    sqlx::query("UPDATE gardens SET name = $2, updated_at = now() WHERE id = $1")
-        .bind(id)
-        .bind(text("name", &body.name, 100)?)
-        .execute(&state.db)
-        .await?;
+    let moved = body.location.is_some();
+    let location = body.location.flatten().map(Location::checked).transpose()?;
+    let rest_phases = body.rest_phases.map(|mut phases| {
+        phases.sort_by_key(|p| *p as u8);
+        phases.dedup();
+        phases
+    });
+    sqlx::query(
+        "UPDATE gardens SET name = COALESCE($2, name), rest_phases = COALESCE($3, rest_phases),
+           place = CASE WHEN $4 THEN $5 ELSE place END, latitude = CASE WHEN $4 THEN $6 ELSE latitude END,
+           longitude = CASE WHEN $4 THEN $7 ELSE longitude END,
+           time_zone = CASE WHEN $4 THEN $8 ELSE time_zone END, updated_at = now()
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(body.name.map(|n| text("name", &n, 100)).transpose()?)
+    .bind(rest_phases)
+    .bind(moved)
+    .bind(location.as_ref().map(|l| &l.place))
+    .bind(location.as_ref().map(|l| l.latitude))
+    .bind(location.as_ref().map(|l| l.longitude))
+    .bind(location.as_ref().map(|l| &l.time_zone))
+    .execute(&state.db)
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

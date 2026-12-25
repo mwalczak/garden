@@ -6,6 +6,7 @@ pub mod google;
 mod http;
 pub mod models;
 pub mod photos;
+pub mod places;
 pub mod pmo;
 pub mod ratelimit;
 pub mod routes;
@@ -35,6 +36,8 @@ pub struct AppState {
     pub sealer: sealed::Sealer,
     /// Where reports go; `None` when `PMO_API_URL` or `PMO_API_KEY` is not set.
     pub pmo: Option<Arc<pmo::Pmo>>,
+    /// Finds places by name, to say where a garden is.
+    pub places: Arc<places::Places>,
     /// The files of plants' photos (`PHOTOS_DIR`).
     pub photos: Arc<photos::PhotoStore>,
 }
