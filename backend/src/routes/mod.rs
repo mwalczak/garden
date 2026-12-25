@@ -3,12 +3,14 @@ mod auth;
 mod calendar;
 mod gardens;
 mod plants;
+mod reports;
 mod sharing;
 mod species;
 mod tasks;
 
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     http::{HeaderValue, Method, StatusCode, header},
     response::{Html, IntoResponse, Redirect},
     routing::get,
@@ -22,7 +24,10 @@ use utoipa::{
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
     openapi::{Content, Ref, RefOr, ResponseBuilder},
 };
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouterExt},
+    routes,
+};
 
 pub use areas::set_zone;
 
@@ -37,7 +42,8 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted and the tasks in a range of dates.",
+what was planted and the tasks in a range of dates.\n\n\
+**Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
     ),
     modifiers(&BearerAuth),
     security(("session" = [])),
@@ -49,6 +55,7 @@ what was planted and the tasks in a range of dates.",
         (name = "plants", description = "Plants placed on the plan"),
         (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
+        (name = "reports", description = "Ideas and bugs concerning the app"),
     )
 )]
 struct ApiDoc;
@@ -91,6 +98,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(tasks::update, tasks::delete))
         .routes(routes!(tasks::complete))
         .routes(routes!(tasks::reopen))
+        .routes(routes!(reports::options))
+        .routes(routes!(reports::list, reports::create).layer(DefaultBodyLimit::max(reports::MAX_BODY)))
+        .routes(routes!(reports::comments))
 }
 
 /// The OpenAPI document, with `public_url` as its server when given.

@@ -23,6 +23,9 @@ to scale and keep track of what was planted and what needs doing.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats.
+- **Report**: an idea or a bug concerning the app itself, sent from `/zglos`. Reports live in
+  [PMO](https://github.com/mwalczak/pmo), project `GARDEN`, which also sets what can be reported. The API passes them on
+  with its own key (`/v1/reports`), as the signed-in user. The Android app can open `/zglos?platform=android`.
 
 ## Development
 
@@ -58,6 +61,7 @@ Repository settings → Secrets and variables → Actions:
 | `VPS_HOST`, `VPS_SSH_KEY` | As for the other projects |
 | `GOOGLE_CLIENT_ID` | OAuth client of type *Web application*, with `https://garden.walczaki.com` (and `http://localhost:5173`) as authorized JavaScript origins |
 | `SEED_OWNER_EMAIL` | Optional. Whose account gets the "Veggie Palace" garden, converted from [ewelinqa/veggie-palace](https://github.com/ewelinqa/veggie-palace) (`backend/seed/veggie-palace.json`). Loaded once, on the first start with this set |
+| `PMO_API_URL`, `PMO_API_KEY` | Where reports go: `https://pmo.walczaki.com` and the app key (`pmo_a_…`) from PMO. Without them, reporting is unavailable |
 
 The web app gets an ID token from Google's button and exchanges it for a session at `POST /v1/auth/google`, so no client
 secret or redirect URI is used.

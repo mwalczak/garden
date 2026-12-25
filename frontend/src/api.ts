@@ -49,6 +49,23 @@ export interface Calendar {
   upcoming: { date: string; task_id: string }[]
 }
 
+/** Something the report form offers, with its label. */
+export interface Choice { id: string; label: string }
+export interface ReportOptions { issue_types: Choice[]; platforms: Choice[] }
+export interface Report {
+  key: string
+  type: string
+  status: string
+  title: string
+  description: string | null
+  platform: string | null
+  comment_count: number
+  created_at: string
+  updated_at: string
+}
+export interface CreatedReport extends Report { failed_files: string[] }
+export interface ReportComment { id: string; author: string | null; body: string; created_at: string }
+
 const API_URL: string = import.meta.env.VITE_API_URL
 const TOKEN_KEY = 'garden.session'
 
@@ -73,10 +90,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const token = localStorage.getItem(TOKEN_KEY)
   const headers: Record<string, string> = {}
   if (token) headers.authorization = `Bearer ${token}`
-  if (body !== undefined) headers['content-type'] = 'application/json'
+  // For a form, the browser sets the content type itself, with the boundary.
+  const form = body instanceof FormData
+  if (body !== undefined && !form) headers['content-type'] = 'application/json'
   let response: Response
   try {
-    response = await fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    response = await fetch(API_URL + path, { method, headers, body: body === undefined || form ? body : JSON.stringify(body) })
   } catch {
     throw new ApiError(0, 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.')
   }
@@ -87,7 +106,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError(401, 'Sesja wygasła. Zaloguj się ponownie.')
   }
   const error = await response.json().catch(() => null)
-  throw new ApiError(response.status, messageFor(response.status, error?.message))
+  throw new ApiError(response.status, messageFor(response.status, error?.message, error?.error))
 }
 
 /** What the API's conflicts mean to the user. */
@@ -101,12 +120,14 @@ const CONFLICTS: [string, string][] = [
   ['at most', 'Osiągnięto limit. Usuń coś, żeby dodać następne.'],
 ]
 
-function messageFor(status: number, detail?: string): string {
+function messageFor(status: number, detail?: string, code?: string): string {
+  if (code === 'reports_unavailable') return 'Zgłoszenia są chwilowo niedostępne. Spróbuj ponownie za chwilę.'
   switch (status) {
     case 403: return 'Tylko właściciel ogrodu może to zrobić.'
     case 404: return 'Tego już nie ma. Odśwież stronę.'
     case 409: return CONFLICTS.find(([text]) => detail?.includes(text))?.[1] ?? 'Nie można tego teraz zrobić. Odśwież stronę.'
     case 429: return 'Za dużo zapytań naraz. Odczekaj chwilę.'
+    case 422: return `Nie udało się przyjąć zgłoszenia: ${detail}`
     case 400: return `Nieprawidłowe dane: ${detail}`
     default: return 'Coś poszło nie tak po stronie serwera. Spróbuj ponownie.'
   }
@@ -132,6 +153,15 @@ export const api = {
   garden: (id: string) => call<Garden>('GET', `/v1/gardens/${id}`),
   renameGarden: (id: string, name: string) => call<void>('PATCH', `/v1/gardens/${id}`, { name }),
   deleteGarden: (id: string) => call<void>('DELETE', `/v1/gardens/${id}`),
+
+  reportOptions: () => call<ReportOptions>('GET', '/v1/reports/options'),
+  reports: (query: { status?: 'open' | 'closed'; q?: string; limit?: number; offset?: number }) => {
+    const params = new URLSearchParams()
+    for (const [name, value] of Object.entries(query)) if (value !== undefined) params.set(name, String(value))
+    return call<{ items: Report[]; next_offset: number | null }>('GET', `/v1/reports?${params}`)
+  },
+  sendReport: (form: FormData) => call<CreatedReport>('POST', '/v1/reports', form),
+  reportComments: (key: string) => call<ReportComment[]>('GET', `/v1/reports/${encodeURIComponent(key)}/comments`),
 
   /** A garden seen through its public link. */
   public: (token: string) => {

@@ -5,6 +5,7 @@ import { GardenLayout, PublicLayout } from './garden'
 import { CalendarPage } from './pages/CalendarPage'
 import { GardensPage } from './pages/GardensPage'
 import { PlanPage } from './pages/PlanPage'
+import { ReportPage } from './pages/ReportPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SharingPage } from './pages/SharingPage'
 import { SignInPage } from './pages/SignInPage'
@@ -56,6 +57,7 @@ function SignedInApp() {
           <img src="/icon.svg" alt="" width="28" height="28" /> Ogród
         </Link>
         <span className="who">{user.name ?? user.email}</span>
+        <Link to="/zglos" className="report-link">Zgłoś problem</Link>
         <button className="quiet" onClick={signOut}>Wyloguj</button>
       </header>
       <Routes>
@@ -66,6 +68,7 @@ function SignedInApp() {
           <Route path="udostepnianie" element={<SharingPage />} />
           <Route path="ustawienia" element={<SettingsPage />} />
         </Route>
+        <Route path="/zglos" element={<ReportPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

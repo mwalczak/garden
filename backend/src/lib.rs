@@ -3,7 +3,9 @@ pub mod config;
 pub mod error;
 pub mod extract;
 pub mod google;
+mod http;
 pub mod models;
+pub mod pmo;
 pub mod ratelimit;
 pub mod routes;
 pub mod seed;
@@ -27,4 +29,6 @@ pub struct AppState {
     pub rate_limiter: Arc<ratelimit::RateLimiter>,
     /// Sign-in with Google; `None` when `GOOGLE_CLIENT_ID` is not set.
     pub google: Option<Arc<google::GoogleAuth>>,
+    /// Where reports go; `None` when `PMO_API_URL` or `PMO_API_KEY` is not set.
+    pub pmo: Option<Arc<pmo::Pmo>>,
 }

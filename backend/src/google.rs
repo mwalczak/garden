@@ -7,10 +7,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, anyhow};
+use anyhow::anyhow;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header, errors::ErrorKind, jwk::JwkSet};
 use serde::Deserialize;
 use tokio::sync::Mutex;
+
+use crate::http;
 
 const JWKS_URL: &str = "https://www.googleapis.com/oauth2/v3/certs";
 const ISSUERS: [&str; 2] = ["accounts.google.com", "https://accounts.google.com"];
@@ -59,15 +61,7 @@ struct Cached {
 impl GoogleAuth {
     /// Verifies against Google's published keys.
     pub fn new(client_id: String) -> anyhow::Result<Self> {
-        // The same TLS stack as the database and e-mail: rustls with ring, no OpenSSL.
-        // Deprecated because it lacks post-quantum key exchange, but it is what sqlx uses too, so one provider is built.
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .user_agent(concat!("garden-api/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .context("building the HTTP client")?;
+        let http = http::client()?;
         Ok(Self { client_id, keys: Keys::Remote { http, cache: Mutex::new(None) } })
     }
 

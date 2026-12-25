@@ -1,11 +1,13 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::{
-    Router,
+    Json, Router,
     body::Body,
+    extract::{DefaultBodyLimit, Request as AxumRequest, State},
     http::{Method, Request, StatusCode, header},
+    response::{IntoResponse, Response},
 };
-use garden_api::{AppState, auth, google::GoogleAuth};
+use garden_api::{AppState, auth, google::GoogleAuth, pmo::Pmo};
 use http_body_util::BodyExt;
 use jsonwebtoken::{
     Algorithm, EncodingKey, Header, encode,
@@ -26,6 +28,10 @@ struct TestApp {
 
 impl TestApp {
     fn new(db: PgPool) -> Self {
+        Self::with_pmo(db, None)
+    }
+
+    fn with_pmo(db: PgPool, pmo: Option<Pmo>) -> Self {
         let mut jwk = Jwk::from_encoding_key(&EncodingKey::from_rsa_pem(TEST_KEY).unwrap(), Algorithm::RS256).unwrap();
         jwk.common.key_id = Some("test-kid".to_owned());
         let google = GoogleAuth::with_keys(CLIENT_ID.to_owned(), JwkSet { keys: vec![jwk] });
@@ -35,6 +41,7 @@ impl TestApp {
             web_origins: vec!["https://garden.test".to_owned()],
             rate_limiter: Arc::new(garden_api::ratelimit::RateLimiter::new(0)),
             google: Some(Arc::new(google)),
+            pmo: pmo.map(Arc::new),
         });
         Self { router, db }
     }
@@ -438,4 +445,240 @@ async fn public_link(db: PgPool) {
     }
     assert_ne!(open().await.1["public_token"], token.as_str(), "a new link is a new secret");
     assert_eq!(app.call(Method::GET, &public, "", Value::Null).await.0, StatusCode::NOT_FOUND);
+}
+
+/// Stands in for PMO, recording what it receives as (method and path, body).
+#[derive(Clone, Default)]
+struct FakePmo {
+    calls: Arc<Mutex<Vec<(String, String)>>>,
+    /// Answers everything but the project with this status.
+    failing: Arc<Mutex<Option<StatusCode>>>,
+}
+
+impl FakePmo {
+    async fn start(&self) -> Pmo {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let router = Router::new().fallback(Self::answer).layer(DefaultBodyLimit::disable()).with_state(self.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        Pmo::new(url, "pmo_a_test".to_owned(), "GARDEN".to_owned()).unwrap()
+    }
+
+    async fn answer(State(pmo): State<Self>, request: AxumRequest) -> Response {
+        assert_eq!(request.headers()[header::AUTHORIZATION], "Bearer pmo_a_test");
+        assert!(!request.headers().contains_key(header::ORIGIN));
+        let call = format!("{} {}", request.method(), request.uri());
+        let Ok(body) = request.into_body().collect().await else {
+            pmo.calls.lock().unwrap().push((call, "broken off".to_owned()));
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let body = String::from_utf8_lossy(&body.to_bytes()).into_owned();
+        pmo.calls.lock().unwrap().push((call.clone(), body.clone()));
+        if call == "GET /v1/projects/GARDEN" {
+            let project = json!({
+                "key": "GARDEN", "name": "Garden",
+                "issue_types": [{ "id": "bug", "label": "Błąd" }, { "id": "idea", "label": "Pomysł" }],
+                "platforms": [{ "id": "web", "label": "Web" }, { "id": "android", "label": "Android" }],
+            });
+            return Json(project).into_response();
+        }
+        if let Some(status) = *pmo.failing.lock().unwrap() {
+            return (status, Json(json!({ "error": "x", "message": "PMO says no" }))).into_response();
+        }
+        let issue = |number: i32, issue_type: &str| {
+            json!({
+                "key": format!("GARDEN-{number}"), "type": issue_type, "status": "brand_new_status", "priority": "P3",
+                "title": "Title", "description": null, "platform": "web", "private": false, "comment_count": 1,
+                "reporter": { "id": "x", "name": "Jan Sekret", "email": "jan@example.com" },
+                "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z",
+            })
+        };
+        if call.starts_with("GET /v1/projects/GARDEN/issues") {
+            let items = [issue(3, "bug"), issue(2, "todo"), issue(1, "idea")];
+            return Json(json!({ "items": items, "next_offset": 3 })).into_response();
+        }
+        if call.ends_with("/comments") {
+            let comment = json!({
+                "id": "0193f0a0-0000-7000-8000-000000000000", "body": "Już wkrótce", "internal": false,
+                "author": { "kind": "user", "name": "Mat" }, "created_at": "2026-12-02T10:00:00Z",
+            });
+            return Json(json!([comment])).into_response();
+        }
+        if call.ends_with("/attachments") && body.contains("not really an image") {
+            let error = json!({ "error": "unsupported", "message": "not an image" });
+            return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(error)).into_response();
+        }
+        (StatusCode::CREATED, Json(issue(12, "idea"))).into_response()
+    }
+
+    fn take_calls(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.calls.lock().unwrap())
+    }
+}
+
+impl TestApp {
+    /// Sends the report form: texts as (name, value), files as (name, content type, content).
+    async fn report(&self, token: &str, texts: &[(&str, &str)], files: &[(&str, &str, &str)]) -> (StatusCode, Value) {
+        let mut body = String::new();
+        for (name, value) in texts {
+            body += &format!("--XX\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");
+        }
+        for (name, content_type, content) in files {
+            body += &format!(
+                "--XX\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\n\
+                 Content-Type: {content_type}\r\n\r\n{content}\r\n"
+            );
+        }
+        body += "--XX--\r\n";
+        let request = Request::post("/v1/reports")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=XX")
+            .body(Body::from(body))
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+}
+
+#[sqlx::test]
+async fn reports_are_read_from_pmo(db: PgPool) {
+    let pmo = FakePmo::default();
+    let app = TestApp::with_pmo(db, Some(pmo.start().await));
+    let ola = app.user("ola@example.com").await;
+
+    let options = app.get("/v1/reports/options", &ola).await;
+    assert_eq!(options["issue_types"][1], json!({ "id": "idea", "label": "Pomysł" }));
+    assert_eq!(options["platforms"][1]["id"], "android");
+
+    pmo.take_calls();
+    let page = app.get("/v1/reports?status=open&limit=5&offset=10", &ola).await;
+    let keys: Vec<_> = page["items"].as_array().unwrap().iter().map(|r| r["key"].as_str().unwrap()).collect();
+    assert_eq!(keys, ["GARDEN-3", "GARDEN-1"], "the admins' to-dos are left out");
+    assert_eq!((&page["next_offset"], &page["items"][0]["status"]), (&json!(3), &json!("brand_new_status")));
+    assert!(!page.to_string().contains("Sekret") && !page.to_string().contains("jan@"), "{page}");
+    app.get("/v1/reports?q=mapa%20%26%20plan", &ola).await;
+    let calls: Vec<String> = pmo.take_calls().into_iter().map(|(call, _)| call).collect();
+    assert_eq!(
+        calls,
+        [
+            "GET /v1/projects/GARDEN/issues?limit=5&offset=10&status=open",
+            "GET /v1/projects/GARDEN/issues?limit=20&offset=0&q=mapa+%26+plan&milestone=all",
+        ]
+    );
+
+    let comments = app.get("/v1/reports/garden-3/comments", &ola).await;
+    assert_eq!((&comments[0]["author"], &comments[0]["body"]), (&json!("Mat"), &json!("Już wkrótce")));
+    pmo.take_calls();
+    for key in ["DM-3", "GARDEN-x", "GARDEN", "GARDEN-3%2F..%2F4"] {
+        let (status, _) = app.call(Method::GET, &format!("/v1/reports/{key}/comments"), &ola, Value::Null).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{key}");
+    }
+    assert!(pmo.take_calls().is_empty(), "PMO is not asked about other projects");
+}
+
+#[sqlx::test]
+async fn reports_are_sent_as_the_signed_in_user(db: PgPool) {
+    let pmo = FakePmo::default();
+    let app = TestApp::with_pmo(db, Some(pmo.start().await));
+    let (_, signed_in) = app
+        .call(Method::POST, "/v1/auth/google", "", json!({ "id_token": id_token("ola@example.com", json!({})) }))
+        .await;
+    let ola = signed_in["session"]["token"].as_str().unwrap();
+
+    let texts = [
+        ("type", "idea"),
+        ("title", " Tryb ciemny "),
+        ("description", ""),
+        ("platform", "android"),
+        ("reporter", "{\"email\":\"jan@example.com\"}"),
+        ("email", "jan@example.com"),
+    ];
+    let files = [
+        ("a.png", "image/png", "first image"),
+        ("b.png", "image/png", "not really an image"),
+        ("c.pdf", "application/pdf", "a document"),
+        ("d.mp4", "video/mp4", "one too many"),
+    ];
+    let (status, created) = app.report(ola, &texts, &files).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!((&created["key"], &created["failed_files"]), (&json!("GARDEN-12"), &json!(["b.png", "c.pdf", "d.mp4"])));
+    assert!(created.get("reporter").is_none() && !created.to_string().contains("Sekret"));
+
+    let calls = pmo.take_calls();
+    let paths: Vec<&str> = calls.iter().map(|(call, _)| call.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "GET /v1/projects/GARDEN",
+            "POST /v1/projects/GARDEN/issues",
+            "POST /v1/issues/GARDEN-12/attachments",
+            "POST /v1/issues/GARDEN-12/attachments",
+        ]
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&calls[1].1).unwrap(),
+        json!({
+            "type": "idea", "title": "Tryb ciemny", "description": null, "platform": "android",
+            "reporter": { "email": "ola@example.com", "name": "Ola Nowak" },
+        })
+    );
+    assert!(calls[2].1.contains("name=\"file\"") && calls[2].1.contains("a.png") && calls[2].1.contains("first image"));
+
+    // A file over the limit is broken off, and the report stays.
+    let big = "x".repeat(50 * 1024 * 1024 + 1);
+    let (status, created) = app.report(ola, &texts[..2], &[("big.png", "image/png", &big)]).await;
+    assert_eq!((status, &created["failed_files"]), (StatusCode::CREATED, &json!(["big.png"])));
+
+    pmo.take_calls();
+    let long = "x".repeat(5001);
+    for bad in [
+        vec![("type", "todo"), ("title", "Tytuł")],
+        vec![("title", "Tytuł")],
+        vec![("type", "bug"), ("title", " ab ")],
+        vec![("type", "bug"), ("title", "Tytuł"), ("platform", "ios")],
+        vec![("type", "bug"), ("title", "Tytuł"), ("description", &long)],
+    ] {
+        let (status, body) = app.report(ola, &bad, &[("a.png", "image/png", "image")]).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    assert!(pmo.take_calls().is_empty(), "nothing invalid reaches PMO");
+}
+
+#[sqlx::test]
+async fn reports_fail_softly(db: PgPool) {
+    let pmo = FakePmo::default();
+    let app = TestApp::with_pmo(db.clone(), Some(pmo.start().await));
+    let ola = app.user("ola@example.com").await;
+    let valid = [("type", "bug"), ("title", "Plan się nie wczytuje")];
+
+    let (status, _) = app.report("wrong", &valid, &[]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for path in ["/v1/reports", "/v1/reports/options", "/v1/reports/GARDEN-1/comments"] {
+        assert_eq!(app.call(Method::GET, path, "wrong", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    }
+    assert!(pmo.take_calls().is_empty());
+
+    for (answer, status, error) in [
+        (StatusCode::BAD_REQUEST, StatusCode::UNPROCESSABLE_ENTITY, "report_rejected"),
+        (StatusCode::TOO_MANY_REQUESTS, StatusCode::SERVICE_UNAVAILABLE, "reports_unavailable"),
+        (StatusCode::FORBIDDEN, StatusCode::SERVICE_UNAVAILABLE, "reports_unavailable"),
+        (StatusCode::INTERNAL_SERVER_ERROR, StatusCode::SERVICE_UNAVAILABLE, "reports_unavailable"),
+    ] {
+        *pmo.failing.lock().unwrap() = Some(answer);
+        let (got, body) = app.report(&ola, &valid, &[]).await;
+        assert_eq!((got, body["error"].as_str()), (status, Some(error)), "{answer}: {body}");
+    }
+
+    // Without configuration, and with PMO down.
+    let down = Pmo::new("http://127.0.0.1:1".to_owned(), "x".to_owned(), "GARDEN".to_owned()).unwrap();
+    for app in [TestApp::new(db.clone()), TestApp::with_pmo(db, Some(down))] {
+        for path in ["/v1/reports", "/v1/reports/options", "/v1/reports/GARDEN-1/comments"] {
+            let (status, body) = app.call(Method::GET, path, &ola, Value::Null).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(body["error"], "reports_unavailable");
+        }
+        assert_eq!(app.report(&ola, &valid, &[]).await.0, StatusCode::SERVICE_UNAVAILABLE);
+    }
 }

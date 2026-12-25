@@ -87,6 +87,12 @@ spec:
               valueFrom: { secretKeyRef: { name: garden, key: GOOGLE_CLIENT_ID } }
             - name: SEED_OWNER_EMAIL
               valueFrom: { secretKeyRef: { name: garden, key: SEED_OWNER_EMAIL } }
+            # Ideas and bugs reported in the app go to PMO. Empty values turn reporting off.
+            - name: PMO_API_URL
+              valueFrom: { secretKeyRef: { name: garden, key: PMO_API_URL } }
+            - name: PMO_API_KEY
+              valueFrom: { secretKeyRef: { name: garden, key: PMO_API_KEY } }
+            - { name: PMO_PROJECT, value: "GARDEN" }
             # Unique per workflow run, so re-running the deploy after changing secrets restarts the pod.
             - { name: DEPLOY_ID, value: DEPLOY_ID_PLACEHOLDER }
           ports:

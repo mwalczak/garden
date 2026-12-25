@@ -14,6 +14,11 @@ pub struct Config {
     pub google_client_id: Option<String>,
     /// Who gets the "Veggie Palace" starting garden.
     pub seed_owner_email: Option<String>,
+    /// PMO, the issue tracker that ideas and bugs go to; without its URL and key, reporting is unavailable.
+    pub pmo_api_url: Option<String>,
+    pub pmo_api_key: Option<String>,
+    /// The project's key in PMO.
+    pub pmo_project: String,
 }
 
 impl Config {
@@ -35,6 +40,9 @@ impl Config {
                 .unwrap_or(600),
             google_client_id: var("GOOGLE_CLIENT_ID"),
             seed_owner_email: var("SEED_OWNER_EMAIL"),
+            pmo_api_url: var("PMO_API_URL"),
+            pmo_api_key: var("PMO_API_KEY"),
+            pmo_project: var("PMO_PROJECT").unwrap_or_else(|| "GARDEN".to_owned()),
         })
     }
 }

@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { api, type Area, type NewArea, type NewSpecies, type Species } from '../api'
 import { useGarden } from '../garden'
 import { PLANT_KINDS, plantCount } from '../labels'
@@ -44,6 +44,11 @@ export function SettingsPage() {
         <NewAreaRow key={garden.areas.length} />
       </section>
       <SpeciesList />
+      <section>
+        <h2>Pomysły i błędy</h2>
+        <p className="hint">Coś nie działa albo czegoś brakuje w aplikacji? Napisz nam.</p>
+        <Link className="button" to="/zglos">Zgłoś problem lub pomysł</Link>
+      </section>
       {garden.role === 'owner' ? (
         <section>
           <h2>Usunięcie ogrodu</h2>
