@@ -221,7 +221,7 @@ function DaySky({ day }: { day: string }) {
   const { phase, rest, quarter, saint } = skyOf(day, location, rest_phases)
   return (
     <div className="sky">
-      <p>{phase.icon} {phase.name}{phase.time && `, ${phase.time}`}</p>
+      <p>{phase.main?.icon} {phase.name}{phase.main?.time && `, ${phase.main.time}`}</p>
       {rest && <p className="rest">{REST_DAY}</p>}
       {location && (
         <p className="times">
@@ -296,9 +296,11 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
         <span className="sign" title={quarter.name}>{drawable(quarter.icon)}</span>
         {saint && <span className="sign" title={saint.name}>{saint.icon}</span>}
       </span>
-      <span className={rest ? 'phase rest' : 'phase'} title={rest ? REST_DAY : phase.name}>
-        {phase.icon} <span className="phase-name">{phase.short}</span> {phase.time}
-      </span>
+      {phase.main && (
+        <span className={rest ? 'phase rest' : 'phase'} title={rest ? REST_DAY : phase.name}>
+          {phase.main.icon} <span className="phase-name">{phase.main.short}</span> {phase.main.time}
+        </span>
+      )}
       {items.slice(0, SHOWN_PER_DAY).map((i) => (
         <span key={i.key} className={`chip ${i.className}`}><span>{i.icon}</span> <span className="chip-text">{i.text}</span></span>
       ))}

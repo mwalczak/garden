@@ -19,8 +19,8 @@ import kotlin.math.pow
 
 data class Sign(val icon: String, val name: String, val about: String)
 
-/** `time` only on the days of the main phases: when the moon changes. */
-data class ShownPhase(val icon: String, val name: String, val time: LocalTime? = null)
+/** `icon` and `time`, when the moon changes, only on the days of the main phases. */
+data class ShownPhase(val name: String, val icon: String? = null, val time: LocalTime? = null)
 
 /** `null`: it doesn't happen that day. */
 data class RiseAndSet(val rise: LocalTime?, val set: LocalTime?)
@@ -58,8 +58,7 @@ private val QUARTERS = listOf(
 
 /** Between the main phases, each of which begins a quarter. */
 private val BETWEEN = listOf(
-    ShownPhase("🌒", "Przybywający sierp"), ShownPhase("🌔", "Przybywający garbaty"),
-    ShownPhase("🌖", "Ubywający garbaty"), ShownPhase("🌘", "Ubywający sierp"),
+    ShownPhase("Przybywający sierp"), ShownPhase("Przybywający garbaty"), ShownPhase("Ubywający garbaty"), ShownPhase("Ubywający sierp"),
 )
 const val REST_DAY = "Dzień odpoczynku według kalendarza księżycowego – odłóż siew i sadzenie"
 
@@ -87,7 +86,7 @@ fun skyOf(day: LocalDate, location: Location?, restPhases: List<MoonPhase>): Sky
     return Sky(
         phase = if (main == null) BETWEEN[now] else {
             val change = crossing(start, end) { (elongation(it) - now * 90 + 540).mod(360.0) - 180 }
-            ShownPhase(main.icon, main.label, clock(change, end, zone))
+            ShownPhase(main.label, main.icon, clock(change, end, zone))
         },
         rest = rest,
         quarter = Sign(quarter.icon, quarter.name, if (rest) quarter.whole else "${quarter.whole} ${quarter.advice}"),

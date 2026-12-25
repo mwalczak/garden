@@ -14,8 +14,8 @@ export interface Sign {
 /** The moment and the clock it is shown on; `null`: it doesn't happen that day. */
 export interface RiseAndSet { rise: string | null; set: string | null }
 export interface Sky {
-  /** The phase, with the local time of the change on the days of the main ones. */
-  phase: { icon: string; name: string; short: string; time: string | null }
+  /** The phase. Only the days of the main ones are marked in the calendar, with an icon and the local time of the change. */
+  phase: { name: string; main: { icon: string; short: string; time: string | null } | null }
   /** A day of a phase the garden rests on. */
   rest: boolean
   /** The gardening quarter. */
@@ -57,12 +57,7 @@ export const MAIN_PHASES: { id: MoonPhase; icon: string; name: string; short: st
   { id: 'full_moon', icon: '🌕', name: 'Pełnia', short: 'Pełnia' },
   { id: 'last_quarter', icon: '🌗', name: 'Ostatnia kwadra', short: 'Ost. kwadra' },
 ]
-const BETWEEN = [
-  { icon: '🌒', name: 'Przybywający sierp', short: 'Przybywa' },
-  { icon: '🌔', name: 'Przybywający garbaty', short: 'Przybywa' },
-  { icon: '🌖', name: 'Ubywający garbaty', short: 'Ubywa' },
-  { icon: '🌘', name: 'Ubywający sierp', short: 'Ubywa' },
-]
+const BETWEEN = ['Przybywający sierp', 'Przybywający garbaty', 'Ubywający garbaty', 'Ubywający sierp']
 export const REST_DAY = 'Dzień odpoczynku według kalendarza księżycowego – odłóż siew i sadzenie'
 
 const COLD_DAYS = 'Zimny ogrodnik. Według tradycji w tych dniach wracają przymrozki, więc wrażliwe rośliny lepiej osłonić.'
@@ -84,7 +79,9 @@ export function skyOf(day: string, location: Location | null, restPhases: MoonPh
   const { icon, name, when, advice } = QUARTERS[now]!
   const change = main && crossing(start, end, (time) => ((elongation(time) - now * 90 + 540) % 360) - 180)
   return {
-    phase: main ? { icon: main.icon, name: main.name, short: main.short, time: change === null ? null : clock(change, end, location) } : { ...BETWEEN[now]!, time: null },
+    phase: main
+      ? { name: main.name, main: { icon: main.icon, short: main.short, time: change === null ? null : clock(change, end, location) } }
+      : { name: BETWEEN[now]!, main: null },
     rest,
     quarter: { icon, name, about: rest ? when : `${when} ${advice}` },
     saint: ICE_SAINTS[day.slice(5)] ?? null,

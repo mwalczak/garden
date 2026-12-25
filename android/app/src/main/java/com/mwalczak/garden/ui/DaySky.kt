@@ -67,7 +67,7 @@ fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     var choosing by remember { mutableStateOf(false) }
     Column(modifier.padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${sky.phase.icon} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}", Modifier.weight(1f))
+            Text("${sky.phase.icon?.let { "$it " }.orEmpty()}${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}", Modifier.weight(1f))
             if (location != null) {
                 Text(
                     location.place, Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosing = true }.padding(vertical = 6.dp),

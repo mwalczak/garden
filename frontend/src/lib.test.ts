@@ -57,7 +57,7 @@ test.each(almanac)('the sky of $day in $location.place', ({ day, location, sun, 
   expect(apart(sunNow.set, sun.set), 'sunset').toBeLessThan(3)
   expect(apart(moonNow.rise, moon.rise), 'moonrise').toBeLessThan(3)
   expect(apart(moonNow.set, moon.set), 'moonset').toBeLessThan(3)
-  expect(apart(sky.phase.time, phase?.time ?? null), 'phase').toBeLessThan(3)
+  expect(apart(sky.phase.main?.time ?? null, phase?.time ?? null), 'phase').toBeLessThan(3)
   if (phase) expect(sky.phase.name).toBe(MAIN_PHASES.find((p) => p.id === phase.id)!.name)
 })
 
@@ -65,7 +65,8 @@ test('quarters last from the day of their phase to the day before the next', () 
   const warsaw = { place: 'Piaseczno', latitude: 52.08, longitude: 21.02, time_zone: 'Europe/Warsaw' }
   const days = ['2026-12-23', '2026-12-24', '2026-12-29', '2026-12-30', '2027-01-06', '2027-01-07'].map((d) => skyOf(d, warsaw, ['full_moon']))
   expect(days.map((d) => d.quarter.name)).toEqual(['Owoc', 'Korzeń', 'Korzeń', 'Uprawa', 'Uprawa', 'Liść'])
-  expect(days.map((d) => d.phase.icon)).toEqual(['🌔', '🌕', '🌖', '🌗', '🌘', '🌑'])
+  expect(days.map((d) => d.phase.main?.icon)).toEqual([undefined, '🌕', undefined, '🌗', undefined, '🌑'])
+  expect(days[0]!.phase.name).toBe('Przybywający garbaty')
   // A rest day gives no advice on sowing.
   expect(days.map((d) => d.rest)).toEqual([false, true, false, false, false, false])
   expect(days[1]!.quarter.about).toBe('Od pełni do ostatniej kwadry.')

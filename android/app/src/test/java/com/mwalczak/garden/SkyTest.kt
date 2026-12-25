@@ -54,7 +54,7 @@ class SkyTest {
         val days = listOf("2026-12-23", "2026-12-24", "2026-12-29", "2026-12-30", "2027-01-06", "2027-01-07")
             .map { skyOf(LocalDate.parse(it), warsaw, listOf(MoonPhase.FullMoon)) }
         assertEquals(listOf("Owoc", "Korzeń", "Korzeń", "Uprawa", "Uprawa", "Liść"), days.map { it.quarter.name })
-        assertEquals(listOf("🌔", "🌕", "🌖", "🌗", "🌘", "🌑"), days.map { it.phase.icon })
+        assertEquals(listOf(null, "🌕", null, "🌗", null, "🌑"), days.map { it.phase.icon })
         // A rest day gives no advice on sowing.
         assertEquals(listOf(false, true, false, false, false, false), days.map { it.rest })
         assertEquals("Od pełni do ostatniej kwadry.", days[1].quarter.about)

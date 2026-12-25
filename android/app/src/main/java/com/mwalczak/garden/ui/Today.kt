@@ -99,7 +99,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
         item {
             Section(today.long().replaceFirstChar { it.uppercase() }) {
                 TextButton({ showSky = !showSky }, Modifier.semantics { contentDescription = (signs.map { it.name } + sky.phase.name).joinToString() }) {
-                    Text((signs.map { it.drawable } + sky.phase.icon).joinToString(" "), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+                    Text((signs.map { it.drawable } + listOfNotNull(sky.phase.icon)).joinToString(" "), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
                 }
             }
             if (showSky) {

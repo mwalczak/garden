@@ -250,16 +250,16 @@ private fun RowScope.DayCell(
             )
             Text(signs.joinToString("") { it.drawable }, fontSize = 9.sp, lineHeight = 17.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
         }
-        Row(
+        val hidden = entries.size - SHOWN_PER_DAY
+        if (sky.phase.icon != null || hidden > 0) Row(
             Modifier.fillMaxWidth().then(if (sky.rest) Modifier.background(RestColor, RoundedCornerShape(3.dp)) else Modifier)
                 .padding(horizontal = 1.dp).clearAndSetSemantics {},
             Arrangement.SpaceBetween, Alignment.CenterVertically,
         ) {
-            val hidden = entries.size - SHOWN_PER_DAY
             // With both, the time of the phase has no room; it is shown below after touching the day.
             val time = sky.phase.time.takeIf { hidden <= 0 }
             Text(
-                "${sky.phase.icon}${time?.let { " $it" }.orEmpty()}", color = if (sky.rest) OnRestColor else Muted,
+                "${sky.phase.icon.orEmpty()}${time?.let { " $it" }.orEmpty()}", color = if (sky.rest) OnRestColor else Muted,
                 fontSize = 9.sp, lineHeight = 13.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false,
             )
             if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)

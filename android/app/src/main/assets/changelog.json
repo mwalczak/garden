@@ -68,5 +68,13 @@
       "Gdy ten sam problem wraca o podobnej porze dwa lata z rzędu, aplikacja podpowie, żeby obejrzeć roślinę wcześniej",
       "Zakładka Zdrowie pokazuje historię każdej rośliny, problemu i środka"
     ]
+  },
+  {
+    "id": 8,
+    "date": "2026-12-25",
+    "title": "Czytelniejszy kalendarz",
+    "items": [
+      "Ikona Księżyca jest tylko w dniach nowiu, pierwszej kwadry, pełni i ostatniej kwadry; w pozostałe dni nazwę fazy zobaczysz po dotknięciu dnia"
+    ]
   }
 ]
