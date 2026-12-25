@@ -11,6 +11,7 @@ use super::{
     photos::Photo,
     problems::{self, Problem},
     products::{self, Product},
+    tasks::Task,
 };
 use crate::{
     AppState,
@@ -30,6 +31,8 @@ pub struct Health {
     /// Oldest first. The checks of occurrences come with them.
     pub preventive_checks: Vec<Check>,
     pub forecasts: Vec<Forecast>,
+    /// Open tasks that remind of a check, by day.
+    pub reminders: Vec<Task>,
     /// The photos of occurrences, checks and product labels, oldest first.
     pub photos: Vec<Photo>,
 }
@@ -48,6 +51,13 @@ pub async fn get(State(state): State<AppState>, EditableGarden(garden_id): Edita
         occurrences: occurrences::load(&mut db, garden_id, OccurrenceFilter::default()).await?,
         preventive_checks: checks::load_preventive(&mut db, garden_id, CheckFilter::default()).await?,
         forecasts: forecasts::load(&mut db, garden_id, Utc::now().date_naive()).await?,
+        reminders: sqlx::query_as(
+            "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL AND (occurrence_id IS NOT NULL
+               OR problem_id IS NOT NULL) ORDER BY due_on, id",
+        )
+        .bind(garden_id)
+        .fetch_all(&mut *db)
+        .await?,
         photos: sqlx::query_as(
             "SELECT * FROM photos WHERE garden_id = $1 AND (occurrence_id IS NOT NULL OR check_id IS NOT NULL
                OR product_id IS NOT NULL) ORDER BY taken_on, created_at, id",

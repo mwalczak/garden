@@ -174,6 +174,31 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .entry.done > span { opacity: 0.65; }
 .entry.later { color: var(--muted); }
 
+.chip.health { background: #f0dcc4; color: #5e3a12; }
+.health { gap: 1.75rem; }
+.health > section { display: grid; gap: 0.75rem; }
+.section-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.health h3 { margin: 0.75rem 0 0.4rem; font: 600 1.05rem var(--display); }
+.filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.forecasts { background: var(--green-soft); border-color: var(--green); }
+.forecasts ul { display: grid; gap: 1rem; }
+.forecasts li { display: grid; gap: 0.5rem; }
+.forecasts .hint, .forecasts small { color: inherit; }
+.forecasts small, .links { display: block; }
+.forecasts .field { flex: 0 1 11rem; }
+.links a { margin-right: 0.75rem; }
+.states { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
+.state { flex: none; font-size: 0.8125rem; border-radius: 6px; padding: 0.15rem 0.5rem; background: #e9e6d8; }
+.state.good { background: var(--green-soft); }
+.state.bad { background: #f6d9cd; color: #7a2b14; }
+.entry .edit { padding-left: 0; color: var(--green); text-decoration: underline; font-size: 0.8125rem; }
+.care { white-space: pre-line; }
+.photos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.photos button { width: 5.5rem; height: 5.5rem; padding: 0; overflow: hidden; background: var(--green-soft); display: block; }
+.photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.picture { max-height: 65vh; max-width: 100%; margin: 0 auto; background: var(--green-soft); border-radius: 8px; overflow: hidden; }
+.picture img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
 .settings { gap: 2.5rem; }
 .settings section { display: grid; gap: 0.75rem; justify-items: start; }
 .settings form { width: 100%; }
@@ -213,6 +238,9 @@ dialog::backdrop { background: #1a2a1c88; }
   .tabs h1 { flex: 1 0 100%; margin: 0; padding-bottom: 0.2rem; white-space: normal; }
   .tabs a { padding-inline: 0.35rem; font-size: 0.95rem; }
   .row { flex-wrap: wrap; }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .health .entry:has(> .states) { flex-wrap: wrap; }
+  .entry > .states { flex: 1 0 100%; justify-content: flex-start; margin: -0.35rem 0 0 1.85rem; }
   .new-garden .field:first-child, .area-row .field:first-child { flex: 1 0 100%; }
   .day { min-height: 3.9rem; padding: 0.2rem; }
   .chip { padding: 0; background: none !important; font-size: 0.7rem; }

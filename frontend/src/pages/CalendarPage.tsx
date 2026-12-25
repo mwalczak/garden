@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import type { Calendar, Garden, NewTask, Task } from '../api'
+import type { Calendar, Garden, HealthEvent, NewTask, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
+import { CHECK_ICON, DIAGNOSES, EVENT_ICONS, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
@@ -18,6 +19,16 @@ interface Day {
   plantings: Calendar['plantings']
   tasks: Task[]
   upcoming: Task[]
+  health: HealthEvent[]
+}
+
+/** A reminder of a check is named by that, whatever its kind. */
+const kindOf = (task: Task) => (task.occurrence_id || task.problem_id ? { label: 'Kontrola', icon: CHECK_ICON } : TASK_KINDS[task.kind])
+
+/** E.g. "Mszyce: zabieg, Szare mydło". */
+function eventName(e: HealthEvent): string {
+  const what = e.kind === 'noticed' ? 'zauważono' : e.kind === 'treatment' ? `zabieg, ${e.treatment}` : `kontrola, ${RESULTS[e.result!].toLocaleLowerCase('pl')}`
+  return `${e.problem ?? UNKNOWN_PROBLEM}: ${what}`
 }
 
 export function CalendarPage() {
@@ -119,6 +130,16 @@ export function CalendarPage() {
                   <span>{TASK_KINDS[t.kind].label}<small>{about(t, garden)}, powtórzy się {repeatLabel(t.repeat_days!)}</small></span>
                 </li>
               ))}
+              {chosen.health.map((e, i) => (
+                <li key={i} className="entry">
+                  <span className="entry-icon">{EVENT_ICONS[e.kind]}</span>
+                  <span>
+                    {eventName(e)}
+                    <small>{plantName(garden, e.plant_id, e.species_id)}{e.kind === 'noticed' && e.problem && `, ${DIAGNOSES[e.diagnosis!].toLocaleLowerCase('pl')}`}</small>
+                  </span>
+                  <Link to={`../zdrowie?${e.occurrence_id ? `wystapienie=${e.occurrence_id}` : `roslina=${e.plant_id ?? ''}`}`} relative="path">Historia</Link>
+                </li>
+              ))}
               {chosen.plantings.map((p) => {
                 const species = garden.species.find((s) => s.id === p.species_id)
                 return (
@@ -169,11 +190,12 @@ function group(calendar: Calendar): Map<string, Day> {
   const days = new Map<string, Day>()
   const at = (date: string) => {
     let day = days.get(date)
-    if (!day) days.set(date, (day = { plantings: [], tasks: [], upcoming: [] }))
+    if (!day) days.set(date, (day = { plantings: [], tasks: [], upcoming: [], health: [] }))
     return day
   }
   for (const p of calendar.plantings) at(p.date).plantings.push(p)
   for (const t of calendar.tasks) at(t.done_on ?? t.due_on).tasks.push(t)
+  for (const e of calendar.health) at(e.date).health.push(e)
   const open = new Map([...calendar.overdue, ...calendar.tasks].map((t) => [t.id, t]))
   for (const u of calendar.upcoming) at(u.date).upcoming.push(open.get(u.task_id)!)
   return days
@@ -248,8 +270,9 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
   const items: { key: string; className: string; icon: string; text: string }[] = []
   for (const t of content?.tasks ?? []) {
     const state = t.done_on ? 'done' : t.due_on < now ? 'late' : 'open'
-    items.push({ key: t.id, className: state, icon: TASK_KINDS[t.kind].icon, text: TASK_KINDS[t.kind].label })
+    items.push({ key: t.id, className: state, icon: kindOf(t).icon, text: kindOf(t).label })
   }
+  content?.health.forEach((e, i) => items.push({ key: `health-${i}`, className: 'health', icon: EVENT_ICONS[e.kind], text: eventName(e) }))
   for (const t of content?.upcoming ?? []) {
     items.push({ key: `${t.id}-next`, className: 'later', icon: TASK_KINDS[t.kind].icon, text: TASK_KINDS[t.kind].label })
   }
@@ -296,14 +319,15 @@ function TaskRow({ task, garden, now, busy, readOnly, onToggle, onEdit }: {
   const late = !task.done_on && task.due_on < now
   const when = task.done_on ? `zrobione ${relativeDay(task.done_on, now)}` : `${late ? 'zaległe od: ' : ''}${relativeDay(task.due_on, now)}`
   const details = [about(task, garden), when, task.repeat_days && repeatLabel(task.repeat_days)]
-  const label = TASK_KINDS[task.kind].label
+  const { label, icon } = kindOf(task)
   return (
     <li className={`entry${task.done_on ? ' done' : ''}${late ? ' late' : ''}`}>
       <input type="checkbox" aria-label={`${label}: zrobione`} checked={task.done_on !== null} disabled={busy || readOnly} onChange={onToggle} />
       <span>
-        {TASK_KINDS[task.kind].icon} {label}
+        {icon} {label}
         <small>{details.filter(Boolean).join(', ')}</small>
         {task.notes && <small className="note">{task.notes}</small>}
+        {!readOnly && !task.done_on && label === 'Kontrola' && <small><Link to={`../zdrowie?zadanie=${task.id}`} relative="path">Zapisz wynik kontroli</Link></small>}
       </span>
       {!readOnly && <button className="quiet" onClick={onEdit}>Zmień</button>}
     </li>

@@ -5,6 +5,7 @@ import { GardenLayout, PublicLayout } from './garden'
 import { AgentPage } from './pages/AgentPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { GardensPage } from './pages/GardensPage'
+import { HealthPage } from './pages/HealthPage'
 import { PlanPage } from './pages/PlanPage'
 import { ReportPage } from './pages/ReportPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -68,6 +69,7 @@ function SignedInApp() {
         <Route path="/ogrod/:gardenId" element={<GardenLayout />}>
           <Route index element={<PlanPage />} />
           <Route path="kalendarz" element={<CalendarPage />} />
+          <Route path="zdrowie" element={<HealthPage />} />
           <Route path="udostepnianie" element={<SharingPage />} />
           <Route path="ustawienia" element={<SettingsPage />} />
         </Route>

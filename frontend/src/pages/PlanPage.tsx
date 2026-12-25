@@ -325,6 +325,8 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
       </Field>
       <div className="buttons">
         <button className="primary" onClick={() => setPlanning(true)}>Zaplanuj pracę</button>
+        <Link className="button" to={`zdrowie?nowe=${plant.id}`}>Dodaj szkodnika lub chorobę</Link>
+        <Link className="button" to={`zdrowie?roslina=${plant.id}`}>Historia zdrowia</Link>
         <ConfirmButton confirm="Na pewno usunąć?" onConfirm={onRemove}>Usuń z planu</ConfirmButton>
       </div>
       {planning && (

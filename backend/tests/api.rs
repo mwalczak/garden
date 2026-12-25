@@ -1301,6 +1301,8 @@ async fn problems_expected_back(db: PgPool) {
     assert_eq!(app.get(&at("forecasts"), &ola).await, json!([]));
     assert_eq!(app.get(&at("tasks"), &ola).await.as_array().unwrap().len(), 1);
 
+    assert_eq!(app.get(&at("health"), &ola).await["reminders"][0]["id"], task["id"]);
+
     // The check found nothing.
     let check = json!({ "plant_id": rose, "problem_id": aphids, "checked_on": day.to_string(), "result": "no_symptoms",
         "task_id": task["id"] });

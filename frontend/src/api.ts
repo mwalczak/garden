@@ -56,6 +56,10 @@ export interface NewTask {
   due_on: string
   done_on: string | null
   repeat_days: number | null
+  /** A reminder to check how this occurrence is going. */
+  occurrence_id?: string | null
+  /** A reminder of a preventive check of the plant. */
+  problem_id?: string | null
 }
 export interface Task extends NewTask { id: string }
 export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }
@@ -64,6 +68,108 @@ export interface Calendar {
   tasks: Task[]
   overdue: Task[]
   upcoming: { date: string; task_id: string }[]
+  health: HealthEvent[]
+}
+
+export type ProblemKind = 'pest' | 'disease' | 'other'
+export type Diagnosis = 'undetermined' | 'suspected' | 'confirmed'
+export type Severity = 'mild' | 'moderate' | 'severe'
+export type CheckResult = 'improved' | 'unchanged' | 'worse' | 'resolved' | 'no_symptoms' | 'symptoms'
+export interface NewProduct {
+  name: string
+  active_substance: string | null
+  purpose: string | null
+  amount: number | null
+  unit: string | null
+  expires_on: string | null
+  used_up_on: string | null
+  notes: string | null
+}
+export interface Product extends NewProduct { id: string }
+export interface NewProblem { name: string; kind: ProblemKind; notes: string | null }
+export interface Problem extends NewProblem { id: string }
+export interface NewTreatment {
+  occurrence_id: string
+  done_on: string
+  method: string | null
+  product_id: string | null
+  dose: string | null
+  notes: string | null
+}
+export interface Treatment extends NewTreatment { id: string }
+export interface CheckFindings { checked_on: string; result: CheckResult; severity: Severity | null; notes: string | null }
+/** Of an occurrence, or a preventive one of a plant for a problem of past seasons. */
+export interface NewCheck extends CheckFindings {
+  occurrence_id?: string | null
+  plant_id?: string | null
+  problem_id?: string | null
+  task_id?: string | null
+}
+export interface Check extends CheckFindings {
+  id: string
+  occurrence_id: string | null
+  species_id: string | null
+  plant_id: string | null
+  problem_id: string | null
+}
+export interface NewOccurrence {
+  plant_id: string
+  problem_id: string | null
+  diagnosis: Diagnosis
+  noticed_on: string
+  symptoms: string | null
+  severity: Severity | null
+}
+/** A problem seen on one plant. `plant_id` is null once the plant is off the plan. */
+export interface Occurrence extends Omit<NewOccurrence, 'plant_id'> {
+  id: string
+  species_id: string
+  plant_id: string | null
+  resolved_on: string | null
+  treatments: Treatment[]
+  checks: Check[]
+}
+/** A proposal to look at a plant before a problem of past seasons is back. */
+export interface Forecast {
+  plant_id: string
+  problem_id: string
+  season: number
+  expected_on: string
+  check_on: string
+  based_on: { occurrence_id: string; noticed_on: string }[]
+}
+export interface Photo {
+  id: string
+  species_id: string | null
+  plant_id: string | null
+  occurrence_id: string | null
+  check_id: string | null
+  product_id: string | null
+  taken_on: string
+  notes: string | null
+  width: number
+  height: number
+}
+export interface Health {
+  products: Product[]
+  problems: Problem[]
+  occurrences: Occurrence[]
+  preventive_checks: Check[]
+  forecasts: Forecast[]
+  reminders: Task[]
+  photos: Photo[]
+}
+export interface HealthEvent {
+  date: string
+  kind: 'noticed' | 'treatment' | 'check'
+  occurrence_id: string | null
+  species_id: string
+  plant_id: string | null
+  problem_id: string | null
+  problem: string | null
+  diagnosis: Diagnosis | null
+  treatment: string | null
+  result: CheckResult | null
 }
 
 export const API_URL: string = import.meta.env.VITE_API_URL
@@ -105,6 +211,11 @@ export const session = {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await request(method, path, body)
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+async function request(method: string, path: string, body?: unknown): Promise<Response> {
   const token = localStorage.getItem(TOKEN_KEY)
   const headers: Record<string, string> = {}
   if (token) headers.authorization = `Bearer ${token}`
@@ -117,7 +228,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new ApiError(0, 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.')
   }
-  if (response.ok) return (response.status === 204 ? undefined : await response.json()) as T
+  if (response.ok) return response
   if (response.status === 401 && token) {
     session.clear()
     onSignedOut()
@@ -134,6 +245,9 @@ const CONFLICTS: [string, string][] = [
   ['outside the new size', 'Część roślin znalazłaby się poza nowym wymiarem. Najpierw je przesuń.'],
   ['plants of this species', 'Ta roślina jest na planie, więc nie można jej usunąć z listy.'],
   ['photos of this species', 'Ta roślina ma zdjęcia, więc nie można jej usunąć z listy.'],
+  ['history of pests', 'Ta roślina ma historię szkodników lub chorób, więc nie można jej usunąć z listy.'],
+  ['used in a treatment', 'Ten środek jest w historii zabiegów. Zamiast usuwać, oznacz go jako zużyty.'],
+  ['in the history of a plant', 'Ten problem jest w historii roślin, więc nie można go usunąć z listy.'],
   ['already done', 'Ta praca jest już oznaczona jako zrobiona.'],
   ['another Google account', 'Ten adres e-mail należy już do innego konta Google.'],
   ['at most', 'Osiągnięto limit. Usuń coś, żeby dodać następne.'],
@@ -224,6 +338,35 @@ export const api = {
       completeTask: (id: string, doneOn: string) => call<unknown>('POST', `${base}/tasks/${id}/complete`, { done_on: doneOn }),
       reopenTask: (id: string) => call<Task>('POST', `${base}/tasks/${id}/reopen`),
       deleteTask: (id: string) => call<void>('DELETE', `${base}/tasks/${id}`),
+      health: () => call<Health>('GET', `${base}/health`),
+      createProduct: (body: NewProduct) => call<Product>('POST', `${base}/products`, body),
+      updateProduct: (id: string, body: Partial<NewProduct>) => call<Product>('PATCH', `${base}/products/${id}`, body),
+      deleteProduct: (id: string) => call<void>('DELETE', `${base}/products/${id}`),
+      createProblem: (body: NewProblem) => call<Problem>('POST', `${base}/problems`, body),
+      updateProblem: (id: string, body: NewProblem) => call<Problem>('PATCH', `${base}/problems/${id}`, body),
+      deleteProblem: (id: string) => call<void>('DELETE', `${base}/problems/${id}`),
+      createOccurrence: (body: NewOccurrence) => call<Occurrence>('POST', `${base}/occurrences`, body),
+      updateOccurrence: (id: string, body: Partial<NewOccurrence>) => call<Occurrence>('PATCH', `${base}/occurrences/${id}`, body),
+      deleteOccurrence: (id: string) => call<void>('DELETE', `${base}/occurrences/${id}`),
+      createTreatment: (body: NewTreatment) => call<Treatment>('POST', `${base}/treatments`, body),
+      updateTreatment: (id: string, body: Omit<NewTreatment, 'occurrence_id'>) => call<Treatment>('PATCH', `${base}/treatments/${id}`, body),
+      deleteTreatment: (id: string) => call<void>('DELETE', `${base}/treatments/${id}`),
+      createCheck: (body: NewCheck) => call<Check>('POST', `${base}/checks`, body),
+      updateCheck: (id: string, body: CheckFindings) => call<Check>('PATCH', `${base}/checks/${id}`, body),
+      deleteCheck: (id: string) => call<void>('DELETE', `${base}/checks/${id}`),
+      acceptForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season' | 'check_on'>) => call<Task>('POST', `${base}/forecasts/accept`, f),
+      rejectForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season'>) => call<void>('POST', `${base}/forecasts/reject`, f),
+      /** `shows` says what is in the photo, e.g. `{ check_id }`. */
+      addPhoto: (file: File, takenOn: string, shows: Partial<Pick<Photo, 'occurrence_id' | 'check_id' | 'product_id'>>) => {
+        const form = new FormData()
+        for (const [name, id] of Object.entries(shows)) if (id) form.append(name, id)
+        form.append('taken_on', takenOn)
+        form.append('file', file, file.name)
+        return call<Photo>('POST', `${base}/photos`, form)
+      },
+      picture: async (id: string, size: 'small' | 'full') =>
+        (await request('GET', `${base}/photos/${id}/image?size=${size}`)).blob(),
+      deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),
     }
   },
 }

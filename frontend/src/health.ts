@@ -1,0 +1,95 @@
+import type { Check, CheckResult, Diagnosis, Garden, Health, HealthEvent, Occurrence, ProblemKind, Product, Severity, Treatment } from './api'
+import { addDays } from './dates'
+import { count } from './labels'
+
+export const PROBLEM_KINDS: Record<ProblemKind, string> = { pest: 'Szkodnik', disease: 'Choroba', other: 'Inny problem' }
+export const DIAGNOSES: Record<Diagnosis, string> = { undetermined: 'Nieustalone', suspected: 'Podejrzenie', confirmed: 'Potwierdzone' }
+export const SEVERITIES: Record<Severity, string> = { mild: 'Słabe', moderate: 'Średnie', severe: 'Silne' }
+export const RESULTS: Record<CheckResult, string> = {
+  improved: 'Poprawa',
+  unchanged: 'Bez zmian',
+  worse: 'Pogorszenie',
+  resolved: 'Problem ustąpił',
+  no_symptoms: 'Bez objawów',
+  symptoms: 'Są objawy',
+}
+export const OCCURRENCE_RESULTS = ['improved', 'unchanged', 'worse', 'resolved'] as const
+export const PREVENTIVE_RESULTS = ['no_symptoms', 'symptoms'] as const
+export const PROBLEM_ICONS: Record<ProblemKind, string> = { pest: '🐛', disease: '🍂', other: '❔' }
+export const problemIcon = (health: Health, id: string | null) => PROBLEM_ICONS[health.problems.find((p) => p.id === id)?.kind ?? 'other']
+export const UNKNOWN_PROBLEM = 'Nieustalony problem'
+export const CHECK_ICON = '🔎'
+export const EVENT_ICONS: Record<HealthEvent['kind'], string> = { noticed: '🐛', treatment: '🧴', check: CHECK_ICON }
+
+export const isExpired = (p: Product, now: string) => p.expires_on !== null && p.expires_on < now
+export const isAvailable = (p: Product, now: string) => p.used_up_on === null && !isExpired(p, now)
+export const amountOf = (p: Product) =>
+  p.amount === null ? null : [p.amount.toLocaleString('pl'), p.unit].filter(Boolean).join(' ')
+
+export function speciesName(garden: Garden, id: string | null | undefined): string {
+  const species = garden.species.find((s) => s.id === id)
+  return species ? `${species.emoji} ${species.name}` : 'Roślina'
+}
+
+/** Tells a plant from others of its species by where it stands, e.g. "🌹 Róża, Przód (2,5 m od lewej, 1 m od góry)". */
+export function plantName(garden: Garden, id: string | null, speciesId?: string): string {
+  const plant = garden.plants.find((p) => p.id === id)
+  if (!plant) return `${speciesName(garden, speciesId)}, już nie na planie`
+  const name = speciesName(garden, plant.species_id)
+  const same = garden.plants.filter((p) => p.species_id === plant.species_id)
+  if (same.length === 1) return name
+  const area = garden.areas.find((a) => a.id === plant.area_id)?.name ?? ''
+  if (same.filter((p) => p.area_id === plant.area_id).length === 1) return `${name}, ${area}`
+  const metres = (n: number) => n.toLocaleString('pl', { maximumFractionDigits: 1 })
+  return `${name}, ${area} (${metres(plant.x)} m od lewej, ${metres(plant.y)} m od góry)`
+}
+
+export const problemName = (health: Health, id: string | null) =>
+  health.problems.find((p) => p.id === id)?.name ?? UNKNOWN_PROBLEM
+
+/** What was done, in a few words. */
+export const treatmentName = (health: Health, t: Treatment) =>
+  health.products.find((p) => p.id === t.product_id)?.name ?? t.method ?? ''
+
+export interface HistoryFilter { plant?: string | null; problem?: string | null; product?: string | null; year?: string | null }
+export type HistoryRecord = { date: string; occurrence: Occurrence; check?: undefined } | { date: string; check: Check; occurrence?: undefined }
+
+/** The history, newest first: occurrences, and preventive checks between them. */
+export function history(health: Health, { plant, problem, product, year }: HistoryFilter): HistoryRecord[] {
+  const fits = (r: { plant_id: string | null; problem_id: string | null }, date: string) =>
+    (!plant || r.plant_id === plant) && (!problem || r.problem_id === problem) && (!year || date.startsWith(year))
+  const occurrences = health.occurrences
+    .filter((o) => fits(o, o.noticed_on) && (!product || o.treatments.some((t) => t.product_id === product)))
+    .map((occurrence) => ({ date: occurrence.noticed_on, occurrence }))
+  const checks = product ? [] : health.preventive_checks
+    .filter((c) => fits(c, c.checked_on))
+    .map((check) => ({ date: check.checked_on, check }))
+  return [...occurrences, ...checks].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** `null` when nobody said how it ended: a problem not looked at for half a year isn't "still there". */
+export function state(o: Occurrence, now: string): 'resolved' | 'open' | null {
+  if (o.resolved_on) return 'resolved'
+  const last = [o.noticed_on, o.treatments.at(-1)?.done_on ?? '', o.checks.at(-1)?.checked_on ?? ''].sort().at(-1)!
+  return last >= addDays(now, -180) ? 'open' : null
+}
+
+/** How it went so far, e.g. "2 zabiegi, poprawa". */
+export function summary(o: Occurrence): string {
+  const last = o.checks.at(-1)
+  return [
+    o.treatments.length > 0 ? count(o.treatments.length, 'zabieg', 'zabiegi', 'zabiegów') : 'bez zabiegów',
+    last && RESULTS[last.result].toLocaleLowerCase('pl'),
+  ].filter(Boolean).join(', ')
+}
+
+export type Step =
+  | { kind: 'treatment'; date: string; treatment: Treatment }
+  | { kind: 'check'; date: string; check: Check }
+
+/** Treatments and checks of an occurrence in the order they were done. */
+export function steps(o: Occurrence): Step[] {
+  const treatments = o.treatments.map((treatment): Step => ({ kind: 'treatment', date: treatment.done_on, treatment }))
+  const checks = o.checks.map((check): Step => ({ kind: 'check', date: check.checked_on, check }))
+  return [...treatments, ...checks].sort((a, b) => a.date.localeCompare(b.date))
+}
