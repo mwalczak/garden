@@ -23,6 +23,9 @@ to scale and keep track of what was planted and what needs doing.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats.
+- **Moon quarter**: the calendar marks each day with the kind of plants its quarter traditionally favours (leaf, fruit,
+  root, or no sowing), and 12–15 May with the "ice saints". The apps work it out themselves, by the local date; it is
+  never stored and makes no tasks.
 - **Photo**: a picture of one plant, or of a species in general, with the day it was taken, so growth can be followed over
   the years. The API turns it upright, scales it down to 2560 px, adds a thumbnail and drops the metadata (such as the
   location). When its plant is removed, the photo stays with the species.
