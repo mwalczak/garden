@@ -39,8 +39,8 @@ import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.repeatLabel
 import java.time.LocalDate
 
-/** Work being changed, or new work, about `subject` when there is one. */
-data class TaskEdit(val task: Task?, val subject: Subject?)
+/** Work being changed, or new work, about `subject` and for `day` when there are any. */
+data class TaskEdit(val task: Task?, val subject: Subject?, val day: LocalDate? = null)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -48,7 +48,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     val ui = LocalUi.current
     val task = edit.task
     var kind by remember { mutableStateOf(task?.kind ?: TaskKind.Watering) }
-    var due by remember { mutableStateOf(task?.dueOn ?: LocalDate.now()) }
+    var due by remember { mutableStateOf(task?.dueOn ?: edit.day ?: LocalDate.now()) }
     var repeat by remember { mutableStateOf(task?.repeatDays) }
     var notes by remember { mutableStateOf(task?.notes.orEmpty()) }
     var subject by remember { mutableStateOf(edit.subject) }

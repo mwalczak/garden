@@ -1,0 +1,73 @@
+package com.mwalczak.garden.data
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+
+// The calendar, worked out on the phone as the API does it, so that it also works without a signal.
+
+private val monthAndYear = DateTimeFormatter.ofPattern("LLLL yyyy", POLISH)
+fun YearMonth.title(): String = format(monthAndYear).replaceFirstChar { it.uppercase() }
+
+/** The days shown for a month: whole weeks, from Monday. */
+fun YearMonth.grid(): List<LocalDate> {
+    val first = atDay(1).let { it.minusDays(it.dayOfWeek.value - 1L) }
+    val last = atEndOfMonth().let { it.plusDays(7L - it.dayOfWeek.value) }
+    return (0..ChronoUnit.DAYS.between(first, last)).map(first::plusDays)
+}
+
+sealed interface Entry {
+    val day: LocalDate
+
+    /** A task on the day it was done, or is due. */
+    data class Work(override val day: LocalDate, val task: Task) : Entry
+    /** A later repeat of an open task, if each is done on its day. */
+    data class Repeat(override val day: LocalDate, val task: Task) : Entry
+    /** Plants of one species planted on a day. */
+    data class Planting(override val day: LocalDate, val species: Species, val plants: List<Plant>) : Entry
+}
+
+val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn == null
+
+/** What happens in a range of dates, day by day: on each day first what is to be done. */
+fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
+    val work = tasks.map { Entry.Work(it.doneOn ?: it.dueOn, it) }.filter { it.day in from..to }
+    val repeats = tasks.filter { it.doneOn == null }.flatMap { task -> task.repeats(maxOf(from, today), to).map { Entry.Repeat(it, task) } }
+    val plantings = garden.plants.filter { it.plantedOn != null && it.plantedOn in from..to }
+        .groupBy { it.plantedOn!! to it.speciesId }
+        .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
+        .sortedWith { a, b -> byName.compare(a.species, b.species) }
+    val (open, done) = work.partition { it.open }
+    return (open + repeats + plantings + done).sortedBy { it.day }
+}
+
+/** The repeats of an open task that fall in the range, without the task itself. */
+private fun Task.repeats(from: LocalDate, to: LocalDate): List<LocalDate> {
+    val every = repeatDays?.takeIf { it > 0 }?.toLong() ?: return emptyList()
+    val before = ChronoUnit.DAYS.between(dueOn, from).coerceAtLeast(0)
+    val first = ((before + every - 1) / every).coerceAtLeast(1)
+    return generateSequence(dueOn.plusDays(first * every)) { it.plusDays(every) }.takeWhile { it <= to }.toList()
+}
+
+/** Splits notes like "Zimna Zośka. Sprawdź prognozę." after what they are about. */
+private val firstPhrase = Regex("""^(.+?)(?:\s+[–—-]\s+|[.:;!?]\s+|\s*\n\s*|[.:;]?$)""")
+
+/** A task's name and the rest of its notes. Work of kind "other" says nothing by itself, so its notes name it. */
+fun Task.heading(): Pair<String, String?> {
+    val phrase = if (kind == TaskKind.Other) notes?.let { firstPhrase.find(it) } else null
+    return if (phrase == null) kind.label to notes else phrase.groupValues[1] to notes!!.drop(phrase.value.length).replaceFirstChar { it.uppercase(POLISH) }.ifBlank { null }
+}
+
+/** The few words that fit in a day of the calendar, e.g. "💧 Pomidor". */
+fun Snapshot.brief(entry: Entry): String = when (entry) {
+    is Entry.Planting -> "${entry.species.emoji} ${entry.species.name}"
+    is Entry.Work -> brief(entry.task)
+    is Entry.Repeat -> brief(entry.task)
+}
+
+private fun Snapshot.brief(task: Task): String {
+    val about = subjectOf(task)?.name ?: task.notes?.let { firstPhrase.find(it) }?.groupValues?.get(1) ?: area(task.areaId)?.name ?: task.kind.label
+    // The icon of "other" would only take the place of words.
+    return if (task.kind == TaskKind.Other) about else "${task.kind.icon} $about"
+}

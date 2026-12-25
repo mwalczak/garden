@@ -36,7 +36,9 @@ import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.User
 import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.data.title
 import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.LocalUi
 import com.mwalczak.garden.ui.Nav
@@ -59,6 +61,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Answers like the API, from the sample garden. */
@@ -175,6 +178,26 @@ class ScreensTest {
         tap("Praca")
         await("Zaplanuj pracę")
         picture("task", "Zaplanuj pracę")
+    }
+
+    @Test
+    fun `work in the calendar`() {
+        await("Podlewanie")
+        tap("Kalendarz")
+        await(YearMonth.now().title())
+        tapIcon(LocalDate.now().long())
+        await("Cały miesiąc")
+        screen.onNodeWithText("Przycinanie", substring = true).assertIsDisplayed()
+        picture("calendar")
+        tapIcon("Oznacz jako zrobione: Przycinanie")
+        await("zrobione dzisiaj")
+        assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
+        tapIcon("Następny miesiąc")
+        await(YearMonth.now().plusMonths(1).title())
+        // The choice is remembered.
+        assertTrue((screen.activity.application as GardenApp).session.calendar)
+        tap("Lista")
+        await("O tej porze")
     }
 
     @Test

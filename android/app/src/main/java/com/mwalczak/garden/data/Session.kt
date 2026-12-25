@@ -20,6 +20,11 @@ class Session(context: Context) {
         get() = store.getString("garden", null)
         set(value) = store.edit { putString("garden", value) }
 
+    /** Work is shown as a calendar rather than a list. */
+    var calendar: Boolean
+        get() = store.getBoolean("calendar", false)
+        set(value) = store.edit { putBoolean("calendar", value) }
+
     fun start(token: String, user: User) {
         // Someone else's last garden is not theirs.
         val same = store.getString("last_user", null) == user.id

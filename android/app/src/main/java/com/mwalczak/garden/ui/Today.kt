@@ -18,6 +18,9 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,8 +38,8 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.agenda
+import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.long
-import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
@@ -47,24 +50,50 @@ import java.time.LocalDate
 @Composable
 fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = LocalDate.now()) {
     val ui = LocalUi.current
+    var calendar by remember { mutableStateOf(ui.app.session.calendar) }
+    var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var editing by remember { mutableStateOf<TaskEdit?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            SingleChoiceSegmentedButtonRow(Modifier.weight(1f, fill = false)) {
+                for ((i, label) in listOf("Lista", "Kalendarz").withIndex()) {
+                    val shown = calendar == (i == 1)
+                    SegmentedButton(
+                        shown, { calendar = i == 1; ui.app.session.calendar = calendar }, SegmentedButtonDefaults.itemShape(i, 2),
+                        colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
+                    ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+            }
+            TextButton({ editing = TaskEdit(null, null, day.takeIf { calendar }) }) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
+                Text("Praca", Modifier.padding(start = 4.dp), softWrap = false)
+            }
+        }
+        if (calendar) {
+            CalendarView(snapshot, today, day, { day = it }) { editing = TaskEdit(it, null) }
+        } else {
+            AgendaList(snapshot, photos, today) { editing = TaskEdit(it, null) }
+        }
+    }
+    editing?.let { TaskSheet(snapshot, it) { editing = null } }
+}
+
+@Composable
+private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, onEdit: (Task) -> Unit) {
+    val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
-    var editing by remember { mutableStateOf<TaskEdit?>(null) }
     var showLater by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
         item {
-            Section(today.long().replaceFirstChar { it.uppercase() }) {
-                TextButton({ editing = TaskEdit(null, null) }) {
-                    Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
-                    Text("Praca", Modifier.padding(start = 4.dp))
-                }
-            }
+            Section(today.long().replaceFirstChar { it.uppercase() })
         }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
             item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }
         }
-        tasks(snapshot, plan.overdue + plan.today) { editing = TaskEdit(it, null) }
+        tasks(snapshot, plan.overdue + plan.today, onEdit)
         if (earlier.isNotEmpty()) {
             item {
                 Section("O tej porze")
@@ -86,14 +115,13 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
         }
         if (plan.soon.isNotEmpty()) {
             item { Section("Najbliższe dwa tygodnie") }
-            tasks(snapshot, plan.soon) { editing = TaskEdit(it, null) }
+            tasks(snapshot, plan.soon, onEdit)
         }
         if (plan.later.isNotEmpty()) {
             item { TextButton({ showLater = !showLater }) { Text(if (showLater) "Ukryj późniejsze" else "Późniejsze (${plan.later.size})") } }
-            if (showLater) tasks(snapshot, plan.later) { editing = TaskEdit(it, null) }
+            if (showLater) tasks(snapshot, plan.later, onEdit)
         }
     }
-    editing?.let { TaskSheet(snapshot, it) { editing = null } }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.tasks(snapshot: Snapshot, tasks: List<Task>, onEdit: (Task) -> Unit) =
@@ -101,7 +129,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tasks(snapshot: Snaps
 
 /** Open work: the circle marks it done, the rest opens it. */
 @Composable
-fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, onEdit: () -> Unit) {
+fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, onEdit: () -> Unit) {
     val ui = LocalUi.current
     val today = LocalDate.now()
     Row(modifier.fillMaxWidth().clickable(onClick = onEdit).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,8 +142,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
             enabled = !ui.busy,
         ) { Icon(Icons.Rounded.RadioButtonUnchecked, "Oznacz jako zrobione: ${task.kind.label}", Modifier.size(28.dp), tint = Green) }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            val place = if (showPlace) snapshot.placeOf(task)?.let { " · $it" }.orEmpty() else ""
-            Text("${task.kind.icon} ${task.kind.label}$place", style = MaterialTheme.typography.titleMedium)
+            Text(snapshot.name(task, showPlace), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val late = task.dueOn < today
                 Text(
@@ -124,7 +151,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
                 )
                 task.repeatDays?.let { Text("· ${repeatLabel(it)}", color = Muted, style = MaterialTheme.typography.bodyMedium) }
             }
-            task.notes?.let { Text(it, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
+            task.heading().second?.let { Text(it, color = Muted, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

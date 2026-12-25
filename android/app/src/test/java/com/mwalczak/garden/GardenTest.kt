@@ -2,12 +2,14 @@ package com.mwalczak.garden
 
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.ShownPhoto
+import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Strip
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
@@ -15,8 +17,12 @@ import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.Zone
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.agenda
+import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.byYear
 import com.mwalczak.garden.data.concerns
+import com.mwalczak.garden.data.entries
+import com.mwalczak.garden.data.grid
+import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.shownPhotos
@@ -24,6 +30,7 @@ import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.strips
 import com.mwalczak.garden.data.thisTimeInEarlierYears
+import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.yearsAgo
 import com.mwalczak.garden.ui.plantAt
 import com.mwalczak.garden.update.Release
@@ -35,6 +42,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 
 class GardenTest {
     private fun day(text: String) = LocalDate.parse(text)
@@ -86,6 +94,54 @@ class GardenTest {
         assertEquals(1, plan.soon.size)
         assertTrue(Task("t", TaskKind.Pruning, speciesId = "s1", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
         assertFalse(Task("t", TaskKind.Pruning, plantId = "p2", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
+    }
+
+    @Test
+    fun `calendar of done, planned, repeated and planted`() {
+        val may = YearMonth.of(2027, 5).grid()
+        assertEquals(listOf(day("2027-04-26"), day("2027-06-06")), listOf(may.first(), may.last()))
+        assertEquals(42, may.size)
+        assertEquals(28, YearMonth.of(2027, 2).grid().size)
+        assertEquals("Maj 2027", YearMonth.of(2027, 5).title())
+
+        val garden = SAMPLE.garden.copy(plants = listOf("a", "b").map { Plant(it, "front", "lavender-s", 1.0, 1.0, 1.0, day("2027-05-04")) })
+        val snapshot = Snapshot(
+            garden,
+            listOf(
+                Task("late", TaskKind.Watering, dueOn = day("2027-04-29"), repeatDays = 3),
+                Task("done", TaskKind.Pruning, dueOn = day("2027-04-01"), doneOn = day("2027-05-05")),
+                Task("once", TaskKind.Weeding, dueOn = day("2027-05-05")),
+            ),
+            emptyList(),
+        )
+        val entries = snapshot.entries(day("2027-05-01"), day("2027-05-12"), today = day("2027-05-04"))
+        // On each day what is to be done comes first. The repeat on 2 May is left out: that day has passed.
+        assertEquals(
+            listOf("4 planted 2", "5 once", "5 repeat late", "5 done", "8 repeat late", "11 repeat late"),
+            entries.map {
+                "${it.day.dayOfMonth} " + when (it) {
+                    is Entry.Work -> it.task.id
+                    is Entry.Repeat -> "repeat ${it.task.id}"
+                    is Entry.Planting -> "planted ${it.plants.size}"
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `notes name other work`() {
+        fun task(notes: String?, kind: TaskKind = TaskKind.Other) = Task("t", kind, notes, dueOn = day("2027-05-05"))
+        assertEquals("Kwadra liścia" to "Od nowiu (15.01). Np. sałata.", task("Kwadra liścia – od nowiu (15.01). Np. sałata.").heading())
+        assertEquals("Zimna Zośka" to "Sprawdź prognozę.", task("Zimna Zośka. Sprawdź prognozę.").heading())
+        assertEquals("Naprawić płot" to null, task("Naprawić płot.").heading())
+        assertEquals("Płot" to "Od ulicy", task("Płot\nod ulicy").heading())
+        assertEquals("Inne" to null, task(null).heading())
+        assertEquals("Siew" to "Pomidory – w domu", task("Pomidory – w domu", TaskKind.Sowing).heading())
+        fun brief(task: Task) = SAMPLE.brief(Entry.Work(task.dueOn, task))
+        assertEquals("🌰 Pomidory", brief(task("Pomidory – w domu", TaskKind.Sowing)))
+        assertEquals("Zimna Zośka", brief(task("Zimna Zośka. Sprawdź prognozę.")))
+        assertEquals("💧 Pomidor", brief(SAMPLE.tasks[0]))
+        assertEquals("🌿 Przed domem", brief(SAMPLE.tasks[2]))
     }
 
     @Test

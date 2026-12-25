@@ -64,8 +64,9 @@ cd android                                     # needs the Android SDK and JDK 2
 
 ## Android app
 
-The phone is for the garden itself: what to do today, taking photos and looking things up. Painting zones and arranging
-areas stay in the web app. Wide areas are shown upright, and a plant is placed by moving the plan under a fixed mark.
+The phone is for the garden itself: what to do today, taking photos and looking things up. Work is shown as a
+list or as a calendar, which has the month's work, coming repeats and plantings. Painting zones and arranging areas stay
+in the web app. Wide areas are shown upright, and a plant is placed by moving the plan under a fixed mark.
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 
