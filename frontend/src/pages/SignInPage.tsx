@@ -45,7 +45,7 @@ export function SignInPage({ onSignIn }: { onSignIn: (user: User) => void }) {
         client_id: google_client_id,
         callback: ({ credential }) => api.signIn(credential).then(onSignIn, (e: Error) => toast(e.message)),
       })
-      google.renderButton(button.current, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 280 })
+      google.renderButton(button.current, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 280, locale: 'pl' })
     }
     show().catch((e: Error) => active && setProblem(e.message))
     return () => {

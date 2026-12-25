@@ -143,5 +143,7 @@ jobs:
              kubectl apply -f - &&
                kubectl -n garden rollout status statefulset/postgres --timeout=180s &&
                kubectl -n garden rollout status deployment/api --timeout=180s &&
-               kubectl -n garden rollout status deployment/web --timeout=120s' \
+               kubectl -n garden rollout status deployment/web --timeout=120s &&
+               kubectl -n garden exec statefulset/postgres -- \
+                 psql -U garden -tAc "SELECT '"'"'Starting data loaded: '"'"' || count(*) FROM seeds"' \
             < rendered.yaml
