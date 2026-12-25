@@ -76,6 +76,16 @@ stored in the file. They are saved on the phone first and sent when there is a c
 Pushes to `main` that change `android/` run the **Android** workflow, which tests the app, starts it on an emulator and publishes it as a GitHub
 release. The app looks there for newer builds and offers to install them.
 
+After an update, the app shows **what is new** since the last version its user saw (not after a fresh install); the menu's
+*Co nowego* lists everything. The log is [`changelog.json`](android/app/src/main/assets/changelog.json). Every push that
+changes something for the app's users adds an entry to it, in the same commit:
+
+- at the end of the file, with the next `id` (never change the `id` of an entry that was released: phones remember the
+  last one shown) and today's date;
+- in Polish, in the user's words: what they can do now and where to find it, not how it was done.
+
+A push that users would not notice (a refactoring, a test) needs no entry, and its update then shows nothing.
+
 The signing key is made on the first run and kept on the server, in the secret `garden-android-signing` (namespace
 `garden`). **Back it up**: with another key, updates don't install until the app is removed. Google signs people in only
 to an app it knows, so the Google Cloud project that has the web client also needs an OAuth client of type *Android*

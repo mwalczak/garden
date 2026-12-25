@@ -280,6 +280,23 @@ class ScreensTest {
     }
 
     @Test
+    fun `an update says what is new, once`() {
+        await("Podlewanie")
+        screen.activity.getSharedPreferences("news", Context.MODE_PRIVATE).edit().putInt("seen", 1).commit()
+        screen.activityRule.scenario.recreate()
+        await("Po aktualizacji aplikacja pokazuje")
+        picture("news", "Co nowego")
+        tap("OK")
+        screen.activityRule.scenario.recreate()
+        await("Podlewanie")
+        screen.onAllNodesWithText("Co nowego").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        tapIcon("Menu")
+        tap("Co nowego")
+        await("Pierwsza wersja")
+        picture("news-all", "Pierwsza wersja")
+    }
+
+    @Test
     fun `signing in`() {
         await("Podlewanie")
         screen.runOnUiThread { (screen.activity.application as GardenApp).session.end() }

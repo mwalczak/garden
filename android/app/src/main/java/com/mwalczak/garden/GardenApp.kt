@@ -13,6 +13,7 @@ import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.Session
 import com.mwalczak.garden.data.UploadWorker
 import com.mwalczak.garden.data.Uploads
+import com.mwalczak.garden.update.News
 import com.mwalczak.garden.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     lateinit var gardens: GardenStore private set
     lateinit var uploads: Uploads private set
     lateinit var updater: Updater private set
+    lateinit var news: News private set
 
     override fun onCreate() {
         super.onCreate()
@@ -42,6 +44,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         gardens = GardenStore(filesDir, api)
         uploads = Uploads(File(filesDir, "uploads"), api::createPhoto) { waiting, photo -> gardens.photoSent(waiting.gardenId, photo) }
         updater = Updater(this, http, scope)
+        news = News(this)
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp) }
     }
 

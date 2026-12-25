@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "date": "2026-12-25",
+    "title": "Pierwsza wersja",
+    "items": [
+      "Prace na dziś i najbliższe dni, rośliny i plan ogrodu w telefonie",
+      "Zdjęcia roślin z datą, żeby porównywać, jak rosną przez lata",
+      "Zdjęcia zrobione bez zasięgu wyślą się same później",
+      "Aplikacja sama proponuje nowe wersje"
+    ]
+  },
+  {
+    "id": 2,
+    "date": "2026-12-25",
+    "title": "Kalendarz prac",
+    "items": [
+      "Dziś → Kalendarz pokazuje cały miesiąc: prace do zrobienia i zrobione, powtórzenia i posadzone rośliny",
+      "Dotknij dnia, żeby zobaczyć tylko jego prace",
+      "Prace „Inne” mają w nazwie swoją notatkę, więc łatwiej je odróżnić"
+    ]
+  },
+  {
+    "id": 3,
+    "date": "2026-12-25",
+    "title": "Nowości po aktualizacji",
+    "items": [
+      "Po aktualizacji aplikacja pokazuje, co się zmieniło",
+      "Wszystkie zmiany znajdziesz w menu ⋮ → Co nowego"
+    ]
+  }
+]

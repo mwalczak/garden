@@ -86,6 +86,7 @@ fun Root(app: GardenApp) {
             }
         }
     }
+    NewsAfterUpdate(app.news)
 }
 
 @Composable
@@ -247,6 +248,7 @@ private fun MainMenu() {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var news by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
@@ -254,6 +256,7 @@ private fun MainMenu() {
             DropdownMenuItem({ Text("Moje ogrody") }, item { ui.nav.open(Screen.Gardens) })
             DropdownMenuItem({ Text("Otwórz w przeglądarce") }, item { browse(context, BuildConfig.WEB_URL) })
             DropdownMenuItem({ Text("Zgłoś błąd lub pomysł") }, item { browse(context, "${BuildConfig.WEB_URL}/zglos?platform=android") })
+            DropdownMenuItem({ Text("Co nowego") }, item { news = true })
             DropdownMenuItem({ Text("Wyloguj") }, item { leaving = true })
             HorizontalDivider()
             Text(
@@ -262,6 +265,7 @@ private fun MainMenu() {
             )
         }
     }
+    if (news) NewsDialog(ui.app.news.entries) { news = false }
     if (leaving) {
         val waiting = ui.app.uploads.pending.value.size
         Confirm(
