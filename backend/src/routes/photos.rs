@@ -1,0 +1,407 @@
+use axum::{
+    extract::{Multipart, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::{IntoParams, ToSchema};
+use uuid::Uuid;
+
+use crate::{
+    AppState,
+    auth::EditableGarden,
+    error::{ApiError, ApiResult, ErrorBody},
+    extract::{ItemId, Json, Query},
+    models::{check_batch, double_option, lock_for_batch, non_blank, notes},
+    photos::Version,
+};
+
+const MAX_PHOTOS: i64 = 10_000;
+/// One file and some room for the texts.
+pub const MAX_BODY: usize = 26 * 1024 * 1024;
+
+/// A photo of a plant, or of a species in general. Get the picture from its `/image`.
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct Photo {
+    pub id: Uuid,
+    /// The plant's species.
+    pub species_id: Uuid,
+    /// `null` for a photo of the species in general, and once the plant is taken off the plan.
+    pub plant_id: Option<Uuid>,
+    /// The day it was taken.
+    pub taken_on: NaiveDate,
+    pub notes: Option<String>,
+    /// In pixels.
+    pub width: i32,
+    pub height: i32,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PhotoFilter {
+    pub plant_id: Option<Uuid>,
+    pub species_id: Option<Uuid>,
+    /// Only photos taken on this day or later.
+    pub from: Option<NaiveDate>,
+    /// Only photos taken on this day or earlier.
+    pub to: Option<NaiveDate>,
+}
+
+/// List photos, oldest first.
+#[utoipa::path(
+    get, operation_id = "listPhotos", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
+    params(("garden_id" = Uuid, Path), PhotoFilter),
+    responses((status = 200, body = Vec<Photo>), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    Query(filter): Query<PhotoFilter>,
+) -> ApiResult<Json<Vec<Photo>>> {
+    let photos = sqlx::query_as(
+        "SELECT * FROM photos WHERE garden_id = $1 AND ($2::uuid IS NULL OR plant_id = $2)
+           AND ($3::uuid IS NULL OR species_id = $3) AND ($4::date IS NULL OR taken_on >= $4)
+           AND ($5::date IS NULL OR taken_on <= $5) ORDER BY taken_on, created_at, id",
+    )
+    .bind(garden_id)
+    .bind(filter.plant_id)
+    .bind(filter.species_id)
+    .bind(filter.from)
+    .bind(filter.to)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(photos))
+}
+
+/// The form of `POST …/photos`, for the OpenAPI document.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+pub struct PhotoForm {
+    /// A new UUID chosen by the caller. Sending the same photo again, when it is unclear whether it arrived, then
+    /// gives back the one already kept.
+    id: Option<Uuid>,
+    /// The plant in the photo.
+    plant_id: Option<Uuid>,
+    /// For a photo of a species in general. Not needed with `plant_id`.
+    species_id: Option<Uuid>,
+    /// The day the photo was taken, in the user's time zone.
+    taken_on: NaiveDate,
+    notes: Option<String>,
+    /// A JPEG, PNG or WebP image, at most 25 MB. It is scaled down to 2560 pixels and its metadata is dropped.
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+}
+
+#[derive(Default)]
+struct Fields {
+    id: Option<Uuid>,
+    plant_id: Option<Uuid>,
+    species_id: Option<Uuid>,
+    taken_on: Option<NaiveDate>,
+    notes: Option<String>,
+    file: Option<Vec<u8>>,
+}
+
+impl Fields {
+    async fn read(mut form: Multipart) -> ApiResult<Self> {
+        let bad = |e: axum::extract::multipart::MultipartError| ApiError::bad_request(e.body_text());
+        let mut fields = Self::default();
+        while let Some(field) = form.next_field().await.map_err(bad)? {
+            let name = field.name().unwrap_or_default().to_owned();
+            if name == "file" {
+                fields.file = Some(field.bytes().await.map_err(bad)?.to_vec());
+                continue;
+            }
+            let Some(value) = non_blank(Some(field.text().await.map_err(bad)?)) else { continue };
+            let wrong = || ApiError::bad_request(format!("{name} is not valid"));
+            let id = || Uuid::parse_str(&value).map_err(|_| wrong());
+            match name.as_str() {
+                "id" => fields.id = Some(id()?),
+                "plant_id" => fields.plant_id = Some(id()?),
+                "species_id" => fields.species_id = Some(id()?),
+                "taken_on" => fields.taken_on = Some(value.parse().map_err(|_| wrong())?),
+                "notes" => fields.notes = notes(Some(value))?,
+                _ => {}
+            }
+        }
+        Ok(fields)
+    }
+}
+
+/// The species of a photo: its plant's, or else the given one.
+async fn species_of(
+    db: &mut PgConnection,
+    garden_id: Uuid,
+    plant_id: Option<Uuid>,
+    species_id: Option<Uuid>,
+) -> ApiResult<Uuid> {
+    let (query, id, what) = match (plant_id, species_id) {
+        (Some(id), _) => ("SELECT species_id FROM plants WHERE garden_id = $1 AND id = $2", id, "plant"),
+        (None, Some(id)) => ("SELECT id FROM species WHERE garden_id = $1 AND id = $2", id, "species"),
+        (None, None) => return Err(ApiError::bad_request("plant_id or species_id is needed")),
+    };
+    sqlx::query_scalar(query)
+        .bind(garden_id)
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| ApiError::not_found(what))
+}
+
+async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Photo>> {
+    sqlx::query_as("SELECT * FROM photos WHERE garden_id = $1 AND id = $2")
+        .bind(garden_id)
+        .bind(id)
+        .fetch_optional(db)
+        .await
+}
+
+/// Add a photo of a plant, or of a species in general.
+#[utoipa::path(
+    post, operation_id = "createPhoto", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
+    params(("garden_id" = Uuid, Path)),
+    request_body(content = PhotoForm, content_type = "multipart/form-data"),
+    responses((status = 201, body = Photo), (status = 200, body = Photo, description = "Sent before, with the same `id`"),
+              (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "The `id` is taken, or too many photos"))
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    form: Multipart,
+) -> ApiResult<(StatusCode, Json<Photo>)> {
+    let fields = Fields::read(form).await?;
+    let taken_on = fields.taken_on.ok_or_else(|| ApiError::bad_request("taken_on is needed"))?;
+    let file = fields.file.ok_or_else(|| ApiError::bad_request("file is needed"))?;
+    let id = fields.id.unwrap_or_else(Uuid::now_v7);
+
+    // No connection is held while the picture is worked on.
+    {
+        let mut db = state.db.acquire().await?;
+        if let Some(photo) = find(&mut db, garden_id, id).await? {
+            return Ok((StatusCode::OK, Json(photo)));
+        }
+        species_of(&mut db, garden_id, fields.plant_id, fields.species_id).await?;
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM photos WHERE garden_id = $1")
+            .bind(garden_id)
+            .fetch_one(&mut *db)
+            .await?;
+        if count >= MAX_PHOTOS {
+            return Err(ApiError::conflict(format!("a garden can have at most {MAX_PHOTOS} photos")));
+        }
+    }
+    let (width, height) = state.photos.save(garden_id, id, file).await?;
+
+    let mut db = state.db.acquire().await?;
+    let inserted: ApiResult<Option<Photo>> = async {
+        let species_id = species_of(&mut db, garden_id, fields.plant_id, fields.species_id).await?;
+        Ok(sqlx::query_as(
+            "INSERT INTO photos (id, garden_id, species_id, plant_id, taken_on, notes, width, height)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING RETURNING *",
+        )
+        .bind(id)
+        .bind(garden_id)
+        .bind(species_id)
+        .bind(fields.plant_id)
+        .bind(taken_on)
+        .bind(fields.notes)
+        .bind(width as i32)
+        .bind(height as i32)
+        .fetch_optional(&mut *db)
+        .await?)
+    }
+    .await;
+    match inserted {
+        Ok(Some(photo)) => Ok((StatusCode::CREATED, Json(photo))),
+        failed => {
+            // The same photo sent twice at once: the other request keeps it, and the files are the same.
+            if let Some(photo) = find(&mut db, garden_id, id).await? {
+                return Ok((StatusCode::OK, Json(photo)));
+            }
+            state.photos.remove(garden_id, id).await;
+            Err(failed.err().unwrap_or_else(|| ApiError::conflict("this photo id is taken")))
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoSize {
+    /// At most 2560 pixels on the longer side.
+    #[default]
+    Full,
+    /// At most 480 pixels, for lists.
+    Small,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ImageQuery {
+    /// Default `full`.
+    #[serde(default)]
+    #[param(inline)]
+    pub size: PhotoSize,
+}
+
+/// The picture itself, as JPEG. It never changes, so it can be cached for good.
+#[utoipa::path(
+    get, operation_id = "getPhotoImage", path = "/v1/gardens/{garden_id}/photos/{id}/image", tag = "photos",
+    params(("garden_id" = Uuid, Path), ("id" = Uuid, Path), ImageQuery),
+    responses((status = 200, body = Vec<u8>, content_type = "image/jpeg"), (status = 400, body = ErrorBody),
+              (status = 404, body = ErrorBody))
+)]
+pub async fn image(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    ItemId(id): ItemId,
+    Query(query): Query<ImageQuery>,
+) -> ApiResult<impl IntoResponse> {
+    let exists = find(&mut *state.db.acquire().await?, garden_id, id).await?.is_some();
+    let version = match query.size {
+        PhotoSize::Full => Version::Full,
+        PhotoSize::Small => Version::Small,
+    };
+    let file = if exists { state.photos.read(garden_id, id, version).await? } else { None };
+    let file = file.ok_or_else(|| ApiError::not_found("photo"))?;
+    let headers =
+        [(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=31536000, immutable")];
+    Ok((headers, file))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct UpdatePhoto {
+    pub taken_on: Option<NaiveDate>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub notes: Option<Option<String>>,
+    /// Moves the photo to another plant, and to its species. `null`: it shows the species in general.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub plant_id: Option<Option<Uuid>>,
+    /// Moves the photo to another species in general, off its plant. Not together with a `plant_id`.
+    pub species_id: Option<Uuid>,
+}
+
+/// Change a photo's day, notes, or what it shows.
+#[utoipa::path(
+    patch, operation_id = "updatePhoto", path = "/v1/gardens/{garden_id}/photos/{id}", tag = "photos",
+    params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdatePhoto,
+    responses((status = 200, body = Photo), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    ItemId(id): ItemId,
+    Json(body): Json<UpdatePhoto>,
+) -> ApiResult<Json<Photo>> {
+    Ok(Json(change(&mut *state.db.acquire().await?, garden_id, id, body).await?))
+}
+
+async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePhoto) -> ApiResult<Photo> {
+    let new_plant = body.plant_id.flatten();
+    if new_plant.is_some() && body.species_id.is_some() {
+        return Err(ApiError::bad_request("give plant_id or species_id, not both"));
+    }
+    let species_id = match (new_plant, body.species_id) {
+        (None, None) => None,
+        (plant, species) => Some(species_of(&mut *db, garden_id, plant, species).await?),
+    };
+    sqlx::query_as(
+        "UPDATE photos SET taken_on = COALESCE($3, taken_on), notes = CASE WHEN $4 THEN $5 ELSE notes END,
+           plant_id = CASE WHEN $6 THEN $7 ELSE plant_id END, species_id = COALESCE($8, species_id), updated_at = now()
+         WHERE garden_id = $1 AND id = $2 RETURNING *",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .bind(body.taken_on)
+    .bind(body.notes.is_some())
+    .bind(notes(body.notes.flatten())?)
+    .bind(body.plant_id.is_some() || body.species_id.is_some())
+    .bind(new_plant)
+    .bind(species_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| ApiError::not_found("photo"))
+}
+
+/// Delete a photo for good.
+#[utoipa::path(
+    delete, operation_id = "deletePhoto", path = "/v1/gardens/{garden_id}/photos/{id}", tag = "photos",
+    params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
+    responses((status = 204), (status = 404, body = ErrorBody))
+)]
+pub async fn delete(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    ItemId(id): ItemId,
+) -> ApiResult<StatusCode> {
+    remove(&mut *state.db.acquire().await?, garden_id, id).await?;
+    state.photos.remove(garden_id, id).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
+    let deleted =
+        sqlx::query("DELETE FROM photos WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
+    if deleted.rows_affected() == 0 {
+        return Err(ApiError::not_found("photo"));
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PhotoBatch {
+    /// Photos to delete. Done first.
+    #[serde(default)]
+    pub delete: Vec<Uuid>,
+    #[serde(default)]
+    pub update: Vec<PhotoChange>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PhotoChange {
+    pub id: Uuid,
+    #[serde(flatten)]
+    pub change: UpdatePhoto,
+}
+
+/// The records after the changes, in the order they were sent.
+#[derive(Serialize, ToSchema)]
+pub struct PhotoBatchResult {
+    pub updated: Vec<Photo>,
+}
+
+/// Change and delete many photos at once.
+///
+/// At most 1000 items. All of it is done, or nothing: an error says which item is wrong, e.g. `update[3]: photo not
+/// found`.
+#[utoipa::path(
+    post, operation_id = "batchPhotos", path = "/v1/gardens/{garden_id}/photos/batch", tag = "photos",
+    params(("garden_id" = Uuid, Path)), request_body = PhotoBatch,
+    responses((status = 200, body = PhotoBatchResult), (status = 400, body = ErrorBody),
+              (status = 404, body = ErrorBody))
+)]
+pub async fn batch(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+    Json(body): Json<PhotoBatch>,
+) -> ApiResult<Json<PhotoBatchResult>> {
+    check_batch(&[body.delete.len(), body.update.len()])?;
+    let mut tx = state.db.begin().await?;
+    lock_for_batch(&mut tx, garden_id).await?;
+    for (i, id) in body.delete.iter().enumerate() {
+        remove(&mut tx, garden_id, *id).await.map_err(|e| e.at("delete", i))?;
+    }
+    let mut updated = Vec::with_capacity(body.update.len());
+    for (i, item) in body.update.into_iter().enumerate() {
+        updated.push(change(&mut tx, garden_id, item.id, item.change).await.map_err(|e| e.at("update", i))?);
+    }
+    tx.commit().await?;
+    for id in body.delete {
+        state.photos.remove(garden_id, id).await;
+    }
+    Ok(Json(PhotoBatchResult { updated }))
+}

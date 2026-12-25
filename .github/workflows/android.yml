@@ -1,0 +1,142 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: [android/**, .github/workflows/android.yml]
+  pull_request:
+    paths: [android/**, .github/workflows/android.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Releases come out in order, each with a higher number.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21 # Robolectric needs it for Android 16
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew testDebugUnitTest --stacktrace
+      - name: Keep pictures of the screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: android/app/build/screenshots
+          if-no-files-found: ignore
+
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      # Made once and kept on the server, like the database password. Without this key, updates no longer install over
+      # the app people have, and Google sign-in needs the new key's SHA-1.
+      - name: Get the signing key
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/garden.p12"
+          # An unreachable server fails here, rather than looking like a missing key.
+          secret=$(ssh "debian@$VPS_HOST" \
+            'KUBECONFIG=$HOME/.kube/config kubectl -n garden get secret garden-android-signing --ignore-not-found -o json')
+          if [ -z "$secret" ]; then
+            password=$(openssl rand -hex 24)
+            echo "::add-mask::$password"
+            keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass "$password" -alias garden \
+              -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Garden"
+            # "create" refuses to replace a key that has appeared in the meantime.
+            kubectl create secret generic garden-android-signing --namespace garden --dry-run=client -o yaml \
+              --from-file=garden.p12="$key" --from-literal=password="$password" |
+              ssh "debian@$VPS_HOST" 'KUBECONFIG=$HOME/.kube/config kubectl create -f -'
+          else
+            password=$(jq -r '.data.password | @base64d' <<< "$secret")
+            echo "::add-mask::$password"
+            jq -r '.data["garden.p12"]' <<< "$secret" | base64 -d > "$key"
+          fi
+          echo "ANDROID_KEYSTORE=$key" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+          sha1=$(keytool -list -v -keystore "$key" -storepass "$password" -alias garden | sed -n 's/^.*SHA1: //p')
+          [ -n "$sha1" ]
+          echo "::notice title=Android OAuth client::Package com.mwalczak.garden, SHA-1 $sha1"
+
+      # GITHUB_RUN_NUMBER becomes the version, so the app can tell when a newer build is out.
+      - run: ./gradlew assembleRelease --stacktrace
+
+      - name: Remove the keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/garden.p12" ~/.ssh/id_ed25519
+
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Check that the app starts
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          working-directory: android
+          script: scripts/smoke.sh app/build/smoke
+
+      - name: Keep pictures of the started app
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: android/app/build/smoke
+          if-no-files-found: ignore
+
+      # The newest APK is always at https://github.com/mwalczak/garden/releases/latest/download/garden.apk, and
+      # installed apps offer it as an update.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk garden.apk
+          tag="build-$GITHUB_RUN_NUMBER"
+          publish() {
+            gh release create "$tag" garden.apk --target "$GITHUB_SHA" --latest --title "Ogród, wersja 1.$GITHUB_RUN_NUMBER" \
+              --notes "Otwórz garden.apk na telefonie, żeby zainstalować aplikację. Zainstalowana aplikacja sama proponuje aktualizację."
+          }
+          # GitHub sometimes fails an upload; clear what is left of it and try once more.
+          publish || { sleep 10; gh release delete "$tag" --yes || true; publish; }

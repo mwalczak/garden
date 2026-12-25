@@ -22,6 +22,8 @@ pub struct Config {
     pub pmo_api_key: Option<String>,
     /// The project's key in PMO.
     pub pmo_project: String,
+    /// Where the files of photos are kept.
+    pub photos_dir: String,
 }
 
 impl Config {
@@ -47,6 +49,7 @@ impl Config {
             pmo_api_url: var("PMO_API_URL"),
             pmo_api_key: var("PMO_API_KEY"),
             pmo_project: var("PMO_PROJECT").unwrap_or_else(|| "GARDEN".to_owned()),
+            photos_dir: var("PHOTOS_DIR").unwrap_or_else(|| "data/photos".to_owned()),
         })
     }
 }

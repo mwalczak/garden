@@ -1,0 +1,140 @@
+package com.mwalczak.garden.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import java.io.File
+import java.time.LocalDate
+
+data class GardenState(
+    val id: String? = null,
+    val snapshot: Snapshot? = null,
+    val loading: Boolean = false,
+    /** Why the last loading failed; what is shown may be out of date. */
+    val problem: String? = null,
+)
+
+/** The garden on screen. Changes go to the server first and show once it accepted them. */
+class GardenStore(private val dir: File, private val api: Api) {
+    private val _state = MutableStateFlow(GardenState())
+    val state: StateFlow<GardenState> = _state
+
+    private fun file(id: String) = File(dir, "garden-$id.json")
+
+    /** Shows a garden, at first as it was last seen on this phone. */
+    suspend fun open(id: String) {
+        if (_state.value.id != id) {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching { json.decodeFromString<Snapshot>(file(id).readText()) }.getOrNull()
+            }
+            _state.value = GardenState(id, saved, loading = true)
+        }
+        refresh()
+    }
+
+    suspend fun refresh() {
+        val id = _state.value.id ?: return
+        _state.update { it.copy(loading = true) }
+        try {
+            val fresh = api.snapshot(id)
+            change(id) { fresh }
+            _state.update { if (it.id == id) it.copy(loading = false, problem = null) else it }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _state.update { if (it.id == id) it.copy(loading = false, problem = e.message) else it }
+        }
+    }
+
+    fun close() {
+        _state.value = GardenState()
+    }
+
+    suspend fun forgetAll() {
+        close()
+        withContext(Dispatchers.IO) { dir.listFiles { f -> f.name.startsWith("garden-") }.orEmpty().forEach { it.delete() } }
+    }
+
+    private suspend fun change(id: String, update: (Snapshot?) -> Snapshot?) {
+        _state.update { if (it.id == id) it.copy(snapshot = update(it.snapshot)) else it }
+        val snapshot = _state.value.takeIf { it.id == id }?.snapshot ?: return
+        withContext(Dispatchers.IO) {
+            val new = File(dir, "garden-$id.json.new")
+            runCatching {
+                new.writeText(json.encodeToString(Snapshot.serializer(), snapshot))
+                new.renameTo(file(id))
+            }
+        }
+    }
+
+    private suspend fun edit(update: (Snapshot) -> Snapshot) = change(gardenId()) { it?.let(update) }
+
+    private fun gardenId() = checkNotNull(_state.value.id) { "Nie wybrano ogrodu." }
+
+    suspend fun complete(task: Task, day: LocalDate = LocalDate.now()) {
+        val done = api.completeTask(gardenId(), task.id, day)
+        edit { s -> s.copy(tasks = s.tasks.map { if (it.id == task.id) done.task else it } + listOfNotNull(done.next)) }
+    }
+
+    /** Takes back completing; the next task planned from it goes too. */
+    suspend fun reopen(task: Task) {
+        val id = gardenId()
+        api.reopenTask(id, task.id)
+        refresh()
+    }
+
+    suspend fun saveTask(id: String?, fields: JsonObject) {
+        val garden = gardenId()
+        val saved = if (id == null) api.createTask(garden, fields) else api.updateTask(garden, id, fields)
+        edit { s -> s.copy(tasks = s.tasks.filter { it.id != saved.id } + saved) }
+    }
+
+    suspend fun deleteTask(id: String) {
+        api.deleteTask(gardenId(), id)
+        edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }) }
+    }
+
+    suspend fun createSpecies(name: String, emoji: String, kind: PlantKind): Species {
+        val species = api.createSpecies(gardenId(), name, emoji, kind)
+        edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species + species)) }
+        return species
+    }
+
+    suspend fun createPlant(area: String, species: String, x: Double, y: Double, spread: Double, plantedOn: LocalDate?): Plant {
+        val plant = api.createPlant(gardenId(), area, species, x, y, spread, plantedOn)
+        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants + plant)) }
+        return plant
+    }
+
+    suspend fun updatePlant(id: String, fields: JsonObject) {
+        val plant = api.updatePlant(gardenId(), id, fields)
+        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { if (it.id == id) plant else it })) }
+    }
+
+    suspend fun deletePlant(id: String) {
+        api.deletePlant(gardenId(), id)
+        edit { s ->
+            s.copy(
+                garden = s.garden.copy(plants = s.garden.plants.filter { it.id != id }),
+                photos = s.photos.map { if (it.plantId == id) it.copy(plantId = null) else it },
+                tasks = s.tasks.map { if (it.plantId == id) it.copy(plantId = null) else it },
+            )
+        }
+    }
+
+    suspend fun updatePhoto(id: String, fields: JsonObject) {
+        val photo = api.updatePhoto(gardenId(), id, fields)
+        edit { s -> s.copy(photos = s.photos.map { if (it.id == id) photo else it }) }
+    }
+
+    suspend fun deletePhoto(id: String) {
+        api.deletePhoto(gardenId(), id)
+        edit { s -> s.copy(photos = s.photos.filter { it.id != id }) }
+    }
+
+    /** A photo has arrived on the server. */
+    suspend fun photoSent(garden: String, photo: Photo) =
+        change(garden) { s -> s?.copy(photos = s.photos.filter { it.id != photo.id } + photo) }
+}

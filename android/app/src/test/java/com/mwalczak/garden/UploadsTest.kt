@@ -1,0 +1,70 @@
+package com.mwalczak.garden
+
+import com.mwalczak.garden.data.ApiException
+import com.mwalczak.garden.data.OfflineException
+import com.mwalczak.garden.data.PendingPhoto
+import com.mwalczak.garden.data.Uploads
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.time.LocalDate
+
+class UploadsTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val sent = ArrayList<PendingPhoto>()
+    private var answer: (PendingPhoto) -> Unit = {}
+
+    private fun uploads(dir: File = File(folder.root, "uploads")) =
+        Uploads(dir, { photo, file -> check(file.exists()); answer(photo); sent += photo; photo.asPhoto() }, { _, _ -> })
+
+    private fun photo(id: String) = PendingPhoto(id, "g1", "s1", "p1", LocalDate.parse("2025-05-01"), null)
+    private fun Uploads.take(id: String) = add(photo(id), folder.newFile("$id-taken.jpg"))
+
+    @Test
+    fun `without a signal photos wait, also when the app restarts`() = runBlocking {
+        uploads().take("a")
+        answer = { throw OfflineException() }
+        assertFalse(uploads().sendAll())
+        val restarted = uploads()
+        assertEquals(listOf("a"), restarted.pending.value.map { it.id })
+        answer = {}
+        assertTrue(restarted.sendAll())
+        assertEquals(listOf("a"), sent.map { it.id })
+        assertEquals(0, File(folder.root, "uploads").list()!!.size)
+    }
+
+    @Test
+    fun `a photo of a removed plant goes to its species`() = runBlocking {
+        val uploads = uploads().apply { take("a") }
+        answer = { if (it.plantId != null) throw ApiException(404, "nie ma") }
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf(null), sent.map { it.plantId })
+    }
+
+    @Test
+    fun `a refused photo doesn't hold up the others`() = runBlocking {
+        val uploads = uploads().apply { take("a"); take("b") }
+        answer = { if (it.id == "a") throw ApiException(400, "złe") }
+        assertTrue(uploads.sendAll())
+        assertEquals("złe", uploads.pending.value.single().problem)
+        answer = {}
+        uploads.retry("a")
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf("b", "a"), sent.map { it.id })
+    }
+
+    @Test
+    fun `signed out, photos wait for the next sign-in`() = runBlocking {
+        val uploads = uploads().apply { take("a") }
+        answer = { throw ApiException(401, "wygasła") }
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf(null), uploads.pending.value.map { it.problem })
+    }
+}

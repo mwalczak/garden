@@ -2,6 +2,7 @@ mod areas;
 mod auth;
 mod calendar;
 mod gardens;
+mod photos;
 mod plants;
 mod reports;
 mod sharing;
@@ -46,7 +47,7 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted and the tasks in a range of dates.\n\n\
+what was planted and the tasks in a range of dates. **Photos** show how plants grow over the years.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
 **Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
@@ -59,6 +60,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "areas", description = "Rectangles of ground and what covers them"),
         (name = "species", description = "The garden's list of plants to choose from"),
         (name = "plants", description = "Plants placed on the plan"),
+        (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
         (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
         (name = "reports", description = "Ideas and bugs concerning the app"),
@@ -95,6 +97,10 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(plants::list, plants::create))
         .routes(routes!(plants::batch))
         .routes(routes!(plants::update, plants::delete))
+        .routes(routes!(photos::list, photos::create).layer(DefaultBodyLimit::max(photos::MAX_BODY)))
+        .routes(routes!(photos::batch))
+        .routes(routes!(photos::update, photos::delete))
+        .routes(routes!(photos::image))
         .routes(routes!(sharing::get))
         .routes(routes!(sharing::open_link, sharing::close_link))
         .routes(routes!(sharing::invite))

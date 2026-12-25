@@ -1,0 +1,199 @@
+package com.mwalczak.garden.data
+
+import java.text.Collator
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+// What the screens show, worked out from a snapshot of the garden.
+
+val POLISH: Locale = Locale.forLanguageTag("pl-PL")
+private val collator: Collator = Collator.getInstance(POLISH)
+val byName: Comparator<Species> = Comparator { a, b -> collator.compare(a.name, b.name) }
+
+private val fullDay = DateTimeFormatter.ofPattern("d MMMM yyyy", POLISH)
+private val dayAndMonth = DateTimeFormatter.ofPattern("d MMMM", POLISH)
+private val shortDay = DateTimeFormatter.ofPattern("EEE, d MMM", POLISH)
+private val longDay = DateTimeFormatter.ofPattern("EEEE, d MMMM", POLISH)
+
+fun LocalDate.full(): String = format(fullDay)
+fun LocalDate.dayAndMonth(): String = format(dayAndMonth)
+fun LocalDate.long(): String = format(longDay)
+fun LocalDate.relative(today: LocalDate = LocalDate.now()): String = when {
+    this == today -> "dzisiaj"
+    this == today.plusDays(1) -> "jutro"
+    this == today.minusDays(1) -> "wczoraj"
+    year == today.year -> format(shortDay)
+    else -> full()
+}
+
+/** "1 roślina", "3 rośliny", "12 roślin". */
+fun count(n: Int, one: String, few: String, many: String): String {
+    val form = when {
+        n == 1 -> one
+        n % 10 in 2..4 && n % 100 !in 12..14 -> few
+        else -> many
+    }
+    return "$n $form"
+}
+fun plantCount(n: Int) = count(n, "roślina", "rośliny", "roślin")
+fun photoCount(n: Int) = count(n, "zdjęcie", "zdjęcia", "zdjęć")
+fun yearCount(n: Int) = count(n, "rok", "lata", "lat")
+
+val REPEATS = listOf(
+    1 to "codziennie", 2 to "co 2 dni", 3 to "co 3 dni", 7 to "co tydzień", 14 to "co 2 tygodnie", 30 to "co 30 dni",
+    90 to "co 3 miesiące", 365 to "co rok",
+)
+fun repeatLabel(days: Int) = REPEATS.firstOrNull { it.first == days }?.second ?: "co $days dni"
+
+/** What photos are of: one plant, or a species with all its plants. */
+@kotlinx.serialization.Serializable
+data class Subject(val speciesId: String, val plantId: String? = null)
+
+fun Photo.isOf(subject: Subject) =
+    if (subject.plantId != null) plantId == subject.plantId else speciesId == subject.speciesId
+
+/** A photo as shown: on the server, or still waiting on the phone. */
+data class ShownPhoto(val photo: Photo, val pending: PendingPhoto? = null)
+
+/** Oldest first. */
+fun shownPhotos(snapshot: Snapshot, pending: List<PendingPhoto>): List<ShownPhoto> {
+    val sent = snapshot.photos.mapTo(HashSet()) { it.id }
+    val waiting = pending.filter { it.gardenId == snapshot.garden.id && it.id !in sent }.map { ShownPhoto(it.asPhoto(), it) }
+    return (snapshot.photos.map { ShownPhoto(it) } + waiting).sortedBy { it.photo.takenOn }
+}
+
+/** Newest year first, and the newest photo first within a year. */
+fun byYear(photos: List<ShownPhoto>): List<Pair<Int, List<ShownPhoto>>> =
+    photos.asReversed().groupBy { it.photo.takenOn.year }.toList().sortedByDescending { it.first }
+
+/** Photos from about this time of year (10 days either way) in earlier years, newest year first. */
+fun thisTimeInEarlierYears(photos: List<ShownPhoto>, today: LocalDate): List<ShownPhoto> = photos.filter {
+    val taken = it.photo.takenOn
+    val years = (today.year - taken.year).toLong()
+    // Around New Year the same season can fall in the neighbouring calendar year.
+    taken < today.minusDays(180) &&
+        (years - 1..years + 1).any { y -> abs(ChronoUnit.DAYS.between(taken.plusYears(y), today)) <= 10 }
+}.sortedByDescending { it.photo.takenOn }
+
+/** How long before `today`, in whole years; at least one. */
+fun yearsAgo(taken: LocalDate, today: LocalDate): String {
+    val years = max(1, (ChronoUnit.DAYS.between(taken, today) / 365.25).roundToInt())
+    return if (years == 1) "rok temu" else "${yearCount(years)} temu"
+}
+
+/** How old the plant was when photographed: "w dniu posadzenia", "3 miesiące po posadzeniu". */
+fun ageAt(plantedOn: LocalDate?, day: LocalDate): String? {
+    if (plantedOn == null || day < plantedOn) return null
+    val months = ChronoUnit.MONTHS.between(plantedOn, day).toInt()
+    val days = ChronoUnit.DAYS.between(plantedOn, day).toInt()
+    val age = when {
+        days == 0 -> return "w dniu posadzenia"
+        months >= 12 && months % 12 != 0 && months < 60 ->
+            "${yearCount(months / 12)} i ${count(months % 12, "miesiąc", "miesiące", "miesięcy")}"
+        months >= 12 -> yearCount(months / 12)
+        months >= 1 -> count(months, "miesiąc", "miesiące", "miesięcy")
+        else -> count(days, "dzień", "dni", "dni")
+    }
+    return "$age po posadzeniu"
+}
+
+data class Agenda(val overdue: List<Task>, val today: List<Task>, val soon: List<Task>, val later: List<Task>)
+
+/** Open tasks by when they are due; `soon` is the next two weeks. */
+fun agenda(tasks: List<Task>, today: LocalDate): Agenda {
+    val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
+    val twoWeeks = today.plusDays(14)
+    return Agenda(
+        overdue = open.filter { it.dueOn < today },
+        today = open.filter { it.dueOn == today },
+        soon = open.filter { it.dueOn > today && it.dueOn <= twoWeeks },
+        later = open.filter { it.dueOn > twoWeeks },
+    )
+}
+
+/** Tasks about a plant include those for its whole species. */
+fun Task.concerns(subject: Subject): Boolean = when {
+    plantId != null -> plantId == subject.plantId
+    speciesId != null -> speciesId == subject.speciesId
+    else -> false
+}
+
+/** What a task is about, e.g. "Pomidor" or "Front Yard"; null for the whole garden. */
+fun Snapshot.subjectOf(task: Task): Species? = species[task.speciesId] ?: plants[task.plantId]?.let { species[it.speciesId] }
+fun Snapshot.placeOf(task: Task): String? = subjectOf(task)?.let { "${it.emoji} ${it.name}" } ?: area(task.areaId)?.name
+
+/** A species in the list of what grows in the garden. */
+data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>) {
+    /** Opens the only plant itself, unless some photos show the species in general. */
+    val subject: Subject
+        get() {
+            val only = plants.singleOrNull()?.id
+            return Subject(species.id, only?.takeIf { id -> photos.all { it.photo.plantId == id } })
+        }
+}
+
+private fun plain(text: String) = java.text.Normalizer.normalize(text.lowercase(POLISH).replace('ł', 'l'), java.text.Normalizer.Form.NFD)
+    .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+
+/** Any word order, ignoring case and accents. */
+fun matches(name: String, search: String): Boolean {
+    val words = plain(name)
+    return plain(search).split(' ').all { it in words }
+}
+
+fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, search: String): List<SpeciesRow> {
+    val plants = snapshot.garden.plants.groupBy { it.speciesId }
+    val bySpecies = photos.groupBy { it.photo.speciesId }
+    return snapshot.garden.species.filter { matches(it.name, search) }.sortedWith(byName)
+        .map { s -> SpeciesRow(s, plants[s.id].orEmpty(), bySpecies[s.id].orEmpty()) }
+        .filter { row -> areaId == null || row.plants.any { it.areaId == areaId } }
+}
+
+/**
+ * An area as drawn on a phone. A phone is held upright, so an area wider than it is tall is turned a quarter to the
+ * right, and fills the screen instead of a thin strip.
+ */
+data class PlanView(val area: Area, val turned: Boolean) {
+    val width get() = if (turned) area.height else area.width
+    val height get() = if (turned) area.width else area.height
+
+    /** From metres in the area to metres on the drawing. */
+    fun toDrawing(x: Double, y: Double) = if (turned) area.height - y to x else x to y
+    fun toArea(x: Double, y: Double) = if (turned) y to area.height - x else x to y
+}
+
+/** Neighbouring cells of a row with the same zone, drawn as one. */
+data class Strip(val row: Int, val col: Int, val length: Int, val zone: Zone)
+
+fun strips(cells: List<Cell>): List<Strip> {
+    val out = ArrayList<Strip>()
+    for (cell in cells.sortedWith(compareBy({ it.row }, { it.col }))) {
+        val last = out.lastOrNull()
+        if (last != null && last.row == cell.row && last.zone == cell.zone && last.col + last.length == cell.col) {
+            out[out.lastIndex] = last.copy(length = last.length + 1)
+        } else {
+            out += Strip(cell.row, cell.col, 1, cell.zone)
+        }
+    }
+    return out
+}
+
+/**
+ * Where a plant put at a point lands, as in the web app: plants of a metre or more snap to half metres, smaller ones to
+ * quarters, and none sticks out of the area.
+ */
+fun snap(x: Double, y: Double, spread: Double, area: Area): Pair<Double, Double> {
+    val step = if (spread >= 1) 0.5 else 0.25
+    fun to(n: Double, size: Int): Double {
+        val edge = ceil(min(spread / 2, size / 2.0) / step) * step
+        return ((n / step).roundToInt() * step).coerceIn(min(edge, size - edge), max(edge, size - edge))
+    }
+    return to(x, area.width) to to(y, area.height)
+}

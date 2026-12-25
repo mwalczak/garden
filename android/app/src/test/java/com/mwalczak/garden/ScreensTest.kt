@@ -1,0 +1,266 @@
+package com.mwalczak.garden
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.core.view.drawToBitmap
+import androidx.work.Configuration
+import coil3.imageDecoderEnabled
+import coil3.request.crossfade
+import com.mwalczak.garden.data.Draft
+import com.mwalczak.garden.data.GardenSummary
+import com.mwalczak.garden.data.PendingPhoto
+import com.mwalczak.garden.data.Photo
+import com.mwalczak.garden.data.User
+import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.ui.GardenTheme
+import com.mwalczak.garden.ui.LocalUi
+import com.mwalczak.garden.ui.Nav
+import com.mwalczak.garden.ui.SaveScreen
+import com.mwalczak.garden.ui.Screen
+import com.mwalczak.garden.ui.Ui
+import kotlinx.serialization.encodeToString
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okio.Buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** Answers like the API, from the sample garden. */
+object FakeServer : Dispatcher() {
+    val requests = CopyOnWriteArrayList<String>()
+    var photos = SAMPLE.photos
+    val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
+
+    private fun answer(body: String, code: Int = 200) =
+        MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
+
+    override fun dispatch(request: RecordedRequest): MockResponse {
+        val path = request.url.encodedPath
+        requests += "${request.method} $path"
+        assertEquals("Bearer t", request.headers["Authorization"])
+        return when {
+            path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
+            path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
+            path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
+            path.endsWith("/complete") -> {
+                val task = SAMPLE.tasks.first { it.id in path }.copy(doneOn = LocalDate.now())
+                answer("""{"task":${json.encodeToString(task)},"next":null}""")
+            }
+            path.endsWith("/photos") && request.method == "POST" -> {
+                val photo = Photo("new", "basil-s", null, LocalDate.now())
+                photos = photos + photo
+                answer(json.encodeToString(photo), 201)
+            }
+            path.endsWith("/photos") -> answer(json.encodeToString(photos))
+            path.endsWith("/image") -> {
+                val index = SAMPLE.photos.indexOfFirst { it.id in path }.coerceAtLeast(0)
+                MockResponse.Builder().addHeader("Content-Type", "image/jpeg").body(Buffer().write(pictures[index])).build()
+            }
+            else -> answer("""{"error":"not_found","message":"no $path"}""", 404)
+        }
+    }
+
+    /** Drawn before the screens start, and not by the server's threads: Robolectric's graphics need one thread. */
+    val pictures by lazy { SAMPLE.photos.indices.map(::draw) }
+
+    /** A tree that grows from photo to photo. */
+    private fun draw(index: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        Canvas(bitmap).apply {
+            drawColor(Color.rgb(170, 205 - index * 6, 235))
+            paint.color = Color.rgb(120, 160, 80)
+            drawRect(0f, 620f, 600f, 800f, paint)
+            paint.color = Color.rgb(110, 75, 50)
+            drawRect(290f - index * 3, 620f - 90 - index * 55, 310f + index * 3, 640f, paint)
+            paint.color = Color.rgb(50 + index * 12, 125, 60)
+            drawCircle(300f, 530f - index * 60, 45f + index * 32, paint)
+        }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+}
+
+class TestApp : GardenApp(), Configuration.Provider {
+    /** Robolectric does not run the initializer that starts WorkManager in the app. */
+    override val workManagerConfiguration get() = Configuration.Builder().build()
+
+    override val apiUrl get() = FakeServer.url
+
+    /** Robolectric's ImageDecoder breaks when several threads use it, as they do for photos. */
+    override fun newImageLoader(context: Context) = super.newImageLoader(context).newBuilder()
+        .imageDecoderEnabled(false)
+        // A picture is taken before a fade ends.
+        .crossfade(false)
+        .build()
+
+    override fun onCreate() {
+        FakeServer.pictures
+        FakeServer.photos = SAMPLE.photos
+        FakeServer.requests.clear()
+        super.onCreate()
+        session.start("t", User("u1", "ola@example.com", "Ola"))
+        session.gardenId = "g1"
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class ScreensTest {
+    @get:Rule
+    val screen = createAndroidComposeRule<MainActivity>()
+
+    private fun await(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun tap(text: String) = screen.onAllNodesWithText(text, substring = true).onFirst().performClick()
+    private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
+
+    /** Saves the screen, or the sheet with the given text. */
+    private fun picture(name: String, sheet: String? = null) {
+        // Photos come from other threads.
+        repeat(20) { screen.waitForIdle(); Thread.sleep(50) }
+        val file = File("build/screenshots/$name.png").apply { parentFile!!.mkdirs() }
+        val shot = if (sheet == null) {
+            screen.onAllNodes(isRoot()).onFirst().captureToImage().asAndroidBitmap()
+        } else {
+            // A sheet is a window of its own, which captureToImage does not see.
+            val root = screen.onNode(isRoot() and hasAnyDescendant(hasText(sheet))).fetchSemanticsNode().root as ViewRootForTest
+            root.view.rootView.drawToBitmap()
+        }
+        file.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun `work for today is ticked off`() {
+        await("Podlewanie")
+        screen.onNodeWithText("O tej porze").assertIsDisplayed()
+        picture("today")
+        tapIcon("Oznacz jako zrobione: Przycinanie")
+        await("Zrobione: przycinanie")
+        assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
+        screen.onAllNodesWithContentDescription("Oznacz jako zrobione: Przycinanie").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        tap("Praca")
+        await("Zaplanuj pracę")
+        picture("task", "Zaplanuj pracę")
+    }
+
+    @Test
+    fun `a plant through the years`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Jeszcze nieposadzone")
+        picture("plants")
+        tap("Jabłoń")
+        await("Od dziadka.")
+        picture("plant")
+        tap("Porównaj")
+        await("Wcześniej")
+        picture("compare")
+        tapIcon("Wstecz")
+        await("Od dziadka.")
+        tapIcon("Zdjęcie: ")
+        await("po posadzeniu")
+        picture("viewer")
+    }
+
+    @Test
+    fun `the plan, upright`() {
+        await("Podlewanie")
+        tap("Plan")
+        await("Przed domem")
+        picture("plan")
+        tapIcon("Posadź roślinę")
+        await("Co sadzisz?")
+        picture("choose", "Co sadzisz?")
+        screen.onNode(hasSetTextAction()).performTextInput("lawen")
+        tap("Lawenda")
+        await("Posadź tutaj")
+        picture("planting")
+        tap("Anuluj")
+        tap("Rośliny")
+        await("Lawenda")
+        tap("Lawenda")
+        await("Gdzie rośnie")
+        picture("species")
+    }
+
+    @Test
+    fun `a saved photo is sent and shown`() {
+        await("Podlewanie")
+        val app = RuntimeEnvironment.getApplication() as GardenApp
+        val file = File(app.cacheDir, "taken.jpg").apply { writeBytes(FakeServer.pictures[0]) }
+        app.savePhotos(listOf(PendingPhoto("new", "g1", "basil-s", null, LocalDate.now(), null) to file))
+        screen.waitUntil(10_000) { app.uploads.pending.value.isEmpty() }
+        assertTrue("POST /v1/gardens/g1/photos" in FakeServer.requests)
+        tap("Rośliny")
+        await("1 zdjęcie, ostatnie dzisiaj")
+        tapIcon("Zrób zdjęcie rośliny")
+        await("Zdjęcie rośliny")
+        picture("camera")
+    }
+
+    @Test
+    fun `new photos get a plant and their missing date`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val drafts = listOf(LocalDate.now().minusYears(1), null).mapIndexed { i, day ->
+            Draft("draft$i", File(app.cacheDir, "draft$i.jpg").apply { writeBytes(FakeServer.pictures[i]) }.path, day)
+        }
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { SaveScreen(SAMPLE, shownPhotos(SAMPLE, emptyList()), Screen.Save(drafts, null)) } }
+            }
+        }
+        await("Co jest na zdjęciu?")
+        picture("whose", "Co jest na zdjęciu?")
+        tap("Jabłoń")
+        await("W pliku nie ma daty")
+        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        picture("save")
+        tap("Kiedy zrobione?")
+        await("Anuluj")
+        picture("date", "Anuluj")
+    }
+
+    @Test
+    fun `signing in`() {
+        await("Podlewanie")
+        screen.runOnUiThread { (screen.activity.application as GardenApp).session.end() }
+        await("Zaloguj się przez Google")
+        picture("signin")
+    }
+}

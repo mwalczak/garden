@@ -34,6 +34,7 @@ another language.
 | **Area** | A rectangle in metres, e.g. the front yard. Its square metres can be painted with zones (lawn, flowerbed, path…). |
 | **Species** | The garden's own list of plants to choose from: `name`, `emoji`, `kind`, `notes` (how to care for it). A name can be used once per garden, whatever the letter case. |
 | **Plant** | One specimen on the plan: a species at (`x`, `y`) on an area, `spread` (diameter), `planted_on`, `notes`. |
+| **Photo** | A plant on a given day (`taken_on`), to see it grow over the years. Without `plant_id` it shows the species in general; photos stay with the species when their plant is removed. |
 | **Task** | Care work: `kind`, `due_on`, `done_on`, `repeat_days`, `notes`, and what it concerns: `area_id`, `species_id` or `plant_id`; none of them means the whole garden. |
 
 `kind` of a species: `flower`, `tree`, `shrub`, `vegetable`, `fruit`, `herb`, `grass`, `structure` (a rock, a bench).
@@ -51,6 +52,8 @@ With `G` = `/v1/gardens/{garden_id}`:
 - `GET G/species`
 - `GET G/plants?species_id=…&area_id=…` (both optional)
 - `GET G/tasks?open=true&from=…&to=…&kind=…&species_id=…&area_id=…&plant_id=…` (all optional)
+- `GET G/photos?plant_id=…&species_id=…&from=…&to=…` (all optional), and the picture at `GET G/photos/{id}/image`
+  (`?size=small` for a thumbnail).
 - `GET G/calendar?from=…&to=…` (at most 400 days): plantings, tasks, overdue tasks and coming repeats.
 
 ## Many changes at once
@@ -72,8 +75,8 @@ batch again. In an update, a field you leave out stays as it is and `null` clear
    "Róża 'Westerland'").
 2. Two species may translate to the same name. Tell them apart ("Mięta pieprzowa", "Mięta zielona"), or if the user
    agrees they are the same plant, merge them: move the plants over with `POST G/plants/batch` and
-   `"update": [{ "id": "<plant>", "species_id": "<species to keep>" }]`, move its tasks the same way, then delete the
-   spare species.
+   `"update": [{ "id": "<plant>", "species_id": "<species to keep>" }]`, move its tasks and its photos without a
+   `plant_id` the same way (`G/tasks/batch`, `G/photos/batch`), then delete the spare species.
 3. `POST G/species/batch` with `{"update": [{"id": "…", "name": "Lawenda"}, …]}`. Plants on the plan follow the
    species, so nothing else needs changing.
 
@@ -94,13 +97,16 @@ next date when it is completed, so create it once. Check `GET G/tasks?open=true`
 ## One record at a time
 
 `POST G/species`, `PATCH G/species/{id}`, `DELETE G/species/{id}`, and the same for `plants`, `tasks` and `areas`.
-A species with plants on the plan can't be deleted. Also:
+A species with plants on the plan, or with photos, can't be deleted. Also:
 
 - `POST G/tasks/{id}/complete {"done_on": "…"}`, `POST G/tasks/{id}/reopen`
 - `PUT G/areas/{id}/zones {"zone": "grass", "rects": [{"row": 0, "col": 0, "rows": 4, "cols": 10}]}` paints square
   metres; single ones go in `"cells": [{"row": 0, "col": 0}]`; `"zone": null` clears. Zones: `grass`, `foil`,
   `gravel`, `path`, `patio`, `flowerbed`, `water`, `greenhouse`, `shed`, `house`, `stairs`, `street`, `neighbor`,
   `disabled`.
+- `POST G/photos` as a form (`multipart/form-data`) with `file` (JPEG, PNG or WebP), `taken_on`, `plant_id` or
+  `species_id`, and optionally `notes`. Take the day from the photo's metadata or ask; don't guess it.
+  `PATCH` and `DELETE G/photos/{id}`, and many at once with `delete` and `update` in `POST G/photos/batch`.
 - `POST /v1/gardens {"name": "…", "areas": [{"name": "…", "width": 20, "height": 12}]}`, `PATCH G {"name": "…"}`
 - Sharing (the owner's agent only): `GET G/sharing`, `POST G/members {"email": "…"}`, `PUT G/public-link`.
 - Ideas and bugs about the app itself, only when the user asks you to report one: `GET /v1/reports/options`, look for the

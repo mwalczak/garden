@@ -1,0 +1,144 @@
+package com.mwalczak.garden.update
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
+import com.mwalczak.garden.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+
+/**
+ * Keeps the app up to date from GitHub Releases, like the player app: it looks for a newer build when it comes to the
+ * front, and a tap streams the APK straight into Android's installer. Android installs it only when it is signed with
+ * the same key; from Android 12 on, usually without asking again.
+ */
+class Updater(private val context: Context, private val http: OkHttpClient, private val scope: CoroutineScope) {
+    private val _state = MutableStateFlow(UpdateState(BuildConfig.BUILD))
+    val state: StateFlow<UpdateState> = _state
+
+    private var checkedAt: Long? = null
+    private var release: Release? = null
+
+    init {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = onStatus(intent)
+        }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(STATUS), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /** Asks GitHub for the newest build, at most every 10 minutes. */
+    fun check() {
+        val now = SystemClock.elapsedRealtime()
+        val state = _state.value
+        if (state.currentBuild == 0 || state.progress != null || checkedAt?.let { now - it < CHECK_EVERY_MS } == true) return
+        checkedAt = now
+        scope.launch(Dispatchers.IO) {
+            try {
+                val request = Request.Builder().url(Releases.LATEST).header("Accept", "application/vnd.github+json").build()
+                val latest = http.newCall(request).execute().use { if (it.isSuccessful) Releases.parse(it.body.string()) else null }
+                    ?: throw IOException("no release")
+                release = latest
+                _state.update { it.copy(latestBuild = latest.build) }
+            } catch (_: IOException) {
+                // Checked again the next time the app comes to the front.
+                checkedAt = null
+            }
+        }
+    }
+
+    fun install(activity: Activity) {
+        val state = _state.value
+        val target = release ?: return
+        if (!state.available || state.progress != null) return
+        if (!activity.packageManager.canRequestPackageInstalls()) {
+            // Asked once, in the system's settings.
+            _state.update { it.copy(message = "Zezwól na instalowanie z tej aplikacji, wróć tu i dotknij Aktualizuj jeszcze raz.") }
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${activity.packageName}".toUri()))
+            return
+        }
+        _state.update { it.copy(message = null, progress = 0f) }
+        scope.launch(Dispatchers.IO) { download(target) }
+    }
+
+    private fun failed(why: String?) = _state.update {
+        it.copy(progress = null, message = "Aktualizacja się nie udała (${why ?: "nieznany błąd"}). Spróbuj ponownie.")
+    }
+
+    private fun download(target: Release) {
+        val installer = context.packageManager.packageInstaller
+        var sessionId = -1
+        try {
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(context.packageName)
+            if (target.size > 0) params.setSize(target.size)
+            if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                http.newCall(Request.Builder().url(target.apkUrl).build()).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+                    val total = response.body.contentLength().takeIf { it > 0 } ?: target.size
+                    session.openWrite(Releases.APK, 0, total).use { out ->
+                        val input = response.body.byteStream()
+                        val buffer = ByteArray(64 * 1024)
+                        var done = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            done += n
+                            if (total > 0) {
+                                // Whole percents, so the screen isn't redrawn for every block.
+                                _state.update { it.copy(progress = (done * 100 / total) / 100f) }
+                            }
+                        }
+                        session.fsync(out)
+                    }
+                }
+                val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                val status = PendingIntent.getBroadcast(
+                    context, sessionId, Intent(STATUS).setPackage(context.packageName), PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+                )
+                session.commit(status.intentSender)
+            }
+        } catch (e: Exception) {
+            if (sessionId >= 0) runCatching { installer.abandonSession(sessionId) }
+            failed(e.message)
+        }
+    }
+
+    private fun onStatus(intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                if (confirm != null) context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            // Android restarts the app as the new version.
+            PackageInstaller.STATUS_SUCCESS -> _state.update { it.copy(message = "Zaktualizowano.") }
+            // "Cancel": offer it again.
+            PackageInstaller.STATUS_FAILURE_ABORTED -> _state.update { it.copy(progress = null, message = null) }
+            else -> failed(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        }
+    }
+
+    private companion object {
+        const val STATUS = "com.mwalczak.garden.INSTALL_STATUS"
+        const val CHECK_EVERY_MS = 10 * 60 * 1000L
+    }
+}

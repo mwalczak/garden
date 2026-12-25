@@ -55,6 +55,17 @@ spec:
         resources:
           requests: { storage: 2Gi }
 ---
+# Photos of plants. ReadWriteOnce is per node, so during a deploy the old and the new pod can both use it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: photos
+  namespace: garden
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 10Gi }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -74,6 +85,8 @@ spec:
       imagePullSecrets: [{ name: ghcr }]
       securityContext:
         runAsNonRoot: true
+        # The user the image runs as, so it can write to the volume.
+        fsGroup: 65532
       containers:
         - name: api
           image: API_IMAGE_PLACEHOLDER
@@ -96,6 +109,7 @@ spec:
             - name: PMO_API_KEY
               valueFrom: { secretKeyRef: { name: garden, key: PMO_API_KEY } }
             - { name: PMO_PROJECT, value: "GARDEN" }
+            - { name: PHOTOS_DIR, value: "/data/photos" }
             # Unique per workflow run, so re-running the deploy after changing secrets restarts the pod.
             - { name: DEPLOY_ID, value: DEPLOY_ID_PLACEHOLDER }
           ports:
@@ -108,9 +122,15 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: photos, mountPath: /data }
           resources:
             requests: { cpu: 10m, memory: 16Mi }
-            limits: { memory: 64Mi }
+            # Decoding one large photo takes up to about 200 MB.
+            limits: { memory: 320Mi }
+      volumes:
+        - name: photos
+          persistentVolumeClaim: { claimName: photos }
 ---
 apiVersion: v1
 kind: Service

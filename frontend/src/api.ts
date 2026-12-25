@@ -118,6 +118,7 @@ const CONFLICTS: [string, string][] = [
   ["garden's owner", 'To adres właściciela ogrodu.'],
   ['outside the new size', 'Część roślin znalazłaby się poza nowym wymiarem. Najpierw je przesuń.'],
   ['plants of this species', 'Ta roślina jest na planie, więc nie można jej usunąć z listy.'],
+  ['photos of this species', 'Ta roślina ma zdjęcia, więc nie można jej usunąć z listy.'],
   ['already done', 'Ta praca jest już oznaczona jako zrobiona.'],
   ['another Google account', 'Ten adres e-mail należy już do innego konta Google.'],
   ['at most', 'Osiągnięto limit. Usuń coś, żeby dodać następne.'],

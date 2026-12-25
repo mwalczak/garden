@@ -1,0 +1,178 @@
+package com.mwalczak.garden.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+
+/** The API refused something. `message` is for the user. */
+class ApiException(val status: Int, message: String) : Exception(message)
+
+/** There is no answer from the API. */
+class OfflineException : IOException("Brak połączenia z serwerem. Spróbuj ponownie za chwilę.")
+
+/** A JSON body; a pair with `null` clears the field. */
+fun body(vararg fields: Pair<String, Any?>): JsonObject = buildJsonObject {
+    for ((name, value) in fields) {
+        put(
+            name,
+            when (value) {
+                null -> JsonNull
+                is Number -> JsonPrimitive(value)
+                is JsonObject -> value
+                is List<*> -> kotlinx.serialization.json.JsonArray(value.map { it as JsonObject })
+                else -> JsonPrimitive(value.toString())
+            },
+        )
+    }
+}
+
+/** Calls of the garden's API; described in full at `<API>/docs`. */
+class Api(private val url: String, private val http: OkHttpClient, private val session: Session) {
+    @Serializable
+    private data class Config(val googleClientId: String? = null)
+
+    @Serializable
+    private data class Token(val token: String)
+
+    @Serializable
+    private data class SignedIn(val session: Token, val user: User)
+
+    @Serializable
+    private data class Refusal(val message: String = "")
+
+    suspend fun googleClientId(): String? = get<Config>("/v1/auth/config").googleClientId
+
+    suspend fun signIn(idToken: String) {
+        val answer = send<SignedIn>("POST", "/v1/auth/google", body("id_token" to idToken))
+        session.start(answer.session.token, answer.user)
+    }
+
+    suspend fun signOut() {
+        runCatching { send<Unit>("POST", "/v1/auth/sign-out") }
+        session.end()
+    }
+
+    suspend fun gardens(): List<GardenSummary> = get("/v1/gardens")
+
+    suspend fun createGarden(name: String, area: String, width: Int, height: Int): Garden = send(
+        "POST", "/v1/gardens",
+        body("name" to name, "areas" to listOf(body("name" to area, "width" to width, "height" to height))),
+    )
+
+    suspend fun snapshot(garden: String): Snapshot =
+        Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"))
+
+    suspend fun createSpecies(garden: String, name: String, emoji: String, kind: PlantKind): Species =
+        send("POST", "/v1/gardens/$garden/species", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase()))
+
+    suspend fun createPlant(garden: String, area: String, species: String, x: Double, y: Double, spread: Double, plantedOn: LocalDate?): Plant =
+        send(
+            "POST", "/v1/gardens/$garden/plants",
+            body("area_id" to area, "species_id" to species, "x" to x, "y" to y, "spread" to spread, "planted_on" to plantedOn),
+        )
+
+    suspend fun updatePlant(garden: String, id: String, change: JsonObject): Plant =
+        send("PATCH", "/v1/gardens/$garden/plants/$id", change)
+
+    suspend fun deletePlant(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/plants/$id")
+
+    suspend fun createTask(garden: String, task: JsonObject): Task = send("POST", "/v1/gardens/$garden/tasks", task)
+
+    suspend fun updateTask(garden: String, id: String, change: JsonObject): Task =
+        send("PATCH", "/v1/gardens/$garden/tasks/$id", change)
+
+    suspend fun deleteTask(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/tasks/$id")
+
+    @Serializable
+    data class Completed(val task: Task, val next: Task? = null)
+
+    suspend fun completeTask(garden: String, id: String, day: LocalDate): Completed =
+        send("POST", "/v1/gardens/$garden/tasks/$id/complete", body("done_on" to day))
+
+    suspend fun reopenTask(garden: String, id: String): Task = send("POST", "/v1/gardens/$garden/tasks/$id/reopen")
+
+    /** Sending the same photo again gives back the one already there, thanks to its `id`. */
+    suspend fun createPhoto(photo: PendingPhoto, file: File): Photo {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("id", photo.id)
+            .addFormDataPart("taken_on", photo.takenOn.toString())
+        photo.plantId?.let { form.addFormDataPart("plant_id", it) }
+        form.addFormDataPart("species_id", photo.speciesId)
+        photo.notes?.let { form.addFormDataPart("notes", it) }
+        form.addFormDataPart("file", "photo.jpg", file.asRequestBody("image/jpeg".toMediaType()))
+        return decode(request("POST", "/v1/gardens/${photo.gardenId}/photos", form.build()))
+    }
+
+    suspend fun updatePhoto(garden: String, id: String, change: JsonObject): Photo =
+        send("PATCH", "/v1/gardens/$garden/photos/$id", change)
+
+    suspend fun deletePhoto(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/photos/$id")
+
+    fun photoUrl(garden: String, id: String, small: Boolean): String =
+        "$url/v1/gardens/$garden/photos/$id/image?size=${if (small) "small" else "full"}"
+
+    private suspend inline fun <reified T> get(path: String): T = decode(request("GET", path, null))
+
+    private suspend inline fun <reified T> send(method: String, path: String, body: JsonObject? = null): T {
+        val content = (body?.toString() ?: "").toRequestBody(if (body == null) null else "application/json".toMediaType())
+        return decode(request(method, path, content))
+    }
+
+    private inline fun <reified T> decode(text: String): T =
+        if (T::class == Unit::class) Unit as T else json.decodeFromString(text)
+
+    private suspend fun request(method: String, path: String, body: RequestBody?): String = withContext(Dispatchers.IO) {
+        val token = session.token
+        val request = Request.Builder().url("$url$path").method(method, body)
+        if (token != null) request.header("Authorization", "Bearer $token")
+        val (status, text) = try {
+            http.newCall(request.build()).execute().use { it.code to it.body.string() }
+        } catch (_: IOException) {
+            throw OfflineException()
+        }
+        if (status in 200..299) return@withContext text
+        val detail = runCatching { json.decodeFromString<Refusal>(text).message }.getOrDefault("")
+        if (status == 401 && token != null) {
+            session.expired(token)
+            throw ApiException(401, "Sesja wygasła. Zaloguj się ponownie.")
+        }
+        throw ApiException(status, messageFor(status, detail))
+    }
+
+    private fun messageFor(status: Int, detail: String) = when (status) {
+        400 -> "Nieprawidłowe dane: $detail"
+        403 -> "Tylko właściciel ogrodu może to zrobić."
+        404 -> "Tego już nie ma. Odśwież ogród."
+        409 -> CONFLICTS.firstOrNull { it.first in detail }?.second ?: "Nie można tego teraz zrobić. Odśwież ogród."
+        413 -> "Zdjęcie jest za duże."
+        429 -> "Za dużo zapytań naraz. Odczekaj chwilę."
+        else -> "Coś poszło nie tak po stronie serwera. Spróbuj ponownie."
+    }
+
+    /** Whether a request goes to this API: only those get the session token. */
+    fun owns(host: String): Boolean = host == url.toHttpUrl().host
+
+    private companion object {
+        val CONFLICTS = listOf(
+            "already exists" to "To już jest na liście.",
+            "already done" to "Ta praca jest już oznaczona jako zrobiona.",
+            "another Google account" to "Ten adres e-mail należy już do innego konta Google.",
+            "at most" to "Osiągnięto limit. Usuń coś, żeby dodać następne.",
+        )
+    }
+}

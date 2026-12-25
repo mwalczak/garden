@@ -214,5 +214,6 @@ pub async fn update(
 )]
 pub async fn delete(State(state): State<AppState>, OwnedGarden(id): OwnedGarden) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM gardens WHERE id = $1").bind(id).execute(&state.db).await?;
+    state.photos.remove_garden(id).await;
     Ok(StatusCode::NO_CONTENT)
 }

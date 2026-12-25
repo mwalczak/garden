@@ -1,0 +1,154 @@
+package com.mwalczak.garden.data
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNamingStrategy
+import java.time.LocalDate
+
+/** The API's format, also used for files on the phone. */
+@OptIn(ExperimentalSerializationApi::class)
+val json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    namingStrategy = JsonNamingStrategy.SnakeCase
+}
+
+object DayAsText : KSerializer<LocalDate> {
+    override val descriptor = PrimitiveSerialDescriptor("Day", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.toString())
+    override fun deserialize(decoder: Decoder): LocalDate = LocalDate.parse(decoder.decodeString())
+}
+typealias Day = @Serializable(DayAsText::class) LocalDate
+
+@Serializable
+enum class Zone(val label: String, val color: Long) {
+    @SerialName("grass") Grass("Trawnik", 0xFFA9C97A),
+    @SerialName("flowerbed") Flowerbed("Rabata", 0xFFA9805F),
+    @SerialName("foil") Foil("Folia", 0xFF5D605C),
+    @SerialName("greenhouse") Greenhouse("Szklarnia", 0xFFA8D3E2),
+    @SerialName("gravel") Gravel("Żwir", 0xFFCBC7BC),
+    @SerialName("path") Path("Ścieżka", 0xFFD3B795),
+    @SerialName("patio") Patio("Taras", 0xFFE4D8C6),
+    @SerialName("water") Water("Woda", 0xFF69B3D6),
+    @SerialName("shed") Shed("Szopa", 0xFF7B8B93),
+    @SerialName("house") House("Dom", 0xFFB98270),
+    @SerialName("stairs") Stairs("Schody", 0xFFDEDBD3),
+    @SerialName("street") Street("Ulica", 0xFF97A0A5),
+    @SerialName("neighbor") Neighbor("Sąsiad", 0xFFECCF9C),
+    @SerialName("disabled") Disabled("Wyłączone", 0xFFEAE7DF),
+}
+
+@Serializable
+enum class PlantKind(val label: String, val color: Long) {
+    @SerialName("flower") Flower("Kwiat", 0xFFD4568A),
+    @SerialName("tree") Tree("Drzewo", 0xFF2F7D43),
+    @SerialName("shrub") Shrub("Krzew", 0xFF6D9A2F),
+    @SerialName("vegetable") Vegetable("Warzywo", 0xFFE07B28),
+    @SerialName("fruit") Fruit("Owoc", 0xFFB8394A),
+    @SerialName("herb") Herb("Zioło", 0xFF7A5BB0),
+    @SerialName("grass") Grass("Trawa", 0xFFB59A2C),
+    @SerialName("structure") Structure("Obiekt", 0xFF6F6A60),
+}
+
+@Serializable
+enum class TaskKind(val label: String, val icon: String) {
+    @SerialName("watering") Watering("Podlewanie", "💧"),
+    @SerialName("fertilizing") Fertilizing("Nawożenie", "🧪"),
+    @SerialName("pruning") Pruning("Przycinanie", "✂️"),
+    @SerialName("weeding") Weeding("Pielenie", "🌿"),
+    @SerialName("spraying") Spraying("Oprysk", "🧴"),
+    @SerialName("sowing") Sowing("Siew", "🌰"),
+    @SerialName("planting") Planting("Sadzenie", "🌱"),
+    @SerialName("harvesting") Harvesting("Zbiór", "🧺"),
+    @SerialName("protecting") Protecting("Osłona na zimę", "❄️"),
+    @SerialName("other") Other("Inne", "🔧"),
+}
+
+@Serializable
+data class User(val id: String, val email: String, val name: String? = null)
+
+@Serializable
+data class GardenSummary(
+    val id: String,
+    val name: String,
+    val role: String,
+    val ownerName: String? = null,
+    val areas: Int = 0,
+    val plants: Int = 0,
+)
+
+@Serializable
+data class Cell(val row: Int, val col: Int, val zone: Zone)
+
+/** A rectangle of ground, in metres. */
+@Serializable
+data class Area(val id: String, val name: String, val width: Int, val height: Int, val zones: List<Cell> = emptyList())
+
+@Serializable
+data class Species(val id: String, val name: String, val emoji: String, val kind: PlantKind, val notes: String? = null)
+
+/** A circle of diameter `spread` centred at (`x`, `y`), in metres from the area's top left corner. */
+@Serializable
+data class Plant(
+    val id: String,
+    val areaId: String,
+    val speciesId: String,
+    val x: Double,
+    val y: Double,
+    val spread: Double,
+    val plantedOn: Day? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class Garden(
+    val id: String,
+    val name: String,
+    val role: String,
+    val areas: List<Area> = emptyList(),
+    val species: List<Species> = emptyList(),
+    val plants: List<Plant> = emptyList(),
+)
+
+@Serializable
+data class Task(
+    val id: String,
+    val kind: TaskKind,
+    val notes: String? = null,
+    val areaId: String? = null,
+    val speciesId: String? = null,
+    val plantId: String? = null,
+    val dueOn: Day,
+    val doneOn: Day? = null,
+    val repeatDays: Int? = null,
+)
+
+@Serializable
+data class Photo(
+    val id: String,
+    val speciesId: String,
+    val plantId: String? = null,
+    val takenOn: Day,
+    val notes: String? = null,
+    val width: Int = 3,
+    val height: Int = 4,
+)
+
+/** Everything about a garden the app shows; kept on the phone, so it can be read without a signal. */
+@Serializable
+data class Snapshot(val garden: Garden, val tasks: List<Task>, val photos: List<Photo>) {
+    @kotlinx.serialization.Transient
+    val species: Map<String, Species> = garden.species.associateBy { it.id }
+
+    @kotlinx.serialization.Transient
+    val plants: Map<String, Plant> = garden.plants.associateBy { it.id }
+
+    fun area(id: String?): Area? = garden.areas.firstOrNull { it.id == id }
+}

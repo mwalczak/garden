@@ -24,6 +24,8 @@ const TEST_KEY: &[u8] = include_bytes!("fixtures/test-google-key.pem");
 struct TestApp {
     router: Router,
     db: PgPool,
+    /// Removed with the test.
+    photos: tempfile::TempDir,
 }
 
 impl TestApp {
@@ -35,6 +37,7 @@ impl TestApp {
         let mut jwk = Jwk::from_encoding_key(&EncodingKey::from_rsa_pem(TEST_KEY).unwrap(), Algorithm::RS256).unwrap();
         jwk.common.key_id = Some("test-kid".to_owned());
         let google = GoogleAuth::with_keys(CLIENT_ID.to_owned(), JwkSet { keys: vec![jwk] });
+        let photos = tempfile::tempdir().unwrap();
         let router = garden_api::app(AppState {
             db: db.clone(),
             public_url: None,
@@ -43,8 +46,9 @@ impl TestApp {
             google: Some(Arc::new(google)),
             sealer: garden_api::sealed::Sealer::new([7; 32]),
             pmo: pmo.map(Arc::new),
+            photos: Arc::new(garden_api::photos::PhotoStore::new(photos.path()).unwrap()),
         });
-        Self { router, db }
+        Self { router, db, photos }
     }
 
     /// A session token of a new or existing user.
@@ -897,4 +901,141 @@ async fn reports_fail_softly(db: PgPool) {
         }
         assert_eq!(app.report(&ola, &valid, &[]).await.0, StatusCode::SERVICE_UNAVAILABLE);
     }
+}
+
+/// A photo with EXIF saying it is turned: `width` × `height` as stored, shown the other way round.
+fn turned_jpeg(width: u32, height: u32) -> Vec<u8> {
+    use image::ImageEncoder;
+    let mut file = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut file);
+    // A TIFF header and one entry: orientation (0x0112) = 6, turn right.
+    let exif = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    encoder.set_exif_metadata(exif.to_vec()).unwrap();
+    let pixels = vec![120; (width * height * 3) as usize];
+    encoder.write_image(&pixels, width, height, image::ExtendedColorType::Rgb8).unwrap();
+    file
+}
+
+impl TestApp {
+    async fn send_photo(
+        &self,
+        garden: &str,
+        token: &str,
+        texts: &[(&str, &str)],
+        file: Option<&[u8]>,
+    ) -> (StatusCode, Value) {
+        let mut body = Vec::new();
+        for (name, value) in texts {
+            body.extend(
+                format!("--b\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").into_bytes(),
+            );
+        }
+        if let Some(file) = file {
+            body.extend(
+                b"--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.jpg\"\r\n\r\n".iter().chain(file),
+            );
+            body.extend(b"\r\n");
+        }
+        body.extend(b"--b--\r\n");
+        let request = Request::post(format!("{garden}/photos"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=b")
+            .body(Body::from(body))
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    /// The picture's status, width and height.
+    async fn picture(&self, path: &str, token: &str) -> (StatusCode, u32, u32) {
+        let request =
+            Request::get(path).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::empty()).unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        let picture = image::load_from_memory(&bytes).ok();
+        (status, picture.as_ref().map_or(0, |p| p.width()), picture.as_ref().map_or(0, |p| p.height()))
+    }
+
+    fn photo_files(&self) -> usize {
+        let gardens = std::fs::read_dir(self.photos.path()).unwrap();
+        gardens.map(|g| std::fs::read_dir(g.unwrap().path()).unwrap().count()).sum()
+    }
+}
+
+#[sqlx::test]
+async fn photos(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, _, jans_species) = app.garden(&jan).await;
+    let plants = format!("{garden}/plants");
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    let plant = app.post(&plants, &ola, plant).await["id"].as_str().unwrap().to_owned();
+    let other = app.get(&garden, &ola).await["species"][1]["id"].as_str().unwrap().to_owned();
+    let file = turned_jpeg(3000, 1500);
+
+    // Turned upright and scaled down; sending it again changes nothing.
+    let id = "018f0000-0000-7000-8000-000000000001";
+    let texts = [("id", id), ("plant_id", plant.as_str()), ("taken_on", "2024-05-02"), ("notes", " Pierwsze kwiaty ")];
+    let (status, photo) = app.send_photo(&garden, &ola, &texts, Some(&file)).await;
+    assert_eq!(status, StatusCode::CREATED, "{photo}");
+    assert_eq!((&photo["width"], &photo["height"]), (&json!(1280), &json!(2560)));
+    assert_eq!((&photo["species_id"], &photo["notes"]), (&json!(species), &json!("Pierwsze kwiaty")));
+    let (status, again) = app.send_photo(&garden, &ola, &texts, Some(&file)).await;
+    assert_eq!((status, &again), (StatusCode::OK, &photo));
+    let path = format!("{garden}/photos/{id}");
+    assert_eq!(app.picture(&format!("{path}/image"), &ola).await, (StatusCode::OK, 1280, 2560));
+    assert_eq!(app.picture(&format!("{path}/image?size=small"), &ola).await, (StatusCode::OK, 240, 480));
+
+    // Refused, leaving no files behind.
+    let day = ("taken_on", "2025-05-02");
+    for (texts, file, expected) in [
+        (vec![("plant_id", plant.as_str())], Some(file.as_slice()), StatusCode::BAD_REQUEST),
+        (vec![day], Some(&file), StatusCode::BAD_REQUEST),
+        (vec![day, ("plant_id", plant.as_str())], None, StatusCode::BAD_REQUEST),
+        (vec![day, ("plant_id", plant.as_str())], Some(b"not a photo"), StatusCode::BAD_REQUEST),
+        (vec![day, ("species_id", jans_species.as_str())], Some(&file), StatusCode::NOT_FOUND),
+    ] {
+        let (status, body) = app.send_photo(&garden, &ola, &texts, file).await;
+        assert_eq!(status, expected, "{texts:?}: {body}");
+    }
+    // Jan sees nothing of it and can't take its id.
+    assert_eq!(app.picture(&format!("{path}/image"), &jan).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.picture(&format!("{jans}/photos/{id}/image"), &jan).await.0, StatusCode::NOT_FOUND);
+    let (status, _) = app.send_photo(&jans, &jan, &[("id", id), day, ("species_id", &jans_species)], Some(&file)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = app.call(Method::DELETE, &format!("{jans}/photos/{id}"), &jan, Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(app.photo_files(), 2);
+
+    let (_, older) =
+        app.send_photo(&garden, &ola, &[("taken_on", "2022-05-02"), ("species_id", &species)], Some(&file)).await;
+    let days = |v: &Value| v.as_array().unwrap().iter().map(|p| p["taken_on"].clone()).collect::<Vec<_>>();
+    assert_eq!(days(&app.get(&format!("{garden}/photos"), &ola).await), [json!("2022-05-02"), json!("2024-05-02")]);
+    assert_eq!(days(&app.get(&format!("{garden}/photos?plant_id={plant}"), &ola).await), [json!("2024-05-02")]);
+    assert_eq!(days(&app.get(&format!("{garden}/photos?to=2023-01-01"), &ola).await), [json!("2022-05-02")]);
+
+    // The photo follows its plant to another species, and stays with it when the plant is gone.
+    app.call(Method::PATCH, &format!("{plants}/{plant}"), &ola, json!({ "species_id": other })).await;
+    let of_other_path = format!("{garden}/photos?species_id={other}");
+    let of_other = || app.get(&of_other_path, &ola);
+    assert_eq!(of_other().await[0]["plant_id"], json!(plant));
+    app.call(Method::DELETE, &format!("{plants}/{plant}"), &ola, Value::Null).await;
+    assert_eq!(of_other().await[0]["plant_id"], Value::Null);
+    let (status, body) = app.call(Method::DELETE, &format!("{garden}/species/{other}"), &ola, Value::Null).await;
+    assert_eq!((status, &body["message"]), (StatusCode::CONFLICT, &json!("there are photos of this species")));
+
+    // Changes, and many at once.
+    let (_, changed) = app.call(Method::PATCH, &path, &ola, json!({ "species_id": species, "notes": null })).await;
+    assert_eq!((&changed["species_id"], &changed["notes"]), (&json!(species), &Value::Null));
+    let batch = json!({ "delete": [older["id"]], "update": [{ "id": id, "taken_on": "2023-06-01" }] });
+    let done = app.post(&format!("{garden}/photos/batch"), &ola, batch).await;
+    assert_eq!(done["updated"][0]["taken_on"], "2023-06-01");
+    assert_eq!(app.photo_files(), 2);
+
+    assert_eq!(app.call(Method::DELETE, &garden, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.photo_files(), 0);
 }

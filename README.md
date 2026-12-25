@@ -7,7 +7,7 @@ to scale and keep track of what was planted and what needs doing.
 |---|---|---|
 | [`backend/`](backend) | API: Rust, Axum, SQLx, Postgres 17 | https://garden-api.walczaki.com ([docs](https://garden-api.walczaki.com/docs)) |
 | [`frontend/`](frontend) | Web app (in Polish): React, TypeScript, Vite | https://garden.walczaki.com |
-| `android/` | Planned; it will use the same API | |
+| [`android/`](android) | Android app (in Polish): Kotlin, Compose | [garden.apk](https://github.com/mwalczak/garden/releases/latest/download/garden.apk) |
 
 ## Concepts
 
@@ -23,6 +23,9 @@ to scale and keep track of what was planted and what needs doing.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats.
+- **Photo**: a picture of one plant, or of a species in general, with the day it was taken, so growth can be followed over
+  the years. The API turns it upright, scales it down to 2560 px, adds a thumbnail and drops the metadata (such as the
+  location). When its plant is removed, the photo stays with the species.
 - **Agent key**: each user has one key for their AI agents, shown in the web app inside a prompt to paste, and can reset
   it. An agent can do everything its user can, except see or reset the key. It follows the
   [guide](backend/skills/garden/SKILL.md), served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`
@@ -30,7 +33,7 @@ to scale and keep track of what was planted and what needs doing.
   the server's `KEY_SECRET` are stored.
 - **Report**: an idea or a bug concerning the app itself, sent from `/zglos`. Reports live in
   [PMO](https://github.com/mwalczak/pmo), project `GARDEN`, which also sets what can be reported. The API passes them on
-  with its own key (`/v1/reports`), as the signed-in user. The Android app can open `/zglos?platform=android`.
+  with its own key (`/v1/reports`), as the signed-in user. The Android app opens `/zglos?platform=android`.
 
 ## Development
 
@@ -53,11 +56,34 @@ npm test
 Sign-in needs `GOOGLE_CLIENT_ID`. Without it, `cargo run -- create-session you@example.com` prints a session token; put it in the
 browser's local storage as `garden.session`.
 
+```sh
+cd android                                     # needs the Android SDK and JDK 21
+./gradlew testDebugUnitTest                    # also draws the screens to app/build/screenshots
+./gradlew installDebug -PapiUrl=https://…      # the API to use, by default the real one
+```
+
+## Android app
+
+The phone is for the garden itself: what to do today, taking photos and looking things up. Painting zones and arranging
+areas stay in the web app. Wide areas are shown upright, and a plant is placed by moving the plan under a fixed mark.
+Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
+stored in the file. They are saved on the phone first and sent when there is a connection.
+
+Pushes to `main` that change `android/` run the **Android** workflow, which tests the app, starts it on an emulator and publishes it as a GitHub
+release. The app looks there for newer builds and offers to install them.
+
+The signing key is made on the first run and kept on the server, in the secret `garden-android-signing` (namespace
+`garden`). **Back it up**: with another key, updates don't install until the app is removed. Google signs people in only
+to an app it knows, so the Google Cloud project that has the web client also needs an OAuth client of type *Android*
+with package `com.mwalczak.garden` and the SHA-1 that the workflow shows in its summary. The app itself uses the web
+client's ID, which it gets from the API.
+
 ## Deployment
 
 Pushes to `main` run CI. When it passes, **Build and deploy** pushes both images to GHCR and applies `k8s.yaml` to k3s
 over SSH (namespace `garden`), and it rebuilds everything weekly for security fixes. The database password and
-`KEY_SECRET` are generated on the server on the first deploy. Back up the Postgres volume.
+`KEY_SECRET` are generated on the server on the first deploy. Back up the Postgres volume and the volume
+`photos`, which holds the pictures.
 
 Repository settings → Secrets and variables → Actions:
 

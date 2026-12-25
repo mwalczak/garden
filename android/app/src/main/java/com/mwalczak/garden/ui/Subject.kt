@@ -1,0 +1,245 @@
+package com.mwalczak.garden.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.ShownPhoto
+import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.ageAt
+import com.mwalczak.garden.data.body
+import com.mwalczak.garden.data.byYear
+import com.mwalczak.garden.data.concerns
+import com.mwalczak.garden.data.dayAndMonth
+import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.plantCount
+import com.mwalczak.garden.data.relative
+
+private const val COLUMNS = 3
+
+/** One plant, or a species with its plants: photos through the years, and care. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject) {
+    val ui = LocalUi.current
+    val species = snapshot.species[subject.speciesId]
+    val plant = subject.plantId?.let { snapshot.plants[it] }
+    // Deleted in the meantime, here or by someone else.
+    val gone = species == null || (subject.plantId != null && plant == null)
+    LaunchedEffect(gone) { if (gone) ui.nav.back() }
+    if (gone) return
+
+    val photos = remember(allPhotos, subject) { allPhotos.filter { it.photo.isOf(subject) } }
+    val years = remember(photos) { byYear(photos) }
+    val plants = remember(snapshot, subject) { snapshot.garden.plants.filter { it.speciesId == subject.speciesId } }
+    val tasks = remember(snapshot, subject) { snapshot.tasks.filter { it.concerns(subject) } }
+    var editingTask by remember { mutableStateOf<TaskEdit?>(null) }
+    var editing by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = Paper,
+        snackbarHost = { SnackbarHost(ui.snackbar) },
+        topBar = {
+            PageBar("${species.emoji} ${species.name}", ui.nav::back) {
+                SubjectMenu(subject, plant, photos.size) { editing = true }
+            }
+        },
+    ) { inside ->
+        LazyVerticalGrid(
+            GridCells.Fixed(COLUMNS), Modifier.padding(inside), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            fun wide(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
+
+            photos.lastOrNull()?.let { latest ->
+                wide("latest") {
+                    Box(Modifier.clip(MaterialTheme.shapes.large)) {
+                        Thumb(latest, Modifier.fillMaxWidth().aspectRatio(4 / 3f), small = false) { ui.nav.open(Screen.Viewer(subject, latest.photo.id)) }
+                    }
+                }
+            }
+            wide("facts") {
+                Column {
+                    if (plant != null) {
+                        val place = snapshot.area(plant.areaId)?.name.orEmpty()
+                        Text("$place · " + (plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"), color = Muted)
+                        plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
+                    } else {
+                        Text("${species.kind.label} · ${if (plants.isEmpty()) "jeszcze nie na planie" else plantCount(plants.size)}", color = Muted)
+                    }
+                    species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
+                }
+            }
+            wide("actions") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({ ui.nav.open(Screen.Camera(subject)) }) {
+                        Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
+                        Text("Zdjęcie", Modifier.padding(start = 8.dp))
+                    }
+                    if (photos.size > 1) {
+                        OutlinedButton({ ui.nav.open(Screen.Compare(subject)) }) {
+                            Icon(Icons.Rounded.Compare, null, Modifier.size(20.dp))
+                            Text("Porównaj", Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            }
+            if (subject.plantId == null && plants.size > 1) {
+                wide("where") { Section("Gdzie rośnie") }
+                wide("plan") {
+                    Column {
+                        Text("Dotknij rośliny, żeby zobaczyć jej zdjęcia.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        SpeciesOnPlan(snapshot, species.id, Modifier.fillMaxWidth().height(320.dp).padding(top = 8.dp)) {
+                            ui.nav.open(Screen.Page(Subject(species.id, it.id)))
+                        }
+                    }
+                }
+            }
+            wide("care") {
+                Section("Prace") { TextButton({ editingTask = TaskEdit(null, subject) }) { Text("Zaplanuj") } }
+            }
+            val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
+            for (task in open) wide("task ${task.id}") {
+                TaskRow(snapshot, task, showPlace = false) { editingTask = TaskEdit(task, null) }
+            }
+            wide("done") {
+                Column {
+                    val done = tasks.filter { it.doneOn != null }.sortedByDescending { it.doneOn }.take(3)
+                    for (t in done) Text("✓ ${t.kind.label}, ${t.doneOn!!.relative()}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    if (open.isEmpty() && done.isEmpty()) Text("Nic nie zaplanowano.", color = Muted)
+                }
+            }
+            wide("growth") {
+                Section("Jak rosła") {
+                    if (photos.size > 1) {
+                        TextButton({ ui.nav.open(Screen.Viewer(subject, photos.first().photo.id)) }) {
+                            Icon(Icons.Rounded.PlayArrow, null)
+                            Text("Od początku")
+                        }
+                    }
+                }
+            }
+            if (photos.isEmpty()) {
+                wide("none") {
+                    Text(
+                        "Nie ma jeszcze zdjęć. Zrób pierwsze, albo dodaj stare z galerii: aplikacja odczyta, kiedy powstały.", color = Muted,
+                    )
+                }
+            }
+            for ((year, taken) in years) {
+                wide("year $year") {
+                    Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        Text("$year", fontWeight = FontWeight.Bold)
+                        Text(photoCount(taken.size), color = Muted)
+                    }
+                }
+                items(taken, { it.photo.id }) { shown ->
+                    Column {
+                        Thumb(shown, Modifier.fillMaxWidth().aspectRatio(3 / 4f)) { ui.nav.open(Screen.Viewer(subject, shown.photo.id)) }
+                        Text(shown.photo.takenOn.dayAndMonth(), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+    editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }
+    if (editing && plant != null) EditPlant(plant) { editing = false }
+}
+
+@Composable
+private fun SubjectMenu(subject: Subject, plant: Plant?, photos: Int, onEdit: () -> Unit) {
+    val ui = LocalUi.current
+    var open by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
+        DropdownMenu(open, { open = false }, containerColor = Card) {
+            DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(subject) })
+            if (plant != null) {
+                DropdownMenuItem({ Text("Zmień datę i notatki") }, { open = false; onEdit() })
+                DropdownMenuItem({ Text("Usuń z planu") }, { open = false; deleting = true })
+            }
+        }
+    }
+    if (deleting && plant != null) {
+        val kept = if (photos > 0) "Zdjęcia zostaną przy gatunku. " else ""
+        Confirm("Usunąć roślinę z planu?", kept + "Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
+            ui.act { ui.app.gardens.deletePlant(plant.id) }
+        }
+    }
+}
+
+@Composable
+private fun EditPlant(plant: Plant, onClose: () -> Unit) {
+    val ui = LocalUi.current
+    var plantedOn by remember { mutableStateOf(plant.plantedOn) }
+    var notes by remember { mutableStateOf(plant.notes.orEmpty()) }
+    AlertDialog(
+        onClose,
+        title = { Text("Roślina") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DayButton(plantedOn, "Kiedy posadzona", clearable = true) { plantedOn = it }
+                OutlinedTextField(notes, { notes = it.take(4000) }, label = { Text("Notatki") }, minLines = 3)
+            }
+        },
+        confirmButton = {
+            Button(
+                {
+                    ui.act(onClose) {
+                        ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }))
+                    }
+                },
+                enabled = !ui.busy,
+            ) { Text("Zapisz") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Anuluj") } },
+    )
+}
+
+/** What to say under a photo about the plant's age. */
+fun Snapshot.ageOf(shown: ShownPhoto): String? = plants[shown.photo.plantId]?.let { ageAt(it.plantedOn, shown.photo.takenOn) }

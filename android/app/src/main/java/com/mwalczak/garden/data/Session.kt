@@ -1,0 +1,46 @@
+package com.mwalczak.garden.data
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Who is signed in, and which garden they looked at last. Kept in the app's private storage, left out of backups. */
+class Session(context: Context) {
+    private val store = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+    private val _user = MutableStateFlow(
+        store.getString("user", null)?.takeIf { store.contains("token") }
+            ?.let { runCatching { json.decodeFromString<User>(it) }.getOrNull() },
+    )
+    val user: StateFlow<User?> = _user
+
+    val token: String? get() = store.getString("token", null)
+
+    var gardenId: String?
+        get() = store.getString("garden", null)
+        set(value) = store.edit { putString("garden", value) }
+
+    fun start(token: String, user: User) {
+        // Someone else's last garden is not theirs.
+        val same = store.getString("last_user", null) == user.id
+        store.edit {
+            putString("token", token)
+            putString("user", json.encodeToString(User.serializer(), user))
+            putString("last_user", user.id)
+            if (!same) remove("garden")
+        }
+        _user.value = user
+    }
+
+    fun end() {
+        store.edit { remove("token").remove("user").remove("garden") }
+        _user.value = null
+    }
+
+    /** The API no longer accepts `token`; the garden and the photos waiting to be sent stay for the next sign-in. */
+    fun expired(token: String) {
+        if (this.token != token) return
+        store.edit { remove("token").remove("user") }
+        _user.value = null
+    }
+}

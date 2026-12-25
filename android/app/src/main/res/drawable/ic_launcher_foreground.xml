@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's leaves in the middle two thirds, which every launcher shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.95" android:scaleY="1.95" android:translateX="22.8" android:translateY="21.8">
+    <path android:strokeColor="#F7F4EA" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M16,26V14" />
+    <path android:fillColor="#9CC46B" android:pathData="M16,16C16,10 11,7 6,7c0,6 4,9 10,9Z" />
+    <path android:fillColor="#D9E8A8" android:pathData="M16,19c0,-5 4,-8 10,-8 0,5 -4,8 -10,8Z" />
+    </group>
+</vector>

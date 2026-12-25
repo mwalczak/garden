@@ -72,6 +72,7 @@ async fn serve() -> Result<()> {
             }
         },
         pmo,
+        photos: Arc::new(garden_api::photos::PhotoStore::new(&config.photos_dir)?),
     };
     if state.google.is_none() {
         tracing::warn!("GOOGLE_CLIENT_ID is not set; nobody can sign in");

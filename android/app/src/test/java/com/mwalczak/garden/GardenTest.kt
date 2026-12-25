@@ -1,0 +1,148 @@
+package com.mwalczak.garden
+
+import com.mwalczak.garden.data.Area
+import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.PendingPhoto
+import com.mwalczak.garden.data.Photo
+import com.mwalczak.garden.data.Pictures
+import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.PlanView
+import com.mwalczak.garden.data.ShownPhoto
+import com.mwalczak.garden.data.Strip
+import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.Task
+import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.Zone
+import com.mwalczak.garden.data.ageAt
+import com.mwalczak.garden.data.agenda
+import com.mwalczak.garden.data.byYear
+import com.mwalczak.garden.data.concerns
+import com.mwalczak.garden.data.matches
+import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.data.snap
+import com.mwalczak.garden.data.speciesRows
+import com.mwalczak.garden.data.strips
+import com.mwalczak.garden.data.thisTimeInEarlierYears
+import com.mwalczak.garden.data.yearsAgo
+import com.mwalczak.garden.ui.plantAt
+import com.mwalczak.garden.update.Release
+import com.mwalczak.garden.update.Releases
+import com.mwalczak.garden.update.UpdateState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class GardenTest {
+    private fun day(text: String) = LocalDate.parse(text)
+    private fun photo(id: String, taken: String, plant: String? = "p1") = Photo(id, "s1", plant, day(taken))
+    private fun shown(vararg days: String) = days.map { ShownPhoto(photo(it, it)) }
+
+    @Test
+    fun `photos by year, newest first`() {
+        val years = byYear(shown("2023-05-01", "2025-05-01", "2025-08-01"))
+        assertEquals(listOf(2025, 2023), years.map { it.first })
+        assertEquals(listOf("2025-08-01", "2025-05-01"), years[0].second.map { it.photo.id })
+    }
+
+    @Test
+    fun `this time in earlier years, also around New Year`() {
+        val photos = shown("2023-06-08", "2024-05-01", "2024-06-15", "2025-06-10")
+        assertEquals(listOf("2024-06-15", "2023-06-08"), thisTimeInEarlierYears(photos, day("2025-06-12")).map { it.photo.id })
+        assertEquals(listOf("2023-12-28"), thisTimeInEarlierYears(shown("2023-12-28"), day("2025-01-03")).map { it.photo.id })
+        assertEquals("rok temu", yearsAgo(day("2023-12-28"), day("2025-01-03")))
+        assertEquals("5 lat temu", yearsAgo(day("2020-06-10"), day("2025-06-12")))
+    }
+
+    @Test
+    fun `age of a plant in Polish`() {
+        val planted = day("2023-04-10")
+        assertNull(ageAt(null, planted))
+        assertNull(ageAt(planted, day("2023-04-09")))
+        assertEquals("w dniu posadzenia", ageAt(planted, planted))
+        assertEquals("5 dni po posadzeniu", ageAt(planted, day("2023-04-15")))
+        assertEquals("3 miesiące po posadzeniu", ageAt(planted, day("2023-07-20")))
+        assertEquals("2 lata i 1 miesiąc po posadzeniu", ageAt(planted, day("2025-05-20")))
+        assertEquals("12 zdjęć", photoCount(12))
+        assertEquals("22 zdjęcia", photoCount(22))
+    }
+
+    @Test
+    fun `day from the camera`() {
+        assertEquals(day("2021-05-02"), Pictures.exifDay("2021:05:02 11:30:00"))
+        assertNull(Pictures.exifDay("0000:00:00 00:00:00"))
+        assertNull(Pictures.exifDay("1970:01:01 00:00:00"))
+        assertNull(Pictures.exifDay(null))
+    }
+
+    @Test
+    fun `agenda leaves out done work`() {
+        fun task(due: String, done: String? = null) = Task(due, TaskKind.Watering, dueOn = day(due), doneOn = done?.let(::day))
+        val plan = agenda(listOf(task("2025-07-01"), task("2025-05-01"), task("2025-06-12"), task("2025-06-20"), task("2025-06-11", "2025-06-11")), day("2025-06-12"))
+        assertEquals(listOf("2025-05-01", "2025-06-12", "2025-06-20", "2025-07-01"), (plan.overdue + plan.today + plan.soon + plan.later).map { it.id })
+        assertEquals(1, plan.soon.size)
+        assertTrue(Task("t", TaskKind.Pruning, speciesId = "s1", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
+        assertFalse(Task("t", TaskKind.Pruning, plantId = "p2", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
+    }
+
+    @Test
+    fun `waiting photos show once`() {
+        val pending = listOf("a", "b").map { PendingPhoto(it, SAMPLE.garden.id, "s1", null, day("2025-01-01"), null) }
+        val sent = SAMPLE.copy(photos = listOf(photo("a", "2025-01-01")))
+        assertEquals(listOf(false, true), shownPhotos(sent, pending).map { it.pending != null })
+    }
+
+    @Test
+    fun `search and opening a plant`() {
+        assertTrue(matches("Żółta róża", "roza zol"))
+        assertFalse(matches("Róża", "tulipan"))
+        val photos = SAMPLE.photos.map { ShownPhoto(it) }
+        val rows = speciesRows(SAMPLE, photos, null, "").associateBy { it.species.name }
+        // The only plant opens itself; several open their species; none is fine.
+        assertEquals("apple", rows.getValue("Jabłoń").subject.plantId)
+        assertNull(rows.getValue("Lawenda").subject.plantId)
+        assertNull(rows.getValue("Bazylia").subject.plantId)
+    }
+
+    @Test
+    fun `a wide area is turned and back`() {
+        val view = PlanView(Area("a", "Przód", 35, 20), turned = true)
+        assertEquals(20 to 35, view.width to view.height)
+        assertEquals(20.0 to 0.0, view.toDrawing(0.0, 0.0))
+        val (x, y) = view.toDrawing(3.0, 7.5)
+        assertEquals(3.0 to 7.5, view.toArea(x, y))
+        assertEquals(3.0 to 7.5, view.copy(turned = false).toArea(3.0, 7.5))
+    }
+
+    @Test
+    fun `ground, places and fingers`() {
+        val cells = listOf(Cell(0, 2, Zone.Grass), Cell(0, 1, Zone.Grass), Cell(0, 3, Zone.Water), Cell(1, 1, Zone.Grass))
+        assertEquals(listOf(Strip(0, 1, 2, Zone.Grass), Strip(0, 3, 1, Zone.Water), Strip(1, 1, 1, Zone.Grass)), strips(cells))
+        val area = Area("a", "Przód", 10, 5)
+        assertEquals(1.0 to 4.0, snap(0.1, 4.9, 2.0, area))
+        assertEquals(3.25 to 2.5, snap(3.3, 2.45, 0.5, area))
+        // Larger than the area: in its middle rather than an error.
+        assertEquals(5.0 to 2.5, snap(9.0, 1.0, 30.0, area))
+        val plants = listOf(Plant("tree", "a", "s", 2.0, 2.0, 4.0), Plant("herb", "a", "s", 2.5, 2.0, 0.5))
+        assertEquals("herb", plantAt(plants, 2.6, 2.0, 0.3)?.id)
+        assertEquals("tree", plantAt(plants, 1.0, 2.0, 0.3)?.id)
+        assertEquals("tree", plantAt(plants, 4.2, 2.0, 0.3)?.id)
+        assertNull(plantAt(plants, 6.0, 4.0, 0.3))
+    }
+
+    @Test
+    fun `updates come from releases with our apk`() {
+        val asset = """{"name":"garden.apk","browser_download_url":"https://x/garden.apk","size":9}"""
+        assertEquals(Release(7, "https://x/garden.apk", 9), Releases.parse("""{"tag_name":"build-7","assets":[$asset]}"""))
+        assertNull(Releases.parse("""{"tag_name":"v7","assets":[$asset]}"""))
+        assertNull(Releases.parse("""{"tag_name":"build-7","assets":[]}"""))
+        assertNull(Releases.parse("""{"message":"Not Found"}"""))
+        assertFalse(UpdateState(currentBuild = 0, latestBuild = 9).available)
+        assertTrue(UpdateState(currentBuild = 1, latestBuild = 9).available)
+        assertTrue(UpdateState(currentBuild = 5, latestBuild = 9).available)
+        assertFalse(UpdateState(currentBuild = 9, latestBuild = 9).available)
+    }
+}
