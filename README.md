@@ -40,6 +40,8 @@ to scale and keep track of what was planted and what needs doing.
 - **Forecast**: when the same confirmed problem was noticed on the same plant within 31 days of the same date in two
   seasons in a row, the API proposes to look at the plant two weeks before it may be back. Forecasts are worked out on
   each request (`backend/src/routes/forecasts.rs`); only the decision is stored. Accepting adds one task.
+- **Sighting**: an animal seen in the garden ("Mieszkańcy i goście"), with a name, a photo or both, and when: a day, a period of
+  whole months (a season, say) or not known. Its photo is not among those of plants. The public link doesn't show it.
 - **Agent key**: each user has one key for their AI agents, shown in the web app inside a prompt to paste, and can reset
   it. An agent can do everything its user can, except see or reset the key. It follows the
   [guide](backend/skills/garden/SKILL.md), served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`

@@ -991,6 +991,17 @@ impl TestApp {
         texts: &[(&str, &str)],
         file: Option<&[u8]>,
     ) -> (StatusCode, Value) {
+        self.send_form(Method::POST, &format!("{garden}/photos"), token, texts, file).await
+    }
+
+    async fn send_form(
+        &self,
+        method: Method,
+        path: &str,
+        token: &str,
+        texts: &[(&str, &str)],
+        file: Option<&[u8]>,
+    ) -> (StatusCode, Value) {
         let mut body = Vec::new();
         for (name, value) in texts {
             body.extend(
@@ -1004,7 +1015,9 @@ impl TestApp {
             body.extend(b"\r\n");
         }
         body.extend(b"--b--\r\n");
-        let request = Request::post(format!("{garden}/photos"))
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
             .header(header::CONTENT_TYPE, "multipart/form-data; boundary=b")
             .body(Body::from(body))
@@ -1104,6 +1117,74 @@ async fn photos(db: PgPool) {
     assert_eq!(app.photo_files(), 2);
 
     assert_eq!(app.call(Method::DELETE, &garden, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.photo_files(), 0);
+}
+
+#[sqlx::test]
+async fn animals_seen(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, ..) = app.garden(&ola).await;
+    let path = format!("{garden}/sightings");
+    let file = turned_jpeg(600, 300);
+    let send = |texts: Vec<(&'static str, &'static str)>, file: Option<Vec<u8>>| {
+        let (app, path, ola) = (&app, &path, &ola);
+        async move { app.send_form(Method::POST, path, ola, &texts, file.as_deref()).await }
+    };
+
+    // A name or a photo is enough, and the date can be a day, a period or missing.
+    let summer = vec![("name", " Jeż "), ("seen_from", "2026-06-01"), ("seen_to", "2026-08-31")];
+    let (status, hedgehog) = send(summer, None).await;
+    assert_eq!(status, StatusCode::CREATED, "{hedgehog}");
+    assert_eq!((&hedgehog["name"], &hedgehog["photo_id"]), (&json!("Jeż"), &Value::Null));
+    let (_, unknown) = send(vec![("name", ""), ("seen_from", "2026-09-05")], Some(file.clone())).await;
+    assert_eq!((&unknown["name"], &unknown["seen_to"]), (&Value::Null, &json!("2026-09-05")));
+    let (_, undated) = send(vec![("name", "Sójka")], None).await;
+    assert_eq!(undated["seen_from"], Value::Null);
+    let ids = |v: &Value| v.as_array().unwrap().iter().map(|s| s["id"].clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&app.get(&path, &ola).await), [&unknown, &hedgehog, &undated].map(|s| s["id"].clone()));
+
+    for texts in [
+        vec![],
+        vec![("name", " "), ("seen_from", "2026-09-05")],
+        vec![("name", "Lis"), ("seen_from", "lato")],
+        vec![("name", "Lis"), ("seen_to", "2026-09-05")],
+        vec![("name", "Lis"), ("seen_from", "2026-09-05"), ("seen_to", "2026-09-04")],
+    ] {
+        assert_eq!(send(texts.clone(), None).await.0, StatusCode::BAD_REQUEST, "{texts:?}");
+    }
+    assert_eq!(send(vec![("name", "Lis")], Some(b"not a photo".to_vec())).await.0, StatusCode::BAD_REQUEST);
+
+    // The picture is private, and not one of the plants' photos.
+    let image = |s: &Value| format!("{garden}/photos/{}/image", s["photo_id"].as_str().unwrap());
+    assert_eq!(app.picture(&image(&unknown), &ola).await, (StatusCode::OK, 300, 600));
+    assert_eq!(app.picture(&image(&unknown), &jan).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.call(Method::GET, &path, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.get(&format!("{garden}/photos"), &ola).await, json!([]));
+
+    // Without a name the photo has to stay; a new one takes the place of the old.
+    let one = format!("{path}/{}", unknown["id"].as_str().unwrap());
+    let photo = format!("{one}/photo");
+    let (status, body) = app.call(Method::DELETE, &photo, &ola, Value::Null).await;
+    assert_eq!((status, &body["message"]), (StatusCode::BAD_REQUEST, &json!("a sighting needs a name or a photo")));
+    let (status, changed) = app.send_form(Method::PUT, &photo, &ola, &[], Some(&file)).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(app.picture(&image(&unknown), &ola).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.picture(&image(&changed), &ola).await.0, StatusCode::OK);
+    assert_eq!(app.photo_files(), 2);
+    let (_, named) = app.call(Method::PATCH, &one, &ola, json!({ "name": "Ropucha" })).await;
+    assert_eq!((&named["name"], &named["seen_from"]), (&json!("Ropucha"), &json!("2026-09-05")));
+    let (_, undone) = app.call(Method::PATCH, &one, &ola, json!({ "seen_from": null })).await;
+    assert_eq!((&undone["seen_from"], &undone["seen_to"]), (&Value::Null, &Value::Null));
+    assert_eq!(app.call(Method::DELETE, &photo, &ola, Value::Null).await.0, StatusCode::OK);
+    assert_eq!(app.photo_files(), 0);
+    let (status, _) = app.call(Method::PATCH, &one, &ola, json!({ "name": null })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, frog) = send(vec![], Some(file)).await;
+    let frog = format!("{path}/{}", frog["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &frog, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.call(Method::DELETE, &frog, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
     assert_eq!(app.photo_files(), 0);
 }
 

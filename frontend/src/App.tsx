@@ -10,6 +10,7 @@ import { PlanPage } from './pages/PlanPage'
 import { ReportPage } from './pages/ReportPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SharingPage } from './pages/SharingPage'
+import { SightingsPage } from './pages/SightingsPage'
 import { SignInPage } from './pages/SignInPage'
 import { Failed, Loading } from './ui'
 
@@ -70,6 +71,7 @@ function SignedInApp() {
           <Route index element={<PlanPage />} />
           <Route path="kalendarz" element={<CalendarPage />} />
           <Route path="zdrowie" element={<HealthPage />} />
+          <Route path="zwierzeta" element={<SightingsPage />} />
           <Route path="udostepnianie" element={<SharingPage />} />
           <Route path="ustawienia" element={<SettingsPage />} />
         </Route>

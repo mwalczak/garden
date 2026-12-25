@@ -314,7 +314,7 @@ pub struct ImageQuery {
     pub size: PhotoSize,
 }
 
-/// The picture itself, as JPEG. It never changes, so it can be cached for good.
+/// The picture itself, as JPEG; also that of a sighting, by its `photo_id`. It never changes, so it can be cached for good.
 #[utoipa::path(
     get, operation_id = "getPhotoImage", path = "/v1/gardens/{garden_id}/photos/{id}/image", tag = "photos",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path), ImageQuery),
@@ -327,7 +327,14 @@ pub async fn image(
     ItemId(id): ItemId,
     Query(query): Query<ImageQuery>,
 ) -> ApiResult<impl IntoResponse> {
-    let exists = find(&mut *state.db.acquire().await?, garden_id, id).await?.is_some();
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM photos WHERE garden_id = $1 AND id = $2)
+           OR EXISTS (SELECT 1 FROM sightings WHERE garden_id = $1 AND photo_id = $2)",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     let version = match query.size {
         PhotoSize::Full => Version::Full,
         PhotoSize::Small => Version::Small,

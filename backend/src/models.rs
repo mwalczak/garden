@@ -176,7 +176,7 @@ pub async fn lock_for_batch(db: &mut sqlx::PgConnection, garden_id: uuid::Uuid) 
 
 const MAX_RECORDS: i64 = 10_000;
 
-/// Refuses one more record in `table`, one of the plant health tables, when the garden has too many.
+/// Refuses one more record in `table`, one that only its own routes write to, when the garden has too many.
 pub async fn check_room(db: &mut sqlx::PgConnection, garden_id: uuid::Uuid, table: &'static str) -> ApiResult<()> {
     let count: i64 =
         sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table} WHERE garden_id = $1")))

@@ -13,6 +13,7 @@ mod problems;
 mod products;
 mod reports;
 mod sharing;
+mod sightings;
 mod species;
 mod tasks;
 mod treatments;
@@ -56,7 +57,7 @@ with every other `/v1` request. A user has **gardens**, visible to them and the 
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
 what was planted and the tasks in a range of dates. **Photos** show how plants grow over the years. **Occurrences** \
-of pests and diseases (**problems**) on plants have their **treatments**, with the user's own **products**, and **checks**.\n\n\
+of pests and diseases (**problems**) on plants have their **treatments**, with the user's own **products**, and **checks**. **Sightings** are animals seen in the garden.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
 **Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
@@ -71,6 +72,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "plants", description = "Plants placed on the plan"),
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
         (name = "health", description = "Pests and diseases of plants, what was done about them, and the user's products"),
+        (name = "sightings", description = "Animals seen in the garden"),
         (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
         (name = "reports", description = "Ideas and bugs concerning the app"),
@@ -126,6 +128,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(forecasts::list))
         .routes(routes!(forecasts::accept))
         .routes(routes!(forecasts::reject))
+        .routes(routes!(sightings::list, sightings::create).layer(DefaultBodyLimit::max(photos::MAX_BODY)))
+        .routes(routes!(sightings::update, sightings::delete))
+        .routes(routes!(sightings::put_photo, sightings::delete_photo).layer(DefaultBodyLimit::max(photos::MAX_BODY)))
         .routes(routes!(sharing::get))
         .routes(routes!(sharing::open_link, sharing::close_link))
         .routes(routes!(sharing::invite))

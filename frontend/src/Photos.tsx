@@ -5,7 +5,7 @@ import { useGarden } from './garden'
 import { ConfirmButton, Dialog } from './ui'
 
 /** The API needs the session for a picture, so an `<img>` can't load it by itself. */
-function usePicture(id: string, size: 'small' | 'full'): string | null {
+export function usePicture(id: string, size: 'small' | 'full'): string | null {
   const { calls } = useGarden()
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -67,8 +67,13 @@ function Picture({ photo }: { photo: Photo }) {
   )
 }
 
-/** Photos chosen to be sent with a form. */
-export function PhotoPicker({ label, files, onChange }: { label: string; files: File[]; onChange: (files: File[]) => void }) {
+/** Photos chosen to be sent with a form; when `single`, a new one takes the place of the last. */
+export function PhotoPicker({ label, files, single = false, onChange }: {
+  label: string
+  files: File[]
+  single?: boolean
+  onChange: (files: File[]) => void
+}) {
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews])
   return (
@@ -84,13 +89,14 @@ export function PhotoPicker({ label, files, onChange }: { label: string; files: 
         ))}
       </ul>
       <label className="button file-button">
-        Dodaj zdjęcie
+        {single && files.length > 0 ? 'Zmień zdjęcie' : 'Dodaj zdjęcie'}
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          multiple
+          multiple={!single}
           onChange={(e) => {
-            onChange([...files, ...(e.target.files ?? [])])
+            const chosen = [...(e.target.files ?? [])]
+            onChange(single ? (chosen.length > 0 ? chosen : files) : [...files, ...chosen])
             e.target.value = ''
           }}
         />
