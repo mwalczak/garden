@@ -48,5 +48,13 @@
       "Nów i pełnia są oznaczone jako dni odpoczynku, bez siewu i sadzenia; możesz wybrać też inne fazy",
       "Wybierz miejscowość ogrodu, żeby widzieć wschody i zachody Słońca i Księżyca"
     ]
+  },
+  {
+    "id": 6,
+    "date": "2026-12-25",
+    "title": "Nowa wersja bez restartu",
+    "items": [
+      "Informacja o nowej wersji pojawia się sama w otwartej aplikacji i po powrocie do niej, bez uruchamiania jej od nowa"
+    ]
   }
 ]

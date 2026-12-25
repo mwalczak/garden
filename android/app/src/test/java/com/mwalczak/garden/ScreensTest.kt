@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.view.drawToBitmap
+import androidx.lifecycle.Lifecycle
 import androidx.work.Configuration
 import coil3.imageDecoderEnabled
 import coil3.request.crossfade
@@ -57,14 +59,18 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.concurrent.CopyOnWriteArrayList
@@ -73,6 +79,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 object FakeServer : Dispatcher() {
     val requests = CopyOnWriteArrayList<String>()
     var photos = SAMPLE.photos
+    @Volatile var latestBuild = 1
     val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
 
     private fun answer(body: String, code: Int = 200) =
@@ -80,6 +87,11 @@ object FakeServer : Dispatcher() {
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
+        // As on GitHub, which gets no token of ours.
+        if (path == "/latest") {
+            assertNull(request.headers["Authorization"])
+            return answer("""{"tag_name":"build-$latestBuild","assets":[{"name":"garden.apk","browser_download_url":"$url/garden.apk","size":9}]}""")
+        }
         requests += "${request.method} $path"
         assertEquals("Bearer t", request.headers["Authorization"])
         return when {
@@ -131,6 +143,8 @@ class TestApp : GardenApp(), Configuration.Provider {
     override val workManagerConfiguration get() = Configuration.Builder().build()
 
     override val apiUrl get() = FakeServer.url
+    override val build get() = 1
+    override val latestReleaseUrl get() = "${FakeServer.url}/latest"
 
     /** Robolectric's ImageDecoder breaks when several threads use it, as they do for photos. */
     override fun newImageLoader(context: Context) = super.newImageLoader(context).newBuilder()
@@ -142,6 +156,7 @@ class TestApp : GardenApp(), Configuration.Provider {
     override fun onCreate() {
         FakeServer.pictures
         FakeServer.photos = SAMPLE.photos
+        FakeServer.latestBuild = 1
         FakeServer.requests.clear()
         super.onCreate()
         session.start("t", User("u1", "ola@example.com", "Ola"))
@@ -171,6 +186,32 @@ class ScreensTest {
             root.view.rootView.drawToBitmap()
         }
         file.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun pass(minutes: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(minutes))
+    private fun updateOffered() = screen.onAllNodesWithText("Jest nowa wersja aplikacji.").fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `an update shows up while the app is open`() {
+        await("Podlewanie")
+        // The first check is answered before the new build is out.
+        Thread.sleep(500)
+        assertFalse(updateOffered())
+        FakeServer.latestBuild = 2
+        pass(5)
+        await("Jest nowa wersja aplikacji.")
+        picture("update")
+    }
+
+    @Test
+    fun `an update shows up after coming back to the app`() {
+        await("Podlewanie")
+        Thread.sleep(500)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        FakeServer.latestBuild = 2
+        pass(2)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        await("Jest nowa wersja aplikacji.")
     }
 
     @Test

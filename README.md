@@ -85,7 +85,7 @@ Photos can be taken with the last one shown through, to get the same frame, or i
 stored in the file. They are saved on the phone first and sent when there is a connection.
 
 Pushes to `main` that change `android/` run the **Android** workflow, which tests the app, starts it on an emulator and publishes it as a GitHub
-release. The app looks there for newer builds and offers to install them.
+release. While it is on the screen, the app looks there for newer builds every few minutes and offers to install them.
 
 After an update, the app shows **what is new** since the last version its user saw (not after a fresh install); the menu's
 *Co nowego* lists everything. The log is [`changelog.json`](android/app/src/main/assets/changelog.json). Every push that

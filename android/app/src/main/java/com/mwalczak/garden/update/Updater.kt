@@ -13,9 +13,9 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
-import com.mwalczak.garden.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -25,12 +25,18 @@ import okhttp3.Request
 import java.io.IOException
 
 /**
- * Keeps the app up to date from GitHub Releases, like the player app: it looks for a newer build when it comes to the
- * front, and a tap streams the APK straight into Android's installer. Android installs it only when it is signed with
+ * Keeps the app up to date from GitHub Releases, like the player app: it looks for a newer build while it is on the
+ * screen, and a tap streams the APK straight into Android's installer. Android installs it only when it is signed with
  * the same key; from Android 12 on, usually without asking again.
  */
-class Updater(private val context: Context, private val http: OkHttpClient, private val scope: CoroutineScope) {
-    private val _state = MutableStateFlow(UpdateState(BuildConfig.BUILD))
+class Updater(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val scope: CoroutineScope,
+    build: Int,
+    private val latestUrl: String,
+) {
+    private val _state = MutableStateFlow(UpdateState(build))
     val state: StateFlow<UpdateState> = _state
 
     private var checkedAt: Long? = null
@@ -43,21 +49,29 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
         ContextCompat.registerReceiver(context, receiver, IntentFilter(STATUS), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    /** Asks GitHub for the newest build, at most every 10 minutes. */
-    fun check() {
+    /** Looks for a newer build now, and then every few minutes, until cancelled. */
+    suspend fun watch() {
+        while (true) {
+            check()
+            delay(CHECK_EVERY_MS)
+        }
+    }
+
+    /** Asks GitHub for the newest build, unless it was asked a moment ago: it answers 60 times an hour. */
+    private fun check() {
         val now = SystemClock.elapsedRealtime()
         val state = _state.value
-        if (state.currentBuild == 0 || state.progress != null || checkedAt?.let { now - it < CHECK_EVERY_MS } == true) return
+        if (state.currentBuild == 0 || state.progress != null || checkedAt?.let { now - it < CHECK_AGAIN_MS } == true) return
         checkedAt = now
         scope.launch(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(Releases.LATEST).header("Accept", "application/vnd.github+json").build()
+                val request = Request.Builder().url(latestUrl).header("Accept", "application/vnd.github+json").build()
                 val latest = http.newCall(request).execute().use { if (it.isSuccessful) Releases.parse(it.body.string()) else null }
                     ?: throw IOException("no release")
                 release = latest
                 _state.update { it.copy(latestBuild = latest.build) }
             } catch (_: IOException) {
-                // Checked again the next time the app comes to the front.
+                // The next check need not wait.
                 checkedAt = null
             }
         }
@@ -139,6 +153,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
 
     private companion object {
         const val STATUS = "com.mwalczak.garden.INSTALL_STATUS"
-        const val CHECK_EVERY_MS = 10 * 60 * 1000L
+        const val CHECK_EVERY_MS = 5 * 60 * 1000L
+        const val CHECK_AGAIN_MS = 60 * 1000L
     }
 }

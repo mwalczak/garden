@@ -14,6 +14,7 @@ import com.mwalczak.garden.data.Session
 import com.mwalczak.garden.data.UploadWorker
 import com.mwalczak.garden.data.Uploads
 import com.mwalczak.garden.update.News
+import com.mwalczak.garden.update.Releases
 import com.mwalczak.garden.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,8 @@ import java.util.concurrent.TimeUnit
 open class GardenApp : Application(), SingletonImageLoader.Factory {
     /** Tests put their own server here. */
     protected open val apiUrl: String = BuildConfig.API_URL
+    protected open val build: Int = BuildConfig.BUILD
+    protected open val latestReleaseUrl: String = Releases.LATEST
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = OkHttpClient.Builder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
@@ -43,7 +46,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         api = Api(apiUrl, http, session)
         gardens = GardenStore(filesDir, api)
         uploads = Uploads(File(filesDir, "uploads"), api::createPhoto) { waiting, photo -> gardens.photoSent(waiting.gardenId, photo) }
-        updater = Updater(this, http, scope)
+        updater = Updater(this, http, scope, build, latestReleaseUrl)
         news = News(this)
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp) }
     }
