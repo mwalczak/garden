@@ -1,0 +1,147 @@
+name: Build and deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+  # Weekly rebuild of main, so the images pick up fixes in the base images and the Rust toolchain.
+  schedule:
+    - cron: '47 3 * * 1'
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  API_IMAGE: ghcr.io/${{ github.repository }}-api
+  WEB_IMAGE: ghcr.io/${{ github.repository }}-web
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  # A rebuild of the same commit gets a new tag, so the node pulls it instead of reusing its cached image.
+  TAG: ${{ github.event.workflow_run.head_sha || github.sha }}-${{ github.run_number }}
+
+# One deploy at a time: a newer run waits until the one in progress has finished.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # A pull request's CI can come from a branch called main in a fork, so only pushes count.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      # CI runs can finish out of order, so only the newest commit on main is deployed; an older run stops here, as
+      # the newer commit deploys itself.
+      - name: Check this is the newest commit on main
+        id: newest
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$head" = "$SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not deploying $SHA: main has moved on to $head, which deploys itself"
+          fi
+
+      - name: Log in to GHCR
+        if: steps.newest.outputs.deploy == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.newest.outputs.deploy == 'true'
+
+      - name: Build and push the API
+        if: steps.newest.outputs.deploy == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: |
+            ${{ env.API_IMAGE }}:${{ env.TAG }}
+            ${{ env.API_IMAGE }}:latest
+
+      - name: Build and push the web app
+        if: steps.newest.outputs.deploy == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: |
+            ${{ env.WEB_IMAGE }}:${{ env.TAG }}
+            ${{ env.WEB_IMAGE }}:latest
+
+      - name: Set up SSH
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Render manifests
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          # The client ID isn't secret, so it may be a secret or a variable.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID || vars.GOOGLE_CLIENT_ID }}
+          SEED_OWNER_EMAIL: ${{ secrets.SEED_OWNER_EMAIL }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          [ -n "$GOOGLE_CLIENT_ID" ] || echo "::warning::GOOGLE_CLIENT_ID is not set, so nobody can sign in"
+          [ -n "$SEED_OWNER_EMAIL" ] || echo "::notice::SEED_OWNER_EMAIL is not set, so Veggie Palace is not loaded"
+          # k8s.yaml starts with the Namespace, so apply creates it before the secrets below.
+          {
+            sed -e "s|API_IMAGE_PLACEHOLDER|${API_IMAGE}:${TAG}|" -e "s|WEB_IMAGE_PLACEHOLDER|${WEB_IMAGE}:${TAG}|" \
+                -e "s|DEPLOY_ID_PLACEHOLDER|\"${SHA}-${GITHUB_RUN_ID}\"|" k8s.yaml
+            echo '---'
+            kubectl create secret generic garden --namespace garden --dry-run=client -o yaml \
+              --from-literal=GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" \
+              --from-literal=SEED_OWNER_EMAIL="$SEED_OWNER_EMAIL"
+            echo '---'
+            # Works until this job ends, which is enough: the node keeps the images it pulled.
+            kubectl create secret docker-registry ghcr --namespace garden --dry-run=client -o yaml \
+              --docker-server=ghcr.io --docker-username="$GITHUB_ACTOR" --docker-password="$GHCR_TOKEN"
+          } > rendered.yaml
+
+      - name: Deploy to k3s
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          # The database password is made once on the server and never leaves it. Don't delete the garden-db secret:
+          # the database keeps the password it was created with.
+          ssh "debian@$VPS_HOST" \
+            'export KUBECONFIG=$HOME/.kube/config
+             kubectl get namespace garden >/dev/null 2>&1 || kubectl create namespace garden
+             kubectl -n garden get secret garden-db >/dev/null 2>&1 ||
+               kubectl -n garden create secret generic garden-db \
+                 --from-literal=POSTGRES_PASSWORD="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d " \n")"
+             kubectl apply -f - &&
+               kubectl -n garden rollout status statefulset/postgres --timeout=180s &&
+               kubectl -n garden rollout status deployment/api --timeout=180s &&
+               kubectl -n garden rollout status deployment/web --timeout=120s' \
+            < rendered.yaml

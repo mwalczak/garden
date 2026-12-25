@@ -1,0 +1,212 @@
+# Applied by .github/workflows/deploy.yml, which fills in the PLACEHOLDERs and creates the secrets: `garden` from
+# repository secrets, `garden-db` (the database password) once on the server, and `ghcr` for pulling images.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: garden
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: garden
+spec:
+  selector: { app: postgres }
+  ports:
+    - port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: garden
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: garden }
+            - { name: POSTGRES_DB, value: garden }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: garden-db, key: POSTGRES_PASSWORD } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec: { command: [pg_isready, -U, garden] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: { storage: 2Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: garden
+spec:
+  replicas: 1
+  # The new pod starts before the old one stops: deploys without downtime. Migrations take a lock, and the old pod
+  # keeps working on the migrated schema as long as migrations only add.
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      imagePullSecrets: [{ name: ghcr }]
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: api
+          image: API_IMAGE_PLACEHOLDER
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: garden-db, key: POSTGRES_PASSWORD } }
+            - { name: DATABASE_URL, value: "postgres://garden:$(POSTGRES_PASSWORD)@postgres:5432/garden" }
+            - { name: PUBLIC_URL, value: "https://garden-api.walczaki.com" }
+            - { name: WEB_ORIGINS, value: "https://garden.walczaki.com" }
+            - name: GOOGLE_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: garden, key: GOOGLE_CLIENT_ID } }
+            - name: SEED_OWNER_EMAIL
+              valueFrom: { secretKeyRef: { name: garden, key: SEED_OWNER_EMAIL } }
+            # Unique per workflow run, so re-running the deploy after changing secrets restarts the pod.
+            - { name: DEPLOY_ID, value: DEPLOY_ID_PLACEHOLDER }
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: garden
+spec:
+  selector: { app: api }
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  namespace: garden
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [garden-api.walczaki.com]
+      secretName: api-tls
+  rules:
+    - host: garden-api.walczaki.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: garden
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      imagePullSecrets: [{ name: ghcr }]
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: web
+          image: WEB_IMAGE_PLACEHOLDER
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            initialDelaySeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: garden
+spec:
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: garden
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [garden.walczaki.com]
+      secretName: web-tls
+  rules:
+    - host: garden.walczaki.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 80

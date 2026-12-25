@@ -1,0 +1,329 @@
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode, header},
+};
+use garden_api::{AppState, auth, google::GoogleAuth};
+use http_body_util::BodyExt;
+use jsonwebtoken::{
+    Algorithm, EncodingKey, Header, encode,
+    jwk::{Jwk, JwkSet},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+const CLIENT_ID: &str = "test-client.apps.googleusercontent.com";
+/// Stands in for Google's signing key.
+const TEST_KEY: &[u8] = include_bytes!("fixtures/test-google-key.pem");
+
+struct TestApp {
+    router: Router,
+    db: PgPool,
+}
+
+impl TestApp {
+    fn new(db: PgPool) -> Self {
+        let mut jwk = Jwk::from_encoding_key(&EncodingKey::from_rsa_pem(TEST_KEY).unwrap(), Algorithm::RS256).unwrap();
+        jwk.common.key_id = Some("test-kid".to_owned());
+        let google = GoogleAuth::with_keys(CLIENT_ID.to_owned(), JwkSet { keys: vec![jwk] });
+        let router = garden_api::app(AppState {
+            db: db.clone(),
+            public_url: None,
+            web_origins: vec!["https://garden.test".to_owned()],
+            rate_limiter: Arc::new(garden_api::ratelimit::RateLimiter::new(0)),
+            google: Some(Arc::new(google)),
+        });
+        Self { router, db }
+    }
+
+    /// A session token of a new or existing user.
+    async fn user(&self, email: &str) -> String {
+        let mut db = self.db.acquire().await.unwrap();
+        let id = auth::ensure_user(&mut db, email).await.unwrap();
+        auth::create_session(&mut db, id).await.unwrap().token
+    }
+
+    async fn call(&self, method: Method, path: &str, token: &str, body: Value) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(if body.is_null() { Body::empty() } else { Body::from(body.to_string()) })
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    async fn get(&self, path: &str, token: &str) -> Value {
+        let (status, body) = self.call(Method::GET, path, token, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        body
+    }
+
+    async fn post(&self, path: &str, token: &str, body: Value) -> Value {
+        let (status, body) = self.call(Method::POST, path, token, body).await;
+        assert!(status.is_success(), "{path}: {status} {body}");
+        body
+    }
+
+    /// A garden with one 10 × 5 area: its path, its area's id and a species' id.
+    async fn garden(&self, token: &str) -> (String, String, String) {
+        let areas = json!([{ "name": "Przód", "width": 10, "height": 5 }]);
+        let garden = self.post("/v1/gardens", token, json!({ "name": " Mój ogród ", "areas": areas })).await;
+        assert_eq!(garden["name"], "Mój ogród");
+        let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+        (format!("/v1/gardens/{}", id(&garden)), id(&garden["areas"][0]), id(&garden["species"][0]))
+    }
+}
+
+/// A Google ID token for `email`, signed with the test key; `changes` overrides claims.
+fn id_token(email: &str, changes: Value) -> String {
+    let now = chrono::Utc::now().timestamp();
+    let mut claims = json!({
+        "iss": "https://accounts.google.com", "aud": CLIENT_ID, "sub": format!("google-{email}"),
+        "email": email, "email_verified": true, "name": "Ola Nowak", "iat": now, "exp": now + 3600,
+    });
+    for (k, v) in changes.as_object().unwrap() {
+        claims[k] = v.clone();
+    }
+    let mut header = Header::new(Algorithm::RS256);
+    header.kid = Some("test-kid".to_owned());
+    encode(&header, &claims, &EncodingKey::from_rsa_pem(TEST_KEY).unwrap()).unwrap()
+}
+
+#[sqlx::test]
+async fn sign_in_with_google(db: PgPool) {
+    let app = TestApp::new(db);
+    let sign_in = |token: String| app.call(Method::POST, "/v1/auth/google", "", json!({ "id_token": token }));
+
+    let (status, first) = sign_in(id_token("ola@example.com", json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let token = first["session"]["token"].as_str().unwrap();
+    let me = app.get("/v1/me", token).await;
+    assert_eq!((me["email"].as_str(), me["name"].as_str()), (Some("ola@example.com"), Some("Ola Nowak")));
+
+    // Again, with the e-mail changed at Google: the same user.
+    let (_, again) = sign_in(id_token("new@example.com", json!({ "sub": "google-ola@example.com" }))).await;
+    assert_eq!(again["user"]["id"], me["id"]);
+    // Another Google account with the e-mail of a user who has signed in does not get their account.
+    let (status, _) = sign_in(id_token("OLA@example.com", json!({ "sub": "someone-else" }))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    for bad in
+        [json!({ "aud": "other" }), json!({ "exp": 1000 }), json!({ "email_verified": false }), json!({ "iss": "x" })]
+    {
+        let (status, _) = sign_in(id_token("ola@example.com", bad.clone())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{bad}");
+    }
+    // A token whose payload was swapped.
+    let (real, wanted) = (id_token("a@example.com", json!({})), id_token("ola@example.com", json!({})));
+    let forged = format!("{}.{}", wanted.rsplit_once('.').unwrap().0, real.rsplit_once('.').unwrap().1);
+    assert_eq!(sign_in(forged).await.0, StatusCode::UNAUTHORIZED);
+
+    let (status, _) = app.call(Method::POST, "/v1/auth/sign-out", token, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(app.call(Method::GET, "/v1/me", token, Value::Null).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn expired_sessions_are_refused(db: PgPool) {
+    let app = TestApp::new(db);
+    let token = app.user("ola@example.com").await;
+    app.get("/v1/me", &token).await;
+    sqlx::query("UPDATE sessions SET expires_at = now() - interval '1 second'").execute(&app.db).await.unwrap();
+    assert_eq!(app.call(Method::GET, "/v1/me", &token, Value::Null).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn gardens_are_private(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, jans_area, jans_species) = app.garden(&jan).await;
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    let plant_id = app.post(&format!("{garden}/plants"), &ola, plant.clone()).await["id"].as_str().unwrap().to_owned();
+    let task = json!({ "kind": "watering", "due_on": "2026-05-01" });
+    let task_id = app.post(&format!("{garden}/tasks"), &ola, task.clone()).await["id"].as_str().unwrap().to_owned();
+
+    assert_eq!(app.get("/v1/gardens", &jan).await.as_array().unwrap().len(), 1);
+    let calendar = "calendar?from=2026-05-01&to=2026-05-31";
+    // Jan can do nothing in Ola's garden, nor reach her records through his own.
+    for (method, path, body) in [
+        (Method::GET, garden.clone(), Value::Null),
+        (Method::PATCH, garden.clone(), json!({ "name": "x" })),
+        (Method::DELETE, garden.clone(), Value::Null),
+        (Method::GET, format!("{garden}/{calendar}"), Value::Null),
+        (Method::POST, format!("{garden}/areas"), json!({ "name": "x", "width": 1, "height": 1 })),
+        (Method::POST, format!("{garden}/species"), json!({ "name": "x", "emoji": "x", "kind": "tree" })),
+        (Method::POST, format!("{garden}/plants"), plant.clone()),
+        (Method::POST, format!("{garden}/tasks"), task.clone()),
+        (Method::PATCH, format!("{jans}/areas/{area}"), json!({ "name": "x" })),
+        (
+            Method::PUT,
+            format!("{jans}/areas/{area}/zones"),
+            json!({ "zone": "grass", "cells": [{ "row": 0, "col": 0 }] }),
+        ),
+        (Method::DELETE, format!("{jans}/areas/{area}"), Value::Null),
+        (Method::PATCH, format!("{jans}/species/{species}"), json!({ "name": "x" })),
+        (Method::DELETE, format!("{jans}/species/{species}"), Value::Null),
+        (Method::PATCH, format!("{jans}/plants/{plant_id}"), json!({ "x": 2 })),
+        (Method::DELETE, format!("{jans}/plants/{plant_id}"), Value::Null),
+        (Method::PATCH, format!("{jans}/tasks/{task_id}"), json!({ "notes": "x" })),
+        (Method::POST, format!("{jans}/tasks/{task_id}/complete"), json!({ "done_on": "2026-05-01" })),
+        (Method::POST, format!("{jans}/tasks/{task_id}/reopen"), Value::Null),
+        (Method::DELETE, format!("{jans}/tasks/{task_id}"), Value::Null),
+        (Method::POST, format!("{jans}/plants"), plant.clone()),
+    ] {
+        let (status, body) = app.call(method.clone(), &path, &jan, body).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {body}");
+    }
+    // His own records can't refer to hers.
+    let mixed = json!({ "area_id": jans_area, "species_id": species, "x": 1, "y": 1 });
+    assert_eq!(app.call(Method::POST, &format!("{jans}/plants"), &jan, mixed).await.0, StatusCode::BAD_REQUEST);
+    for (field, id) in [("area_id", &area), ("species_id", &species), ("plant_id", &plant_id)] {
+        let mut task = task.clone();
+        task[field] = json!(id);
+        let (status, _) = app.call(Method::POST, &format!("{jans}/tasks"), &jan, task).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{field}");
+    }
+    app.post(
+        &format!("{jans}/plants"),
+        &jan,
+        json!({ "area_id": jans_area, "species_id": jans_species, "x": 1, "y": 1 }),
+    )
+    .await;
+    let hers = app.get(&garden, &ola).await;
+    assert_eq!((hers["plants"].as_array().unwrap().len(), hers["name"].as_str()), (1, Some("Mój ogród")));
+}
+
+#[sqlx::test]
+async fn plan(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+
+    let zones = format!("{garden}/areas/{area}/zones");
+    let paint =
+        |zone: Value, cells: Value| app.call(Method::PUT, &zones, &ola, json!({ "zone": zone, "cells": cells }));
+    let cells = json!([{ "row": 0, "col": 0 }, { "row": 0, "col": 0 }, { "row": 4, "col": 9 }]);
+    assert_eq!(paint(json!("grass"), cells).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(paint(json!("water"), json!([{ "row": 0, "col": 0 }])).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(paint(json!("grass"), json!([{ "row": 5, "col": 0 }])).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(paint(json!("lava"), json!([])).await.0, StatusCode::BAD_REQUEST);
+    let plan = app.get(&garden, &ola).await;
+    assert_eq!(
+        plan["areas"][0]["zones"],
+        json!([{ "row": 0, "col": 0, "zone": "water" }, { "row": 4, "col": 9, "zone": "grass" }])
+    );
+    assert_eq!(paint(Value::Null, json!([{ "row": 0, "col": 0 }])).await.0, StatusCode::NO_CONTENT);
+
+    let plants = format!("{garden}/plants");
+    let at = |x: f64, y: f64| json!({ "area_id": area, "species_id": species, "x": x, "y": y });
+    assert_eq!(app.call(Method::POST, &plants, &ola, at(10.5, 1.0)).await.0, StatusCode::BAD_REQUEST);
+    let plant = app.post(&plants, &ola, at(8.5, 1.5)).await;
+    let path = format!("{plants}/{}", plant["id"].as_str().unwrap());
+    let (_, moved) = app.call(Method::PATCH, &path, &ola, json!({ "x": 9, "planted_on": "2026-04-01" })).await;
+    assert_eq!((&moved["x"], &moved["y"], &moved["planted_on"]), (&json!(9.0), &json!(1.5), &json!("2026-04-01")));
+    let (status, _) = app.call(Method::PATCH, &path, &ola, json!({ "y": 6 })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, cleared) = app.call(Method::PATCH, &path, &ola, json!({ "planted_on": null })).await;
+    assert_eq!((&cleared["y"], &cleared["planted_on"]), (&json!(1.5), &Value::Null));
+
+    // An area can't shrink past its plants, and a species in use stays.
+    let area_path = format!("{garden}/areas/{area}");
+    let shrink = || app.call(Method::PATCH, &area_path, &ola, json!({ "width": 5, "height": 3 }));
+    assert_eq!(shrink().await.0, StatusCode::CONFLICT);
+    let species_path = format!("{garden}/species/{species}");
+    assert_eq!(app.call(Method::DELETE, &species_path, &ola, Value::Null).await.0, StatusCode::CONFLICT);
+    assert_eq!(app.call(Method::DELETE, &path, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(shrink().await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.call(Method::DELETE, &species_path, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    let plan = app.get(&garden, &ola).await;
+    assert_eq!((&plan["areas"][0]["width"], &plan["areas"][0]["zones"]), (&json!(5), &json!([])));
+
+    app.post(&plants, &ola, json!({ "area_id": area, "species_id": plan["species"][0]["id"], "x": 1, "y": 1 })).await;
+    assert_eq!(app.call(Method::DELETE, &garden, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get("/v1/gardens", &ola).await, json!([]));
+}
+
+#[sqlx::test]
+async fn care_calendar(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let may = format!("{garden}/calendar?from=2026-05-01&to=2026-05-31");
+    let planted = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1, "planted_on": "2026-05-03" });
+    let plant = app.post(&format!("{garden}/plants"), &ola, planted.clone()).await;
+    app.post(&format!("{garden}/plants"), &ola, planted).await;
+    let tasks = format!("{garden}/tasks");
+    let task = json!({ "kind": "watering", "due_on": "2026-05-04", "repeat_days": 10, "plant_id": plant["id"] });
+    let id = app.post(&tasks, &ola, task).await["id"].as_str().unwrap().to_owned();
+    app.post(&tasks, &ola, json!({ "kind": "pruning", "due_on": "2026-04-20" })).await;
+
+    let calendar = app.get(&may, &ola).await;
+    assert_eq!(calendar["plantings"].as_array().unwrap().len(), 1);
+    assert_eq!(calendar["plantings"][0]["plant_ids"].as_array().unwrap().len(), 2);
+    assert_eq!(calendar["overdue"][0]["kind"], "pruning");
+    let upcoming = |c: &Value| -> Vec<String> {
+        c["upcoming"].as_array().unwrap().iter().map(|u| u["date"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(upcoming(&calendar), ["2026-05-14", "2026-05-24"]);
+
+    // Done two days late: the next one counts from that day.
+    let done = json!({ "done_on": "2026-05-06" });
+    let completed = app.post(&format!("{tasks}/{id}/complete"), &ola, done.clone()).await;
+    assert_eq!((&completed["next"]["due_on"], &completed["next"]["plant_id"]), (&json!("2026-05-16"), &plant["id"]));
+    let (status, _) = app.call(Method::POST, &format!("{tasks}/{id}/complete"), &ola, done).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(app.get(&may, &ola).await["tasks"].as_array().unwrap().len(), 2);
+    app.post(&format!("{tasks}/{id}/reopen"), &ola, Value::Null).await;
+    let calendar = app.get(&may, &ola).await;
+    assert_eq!(calendar["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(calendar["tasks"][0]["done_on"], Value::Null);
+
+    // The plant goes, its task stays.
+    let path = format!("{garden}/plants/{}", plant["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &path, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&may, &ola).await["tasks"][0]["plant_id"], Value::Null);
+    let long = format!("{garden}/calendar?from=2026-05-01&to=2028-05-31");
+    assert_eq!(app.call(Method::GET, &long, &ola, Value::Null).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test]
+async fn veggie_palace_seed(db: PgPool) {
+    let app = TestApp::new(db);
+    assert!(garden_api::seed::veggie_palace(&app.db, "Owner@example.com").await.unwrap());
+    // The owner's first sign-in with Google finds the prepared account.
+    let token = json!({ "id_token": id_token("owner@example.com", json!({})) });
+    let signed_in = app.post("/v1/auth/google", "", token).await;
+    let token = signed_in["session"]["token"].as_str().unwrap();
+    let gardens = app.get("/v1/gardens", token).await;
+    assert_eq!(
+        (&gardens[0]["name"], &gardens[0]["areas"], &gardens[0]["plants"]),
+        (&json!("Veggie Palace"), &json!(2), &json!(149))
+    );
+    let garden = app.get(&format!("/v1/gardens/{}", gardens[0]["id"].as_str().unwrap()), token).await;
+    assert_eq!(garden["areas"][0]["zones"].as_array().unwrap().len(), 35 * 20);
+
+    // Loaded once only, even after the garden is deleted.
+    let path = format!("/v1/gardens/{}", gardens[0]["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &path, token, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert!(!garden_api::seed::veggie_palace(&app.db, "owner@example.com").await.unwrap());
+    assert_eq!(app.get("/v1/gardens", token).await, json!([]));
+}
+
+#[sqlx::test]
+async fn cors_allows_only_the_web_app(db: PgPool) {
+    let app = TestApp::new(db);
+    for (origin, allowed) in [("https://garden.test", true), ("https://evil.test", false)] {
+        let request = Request::builder().uri("/v1/auth/config").header(header::ORIGIN, origin).body(Body::empty());
+        let response = app.router.clone().oneshot(request.unwrap()).await.unwrap();
+        assert_eq!(response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN), allowed, "{origin}");
+    }
+}

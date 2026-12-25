@@ -1,0 +1,359 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import type { CellPosition, NewSpecies, NewTask, Plant, Species, Zone } from '../api'
+import { today } from '../dates'
+import { useGarden } from '../garden'
+import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
+import { paintCells } from '../plan'
+import { PlanCanvas, type Tool } from '../PlanCanvas'
+import { SpeciesForm } from '../SpeciesForm'
+import { TaskForm } from '../TaskForm'
+import { ConfirmButton, Dialog, Field, useAction, useToast } from '../ui'
+
+const MIN_SCALE = 14
+const MAX_SCALE = 90
+
+export function PlanPage() {
+  const { garden, change, reload, calls } = useGarden()
+  const { run } = useAction()
+  const [params, setParams] = useSearchParams()
+  const highlighted = params.get('gatunek')
+  const [areaId, setAreaId] = useState(
+    () => garden.plants.find((p) => p.species_id === highlighted)?.area_id ?? garden.areas[0]?.id,
+  )
+  const [tool, setTool] = useState<Tool>({ type: 'select' })
+  const [plantedOn, setPlantedOn] = useState<string>(today())
+  const [selected, setSelected] = useState<string | null>(null)
+  const [zoom, setZoom] = useState<number | null>(null)
+  const [available, setAvailable] = useState(0)
+  const board = useRef<HTMLDivElement>(null)
+
+  const area = garden.areas.find((a) => a.id === areaId) ?? garden.areas[0]
+  const plants = useMemo(() => garden.plants.filter((p) => p.area_id === area?.id), [garden.plants, area?.id])
+  const species = useMemo(() => new Map(garden.species.map((s) => [s.id, s])), [garden.species])
+  const plant = plants.find((p) => p.id === selected)
+
+  useLayoutEffect(() => {
+    const element = board.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setAvailable(element.clientWidth))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      setTool({ type: 'select' })
+      setSelected(null)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [])
+
+  if (!area) {
+    return (
+      <div className="empty" ref={board}>
+        <p>Ten ogród nie ma jeszcze żadnej części do rozrysowania.</p>
+        <Link className="button primary" to="ustawienia">Dodaj część ogrodu</Link>
+      </div>
+    )
+  }
+
+  /** Saves a change already shown on screen; when that fails, shows the saved state again. */
+  const save = async (action: () => Promise<unknown>) => {
+    if (!(await run(action))) await reload()
+  }
+  const updatePlant = (id: string, body: Partial<Plant>) => {
+    change((g) => ({ ...g, plants: g.plants.map((p) => (p.id === id ? { ...p, ...body } : p)) }))
+    void save(() => calls.updatePlant(id, body))
+  }
+  const removePlant = (id: string) => {
+    change((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== id) }))
+    void save(() => calls.deletePlant(id))
+  }
+  const place = (x: number, y: number) => {
+    if (tool.type !== 'plant') return
+    const body = {
+      area_id: area.id, species_id: tool.species.id, x, y, spread: tool.spread, planted_on: plantedOn || null, notes: null,
+    }
+    void run(async () => {
+      const created = await calls.createPlant(body)
+      change((g) => ({ ...g, plants: [...g.plants, created] }))
+    })
+  }
+  const paint = (cells: CellPosition[]) => {
+    if (tool.type !== 'zone') return
+    const { zone } = tool
+    change((g) => ({
+      ...g,
+      areas: g.areas.map((a) => (a.id === area.id ? { ...a, zones: paintCells(a.zones, cells, zone) } : a)),
+    }))
+    void save(() => calls.paint(area.id, zone, cells))
+  }
+
+  // 44 px of ruler and 2 of the border's rounding.
+  const fit = Math.min(Math.max((available - 46) / area.width, MIN_SCALE), 60)
+  const scale = zoom ?? fit
+  const zoomBy = (factor: number) => setZoom(Math.min(Math.max(scale * factor, MIN_SCALE), MAX_SCALE))
+  const pointed = highlighted ? species.get(highlighted) : undefined
+
+  return (
+    <main className="plan-page">
+      <section className="board">
+        <div className="board-bar">
+          <div className="areas" role="group" aria-label="Część ogrodu">
+            {garden.areas.map((a) => (
+              <button
+                key={a.id}
+                aria-pressed={a.id === area.id}
+                onClick={() => {
+                  setAreaId(a.id)
+                  setSelected(null)
+                  setZoom(null)
+                }}
+              >
+                {a.name} <small>{a.width} × {a.height} m</small>
+              </button>
+            ))}
+          </div>
+          <div className="zoom" role="group" aria-label="Powiększenie">
+            <button aria-label="Pomniejsz" onClick={() => zoomBy(1 / 1.25)}>−</button>
+            <button onClick={() => setZoom(null)}>Dopasuj</button>
+            <button aria-label="Powiększ" onClick={() => zoomBy(1.25)}>+</button>
+          </div>
+        </div>
+        {pointed && (
+          <p className="pointed">
+            Zaznaczone na planie: {pointed.emoji} {pointed.name}
+            <button className="quiet" onClick={() => setParams({}, { replace: true })}>Wyczyść</button>
+          </p>
+        )}
+        <div className="scroller" ref={board}>
+          {available > 0 && (
+            <PlanCanvas
+              area={area}
+              plants={plants}
+              species={species}
+              tool={tool}
+              scale={scale}
+              selected={selected}
+              highlighted={highlighted}
+              onSelect={setSelected}
+              onMove={(p, x, y) => updatePlant(p.id, { x, y })}
+              onPlace={place}
+              onPaint={paint}
+            />
+          )}
+        </div>
+        <p className="hint">{hint(tool, plants.length)}</p>
+      </section>
+
+      <aside className="tools">
+        <div className="modes" role="group" aria-label="Narzędzie">
+          <button aria-pressed={tool.type === 'select'} onClick={() => setTool({ type: 'select' })}>Wybierz</button>
+          <button
+            aria-pressed={tool.type === 'plant'}
+            disabled={garden.species.length === 0}
+            onClick={() => {
+              setSelected(null)
+              setTool({ type: 'plant', species: garden.species[0]!, spread: 1 })
+            }}
+          >
+            Sadź
+          </button>
+          <button
+            aria-pressed={tool.type === 'zone'}
+            onClick={() => {
+              setSelected(null)
+              setTool({ type: 'zone', zone: 'grass' })
+            }}
+          >
+            Maluj teren
+          </button>
+        </div>
+        {tool.type === 'zone' && <ZonePalette zone={tool.zone} onPick={(zone) => setTool({ type: 'zone', zone })} />}
+        {tool.type === 'plant' && (
+          <PlantPalette
+            tool={tool}
+            plantedOn={plantedOn}
+            onPlantedOn={setPlantedOn}
+            onChange={(next) => setTool({ ...tool, ...next })}
+          />
+        )}
+        {tool.type === 'select' &&
+          (plant ? (
+            <PlantDetails key={plant.id} plant={plant} onUpdate={(b) => updatePlant(plant.id, b)} onRemove={() => removePlant(plant.id)} />
+          ) : (
+            <Inventory
+              plants={plants}
+              highlighted={highlighted}
+              onPick={(id) => setParams(id === highlighted ? {} : { gatunek: id }, { replace: true })}
+            />
+          ))}
+      </aside>
+    </main>
+  )
+}
+
+function hint(tool: Tool, plants: number): string {
+  if (tool.type === 'zone') return 'Kliknij pole albo przeciągnij, żeby zamalować prostokąt. Jedno pole to 1 × 1 m.'
+  if (tool.type === 'plant') return 'Kliknij miejsce na planie, żeby posadzić. Esc kończy sadzenie.'
+  return plants > 0 ? 'Kliknij roślinę, żeby zobaczyć szczegóły. Przeciągnij, żeby ją przesunąć.' : 'Zacznij od „Maluj teren”, a potem wybierz „Sadź”.'
+}
+
+function ZonePalette({ zone, onPick }: { zone: Zone | null; onPick: (zone: Zone | null) => void }) {
+  return (
+    <div className="zones" role="group" aria-label="Rodzaj terenu">
+      {keys(ZONES).map((z) => (
+        <button key={z} aria-pressed={z === zone} onClick={() => onPick(z)}>
+          <i style={{ background: ZONES[z].color }} /> {ZONES[z].label}
+        </button>
+      ))}
+      <button aria-pressed={zone === null} onClick={() => onPick(null)}><i className="none" /> Gumka</button>
+    </div>
+  )
+}
+
+const SPREADS: [number, string][] = [
+  [0.5, 'Mała, 0,5 m'],
+  [1, 'Średnia, 1 m'],
+  [2, 'Duża, 2 m'],
+  [3, 'Bardzo duża, 3 m'],
+]
+
+function PlantPalette({ tool, plantedOn, onPlantedOn, onChange }: {
+  tool: Extract<Tool, { type: 'plant' }>
+  plantedOn: string
+  onPlantedOn: (day: string) => void
+  onChange: (tool: { species?: Species; spread?: number }) => void
+}) {
+  const { garden, change, calls } = useGarden()
+  const { busy, run } = useAction()
+  const [search, setSearch] = useState('')
+  const [adding, setAdding] = useState(false)
+  const found = garden.species.filter((s) => s.name.toLocaleLowerCase('pl').includes(search.trim().toLocaleLowerCase('pl')))
+
+  const add = (body: NewSpecies) =>
+    run(async () => {
+      const created = await calls.createSpecies(body)
+      change((g) => ({ ...g, species: [...g.species, created].sort((a, b) => a.name.localeCompare(b.name, 'pl')) }))
+      onChange({ species: created })
+      setAdding(false)
+      setSearch('')
+    })
+  return (
+    <>
+      <div className="row">
+        <Field label="Rozmiar">
+          <select value={tool.spread} onChange={(e) => onChange({ spread: Number(e.target.value) })}>
+            {SPREADS.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label="Posadzone">
+          <input type="date" value={plantedOn} onChange={(e) => onPlantedOn(e.target.value)} />
+        </Field>
+      </div>
+      <input type="search" aria-label="Szukaj rośliny" placeholder="Szukaj rośliny" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="species" role="group" aria-label="Roślina">
+        {found.map((s) => (
+          <button key={s.id} aria-pressed={s.id === tool.species.id} onClick={() => onChange({ species: s })}>
+            <span>{s.emoji}</span> {s.name}
+          </button>
+        ))}
+        {found.length === 0 && <p className="hint">Nie ma takiej rośliny na liście.</p>}
+      </div>
+      <button onClick={() => setAdding(true)}>Nowa roślina na liście</button>
+      {adding && (
+        <Dialog title="Nowa roślina" onClose={() => setAdding(false)}>
+          <SpeciesForm initial={{ name: search.trim(), emoji: '🌱', kind: 'flower', notes: null }} submitLabel="Dodaj do listy" busy={busy} onSubmit={add} />
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function PlantDetails({ plant, onUpdate, onRemove }: {
+  plant: Plant
+  onUpdate: (body: Partial<Plant>) => void
+  onRemove: () => void
+}) {
+  const { garden, calls } = useGarden()
+  const { busy, run } = useAction()
+  const toast = useToast()
+  const [notes, setNotes] = useState(plant.notes ?? '')
+  const [planning, setPlanning] = useState(false)
+  const species = garden.species.find((s) => s.id === plant.species_id)
+  const spreads = SPREADS.some(([m]) => m === plant.spread) ? SPREADS : [...SPREADS, [plant.spread, `${plant.spread} m`] as const]
+
+  const plan = (task: NewTask) =>
+    run(async () => {
+      await calls.createTask(task)
+      setPlanning(false)
+      toast('Dodano do kalendarza.')
+    })
+  return (
+    <div className="details">
+      <h2>{species?.emoji} {species?.name}</h2>
+      {species && <p className="kind">{PLANT_KINDS[species.kind].label}</p>}
+      {species?.notes && <p className="care">{species.notes}</p>}
+      <Field label="Gatunek">
+        <select value={plant.species_id} onChange={(e) => onUpdate({ species_id: e.target.value })}>
+          {garden.species.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}
+        </select>
+      </Field>
+      <div className="row">
+        <Field label="Rozmiar">
+          <select value={plant.spread} onChange={(e) => onUpdate({ spread: Number(e.target.value) })}>
+            {spreads.map(([m, label]) => <option key={m} value={m}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label="Posadzone">
+          <input type="date" value={plant.planted_on ?? ''} onChange={(e) => onUpdate({ planted_on: e.target.value || null })} />
+        </Field>
+      </div>
+      <Field label="Notatki">
+        <textarea
+          rows={3}
+          maxLength={4000}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          onBlur={() => notes.trim() !== (plant.notes ?? '') && onUpdate({ notes: notes.trim() || null })}
+        />
+      </Field>
+      <div className="buttons">
+        <button className="primary" onClick={() => setPlanning(true)}>Zaplanuj pracę</button>
+        <ConfirmButton confirm="Na pewno usunąć?" onConfirm={onRemove}>Usuń z planu</ConfirmButton>
+      </div>
+      {planning && (
+        <Dialog title="Zaplanuj pracę" onClose={() => setPlanning(false)}>
+          <TaskForm garden={garden} initial={{ plant_id: plant.id }} busy={busy} onSubmit={plan} />
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+/** What grows in the area, most numerous first. */
+function Inventory({ plants, highlighted, onPick }: {
+  plants: Plant[]
+  highlighted: string | null
+  onPick: (species: string) => void
+}) {
+  const { garden } = useGarden()
+  const counts = new Map<string, number>()
+  for (const p of plants) counts.set(p.species_id, (counts.get(p.species_id) ?? 0) + 1)
+  const listed = garden.species.filter((s) => counts.has(s.id)).sort((a, b) => counts.get(b.id)! - counts.get(a.id)!)
+  if (listed.length === 0) return <p className="hint">Tu jeszcze nic nie rośnie.</p>
+  return (
+    <>
+      <h2>{plantCount(plants.length)}</h2>
+      <div className="species" role="group" aria-label="Pokaż na planie">
+        {listed.map((s) => (
+          <button key={s.id} aria-pressed={s.id === highlighted} onClick={() => onPick(s.id)}>
+            <span>{s.emoji}</span> {s.name} <small>{counts.get(s.id)}</small>
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}

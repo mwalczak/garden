@@ -1,0 +1,150 @@
+mod areas;
+mod auth;
+mod calendar;
+mod gardens;
+mod plants;
+mod species;
+mod tasks;
+
+use axum::{
+    Router,
+    http::{HeaderValue, Method, StatusCode, header},
+    response::{Html, IntoResponse, Redirect},
+    routing::get,
+};
+use tower_http::{
+    cors::{AllowOrigin, CorsLayer},
+    trace::TraceLayer,
+};
+use utoipa::{
+    Modify, OpenApi,
+    openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+    openapi::{Content, Ref, RefOr, ResponseBuilder},
+};
+use utoipa_axum::{router::OpenApiRouter, routes};
+
+pub use areas::set_zone;
+
+use crate::AppState;
+
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Garden API",
+        description = "Plan a garden and keep its care calendar.\n\n\
+People sign in with Google (`POST /v1/auth/google`) and get a session token, sent as `Authorization: Bearer <token>` \
+with every other `/v1` request. A user has **gardens**, visible only to them. A garden has **areas** (rectangles \
+measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
+the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
+what was planted and the tasks in a range of dates.",
+    ),
+    modifiers(&BearerAuth),
+    security(("session" = [])),
+    tags(
+        (name = "auth", description = "Signing in and out"),
+        (name = "gardens", description = "The caller's gardens"),
+        (name = "areas", description = "Rectangles of ground and what covers them"),
+        (name = "species", description = "The garden's list of plants to choose from"),
+        (name = "plants", description = "Plants placed on the plan"),
+        (name = "calendar", description = "Plantings and care tasks by date"),
+    )
+)]
+struct ApiDoc;
+
+struct BearerAuth;
+
+impl Modify for BearerAuth {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        openapi.components.get_or_insert_default().add_security_scheme(
+            "session",
+            SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
+        );
+    }
+}
+
+fn api_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .routes(routes!(auth::config))
+        .routes(routes!(auth::google))
+        .routes(routes!(auth::sign_out))
+        .routes(routes!(auth::me))
+        .routes(routes!(gardens::list, gardens::create))
+        .routes(routes!(gardens::get, gardens::update, gardens::delete))
+        .routes(routes!(areas::create))
+        .routes(routes!(areas::update, areas::delete))
+        .routes(routes!(areas::paint))
+        .routes(routes!(species::create))
+        .routes(routes!(species::update, species::delete))
+        .routes(routes!(plants::create))
+        .routes(routes!(plants::update, plants::delete))
+        .routes(routes!(calendar::get))
+        .routes(routes!(tasks::create))
+        .routes(routes!(tasks::update, tasks::delete))
+        .routes(routes!(tasks::complete))
+        .routes(routes!(tasks::reopen))
+}
+
+/// The OpenAPI document, with `public_url` as its server when given.
+pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
+    let (_, mut doc) = api_router().split_for_parts();
+    doc.servers = Some(vec![utoipa::openapi::Server::new(public_url.unwrap_or("/"))]);
+    // Every operation needs a session, except those declared with `security(())`. Responses declared without a
+    // description get the standard one for their status.
+    let error = |description: &str| {
+        ResponseBuilder::new()
+            .description(description)
+            .content("application/json", Content::new(Some(Ref::from_schema_name("ErrorBody"))))
+            .build()
+    };
+    for item in doc.paths.paths.values_mut() {
+        let operations = [&mut item.get, &mut item.post, &mut item.put, &mut item.patch, &mut item.delete];
+        for operation in operations.into_iter().flatten() {
+            let public = operation.security.as_ref().is_some_and(|s| s.iter().all(|r| r == &Default::default()));
+            let responses = &mut operation.responses.responses;
+            if !public {
+                responses.entry("401".to_owned()).or_insert_with(|| error("Missing or expired session").into());
+                responses
+                    .entry("429".to_owned())
+                    .or_insert_with(|| error("Too many requests; see `Retry-After`").into());
+            }
+            for (status, response) in responses.iter_mut() {
+                if let RefOr::T(response) = response
+                    && response.description.is_empty()
+                {
+                    let reason = status.parse().ok().and_then(|s| StatusCode::from_u16(s).ok());
+                    response.description = reason.and_then(|s| s.canonical_reason()).unwrap_or("").to_owned();
+                }
+            }
+        }
+    }
+    doc
+}
+
+pub fn app(state: AppState) -> Router {
+    let doc = openapi(state.public_url.as_deref()).to_json().expect("OpenAPI document serializes");
+    let origins: Vec<HeaderValue> = state.web_origins.iter().filter_map(|o| o.parse().ok()).collect();
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list(origins))
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+        .max_age(std::time::Duration::from_secs(3600));
+    let (router, _) = api_router().split_for_parts();
+    router
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/openapi.json", get(move || async move { ([(header::CONTENT_TYPE, "application/json")], doc) }))
+        .route("/", get(|| async { Redirect::to("/docs") }))
+        .route("/docs", get(docs))
+        .layer(cors)
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+async fn docs() -> impl IntoResponse {
+    Html(
+        r#"<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garden API</title></head>
+<body><redoc spec-url="/openapi.json"></redoc>
+<script src="https://cdn.jsdelivr.net/npm/redoc@2.5.0/bundles/redoc.standalone.js"></script></body></html>"#,
+    )
+}

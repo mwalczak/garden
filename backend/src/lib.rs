@@ -1,0 +1,30 @@
+pub mod auth;
+pub mod config;
+pub mod error;
+pub mod extract;
+pub mod google;
+pub mod models;
+pub mod ratelimit;
+pub mod routes;
+pub mod seed;
+
+use std::sync::Arc;
+
+use sqlx::PgPool;
+
+pub use routes::{app, openapi};
+
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: PgPool,
+    /// Public base URL of the API, for the OpenAPI document.
+    pub public_url: Option<String>,
+    /// Origins of the web app, allowed to call the API from a browser.
+    pub web_origins: Vec<String>,
+    /// Requests per session per minute.
+    pub rate_limiter: Arc<ratelimit::RateLimiter>,
+    /// Sign-in with Google; `None` when `GOOGLE_CLIENT_ID` is not set.
+    pub google: Option<Arc<google::GoogleAuth>>,
+}
