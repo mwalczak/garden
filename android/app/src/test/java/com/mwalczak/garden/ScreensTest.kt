@@ -32,15 +32,16 @@ import coil3.imageDecoderEnabled
 import coil3.request.crossfade
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenSummary
+import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.User
-import com.mwalczak.garden.data.daySigns
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.GardenTheme
@@ -83,6 +84,8 @@ object FakeServer : Dispatcher() {
         assertEquals("Bearer t", request.headers["Authorization"])
         return when {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
+            path == "/v1/gardens/g1" && request.method == "PATCH" -> answer("", 204)
+            path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
             path.endsWith("/complete") -> {
@@ -175,9 +178,22 @@ class ScreensTest {
         await("Podlewanie")
         screen.onNodeWithText("O tej porze").assertIsDisplayed()
         picture("today")
-        val moon = daySigns(LocalDate.now()).first()
+        val moon = skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).quarter
         tapIcon(moon.name)
         await(moon.about)
+        tap("Wybierz miejscowość")
+        await("Dni odpoczynku")
+        screen.onNode(hasSetTextAction()).performTextInput("Piasec")
+        tap("Szukaj")
+        await("Powiat piaseczyński")
+        picture("place", "Słońce i Księżyc")
+        tap("Powiat piaseczyński")
+        await("Miejscowość ogrodu: Piaseczno")
+        tap("Pierwsza kwadra")
+        screen.waitUntil(10_000) { FakeServer.requests.count { it == "PATCH /v1/gardens/g1" } == 2 }
+        tap("Gotowe")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        picture("today-sky")
         tapIcon(moon.name)
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("Zrobione: przycinanie")
@@ -196,7 +212,7 @@ class ScreensTest {
         tapIcon(LocalDate.now().long())
         await("Cały miesiąc")
         screen.onNodeWithText("Przycinanie", substring = true).assertIsDisplayed()
-        screen.onNodeWithText(daySigns(LocalDate.now()).first().about).assertIsDisplayed()
+        screen.onNodeWithText(skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).phase.name, substring = true).assertIsDisplayed()
         picture("calendar")
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("zrobione dzisiaj")
@@ -219,7 +235,7 @@ class ScreensTest {
         screen.runOnUiThread {
             screen.activity.setContent {
                 val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
-                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(tasks = tasks), day, day, {}, {}) } }
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw")), tasks = tasks), day, day, {}, {}) } }
             }
         }
         await("Serwacy")

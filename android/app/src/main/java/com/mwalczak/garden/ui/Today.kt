@@ -40,11 +40,12 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
+import com.mwalczak.garden.data.REST_DAY
 import com.mwalczak.garden.data.agenda
-import com.mwalczak.garden.data.daySigns
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
@@ -88,18 +89,25 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
-    val signs = remember(today) { daySigns(today) }
-    var showSigns by rememberSaveable { mutableStateOf(false) }
+    val garden = snapshot.garden
+    val sky = remember(today, garden.location, garden.restPhases) { skyOf(today, garden.location, garden.restPhases) }
+    val signs = listOfNotNull(sky.quarter, sky.saint)
+    var showSky by rememberSaveable { mutableStateOf(false) }
     var showLater by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
         item {
             Section(today.long().replaceFirstChar { it.uppercase() }) {
-                TextButton({ showSigns = !showSigns }, Modifier.semantics { contentDescription = signs.joinToString { it.name } }) {
-                    Text(signs.joinToString(" ") { it.drawable }, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+                TextButton({ showSky = !showSky }, Modifier.semantics { contentDescription = (signs.map { it.name } + sky.phase.name).joinToString() }) {
+                    Text((signs.map { it.drawable } + sky.phase.icon).joinToString(" "), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
                 }
             }
-            if (showSigns) DaySigns(signs)
+            if (showSky) {
+                DaySky(garden, today)
+                DaySigns(garden, today)
+            } else if (sky.rest) {
+                Text("${sky.phase.name}: $REST_DAY", color = OnRestColor)
+            }
         }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
             item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }

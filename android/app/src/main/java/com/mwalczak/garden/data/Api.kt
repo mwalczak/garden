@@ -3,6 +3,7 @@ package com.mwalczak.garden.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,7 +34,7 @@ fun body(vararg fields: Pair<String, Any?>): JsonObject = buildJsonObject {
             when (value) {
                 null -> JsonNull
                 is Number -> JsonPrimitive(value)
-                is JsonObject -> value
+                is JsonElement -> value
                 is List<*> -> kotlinx.serialization.json.JsonArray(value.map { it as JsonObject })
                 else -> JsonPrimitive(value.toString())
             },
@@ -73,6 +74,12 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         "POST", "/v1/gardens",
         body("name" to name, "areas" to listOf(body("name" to area, "width" to width, "height" to height))),
     )
+
+    suspend fun updateGarden(id: String, change: JsonObject): Unit = send("PATCH", "/v1/gardens/$id", change)
+
+    /** Towns and villages whose name starts with `name`. */
+    suspend fun places(name: String): List<Place> =
+        get("$url/v1/places".toHttpUrl().newBuilder().addQueryParameter("q", name).build().run { "$encodedPath?$encodedQuery" })
 
     suspend fun snapshot(garden: String): Snapshot =
         Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"))
@@ -159,6 +166,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         403 -> "Tylko właściciel ogrodu może to zrobić."
         404 -> "Tego już nie ma. Odśwież ogród."
         409 -> CONFLICTS.firstOrNull { it.first in detail }?.second ?: "Nie można tego teraz zrobić. Odśwież ogród."
+        503 -> "To chwilowo nie działa. Spróbuj ponownie za chwilę."
         413 -> "Zdjęcie jest za duże."
         429 -> "Za dużo zapytań naraz. Odczekaj chwilę."
         else -> "Coś poszło nie tak po stronie serwera. Spróbuj ponownie."

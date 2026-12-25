@@ -107,6 +107,30 @@ data class Plant(
     val notes: String? = null,
 )
 
+/** The moon's main phases; each begins a gardening quarter. */
+@Serializable
+enum class MoonPhase(val label: String, val icon: String) {
+    @SerialName("new_moon") NewMoon("Nów", "🌑"),
+    @SerialName("first_quarter") FirstQuarter("Pierwsza kwadra", "🌓"),
+    @SerialName("full_moon") FullMoon("Pełnia", "🌕"),
+    @SerialName("last_quarter") LastQuarter("Ostatnia kwadra", "🌗"),
+}
+
+/** Where the garden is, for sunrise and the like. */
+@Serializable
+data class Location(val place: String, val latitude: Double, val longitude: Double, val timeZone: String)
+
+/** A town or village found by its name. */
+@Serializable
+data class Place(
+    val name: String,
+    val region: String? = null,
+    val country: String? = null,
+    val latitude: Double,
+    val longitude: Double,
+    val timeZone: String,
+)
+
 @Serializable
 data class Garden(
     val id: String,
@@ -115,6 +139,9 @@ data class Garden(
     val areas: List<Area> = emptyList(),
     val species: List<Species> = emptyList(),
     val plants: List<Plant> = emptyList(),
+    val location: Location? = null,
+    /** The phases on whose days the garden rests. */
+    val restPhases: List<MoonPhase> = listOf(MoonPhase.NewMoon, MoonPhase.FullMoon),
 )
 
 @Serializable

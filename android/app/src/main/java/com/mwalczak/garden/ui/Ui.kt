@@ -84,8 +84,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     /** A change is being saved. */
     val busy get() = running > 0
 
-    /** Runs a change and says when it failed. `then` runs only after a success. */
-    fun act(then: () -> Unit = {}, change: suspend () -> Unit) {
+    /** Runs a change and says when it failed, by default at the bottom of the screen. `then` runs only after a success. */
+    fun act(then: () -> Unit = {}, onProblem: suspend (String) -> Unit = { snackbar.showSnackbar(it) }, change: suspend () -> Unit) {
         scope.launch {
             running++
             val problem = try {
@@ -98,7 +98,7 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
             } finally {
                 running--
             }
-            if (problem == null) then() else snackbar.showSnackbar(problem)
+            if (problem == null) then() else onProblem(problem)
         }
     }
 

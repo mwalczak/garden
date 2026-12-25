@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import java.io.File
 import java.time.LocalDate
 
@@ -72,6 +73,17 @@ class GardenStore(private val dir: File, private val api: Api) {
     private suspend fun edit(update: (Snapshot) -> Snapshot) = change(gardenId()) { it?.let(update) }
 
     private fun gardenId() = checkNotNull(_state.value.id) { "Nie wybrano ogrodu." }
+
+    /** Says where the garden is. */
+    suspend fun move(location: Location) {
+        api.updateGarden(gardenId(), body("location" to json.encodeToJsonElement(location)))
+        edit { s -> s.copy(garden = s.garden.copy(location = location)) }
+    }
+
+    suspend fun restOn(phases: List<MoonPhase>) {
+        api.updateGarden(gardenId(), body("rest_phases" to json.encodeToJsonElement(phases)))
+        edit { s -> s.copy(garden = s.garden.copy(restPhases = phases)) }
+    }
 
     suspend fun complete(task: Task, day: LocalDate = LocalDate.now()) {
         val done = api.completeTask(gardenId(), task.id, day)

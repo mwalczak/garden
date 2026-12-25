@@ -67,7 +67,6 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.dayAndMonth
-import com.mwalczak.garden.data.daySigns
 import com.mwalczak.garden.data.entries
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.grid
@@ -77,6 +76,7 @@ import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
+import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -140,7 +140,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
                 Section(day.long().replaceFirstChar { it.uppercase() }, Modifier.padding(horizontal = 16.dp)) {
                     TextButton({ onDay(null) }) { Text("Cały miesiąc") }
                 }
-                DaySigns(remember(day) { daySigns(day) }, Modifier.padding(horizontal = 16.dp))
+                DaySky(snapshot.garden, day, Modifier.padding(horizontal = 16.dp))
             }
         }
         if (day == null) item("gap") { Spacer(Modifier.height(8.dp)) }
@@ -159,6 +159,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
                 }
             }
         }
+        if (day != null) item("signs") { DaySigns(snapshot.garden, day, Modifier.padding(horizontal = 16.dp)) }
         if (listed.past.isNotEmpty()) {
             item("past") { Section("Zrobione i posadzone", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
@@ -199,7 +200,7 @@ private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Lis
 /** Months side by side, as tall as the one shown: four to six weeks. */
 @Composable
 private fun Months(pager: PagerState, snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onChoose: (LocalDate) -> Unit) {
-    val week = with(LocalDensity.current) { 58.sp.toDp() }
+    val week = with(LocalDensity.current) { 72.sp.toDp() }
     fun weeks(page: Int) = monthAt(page).grid().size / 7f
     val offset = pager.currentPageOffsetFraction
     val beside = (pager.currentPage + if (offset < 0) -1 else 1).coerceIn(0, pager.pageCount - 1)
@@ -225,25 +226,39 @@ private fun RowScope.DayCell(
     snapshot: Snapshot, day: LocalDate, entries: List<Entry>, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val signs = remember(day) { daySigns(day) }
-    val said = "${day.long()}, ${signs.joinToString { it.name }}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}"
+    val garden = snapshot.garden
+    val sky = remember(day, garden.location, garden.restPhases) { skyOf(day, garden.location, garden.restPhases) }
+    val signs = listOfNotNull(sky.quarter, sky.saint)
+    val about = signs.map { it.name } + sky.phase.name + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
+    val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}"
     Column(
         Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (outside) 0.45f else 1f).clip(shape).background(Card)
             .then(if (chosen) Modifier.border(2.dp, Green, shape) else Modifier)
             .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(3.dp),
         Arrangement.spacedBy(1.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
             val now = day == today
             Text(
                 "${day.dayOfMonth}",
                 Modifier.background(if (now) Green else Color.Transparent, CircleShape).padding(horizontal = 3.dp),
                 color = if (now) Card else Ink, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Medium,
             )
-            Text(signs.joinToString("") { it.drawable }, Modifier.weight(1f), fontSize = 9.sp, lineHeight = 17.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+            Text(signs.joinToString("") { it.drawable }, fontSize = 9.sp, lineHeight = 17.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
+        }
+        Row(
+            Modifier.fillMaxWidth().then(if (sky.rest) Modifier.background(RestColor, RoundedCornerShape(3.dp)) else Modifier)
+                .padding(horizontal = 1.dp).clearAndSetSemantics {},
+            Arrangement.SpaceBetween, Alignment.CenterVertically,
+        ) {
             val hidden = entries.size - SHOWN_PER_DAY
-            // An ice saint takes this place, four days a year.
-            if (hidden > 0 && signs.size == 1) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 17.sp, maxLines = 1)
+            // With both, the time of the phase has no room; it is shown below after touching the day.
+            val time = sky.phase.time.takeIf { hidden <= 0 }
+            Text(
+                "${sky.phase.icon}${time?.let { " $it" }.orEmpty()}", color = if (sky.rest) OnRestColor else Muted,
+                fontSize = 9.sp, lineHeight = 13.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false,
+            )
+            if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)
         }
         Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(1.dp)) {
             for (entry in entries.take(SHOWN_PER_DAY)) Chip(snapshot.brief(entry), entry, today, alone = entries.size == 1)
