@@ -82,8 +82,7 @@ client's ID, which it gets from the API.
 
 Pushes to `main` run CI. When it passes, **Build and deploy** pushes both images to GHCR and applies `k8s.yaml` to k3s
 over SSH (namespace `garden`), and it rebuilds everything weekly for security fixes. The database password and
-`KEY_SECRET` are generated on the server on the first deploy. Back up the Postgres volume and the volume
-`photos`, which holds the pictures.
+`KEY_SECRET` are generated on the server on the first deploy.
 
 Repository settings → Secrets and variables → Actions:
 
@@ -96,3 +95,33 @@ Repository settings → Secrets and variables → Actions:
 
 The web app gets an ID token from Google's button and exchanges it for a session at `POST /v1/auth/google`, so no client
 secret or redirect URI is used.
+
+## Backups
+
+Every night at 3:30 (Warsaw) the CronJob `backup` copies the database and the photos to `/var/backups/garden` on the
+server, a [restic](https://restic.net) repository, and checks it. Unchanged photos take no extra space. It keeps 14 daily,
+8 weekly, 12 monthly and 10 yearly copies.
+
+The copies are on the same machine as the data: they help after a mistake or a bad update, **not when the server or its
+disk is lost**. They also don't hold the secrets kept in Kubernetes (`KEY_SECRET`, the Android signing key).
+
+The workflow **Backups** fails when the last good copy is over a day old, so GitHub sends an e-mail. Started by hand, it
+makes a copy right away.
+
+To restore, on the server:
+
+```sh
+kubectl -n garden create job --from=cronjob/backup before-restore     # keep the present state too
+kubectl -n garden wait --for=condition=complete job/before-restore --timeout=1h
+kubectl -n garden logs job/before-restore                             # lists the copies: pick an ID
+
+kubectl -n garden scale deployment/api --replicas=0
+kubectl -n garden wait --for=delete pod -l app=api
+kubectl -n garden create job --from=cronjob/restore restore --dry-run=client -o yaml |
+  sed 's/value: latest/value: 1a2b3c4d/' | kubectl apply -f -         # the ID; `latest` would be the copy just made
+kubectl -n garden wait --for=condition=complete job/restore --timeout=1h
+kubectl -n garden scale deployment/api --replicas=1
+kubectl -n garden delete job before-restore restore
+```
+
+The database is replaced whole or not at all. Photos from the copy are put back, and newer files stay on the disk.
