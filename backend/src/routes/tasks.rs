@@ -27,6 +27,10 @@ pub struct Task {
     pub done_on: Option<NaiveDate>,
     /// Completing the task plans the next one this many days later.
     pub repeat_days: Option<i32>,
+    /// A reminder to check how this occurrence of a pest or disease is going. Answer it with `POST …/checks`.
+    pub occurrence_id: Option<Uuid>,
+    /// A reminder of a preventive check of `plant_id`: whether this pest or disease is back.
+    pub problem_id: Option<Uuid>,
 }
 
 fn check_repeat(days: Option<i32>) -> ApiResult<Option<i32>> {
@@ -95,6 +99,11 @@ pub struct CreateTask {
     pub done_on: Option<NaiveDate>,
     /// 1 to 3650.
     pub repeat_days: Option<i32>,
+    /// Makes it a reminder to check how this occurrence is going. Without an area, species or plant, the task concerns
+    /// the plant of the occurrence.
+    pub occurrence_id: Option<Uuid>,
+    /// Makes it a reminder of a preventive check for this pest or disease.
+    pub problem_id: Option<Uuid>,
 }
 
 /// Plan a task, or record one already done.
@@ -116,10 +125,13 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(task)))
 }
 
-async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> ApiResult<Task> {
+pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> ApiResult<Task> {
     let task: Task = sqlx::query_as(
-        "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, due_on, done_on, repeat_days)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
+        "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, due_on, done_on, repeat_days,
+           occurrence_id, problem_id)
+         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN COALESCE($5, $6, $7) IS NULL
+           THEN (SELECT plant_id FROM occurrences WHERE garden_id = $2 AND id = $11) ELSE $7 END,
+           $8, $9, $10, $11, $12) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
@@ -131,6 +143,8 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> Api
     .bind(body.due_on)
     .bind(body.done_on)
     .bind(check_repeat(body.repeat_days)?)
+    .bind(body.occurrence_id)
+    .bind(body.problem_id)
     .fetch_one(&mut *db)
     .await?;
     if let Some(done_on) = task.done_on {
@@ -146,8 +160,9 @@ async fn plan_next(db: &mut PgConnection, garden_id: Uuid, task: &Task, done_on:
         .checked_add_days(Days::new(days.unsigned_abs().into()))
         .ok_or_else(|| ApiError::bad_request("the date is out of range"))?;
     let next = sqlx::query_as(
-        "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, repeat_days, due_on, previous_id)
-         SELECT $1, garden_id, kind, notes, area_id, species_id, plant_id, repeat_days, $4, id
+        "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id,
+           repeat_days, due_on, previous_id)
+         SELECT $1, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id, repeat_days, $4, id
          FROM tasks WHERE garden_id = $2 AND id = $3 RETURNING *",
     )
     .bind(Uuid::now_v7())
@@ -283,7 +298,7 @@ pub async fn complete(
     Ok(Json(completed))
 }
 
-async fn finish(db: &mut PgConnection, garden_id: Uuid, id: Uuid, done_on: NaiveDate) -> ApiResult<Completed> {
+pub async fn finish(db: &mut PgConnection, garden_id: Uuid, id: Uuid, done_on: NaiveDate) -> ApiResult<Completed> {
     let task: Option<Task> = sqlx::query_as(
         "UPDATE tasks SET done_on = $3, updated_at = now()
          WHERE garden_id = $1 AND id = $2 AND done_on IS NULL RETURNING *",

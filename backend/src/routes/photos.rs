@@ -22,14 +22,20 @@ const MAX_PHOTOS: i64 = 10_000;
 /// One file and some room for the texts.
 pub const MAX_BODY: usize = 26 * 1024 * 1024;
 
-/// A photo of a plant, or of a species in general. Get the picture from its `/image`.
+/// A photo of a plant, of a species in general, or of a product's label. Get the picture from its `/image`.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Photo {
     pub id: Uuid,
-    /// The plant's species.
-    pub species_id: Uuid,
+    /// The plant's species. `null` only for a product's label.
+    pub species_id: Option<Uuid>,
     /// `null` for a photo of the species in general, and once the plant is taken off the plan.
     pub plant_id: Option<Uuid>,
+    /// The pest or disease in the photo.
+    pub occurrence_id: Option<Uuid>,
+    /// The check the photo was taken at.
+    pub check_id: Option<Uuid>,
+    /// The product whose label is in the photo.
+    pub product_id: Option<Uuid>,
     /// The day it was taken.
     pub taken_on: NaiveDate,
     pub notes: Option<String>,
@@ -44,13 +50,17 @@ pub struct Photo {
 pub struct PhotoFilter {
     pub plant_id: Option<Uuid>,
     pub species_id: Option<Uuid>,
+    /// Photos of this occurrence of a pest or disease, those from its checks too.
+    pub occurrence_id: Option<Uuid>,
+    /// Photos of this product's label. Labels are left out otherwise.
+    pub product_id: Option<Uuid>,
     /// Only photos taken on this day or later.
     pub from: Option<NaiveDate>,
     /// Only photos taken on this day or earlier.
     pub to: Option<NaiveDate>,
 }
 
-/// List photos, oldest first.
+/// List photos, oldest first. Without `product_id`, only photos of plants and species.
 #[utoipa::path(
     get, operation_id = "listPhotos", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
     params(("garden_id" = Uuid, Path), PhotoFilter),
@@ -64,13 +74,16 @@ pub async fn list(
     let photos = sqlx::query_as(
         "SELECT * FROM photos WHERE garden_id = $1 AND ($2::uuid IS NULL OR plant_id = $2)
            AND ($3::uuid IS NULL OR species_id = $3) AND ($4::date IS NULL OR taken_on >= $4)
-           AND ($5::date IS NULL OR taken_on <= $5) ORDER BY taken_on, created_at, id",
+           AND ($5::date IS NULL OR taken_on <= $5) AND ($6::uuid IS NULL OR occurrence_id = $6)
+           AND product_id IS NOT DISTINCT FROM $7 ORDER BY taken_on, created_at, id",
     )
     .bind(garden_id)
     .bind(filter.plant_id)
     .bind(filter.species_id)
     .bind(filter.from)
     .bind(filter.to)
+    .bind(filter.occurrence_id)
+    .bind(filter.product_id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(photos))
@@ -87,6 +100,12 @@ pub struct PhotoForm {
     plant_id: Option<Uuid>,
     /// For a photo of a species in general. Not needed with `plant_id`.
     species_id: Option<Uuid>,
+    /// For a photo of a pest or disease already recorded. The plant is known from it, so give nothing else.
+    occurrence_id: Option<Uuid>,
+    /// For a photo taken at a check already recorded. Give nothing else.
+    check_id: Option<Uuid>,
+    /// For a photo of a product's label. Give nothing else.
+    product_id: Option<Uuid>,
     /// The day the photo was taken, in the user's time zone.
     taken_on: NaiveDate,
     notes: Option<String>,
@@ -98,8 +117,7 @@ pub struct PhotoForm {
 #[derive(Default)]
 struct Fields {
     id: Option<Uuid>,
-    plant_id: Option<Uuid>,
-    species_id: Option<Uuid>,
+    shows: Shows,
     taken_on: Option<NaiveDate>,
     notes: Option<String>,
     file: Option<Vec<u8>>,
@@ -120,8 +138,11 @@ impl Fields {
             let id = || Uuid::parse_str(&value).map_err(|_| wrong());
             match name.as_str() {
                 "id" => fields.id = Some(id()?),
-                "plant_id" => fields.plant_id = Some(id()?),
-                "species_id" => fields.species_id = Some(id()?),
+                "plant_id" => fields.shows.plant_id = Some(id()?),
+                "species_id" => fields.shows.species_id = Some(id()?),
+                "occurrence_id" => fields.shows.occurrence_id = Some(id()?),
+                "check_id" => fields.shows.check_id = Some(id()?),
+                "product_id" => fields.shows.product_id = Some(id()?),
                 "taken_on" => fields.taken_on = Some(value.parse().map_err(|_| wrong())?),
                 "notes" => fields.notes = notes(Some(value))?,
                 _ => {}
@@ -131,24 +152,65 @@ impl Fields {
     }
 }
 
-/// The species of a photo: its plant's, or else the given one.
-async fn species_of(
-    db: &mut PgConnection,
-    garden_id: Uuid,
-    plant_id: Option<Uuid>,
+/// What a photo shows. The caller gives one of them (a species next to its plant does no harm).
+#[derive(Clone, Copy, Default, sqlx::FromRow)]
+struct Shows {
     species_id: Option<Uuid>,
-) -> ApiResult<Uuid> {
-    let (query, id, what) = match (plant_id, species_id) {
-        (Some(id), _) => ("SELECT species_id FROM plants WHERE garden_id = $1 AND id = $2", id, "plant"),
-        (None, Some(id)) => ("SELECT id FROM species WHERE garden_id = $1 AND id = $2", id, "species"),
-        (None, None) => return Err(ApiError::bad_request("plant_id or species_id is needed")),
-    };
-    sqlx::query_scalar(query)
-        .bind(garden_id)
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .ok_or_else(|| ApiError::not_found(what))
+    plant_id: Option<Uuid>,
+    #[sqlx(default)]
+    occurrence_id: Option<Uuid>,
+    #[sqlx(default)]
+    check_id: Option<Uuid>,
+    #[sqlx(default)]
+    product_id: Option<Uuid>,
+}
+
+impl Shows {
+    /// Fills in the rest, e.g. the species of the plant.
+    async fn complete(self, db: &mut PgConnection, garden_id: Uuid) -> ApiResult<Self> {
+        let plant_or_species = self.plant_id.or(self.species_id);
+        let given = [plant_or_species, self.occurrence_id, self.check_id, self.product_id];
+        if given.iter().flatten().count() > 1 {
+            return Err(ApiError::bad_request(
+                "give only one of plant_id, species_id, occurrence_id, check_id, product_id",
+            ));
+        }
+        let (query, id, what) = match self {
+            Self { product_id: Some(id), .. } => (
+                "SELECT NULL::uuid AS species_id, NULL::uuid AS plant_id, id AS product_id FROM products
+                 WHERE garden_id = $1 AND id = $2",
+                id,
+                "product",
+            ),
+            Self { check_id: Some(id), .. } => (
+                "SELECT COALESCE(c.species_id, o.species_id) AS species_id, COALESCE(c.plant_id, o.plant_id) AS plant_id,
+                   o.id AS occurrence_id, c.id AS check_id
+                 FROM checks c LEFT JOIN occurrences o ON o.id = c.occurrence_id WHERE c.garden_id = $1 AND c.id = $2",
+                id,
+                "check",
+            ),
+            Self { occurrence_id: Some(id), .. } => (
+                "SELECT species_id, plant_id, id AS occurrence_id FROM occurrences WHERE garden_id = $1 AND id = $2",
+                id,
+                "occurrence",
+            ),
+            Self { plant_id: Some(id), .. } => {
+                ("SELECT species_id, id AS plant_id FROM plants WHERE garden_id = $1 AND id = $2", id, "plant")
+            }
+            Self { species_id: Some(id), .. } => (
+                "SELECT id AS species_id, NULL::uuid AS plant_id FROM species WHERE garden_id = $1 AND id = $2",
+                id,
+                "species",
+            ),
+            _ => return Err(ApiError::bad_request("plant_id or species_id is needed")),
+        };
+        sqlx::query_as(query)
+            .bind(garden_id)
+            .bind(id)
+            .fetch_optional(db)
+            .await?
+            .ok_or_else(|| ApiError::not_found(what))
+    }
 }
 
 async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Photo>> {
@@ -159,7 +221,9 @@ async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<
         .await
 }
 
-/// Add a photo of a plant, or of a species in general.
+/// Add a photo of a plant, of a species in general, or of a product's label.
+///
+/// A photo of a plant records no pest or disease: that is an occurrence, made separately.
 #[utoipa::path(
     post, operation_id = "createPhoto", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
     params(("garden_id" = Uuid, Path)),
@@ -184,7 +248,7 @@ pub async fn create(
         if let Some(photo) = find(&mut db, garden_id, id).await? {
             return Ok((StatusCode::OK, Json(photo)));
         }
-        species_of(&mut db, garden_id, fields.plant_id, fields.species_id).await?;
+        fields.shows.complete(&mut db, garden_id).await?;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM photos WHERE garden_id = $1")
             .bind(garden_id)
             .fetch_one(&mut *db)
@@ -197,15 +261,19 @@ pub async fn create(
 
     let mut db = state.db.acquire().await?;
     let inserted: ApiResult<Option<Photo>> = async {
-        let species_id = species_of(&mut db, garden_id, fields.plant_id, fields.species_id).await?;
+        let shows = fields.shows.complete(&mut db, garden_id).await?;
         Ok(sqlx::query_as(
-            "INSERT INTO photos (id, garden_id, species_id, plant_id, taken_on, notes, width, height)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING RETURNING *",
+            "INSERT INTO photos (id, garden_id, species_id, plant_id, occurrence_id, check_id, product_id, taken_on, notes,
+               width, height)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING RETURNING *",
         )
         .bind(id)
         .bind(garden_id)
-        .bind(species_id)
-        .bind(fields.plant_id)
+        .bind(shows.species_id)
+        .bind(shows.plant_id)
+        .bind(shows.occurrence_id)
+        .bind(shows.check_id)
+        .bind(shows.product_id)
         .bind(taken_on)
         .bind(fields.notes)
         .bind(width as i32)
@@ -283,6 +351,14 @@ pub struct UpdatePhoto {
     pub plant_id: Option<Option<Uuid>>,
     /// Moves the photo to another species in general, off its plant. Not together with a `plant_id`.
     pub species_id: Option<Uuid>,
+    /// Links the photo with a recorded pest or disease, and with its plant. `null` only takes the link away.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub occurrence_id: Option<Option<Uuid>>,
+    /// Links the photo with a check, and with its plant. `null` only takes the link away.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub check_id: Option<Option<Uuid>>,
 }
 
 /// Change a photo's day, notes, or what it shows.
@@ -301,17 +377,39 @@ pub async fn update(
 }
 
 async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePhoto) -> ApiResult<Photo> {
-    let new_plant = body.plant_id.flatten();
-    if new_plant.is_some() && body.species_id.is_some() {
+    let old = find(&mut *db, garden_id, id).await?.ok_or_else(|| ApiError::not_found("photo"))?;
+    let new = Shows {
+        plant_id: body.plant_id.flatten(),
+        species_id: body.species_id,
+        occurrence_id: body.occurrence_id.flatten(),
+        check_id: body.check_id.flatten(),
+        product_id: None,
+    };
+    let moved = new.plant_id.or(new.species_id).or(new.occurrence_id).or(new.check_id).is_some();
+    let cut = [&body.plant_id, &body.occurrence_id, &body.check_id].iter().any(|field| **field == Some(None));
+    if old.product_id.is_some() && (moved || cut) {
+        return Err(ApiError::bad_request("a photo of a product's label can't show anything else"));
+    }
+    if new.plant_id.is_some() && new.species_id.is_some() {
         return Err(ApiError::bad_request("give plant_id or species_id, not both"));
     }
-    let species_id = match (new_plant, body.species_id) {
-        (None, None) => None,
-        (plant, species) => Some(species_of(&mut *db, garden_id, plant, species).await?),
+    let shows = if moved {
+        new.complete(&mut *db, garden_id).await?
+    } else {
+        // Off its plant, a photo doesn't show the pest on that plant either.
+        let off_plant = body.plant_id.is_some();
+        let off_occurrence = off_plant || body.occurrence_id.is_some();
+        Shows {
+            species_id: old.species_id,
+            plant_id: old.plant_id.filter(|_| !off_plant),
+            occurrence_id: old.occurrence_id.filter(|_| !off_occurrence),
+            check_id: old.check_id.filter(|_| !off_occurrence && body.check_id.is_none()),
+            product_id: old.product_id,
+        }
     };
     sqlx::query_as(
         "UPDATE photos SET taken_on = COALESCE($3, taken_on), notes = CASE WHEN $4 THEN $5 ELSE notes END,
-           plant_id = CASE WHEN $6 THEN $7 ELSE plant_id END, species_id = COALESCE($8, species_id), updated_at = now()
+           plant_id = $6, species_id = $7, occurrence_id = $8, check_id = $9, updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -319,9 +417,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     .bind(body.taken_on)
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
-    .bind(body.plant_id.is_some() || body.species_id.is_some())
-    .bind(new_plant)
-    .bind(species_id)
+    .bind(shows.plant_id)
+    .bind(shows.species_id)
+    .bind(shows.occurrence_id)
+    .bind(shows.check_id)
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("photo"))

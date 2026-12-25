@@ -141,12 +141,13 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
     .ok_or_else(|| ApiError::not_found("species"))
 }
 
-/// Remove a species from the list. Refused while plants of it are on the plan or there are photos of it.
+/// Remove a species from the list. Refused while plants of it are on the plan, or it has photos or a history of
+/// pests and diseases.
 #[utoipa::path(
     delete, operation_id = "deleteSpecies", path = "/v1/gardens/{garden_id}/species/{id}", tag = "species",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
     responses((status = 204), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "Plants of this species are on the plan, or it has photos"))
+              (status = 409, body = ErrorBody, description = "Plants of this species are on the plan, or it has photos or a health history"))
 )]
 pub async fn delete(
     State(state): State<AppState>,
@@ -166,6 +167,11 @@ async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<(
         .map_err(|e| match &e {
             sqlx::Error::Database(db) if db.constraint() == Some("photos_species_fkey") => {
                 ApiError::conflict("there are photos of this species")
+            }
+            sqlx::Error::Database(db)
+                if matches!(db.constraint(), Some("occurrences_species_fkey" | "checks_species_fkey")) =>
+            {
+                ApiError::conflict("this species has a history of pests or diseases")
             }
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
                 ApiError::conflict("plants of this species are on the plan")

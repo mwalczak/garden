@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::tasks::Task;
+use super::{
+    health::{self, HealthEvent},
+    tasks::Task,
+};
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -34,6 +37,8 @@ pub struct Calendar {
     pub overdue: Vec<Task>,
     /// Later repeats of open tasks, if each is done on its day.
     pub upcoming: Vec<Upcoming>,
+    /// Pests and diseases noticed, treated and checked, by day.
+    pub health: Vec<HealthEvent>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -95,7 +100,8 @@ pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range)
     let mut upcoming: Vec<Upcoming> =
         overdue.iter().chain(&tasks).filter(|t| t.done_on.is_none()).flat_map(|t| repeats(t, from, to)).collect();
     upcoming.sort_by_key(|u| u.date);
-    Ok(Calendar { plantings, tasks, overdue, upcoming })
+    let health = health::events(db, garden_id, from, to).await?;
+    Ok(Calendar { plantings, tasks, overdue, upcoming, health })
 }
 
 /// The repeats of an open task that fall in the range, without the task itself.
@@ -131,6 +137,8 @@ mod tests {
             due_on: day(due),
             done_on: None,
             repeat_days,
+            occurrence_id: None,
+            problem_id: None,
         };
         let dates = |t: &Task| -> Vec<String> {
             repeats(t, day("2026-05-01"), day("2026-05-31")).iter().map(|u| u.date.to_string()).collect()

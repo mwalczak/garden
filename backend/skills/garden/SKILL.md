@@ -1,6 +1,6 @@
 ---
 name: garden
-description: Work on a user's garden in the Garden app with their agent key - its list of plants (add, translate, describe), the plan (areas, zones, plants on them) and the care calendar (watering, pruning, sowing...), one record at a time or many at once. Use when a user gives you a Garden agent key or asks for changes in their garden at garden.walczaki.com.
+description: Work on a user's garden in the Garden app with their agent key - its list of plants (add, translate, describe), the plan (areas, zones, plants on them) and the care calendar (watering, pruning, sowing...), pests and diseases of plants and what was done about them, one record at a time or many at once. Use when a user gives you a Garden agent key or asks for changes in their garden at garden.walczaki.com.
 ---
 
 # Garden: a guide for AI agents
@@ -36,6 +36,9 @@ another language.
 | **Plant** | One specimen on the plan: a species at (`x`, `y`) on an area, `spread` (diameter), `planted_on`, `notes`. |
 | **Photo** | A plant on a given day (`taken_on`), to see it grow over the years. Without `plant_id` it shows the species in general; photos stay with the species when their plant is removed. |
 | **Task** | Care work: `kind`, `due_on`, `done_on`, `repeat_days`, `notes`, and what it concerns: `area_id`, `species_id` or `plant_id`; none of them means the whole garden. |
+| **Problem** | A pest or disease in the garden's own list: `name`, `kind` (`pest`, `disease`, `other`), `notes`. |
+| **Occurrence** | A problem seen on one plant: `noticed_on`, `symptoms`, `severity` (`mild`, `moderate`, `severe`), `diagnosis` (`undetermined` without a `problem_id`, otherwise `suspected` or `confirmed`), with its `treatments` and `checks`. |
+| **Product** | A plant protection product the user has: `active_substance`, `purpose`, `amount` and `unit`, `expires_on`, `used_up_on`. |
 
 `kind` of a species: `flower`, `tree`, `shrub`, `vegetable`, `fruit`, `herb`, `grass`, `structure` (a rock, a bench).
 `kind` of a task: `watering`, `fertilizing`, `pruning`, `weeding`, `spraying`, `sowing`, `planting`, `harvesting`,
@@ -54,7 +57,12 @@ With `G` = `/v1/gardens/{garden_id}`:
 - `GET G/tasks?open=true&from=…&to=…&kind=…&species_id=…&area_id=…&plant_id=…` (all optional)
 - `GET G/photos?plant_id=…&species_id=…&from=…&to=…` (all optional), and the picture at `GET G/photos/{id}/image`
   (`?size=small` for a thumbnail).
-- `GET G/calendar?from=…&to=…` (at most 400 days): plantings, tasks, overdue tasks and coming repeats.
+- `GET G/occurrences?plant_id=…&species_id=…&problem_id=…&product_id=…&diagnosis=…&from=…&to=…&open=true` (all optional):
+  pests and diseases with their treatments and checks. A season is a year: `from=2026-01-01&to=2026-12-31`.
+- `GET G/products?available=true`: what the user has that is neither used up nor expired. `GET G/problems`: the list of
+  pests and diseases.
+- `GET G/calendar?from=…&to=…` (at most 400 days): plantings, tasks, overdue tasks, coming repeats, and what happened to
+  plant health.
 
 ## Many changes at once
 
@@ -94,18 +102,55 @@ Look at the area's zones and the plants already there, so that you don't plant o
 "notes": "Przytnij o jedną trzecią."}]}`. Prefer one task per species over one per plant. A repeating task plans its
 next date when it is completed, so create it once. Check `GET G/tasks?open=true` first to avoid duplicates.
 
+### Help with a pest or a disease
+
+**A photo or a question is not a request to save anything.** Answer it, and record an occurrence only when the user
+clearly asks for that ("zapisz to", "dodaj do historii"). The whole way, as far as the user wants to go:
+
+1. **Diagnose.** Say what it probably is, how sure you are and what else it could be. When the photo doesn't decide it, ask
+   for another (the underside of a leaf, the whole plant, a close-up) or for a symptom to look for.
+2. **Look at the history**: `GET G/occurrences?plant_id=…` (or `species_id`, `problem_id`): what it was before, what was
+   done and whether it helped.
+3. **Suggest what to do**, a natural or mechanical way first (washing off, removing leaves, better airflow). If a product
+   is needed, see what the user has with `GET G/products?available=true`, then look up its **current label** (in Poland:
+   the Ministry of Agriculture's register of plant protection products) and suggest it only if the label allows it for that
+   plant and that problem. Take the dose, the timing and the waiting period from the label, and say where you read them. If
+   you can't check the label, say so and don't give a dose. The user's note about a product is not its label.
+4. **Save what the user asked for.** Find the plant with `GET G/plants?species_id=…` and ask which one if several fit. Find
+   the problem in `GET G/problems` or add it with `POST G/problems {"name": "Mszyce", "kind": "pest"}`. Then `POST
+   G/occurrences {"plant_id": "…", "problem_id": "…", "diagnosis": "suspected", "noticed_on": "2026-05-10", "symptoms": "…",
+   "severity": "mild"}`. Use `confirmed` only when the user or a sure sign confirms it. To correct a diagnosis later,
+   `PATCH G/occurrences/{id}`. Send the photo to `POST G/photos` with `occurrence_id`.
+5. **A recommendation is not a treatment.** Record one only when the user says they did it: `POST G/treatments
+   {"occurrence_id": "…", "done_on": "…", "method": "Spłukanie wodą"}`, or with `product_id` and `dose`.
+6. **Checks**: `POST G/checks {"occurrence_id": "…", "checked_on": "…", "result": "improved", "severity": "mild"}`; results are
+   `improved`, `unchanged`, `worse`, `resolved`. To remind the user of one, if they want it, plan a task: `{"kind": "other",
+   "notes": "Kontrola (Mszyce).", "due_on": "…", "occurrence_id": "…"}`. A check with that `task_id` marks it as done. Past events
+   need no tasks.
+
+`GET G/forecasts` proposes looking at a plant a little before a problem is expected back: it was confirmed on that plant at a
+similar time in two seasons in a row. Tell the user on what it is based (`based_on`) and let them decide: `POST
+G/forecasts/accept {"plant_id": "…", "problem_id": "…", "season": 2027, "check_on": "2027-04-26"}` adds one reminder, and `POST
+G/forecasts/reject` drops it. It is only a look at the plant, never a reason to spray just in case. Record what it showed, also
+when nothing was found: `POST G/checks {"plant_id": "…", "problem_id": "…", "checked_on": "…", "result": "no_symptoms", "task_id":
+"…"}` (or `symptoms`, and then an occurrence too).
+
+`GET G/health` has all of the above at once.
+
 ## One record at a time
 
-`POST G/species`, `PATCH G/species/{id}`, `DELETE G/species/{id}`, and the same for `plants`, `tasks` and `areas`.
-A species with plants on the plan, or with photos, can't be deleted. Also:
+`POST G/species`, `PATCH G/species/{id}`, `DELETE G/species/{id}`, and the same for `plants`, `tasks`,
+`areas`, `products`, `problems`, `occurrences`, `treatments` and `checks`. A species with plants on the plan, photos or a
+history of pests and diseases can't be deleted, nor can a problem or a product that is in the history: set the product's
+`used_up_on` instead. Also:
 
 - `POST G/tasks/{id}/complete {"done_on": "…"}`, `POST G/tasks/{id}/reopen`
 - `PUT G/areas/{id}/zones {"zone": "grass", "rects": [{"row": 0, "col": 0, "rows": 4, "cols": 10}]}` paints square
   metres; single ones go in `"cells": [{"row": 0, "col": 0}]`; `"zone": null` clears. Zones: `grass`, `foil`,
   `gravel`, `path`, `patio`, `flowerbed`, `water`, `greenhouse`, `shed`, `house`, `stairs`, `street`, `neighbor`,
   `disabled`.
-- `POST G/photos` as a form (`multipart/form-data`) with `file` (JPEG, PNG or WebP), `taken_on`, `plant_id` or
-  `species_id`, and optionally `notes`. Take the day from the photo's metadata or ask; don't guess it.
+- `POST G/photos` as a form (`multipart/form-data`) with `file` (JPEG, PNG or WebP), `taken_on`, one of `plant_id`,
+  `species_id`, `occurrence_id`, `check_id` or `product_id` (its label), and optionally `notes`. Take the day from the photo's metadata or ask; don't guess it.
   `PATCH` and `DELETE G/photos/{id}`, and many at once with `delete` and `update` in `POST G/photos/batch`.
 - Where the garden is: `GET /v1/places?q=Piase` finds a town or village; then `PATCH G {"location": {"place": "Piaseczno",
   "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}}`. The app uses it for sunrise and moonrise. Days of

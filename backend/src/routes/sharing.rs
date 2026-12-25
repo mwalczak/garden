@@ -220,7 +220,7 @@ pub async fn public_garden(State(state): State<AppState>, Path(token): Path<Stri
 
 /// The calendar of a garden, through its public link. No session needed.
 ///
-/// All `notes` are `null`: they may be private.
+/// All `notes` are `null` and `health` is empty: they may be private.
 #[utoipa::path(
     get, operation_id = "getPublicCalendar", path = "/v1/public/{token}/calendar", tag = "sharing", security(()),
     params(("token" = String, Path), Range),
@@ -234,6 +234,9 @@ pub async fn public_calendar(
 ) -> ApiResult<Json<Calendar>> {
     let id = shared_garden(&state, &token).await?;
     let mut calendar = calendar::load(&state.db, id, range).await?;
-    calendar.tasks.iter_mut().chain(&mut calendar.overdue).for_each(|t| t.notes = None);
+    calendar.tasks.iter_mut().chain(&mut calendar.overdue).for_each(|t| {
+        (t.notes, t.occurrence_id, t.problem_id) = (None, None, None);
+    });
+    calendar.health.clear();
     Ok(Json(calendar))
 }

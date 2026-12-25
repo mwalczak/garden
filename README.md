@@ -31,6 +31,15 @@ to scale and keep track of what was planted and what needs doing.
 - **Photo**: a picture of one plant, or of a species in general, with the day it was taken, so growth can be followed over
   the years. The API turns it upright, scales it down to 2560 px, adds a thumbnail and drops the metadata (such as the
   location). When its plant is removed, the photo stays with the species.
+- **Plant health**: the garden has its own list of **problems** (pests and diseases) and of the user's **products**. An
+  **occurrence** is a problem seen on one plant, with how sure the diagnosis is (undetermined, suspected, confirmed). It
+  has the **treatments** really done and the **checks** of how it went; the last check can say it is resolved. All of it is
+  history, so nothing in it is ever overdue; a reminder of a check is an ordinary task linked to the occurrence. When a
+  plant is removed, its history stays with the species, and a used up product stays in the history. The public link shows
+  none of it.
+- **Forecast**: when the same confirmed problem was noticed on the same plant within 31 days of the same date in two
+  seasons in a row, the API proposes to look at the plant two weeks before it may be back. Forecasts are worked out on
+  each request (`backend/src/routes/forecasts.rs`); only the decision is stored. Accepting adds one task.
 - **Agent key**: each user has one key for their AI agents, shown in the web app inside a prompt to paste, and can reset
   it. An agent can do everything its user can, except see or reset the key. It follows the
   [guide](backend/skills/garden/SKILL.md), served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`

@@ -69,6 +69,59 @@ pub enum MoonPhase {
     LastQuarter,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemKind {
+    Pest,
+    Disease,
+    /// E.g. a lack of nutrients, or frost damage.
+    Other,
+}
+
+/// How sure the diagnosis is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum Diagnosis {
+    /// Nobody knows yet what it is; `problem_id` is `null`.
+    Undetermined,
+    Suspected,
+    Confirmed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Mild,
+    Moderate,
+    Severe,
+}
+
+/// What a check showed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum CheckResult {
+    Improved,
+    Unchanged,
+    Worse,
+    /// The problem is gone.
+    Resolved,
+    /// A preventive check found nothing.
+    NoSymptoms,
+    /// A preventive check found something.
+    Symptoms,
+}
+
+impl CheckResult {
+    /// Whether it is about a problem expected to come back, not about an occurrence.
+    pub fn is_preventive(self) -> bool {
+        matches!(self, Self::NoSymptoms | Self::Symptoms)
+    }
+}
+
 /// Distinguishes "field absent" (`None`) from "field set to null" (`Some(None)`) in PATCH bodies.
 pub fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
@@ -95,7 +148,12 @@ pub fn text(field: &str, s: &str, max: usize) -> ApiResult<String> {
 
 /// Optional notes, trimmed; blank is `None`.
 pub fn notes(s: Option<String>) -> ApiResult<Option<String>> {
-    non_blank(s).map(|s| text("notes", &s, 4000)).transpose()
+    optional("notes", s, 4000)
+}
+
+/// An optional text of at most `max` characters, trimmed; blank is `None`.
+pub fn optional(field: &str, s: Option<String>, max: usize) -> ApiResult<Option<String>> {
+    non_blank(s).map(|s| text(field, &s, max)).transpose()
 }
 
 const MAX_BATCH: usize = 1000;
@@ -113,5 +171,39 @@ pub fn check_batch(sizes: &[usize]) -> ApiResult<()> {
 /// Makes the garden's batches run one after another, so that two can't lock the same records in a different order.
 pub async fn lock_for_batch(db: &mut sqlx::PgConnection, garden_id: uuid::Uuid) -> sqlx::Result<()> {
     sqlx::query("SELECT 1 FROM gardens WHERE id = $1 FOR NO KEY UPDATE").bind(garden_id).execute(db).await?;
+    Ok(())
+}
+
+const MAX_RECORDS: i64 = 10_000;
+
+/// Refuses one more record in `table`, one of the plant health tables, when the garden has too many.
+pub async fn check_room(db: &mut sqlx::PgConnection, garden_id: uuid::Uuid, table: &'static str) -> ApiResult<()> {
+    let count: i64 =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table} WHERE garden_id = $1")))
+            .bind(garden_id)
+            .fetch_one(db)
+            .await?;
+    if count >= MAX_RECORDS {
+        return Err(ApiError::conflict(format!("a garden can have at most {MAX_RECORDS} {table}")));
+    }
+    Ok(())
+}
+
+/// Deletes a record of `table`; `what` names it in the error.
+pub async fn delete_from(
+    db: &mut sqlx::PgConnection,
+    table: &'static str,
+    what: &str,
+    garden_id: uuid::Uuid,
+    id: uuid::Uuid,
+) -> ApiResult<()> {
+    let deleted = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE garden_id = $1 AND id = $2")))
+        .bind(garden_id)
+        .bind(id)
+        .execute(db)
+        .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(ApiError::not_found(what));
+    }
     Ok(())
 }

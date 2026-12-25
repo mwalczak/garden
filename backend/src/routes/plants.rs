@@ -201,18 +201,20 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     .await?
     .ok_or_else(|| ApiError::not_found("plant"))?;
     if body.species_id.is_some() {
-        sqlx::query("UPDATE photos SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2")
-            .bind(garden_id)
-            .bind(id)
-            .bind(plant.species_id)
-            .execute(db)
-            .await?;
+        for query in [
+            "UPDATE photos SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
+            "UPDATE occurrences SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
+            "UPDATE checks SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
+        ] {
+            sqlx::query(query).bind(garden_id).bind(id).bind(plant.species_id).execute(&mut *db).await?;
+        }
     }
     check_place(plant.x, plant.y, plant.spread, size)?;
     Ok(plant)
 }
 
-/// Take a plant off the plan. Tasks about it stay in the calendar, and its photos stay with its species.
+/// Take a plant off the plan. Tasks about it stay in the calendar, and its photos and health history
+/// stay with its species.
 #[utoipa::path(
     delete, operation_id = "deletePlant", path = "/v1/gardens/{garden_id}/plants/{id}", tag = "plants",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),

@@ -1,14 +1,21 @@
 mod areas;
 mod auth;
 mod calendar;
+mod checks;
+mod forecasts;
 mod gardens;
+mod health;
+mod occurrences;
 mod photos;
 mod places;
 mod plants;
+mod problems;
+mod products;
 mod reports;
 mod sharing;
 mod species;
 mod tasks;
+mod treatments;
 
 use axum::{
     Router,
@@ -48,7 +55,8 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted and the tasks in a range of dates. **Photos** show how plants grow over the years.\n\n\
+what was planted and the tasks in a range of dates. **Photos** show how plants grow over the years. **Occurrences** \
+of pests and diseases (**problems**) on plants have their **treatments**, with the user's own **products**, and **checks**.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
 **Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
@@ -62,6 +70,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "species", description = "The garden's list of plants to choose from"),
         (name = "plants", description = "Plants placed on the plan"),
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
+        (name = "health", description = "Pests and diseases of plants, what was done about them, and the user's products"),
         (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
         (name = "reports", description = "Ideas and bugs concerning the app"),
@@ -103,6 +112,20 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(photos::batch))
         .routes(routes!(photos::update, photos::delete))
         .routes(routes!(photos::image))
+        .routes(routes!(health::get))
+        .routes(routes!(products::list, products::create))
+        .routes(routes!(products::update, products::delete))
+        .routes(routes!(problems::list, problems::create))
+        .routes(routes!(problems::update, problems::delete))
+        .routes(routes!(occurrences::list, occurrences::create))
+        .routes(routes!(occurrences::get, occurrences::update, occurrences::delete))
+        .routes(routes!(treatments::create))
+        .routes(routes!(treatments::update, treatments::delete))
+        .routes(routes!(checks::list, checks::create))
+        .routes(routes!(checks::update, checks::delete))
+        .routes(routes!(forecasts::list))
+        .routes(routes!(forecasts::accept))
+        .routes(routes!(forecasts::reject))
         .routes(routes!(sharing::get))
         .routes(routes!(sharing::open_link, sharing::close_link))
         .routes(routes!(sharing::invite))
