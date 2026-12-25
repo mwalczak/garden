@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::tasks::Task;
 use crate::{
     AppState,
-    auth::OwnGarden,
+    auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{Json, Query},
 };
@@ -57,9 +57,13 @@ pub struct Upcoming {
 )]
 pub async fn get(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
-    Query(Range { from, to }): Query<Range>,
+    EditableGarden(garden_id): EditableGarden,
+    Query(range): Query<Range>,
 ) -> ApiResult<Json<Calendar>> {
+    Ok(Json(load(&state.db, garden_id, range).await?))
+}
+
+pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range) -> ApiResult<Calendar> {
     if !(0..=MAX_DAYS).contains(&(to - from).num_days()) {
         return Err(ApiError::bad_request(format!("`to` must be from 0 to {MAX_DAYS} days after `from`")));
     }
@@ -70,7 +74,7 @@ pub async fn get(
     .bind(garden_id)
     .bind(from)
     .bind(to)
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let tasks: Vec<Task> = sqlx::query_as(
         "SELECT * FROM tasks WHERE garden_id = $1 AND COALESCE(done_on, due_on) BETWEEN $2 AND $3
@@ -79,19 +83,19 @@ pub async fn get(
     .bind(garden_id)
     .bind(from)
     .bind(to)
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let overdue: Vec<Task> = sqlx::query_as(
         "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL AND due_on < $2 ORDER BY due_on, id",
     )
     .bind(garden_id)
     .bind(from)
-    .fetch_all(&state.db)
+    .fetch_all(db)
     .await?;
     let mut upcoming: Vec<Upcoming> =
         overdue.iter().chain(&tasks).filter(|t| t.done_on.is_none()).flat_map(|t| repeats(t, from, to)).collect();
     upcoming.sort_by_key(|u| u.date);
-    Ok(Json(Calendar { plantings, tasks, overdue, upcoming }))
+    Ok(Calendar { plantings, tasks, overdue, upcoming })
 }
 
 /// The repeats of an open task that fall in the range, without the task itself.

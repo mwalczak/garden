@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    auth::OwnGarden,
+    auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
     models::{TaskKind, double_option, notes},
@@ -59,7 +59,7 @@ pub struct CreateTask {
 )]
 pub async fn create(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     Json(body): Json<CreateTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
     let mut tx = state.db.begin().await?;
@@ -132,7 +132,7 @@ pub struct UpdateTask {
 )]
 pub async fn update(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
     Json(body): Json<UpdateTask>,
 ) -> ApiResult<Json<Task>> {
@@ -164,7 +164,7 @@ pub async fn update(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let deleted = sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND id = $2")
@@ -202,7 +202,7 @@ pub struct Completed {
 )]
 pub async fn complete(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
     Json(body): Json<CompleteTask>,
 ) -> ApiResult<Json<Completed>> {
@@ -239,7 +239,7 @@ pub async fn complete(
 )]
 pub async fn reopen(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<Json<Task>> {
     let mut tx = state.db.begin().await?;

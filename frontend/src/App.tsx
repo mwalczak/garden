@@ -1,15 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import { api, session, setOnSignedOut, type User } from './api'
-import { GardenLayout } from './garden'
+import { GardenLayout, PublicLayout } from './garden'
 import { CalendarPage } from './pages/CalendarPage'
 import { GardensPage } from './pages/GardensPage'
 import { PlanPage } from './pages/PlanPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SharingPage } from './pages/SharingPage'
 import { SignInPage } from './pages/SignInPage'
 import { Failed, Loading } from './ui'
 
 export function App() {
+  return (
+    <Routes>
+      <Route path="/podglad/:token" element={<PublicLayout />}>
+        <Route index element={<PlanPage />} />
+        <Route path="kalendarz" element={<CalendarPage />} />
+      </Route>
+      <Route path="*" element={<SignedInApp />} />
+    </Routes>
+  )
+}
+
+function SignedInApp() {
   const [user, setUser] = useState<User | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | { error: string }>(session.exists() ? 'loading' : 'ready')
 
@@ -50,6 +63,7 @@ export function App() {
         <Route path="/ogrod/:gardenId" element={<GardenLayout />}>
           <Route index element={<PlanPage />} />
           <Route path="kalendarz" element={<CalendarPage />} />
+          <Route path="udostepnianie" element={<SharingPage />} />
           <Route path="ustawienia" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

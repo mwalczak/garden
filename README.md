@@ -11,8 +11,11 @@ to scale and keep track of what was planted and what needs doing.
 
 ## Concepts
 
-- **Garden**: belongs to one user, and only they can see it. A user can have several. Everything below belongs to one
-  garden, which the database enforces with composite foreign keys.
+- **Garden**: belongs to one user, who can have several. Everything below belongs to one garden, which the database
+  enforces with composite foreign keys.
+- **Sharing**: the owner can invite **members** by the address of their Google account (no e-mail is sent); they can
+  change everything in the garden, but not share or delete it. The owner can also turn on a **public link**, which shows
+  the plan and calendar to anyone, without notes. Turning it off makes that link useless for good.
 - **Area**: a rectangle of ground in metres, e.g. the front yard. Each square metre can be painted with a **zone**
   (grass, foil, flowerbed, water…).
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.

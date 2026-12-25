@@ -327,3 +327,115 @@ async fn cors_allows_only_the_web_app(db: PgPool) {
         assert_eq!(response.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN), allowed, "{origin}");
     }
 }
+
+#[sqlx::test]
+async fn managing_together(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let members = format!("{garden}/members");
+    let invite = |token: &str, email: &str| {
+        let (token, body) = (token.to_owned(), json!({ "email": email }));
+        let (app, members) = (&app, &members);
+        async move { app.call(Method::POST, members, &token, body).await }
+    };
+    let (status, member) = invite(&ola, "Jan.Kowalski@gmail.com").await;
+    assert_eq!(status, StatusCode::CREATED, "{member}");
+    assert_eq!(invite(&ola, "jankowalski@gmail.com").await.0, StatusCode::CONFLICT);
+    assert_eq!(invite(&ola, "OLA@example.com").await.0, StatusCode::CONFLICT);
+    for bad in ["", "jan", "jan@", "@gmail.com", "jan@gmail", "a b@gmail.com"] {
+        assert_eq!(invite(&ola, bad).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    // Jan was invited before his first sign-in.
+    let signed_in =
+        app.post("/v1/auth/google", "", json!({ "id_token": id_token("jankowalski@gmail.com", json!({})) })).await;
+    let jan = signed_in["session"]["token"].as_str().unwrap();
+    assert_eq!(app.get("/v1/gardens", jan).await[0]["role"], "member");
+    assert_eq!(app.get(&garden, jan).await["role"], "member");
+    assert_eq!(app.get(&garden, &ola).await["role"], "owner");
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    app.post(&format!("{garden}/plants"), jan, plant).await;
+    app.post(&format!("{garden}/tasks"), jan, json!({ "kind": "watering", "due_on": "2026-05-01" })).await;
+
+    // Sharing and deleting are the owner's.
+    let member_path = format!("{members}/{}", member["id"].as_str().unwrap());
+    for (method, path, body) in [
+        (Method::DELETE, garden.clone(), Value::Null),
+        (Method::GET, format!("{garden}/sharing"), Value::Null),
+        (Method::PUT, format!("{garden}/public-link"), Value::Null),
+        (Method::DELETE, format!("{garden}/public-link"), Value::Null),
+        (Method::POST, members.clone(), json!({ "email": "ewa@example.com" })),
+        (Method::DELETE, member_path.clone(), Value::Null),
+    ] {
+        assert_eq!(app.call(method.clone(), &path, jan, body).await.0, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+    let stranger = app.user("kot@example.com").await;
+    assert_eq!(app.call(Method::GET, &garden, &stranger, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        app.call(Method::GET, &format!("{garden}/sharing"), &stranger, Value::Null).await.0,
+        StatusCode::NOT_FOUND
+    );
+    // The owner of another garden can't remove this garden's member.
+    let (other, ..) = app.garden(&stranger).await;
+    let foreign = format!("{other}/members/{}", member["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &foreign, &stranger, Value::Null).await.0, StatusCode::NOT_FOUND);
+
+    let leave = format!("{garden}/leave");
+    assert_eq!(app.call(Method::POST, &leave, &ola, Value::Null).await.0, StatusCode::CONFLICT);
+    assert_eq!(app.call(Method::POST, &leave, jan, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.call(Method::GET, &garden, jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+
+    let (_, member) = invite(&ola, "jankowalski@gmail.com").await;
+    app.get(&garden, jan).await;
+    let member_path = format!("{members}/{}", member["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &member_path, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.call(Method::GET, &garden, jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.get(&format!("{garden}/sharing"), &ola).await, json!({ "public_token": null, "members": [] }));
+}
+
+#[sqlx::test]
+async fn public_link(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let secret = "klucz pod doniczką";
+    app.post(
+        &format!("{garden}/plants"),
+        &ola,
+        json!({ "area_id": area, "species_id": species, "x": 1, "y": 1, "notes": secret }),
+    )
+    .await;
+    for due in ["2026-04-01", "2026-05-01"] {
+        app.post(&format!("{garden}/tasks"), &ola, json!({ "kind": "other", "due_on": due, "notes": secret })).await;
+    }
+    let (_, species) =
+        app.call(Method::PATCH, &format!("{garden}/species/{species}"), &ola, json!({ "notes": secret })).await;
+    assert_eq!(species["notes"], secret);
+
+    let link = format!("{garden}/public-link");
+    let open = || app.call(Method::PUT, &link, &ola, Value::Null);
+    let token = open().await.1["public_token"].as_str().unwrap().to_owned();
+    assert_eq!(open().await.1["public_token"], token.as_str());
+    let public = format!("/v1/public/{token}");
+    let calendar = format!("{public}/calendar?from=2026-05-01&to=2026-05-31");
+
+    let seen = app.get(&public, "").await;
+    assert_eq!((&seen["role"], &seen["plants"].as_array().unwrap().len()), (&json!("viewer"), &1));
+    let days = app.get(&calendar, "").await;
+    assert_eq!((days["tasks"].as_array().unwrap().len(), days["overdue"].as_array().unwrap().len()), (1, 1));
+    for body in [&seen, &days] {
+        assert!(!body.to_string().contains(secret) && !body.to_string().contains("example.com"), "{body}");
+    }
+    // The link's secret is no session, and gives no way to change anything.
+    assert_eq!(app.call(Method::GET, &garden, &token, Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    let (status, _) = app.call(Method::PATCH, &public, "", json!({ "name": "x" })).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+
+    assert_eq!(app.call(Method::DELETE, &link, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    for path in [&public, &calendar] {
+        assert_eq!(app.call(Method::GET, path, "", Value::Null).await.0, StatusCode::NOT_FOUND);
+    }
+    assert_ne!(open().await.1["public_token"], token.as_str(), "a new link is a new secret");
+    assert_eq!(app.call(Method::GET, &public, "", Value::Null).await.0, StatusCode::NOT_FOUND);
+}

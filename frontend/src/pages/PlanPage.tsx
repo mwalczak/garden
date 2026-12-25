@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { CellPosition, NewSpecies, NewTask, Plant, Species, Zone } from '../api'
-import { today } from '../dates'
+import { fullDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
 import { paintCells } from '../plan'
@@ -14,7 +14,7 @@ const MIN_SCALE = 14
 const MAX_SCALE = 90
 
 export function PlanPage() {
-  const { garden, change, reload, calls } = useGarden()
+  const { garden, change, reload, calls, readOnly } = useGarden()
   const { run } = useAction()
   const [params, setParams] = useSearchParams()
   const highlighted = params.get('gatunek')
@@ -54,7 +54,7 @@ export function PlanPage() {
     return (
       <div className="empty" ref={board}>
         <p>Ten ogród nie ma jeszcze żadnej części do rozrysowania.</p>
-        <Link className="button primary" to="ustawienia">Dodaj część ogrodu</Link>
+        {!readOnly && <Link className="button primary" to="ustawienia">Dodaj część ogrodu</Link>}
       </div>
     )
   }
@@ -138,6 +138,7 @@ export function PlanPage() {
               scale={scale}
               selected={selected}
               highlighted={highlighted}
+              readOnly={readOnly}
               onSelect={setSelected}
               onMove={(p, x, y) => updatePlant(p.id, { x, y })}
               onPlace={place}
@@ -145,11 +146,11 @@ export function PlanPage() {
             />
           )}
         </div>
-        <p className="hint">{hint(tool, plants.length)}</p>
+        <p className="hint">{readOnly ? 'Kliknij roślinę, żeby zobaczyć szczegóły.' : hint(tool, plants.length)}</p>
       </section>
 
       <aside className="tools">
-        <div className="modes" role="group" aria-label="Narzędzie">
+        {!readOnly && <div className="modes" role="group" aria-label="Narzędzie">
           <button aria-pressed={tool.type === 'select'} onClick={() => setTool({ type: 'select' })}>Wybierz</button>
           <button
             aria-pressed={tool.type === 'plant'}
@@ -170,7 +171,7 @@ export function PlanPage() {
           >
             Maluj teren
           </button>
-        </div>
+        </div>}
         {tool.type === 'zone' && <ZonePalette zone={tool.zone} onPick={(zone) => setTool({ type: 'zone', zone })} />}
         {tool.type === 'plant' && (
           <PlantPalette
@@ -181,7 +182,9 @@ export function PlanPage() {
           />
         )}
         {tool.type === 'select' &&
-          (plant ? (
+          (plant && readOnly ? (
+            <PlantFacts plant={plant} species={species.get(plant.species_id)} />
+          ) : plant ? (
             <PlantDetails key={plant.id} plant={plant} onUpdate={(b) => updatePlant(plant.id, b)} onRemove={() => removePlant(plant.id)} />
           ) : (
             <Inventory
@@ -329,6 +332,17 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
           <TaskForm garden={garden} initial={{ plant_id: plant.id }} busy={busy} onSubmit={plan} />
         </Dialog>
       )}
+    </div>
+  )
+}
+
+/** A plant's details for someone who can't change them. */
+function PlantFacts({ plant, species }: { plant: Plant; species: Species | undefined }) {
+  return (
+    <div className="details">
+      <h2>{species?.emoji} {species?.name}</h2>
+      {species && <p className="kind">{PLANT_KINDS[species.kind].label}</p>}
+      <p>{plant.planted_on ? `Posadzone ${fullDay(plant.planted_on)}` : 'Data posadzenia nieznana'}</p>
     </div>
   )
 }

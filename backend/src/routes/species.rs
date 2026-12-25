@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    auth::OwnGarden,
+    auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
     models::{PlantKind, double_option, notes, text},
@@ -43,7 +43,7 @@ pub struct CreateSpecies {
 )]
 pub async fn create(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     Json(body): Json<CreateSpecies>,
 ) -> ApiResult<(StatusCode, Json<Species>)> {
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM species WHERE garden_id = $1")
@@ -86,7 +86,7 @@ pub struct UpdateSpecies {
 )]
 pub async fn update(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
     Json(body): Json<UpdateSpecies>,
 ) -> ApiResult<Json<Species>> {
@@ -117,7 +117,7 @@ pub async fn update(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let deleted = sqlx::query("DELETE FROM species WHERE garden_id = $1 AND id = $2")

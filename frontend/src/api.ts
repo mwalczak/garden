@@ -9,7 +9,9 @@ export type TaskKind =
   | 'protecting' | 'other'
 
 export interface User { id: string; email: string; name: string | null }
-export interface GardenSummary { id: string; name: string; areas: number; plants: number }
+/** `viewer`: through the public link, without an account. */
+export type GardenRole = 'owner' | 'member' | 'viewer'
+export interface GardenSummary { id: string; name: string; role: GardenRole; owner_name: string | null; areas: number; plants: number }
 export interface CellPosition { row: number; col: number }
 export interface Cell extends CellPosition { zone: Zone }
 export interface NewArea { name: string; width: number; height: number }
@@ -27,7 +29,7 @@ export interface NewPlant {
   notes: string | null
 }
 export interface Plant extends NewPlant { id: string }
-export interface Garden { id: string; name: string; areas: Area[]; species: Species[]; plants: Plant[] }
+export interface Garden { id: string; name: string; role: GardenRole; areas: Area[]; species: Species[]; plants: Plant[] }
 export interface NewTask {
   kind: TaskKind
   notes: string | null
@@ -39,6 +41,7 @@ export interface NewTask {
   repeat_days: number | null
 }
 export interface Task extends NewTask { id: string }
+export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }
 export interface Calendar {
   plantings: { date: string; species_id: string; plant_ids: string[] }[]
   tasks: Task[]
@@ -89,7 +92,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 /** What the API's conflicts mean to the user. */
 const CONFLICTS: [string, string][] = [
-  ['already exists', 'Taka nazwa już istnieje.'],
+  ['already exists', 'To już jest na liście.'],
+  ["garden's owner", 'To adres właściciela ogrodu.'],
   ['outside the new size', 'Część roślin znalazłaby się poza nowym wymiarem. Najpierw je przesuń.'],
   ['plants of this species', 'Ta roślina jest na planie, więc nie można jej usunąć z listy.'],
   ['already done', 'Ta praca jest już oznaczona jako zrobiona.'],
@@ -99,6 +103,7 @@ const CONFLICTS: [string, string][] = [
 
 function messageFor(status: number, detail?: string): string {
   switch (status) {
+    case 403: return 'Tylko właściciel ogrodu może to zrobić.'
     case 404: return 'Tego już nie ma. Odśwież stronę.'
     case 409: return CONFLICTS.find(([text]) => detail?.includes(text))?.[1] ?? 'Nie można tego teraz zrobić. Odśwież stronę.'
     case 429: return 'Za dużo zapytań naraz. Odczekaj chwilę.'
@@ -128,6 +133,15 @@ export const api = {
   renameGarden: (id: string, name: string) => call<void>('PATCH', `/v1/gardens/${id}`, { name }),
   deleteGarden: (id: string) => call<void>('DELETE', `/v1/gardens/${id}`),
 
+  /** A garden seen through its public link. */
+  public: (token: string) => {
+    const base = `/v1/public/${encodeURIComponent(token)}`
+    return {
+      garden: () => call<Garden>('GET', base),
+      calendar: (from: string, to: string) => call<Calendar>('GET', `${base}/calendar?from=${from}&to=${to}`),
+    }
+  },
+
   /** Everything inside one garden. */
   in: (garden: string) => {
     const base = `/v1/gardens/${garden}`
@@ -143,6 +157,12 @@ export const api = {
       createPlant: (body: NewPlant) => call<Plant>('POST', `${base}/plants`, body),
       updatePlant: (id: string, body: Partial<NewPlant>) => call<Plant>('PATCH', `${base}/plants/${id}`, body),
       deletePlant: (id: string) => call<void>('DELETE', `${base}/plants/${id}`),
+      sharing: () => call<Sharing>('GET', `${base}/sharing`),
+      openLink: () => call<unknown>('PUT', `${base}/public-link`),
+      closeLink: () => call<void>('DELETE', `${base}/public-link`),
+      invite: (email: string) => call<unknown>('POST', `${base}/members`, { email }),
+      removeMember: (id: string) => call<void>('DELETE', `${base}/members/${id}`),
+      leave: () => call<void>('POST', `${base}/leave`),
       calendar: (from: string, to: string) => call<Calendar>('GET', `${base}/calendar?from=${from}&to=${to}`),
       createTask: (body: NewTask) => call<Task>('POST', `${base}/tasks`, body),
       updateTask: (id: string, body: Partial<Pick<Task, 'kind' | 'due_on' | 'notes' | 'repeat_days'>>) =>

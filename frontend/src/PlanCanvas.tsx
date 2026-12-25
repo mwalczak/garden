@@ -14,7 +14,7 @@ type Drag =
   | { type: 'move'; plant: Plant; startX: number; startY: number; dx: number; dy: number; moved: boolean }
   | { type: 'paint'; from: CellPosition; to: CellPosition }
 
-export function PlanCanvas({ area, plants, species, tool, scale, selected, highlighted, onSelect, onMove, onPlace, onPaint }: {
+export function PlanCanvas({ area, plants, species, tool, scale, selected, highlighted, readOnly, onSelect, onMove, onPlace, onPaint }: {
   area: Area
   plants: Plant[]
   species: Map<string, Species>
@@ -24,6 +24,8 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   selected: string | null
   /** A species to point out. */
   highlighted: string | null
+  /** Plants can be selected, but not moved. */
+  readOnly: boolean
   onSelect: (id: string | null) => void
   onMove: (plant: Plant, x: number, y: number) => void
   onPlace: (x: number, y: number) => void
@@ -60,8 +62,9 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   }
   const grab = (e: PointerEvent, plant: Plant) => {
     if (tool.type !== 'select' || e.button !== 0) return
-    svg.current!.setPointerCapture(e.pointerId)
     onSelect(plant.id)
+    if (readOnly) return
+    svg.current!.setPointerCapture(e.pointerId)
     const { x, y } = at(e)
     setDrag({ type: 'move', plant, startX: e.clientX, startY: e.clientY, dx: plant.x - x, dy: plant.y - y, moved: false })
     setGhost(null)
@@ -109,7 +112,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   return (
     <svg
       ref={svg}
-      className={`plan tool-${tool.type}`}
+      className={`plan tool-${tool.type}${readOnly ? ' read-only' : ''}`}
       width={width + 2 * MARGIN}
       height={height + 2 * MARGIN}
       role="img"

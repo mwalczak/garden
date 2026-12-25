@@ -19,7 +19,7 @@ interface Day {
 }
 
 export function CalendarPage() {
-  const { garden, calls } = useGarden()
+  const { garden, calls, readOnly } = useGarden()
   const { busy, run } = useAction()
   const now = today()
   const [month, setMonth] = useState(monthOf(now))
@@ -81,7 +81,7 @@ export function CalendarPage() {
   const chosen = byDay.get(day)
   const open = [...todo.overdue, ...todo.tasks.filter((t) => !t.done_on)]
   const row = (task: Task) => (
-    <TaskRow key={task.id} task={task} garden={garden} now={now} busy={busy} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
+    <TaskRow key={task.id} task={task} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
   )
   return (
     <main className="calendar-page">
@@ -92,7 +92,7 @@ export function CalendarPage() {
             <button aria-label="Poprzedni miesiąc" onClick={() => turn(-1)}>‹</button>
             <button onClick={() => show(now)}>Dzisiaj</button>
             <button aria-label="Następny miesiąc" onClick={() => turn(1)}>›</button>
-            <button className="primary" onClick={() => setForm({})}>Dodaj pracę</button>
+            {!readOnly && <button className="primary" onClick={() => setForm({})}>Dodaj pracę</button>}
           </div>
         </header>
         <div className="weekdays" aria-hidden="true">{WEEKDAYS.map((d) => <span key={d}>{d}</span>)}</div>
@@ -228,11 +228,12 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
   )
 }
 
-function TaskRow({ task, garden, now, busy, onToggle, onEdit }: {
+function TaskRow({ task, garden, now, busy, readOnly, onToggle, onEdit }: {
   task: Task
   garden: Garden
   now: string
   busy: boolean
+  readOnly: boolean
   onToggle: () => void
   onEdit: () => void
 }) {
@@ -242,13 +243,13 @@ function TaskRow({ task, garden, now, busy, onToggle, onEdit }: {
   const label = TASK_KINDS[task.kind].label
   return (
     <li className={`entry${task.done_on ? ' done' : ''}${late ? ' late' : ''}`}>
-      <input type="checkbox" aria-label={`${label}: zrobione`} checked={task.done_on !== null} disabled={busy} onChange={onToggle} />
+      <input type="checkbox" aria-label={`${label}: zrobione`} checked={task.done_on !== null} disabled={busy || readOnly} onChange={onToggle} />
       <span>
         {TASK_KINDS[task.kind].icon} {label}
         <small>{details.filter(Boolean).join(', ')}</small>
         {task.notes && <small className="note">{task.notes}</small>}
       </span>
-      <button className="quiet" onClick={onEdit}>Zmień</button>
+      {!readOnly && <button className="quiet" onClick={onEdit}>Zmień</button>}
     </li>
   )
 }

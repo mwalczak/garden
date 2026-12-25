@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{
     AppState,
-    auth::{OwnGarden, Principal},
+    auth::{EditableGarden, GardenAccess, GardenRole, OwnedGarden, Principal, email_key},
     error::{ApiError, ApiResult, ErrorBody},
     extract::Json,
     models::{PlantKind, text},
@@ -69,6 +69,9 @@ pub struct GardenSummary {
     pub name: String,
     pub areas: i64,
     pub plants: i64,
+    /// `owner` or `member`.
+    pub role: GardenRole,
+    pub owner_name: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
@@ -77,6 +80,8 @@ pub struct GardenSummary {
 pub struct Garden {
     pub id: Uuid,
     pub name: String,
+    /// What the caller may do.
+    pub role: GardenRole,
     pub created_at: DateTime<Utc>,
     pub areas: Vec<Area>,
     /// By name.
@@ -84,18 +89,22 @@ pub struct Garden {
     pub plants: Vec<Plant>,
 }
 
-/// List your gardens.
+/// List the gardens you own or manage with their owner.
 #[utoipa::path(
     get, operation_id = "listGardens", path = "/v1/gardens", tag = "gardens",
     responses((status = 200, body = Vec<GardenSummary>))
 )]
 pub async fn list(State(state): State<AppState>, user: Principal) -> ApiResult<Json<Vec<GardenSummary>>> {
     let gardens = sqlx::query_as(
-        "SELECT g.id, g.name, g.created_at, (SELECT count(*) FROM areas a WHERE a.garden_id = g.id) AS areas,
+        "SELECT g.id, g.name, g.created_at, o.name AS owner_name,
+           CASE WHEN g.owner_id = $1 THEN 'owner' ELSE 'member' END AS role, (SELECT count(*) FROM areas a WHERE a.garden_id = g.id) AS areas,
            (SELECT count(*) FROM plants p WHERE p.garden_id = g.id) AS plants
-         FROM gardens g WHERE g.owner_id = $1 ORDER BY g.created_at, g.id",
+         FROM gardens g JOIN users o ON o.id = g.owner_id
+         WHERE g.owner_id = $1 OR EXISTS (SELECT 1 FROM garden_members m WHERE m.garden_id = g.id AND m.email_key = $2)
+         ORDER BY g.owner_id <> $1, g.created_at, g.id",
     )
     .bind(user.id)
+    .bind(email_key(&user.email))
     .fetch_all(&state.db)
     .await?;
     Ok(Json(gardens))
@@ -145,7 +154,7 @@ pub async fn create(
     for area in body.areas {
         areas::insert(&mut tx, id, area).await?;
     }
-    let garden = load(&mut tx, id).await?;
+    let garden = load(&mut tx, id, GardenRole::Owner).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(garden)))
 }
@@ -156,11 +165,11 @@ pub async fn create(
     params(("garden_id" = Uuid, Path)),
     responses((status = 200, body = Garden), (status = 404, body = ErrorBody))
 )]
-pub async fn get(State(state): State<AppState>, OwnGarden(id): OwnGarden) -> ApiResult<Json<Garden>> {
-    Ok(Json(load(&mut *state.db.acquire().await?, id).await?))
+pub async fn get(State(state): State<AppState>, garden: GardenAccess) -> ApiResult<Json<Garden>> {
+    Ok(Json(load(&mut *state.db.acquire().await?, garden.id, garden.role).await?))
 }
 
-async fn load(db: &mut PgConnection, id: Uuid) -> ApiResult<Garden> {
+pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResult<Garden> {
     let (name, created_at) = sqlx::query_as("SELECT name, created_at FROM gardens WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *db)
@@ -172,7 +181,7 @@ async fn load(db: &mut PgConnection, id: Uuid) -> ApiResult<Garden> {
         .fetch_all(&mut *db)
         .await?;
     let plants = sqlx::query_as("SELECT * FROM plants WHERE garden_id = $1 ORDER BY id").bind(id).fetch_all(db).await?;
-    Ok(Garden { id, name, created_at, areas, species, plants })
+    Ok(Garden { id, name, role, created_at, areas, species, plants })
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -188,7 +197,7 @@ pub struct UpdateGarden {
 )]
 pub async fn update(
     State(state): State<AppState>,
-    OwnGarden(id): OwnGarden,
+    EditableGarden(id): EditableGarden,
     Json(body): Json<UpdateGarden>,
 ) -> ApiResult<StatusCode> {
     sqlx::query("UPDATE gardens SET name = $2, updated_at = now() WHERE id = $1")
@@ -199,12 +208,14 @@ pub async fn update(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Delete a garden with everything in it.
+/// Delete a garden with everything in it. Only its owner can.
 #[utoipa::path(
     delete, operation_id = "deleteGarden", path = "/v1/gardens/{garden_id}", tag = "gardens",
-    params(("garden_id" = Uuid, Path)), responses((status = 204), (status = 404, body = ErrorBody))
+    params(("garden_id" = Uuid, Path)), 
+    responses((status = 204), (status = 403, body = ErrorBody, description = "Not the owner"),
+              (status = 404, body = ErrorBody))
 )]
-pub async fn delete(State(state): State<AppState>, OwnGarden(id): OwnGarden) -> ApiResult<StatusCode> {
+pub async fn delete(State(state): State<AppState>, OwnedGarden(id): OwnedGarden) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM gardens WHERE id = $1").bind(id).execute(&state.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }

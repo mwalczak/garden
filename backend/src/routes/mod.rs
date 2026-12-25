@@ -3,6 +3,7 @@ mod auth;
 mod calendar;
 mod gardens;
 mod plants;
+mod sharing;
 mod species;
 mod tasks;
 
@@ -33,7 +34,7 @@ use crate::AppState;
         title = "Garden API",
         description = "Plan a garden and keep its care calendar.\n\n\
 People sign in with Google (`POST /v1/auth/google`) and get a session token, sent as `Authorization: Bearer <token>` \
-with every other `/v1` request. A user has **gardens**, visible only to them. A garden has **areas** (rectangles \
+with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
 what was planted and the tasks in a range of dates.",
@@ -46,6 +47,7 @@ what was planted and the tasks in a range of dates.",
         (name = "areas", description = "Rectangles of ground and what covers them"),
         (name = "species", description = "The garden's list of plants to choose from"),
         (name = "plants", description = "Plants placed on the plan"),
+        (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
     )
 )]
@@ -77,6 +79,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(species::update, species::delete))
         .routes(routes!(plants::create))
         .routes(routes!(plants::update, plants::delete))
+        .routes(routes!(sharing::get))
+        .routes(routes!(sharing::open_link, sharing::close_link))
+        .routes(routes!(sharing::invite))
+        .routes(routes!(sharing::remove))
+        .routes(routes!(sharing::leave))
+        .routes(routes!(sharing::public_garden))
+        .routes(routes!(sharing::public_calendar))
         .routes(routes!(calendar::get))
         .routes(routes!(tasks::create))
         .routes(routes!(tasks::update, tasks::delete))

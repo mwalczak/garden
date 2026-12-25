@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::areas::lock_size;
 use crate::{
     AppState,
-    auth::OwnGarden,
+    auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
     models::{double_option, notes},
@@ -60,7 +60,7 @@ pub struct CreatePlant {
 )]
 pub async fn create(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     Json(body): Json<CreatePlant>,
 ) -> ApiResult<(StatusCode, Json<Plant>)> {
     let spread = body.spread.unwrap_or(1.0);
@@ -114,7 +114,7 @@ pub struct UpdatePlant {
 )]
 pub async fn update(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
     Json(body): Json<UpdatePlant>,
 ) -> ApiResult<Json<Plant>> {
@@ -159,7 +159,7 @@ pub async fn update(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let deleted = sqlx::query("DELETE FROM plants WHERE garden_id = $1 AND id = $2")

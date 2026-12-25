@@ -26,6 +26,7 @@ export function GardensPage() {
                 <Link to={`/ogrod/${g.id}`}>
                   <strong>{g.name}</strong>
                   <span>{plantCount(g.plants)}, {count(g.areas, 'część', 'części', 'części')}</span>
+                  {g.role === 'member' && <span>Współzarządzasz{g.owner_name ? `, właściciel: ${g.owner_name}` : ''}</span>}
                 </Link>
               </li>
             ))}

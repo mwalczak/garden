@@ -7,7 +7,7 @@ import { SpeciesForm } from '../SpeciesForm'
 import { ConfirmButton, Dialog, Field, useAction } from '../ui'
 
 export function SettingsPage() {
-  const { garden, change } = useGarden()
+  const { garden, change, calls } = useGarden()
   const { busy, run } = useAction()
   const navigate = useNavigate()
   const [name, setName] = useState(garden.name)
@@ -22,6 +22,11 @@ export function SettingsPage() {
   const remove = () =>
     run(async () => {
       await api.deleteGarden(garden.id)
+      await navigate('/')
+    })
+  const leave = () =>
+    run(async () => {
+      await calls.leave()
       await navigate('/')
     })
   return (
@@ -39,11 +44,19 @@ export function SettingsPage() {
         <NewAreaRow key={garden.areas.length} />
       </section>
       <SpeciesList />
-      <section>
-        <h2>Usunięcie ogrodu</h2>
-        <p className="hint">Usuwa plan, rośliny i cały kalendarz. Tego nie da się cofnąć.</p>
-        <ConfirmButton confirm={`Na pewno usunąć „${garden.name}”?`} disabled={busy} onConfirm={remove}>Usuń ogród</ConfirmButton>
-      </section>
+      {garden.role === 'owner' ? (
+        <section>
+          <h2>Usunięcie ogrodu</h2>
+          <p className="hint">Usuwa plan, rośliny i cały kalendarz. Tego nie da się cofnąć.</p>
+          <ConfirmButton confirm={`Na pewno usunąć „${garden.name}”?`} disabled={busy} onConfirm={remove}>Usuń ogród</ConfirmButton>
+        </section>
+      ) : (
+        <section>
+          <h2>Współzarządzanie</h2>
+          <p className="hint">Ten ogród należy do kogoś innego. Po rezygnacji wrócisz do niego tylko na zaproszenie właściciela.</p>
+          <ConfirmButton confirm="Na pewno zrezygnować?" disabled={busy} onConfirm={leave}>Zrezygnuj z dostępu</ConfirmButton>
+        </section>
+      )}
     </main>
   )
 }

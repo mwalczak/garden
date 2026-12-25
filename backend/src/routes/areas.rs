@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::{
     AppState,
-    auth::OwnGarden,
+    auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
     models::{Zone, text},
@@ -133,7 +133,7 @@ pub async fn insert(db: &mut PgConnection, garden_id: Uuid, area: NewArea) -> Ap
 )]
 pub async fn create(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     Json(body): Json<NewArea>,
 ) -> ApiResult<(StatusCode, Json<Area>)> {
     let mut tx = state.db.begin().await?;
@@ -171,7 +171,7 @@ pub async fn lock_size(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiR
 )]
 pub async fn update(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
     Json(body): Json<UpdateArea>,
 ) -> ApiResult<StatusCode> {
@@ -216,7 +216,7 @@ pub async fn update(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let deleted = sqlx::query("DELETE FROM areas WHERE garden_id = $1 AND id = $2")
@@ -251,7 +251,7 @@ pub struct CellPosition {
 )]
 pub async fn paint(
     State(state): State<AppState>,
-    OwnGarden(garden_id): OwnGarden,
+    EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
     Json(body): Json<Paint>,
 ) -> ApiResult<StatusCode> {
