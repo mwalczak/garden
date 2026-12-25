@@ -118,15 +118,18 @@ fun SpeciesItem(row: SpeciesRow, onClick: () -> Unit) = Row(
 
 /**
  * Chooses a plant: first the species, then, when it has several plants, which one of them on the plan. "The whole
- * species" suits a row of carrots.
+ * species" suits a row of carrots; with `onePlant` it can't be chosen. `first` is the species to start with.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SubjectPicker(snapshot: Snapshot, title: String, onClose: () -> Unit, recent: List<Subject> = emptyList(), onPick: (Subject) -> Unit) {
+fun SubjectPicker(
+    snapshot: Snapshot, title: String, onClose: () -> Unit, recent: List<Subject> = emptyList(), onePlant: Boolean = false,
+    first: Species? = null, onPick: (Subject) -> Unit,
+) {
     var search by remember { mutableStateOf("") }
-    var species by remember { mutableStateOf<Species?>(null) }
+    var species by remember { mutableStateOf(first) }
     val rows = remember(snapshot, search) {
-        speciesRows(snapshot, emptyList(), null, search).sortedByDescending { it.plants.isNotEmpty() }
+        speciesRows(snapshot, emptyList(), null, search).filter { !onePlant || it.plants.isNotEmpty() }.sortedByDescending { it.plants.isNotEmpty() }
     }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
@@ -157,7 +160,7 @@ fun SubjectPicker(snapshot: Snapshot, title: String, onClose: () -> Unit, recent
                 }
                 Text("Dotknij jej na planie.", color = Muted)
                 SpeciesOnPlan(snapshot, chosen.id, Modifier.weight(1f)) { onPick(Subject(chosen.id, it.id)) }
-                OutlinedButton({ onPick(Subject(chosen.id)) }, Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                if (!onePlant) OutlinedButton({ onPick(Subject(chosen.id)) }, Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                     Text("Cały gatunek, bez wskazywania")
                 }
             }

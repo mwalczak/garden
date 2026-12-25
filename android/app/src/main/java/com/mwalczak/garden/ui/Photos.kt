@@ -69,20 +69,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.full
-import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.of
+import com.mwalczak.garden.data.ofHealth
 import kotlinx.coroutines.delay
 
 /** A plant's photos full screen, from the oldest to the newest; plays them one after another. */
 @Composable
 fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Viewer) {
     val ui = LocalUi.current
-    val photos = remember(allPhotos, screen.subject) { allPhotos.filter { it.photo.isOf(screen.subject) } }
+    val photos = remember(allPhotos, screen) { allPhotos.of(screen.subject, screen.about) }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }
@@ -110,7 +112,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             }
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
-                Text(snapshot.species[shown.photo.speciesId]?.name.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
@@ -209,9 +211,9 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, content: @Co
 
 /** Two photos on top of each other with a divider to slide: the older one on the left. */
 @Composable
-fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject) {
+fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject, about: About?) {
     val ui = LocalUi.current
-    val photos = remember(allPhotos, subject) { allPhotos.filter { it.photo.isOf(subject) } }
+    val photos = remember(allPhotos, subject, about) { allPhotos.of(subject, about) }
     LaunchedEffect(photos.size) { if (photos.size < 2) ui.nav.back() }
     if (photos.size < 2) return
     var beforeId by rememberSaveable { mutableStateOf(photos.first().photo.id) }
@@ -221,7 +223,7 @@ fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     var split by rememberSaveable { mutableFloatStateOf(0.5f) }
     Scaffold(
         containerColor = Paper,
-        topBar = { PageBar(snapshot.species[subject.speciesId]?.name.orEmpty(), ui.nav::back) },
+        topBar = { PageBar(snapshot.titleOf(subject, about), ui.nav::back) },
     ) { inside ->
         Column(Modifier.padding(inside).fillMaxSize()) {
             BoxWithConstraints(
@@ -269,6 +271,16 @@ private fun Strip(label: String, photos: List<ShownPhoto>, chosen: ShownPhoto, o
     }
 }
 
+private fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: species[subject.speciesId]?.name.orEmpty()
+
+/** What a photo is of, when it is more than a plant. */
+fun Snapshot.nameOf(about: About): String {
+    val product = health.product(about.productId)
+    if (product != null) return "Etykieta: ${product.name}"
+    val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId
+    return (if (about.checkId != null) "Kontrola: " else "Objawy: ") + health.problemName(problem)
+}
+
 /** Pictures just taken or picked: what they show, when they were taken, and off they go. */
 @Composable
 fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Save) {
@@ -280,7 +292,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
     val undated = drafts.count { it.takenOn == null }
     val recent = remember(allPhotos) {
         // Ids made when photos are saved don't tell the order, so the newest days stand for "recently".
-        allPhotos.asReversed().map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
+        allPhotos.asReversed().filter { !it.photo.ofHealth }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
     }
     Scaffold(
         containerColor = Paper,
@@ -291,7 +303,12 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                 {
                     val of = subject ?: return@Button
                     val garden = snapshot.garden.id
-                    ui.app.savePhotos(drafts.map { PendingPhoto(it.id, garden, of.speciesId, of.plantId, it.takenOn!!, notes.trim().ifEmpty { null }) to it.file })
+                    ui.app.savePhotos(drafts.map {
+                        PendingPhoto(
+                            it.id, garden, of.speciesId, of.plantId, it.takenOn!!, notes.trim().ifEmpty { null },
+                            occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId,
+                        ) to it.file
+                    })
                     // Back to where the photo was started from, or to the plant when it was chosen here.
                     if (screen.subject == null) ui.nav.replace(Screen.Page(of)) else ui.nav.back()
                     ui.say("Zapisano.")
@@ -315,7 +332,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             }
             Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 if (undated > 0) Text("W pliku nie ma daty zrobienia zdjęcia. Podaj ją, żeby trafiło na swoje miejsce w historii.", color = Clay)
-                OutlinedButton({ choosing = true }, Modifier.fillMaxWidth()) {
+                if (screen.about != null) Text(snapshot.nameOf(screen.about)) else OutlinedButton({ choosing = true }, Modifier.fillMaxWidth()) {
                     val s = subject?.let { snapshot.species[it.speciesId] }
                     Text(if (s == null) "Wybierz roślinę" else "${s.emoji} ${s.name}")
                 }

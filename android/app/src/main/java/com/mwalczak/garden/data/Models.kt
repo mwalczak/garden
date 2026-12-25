@@ -155,22 +155,36 @@ data class Task(
     val dueOn: Day,
     val doneOn: Day? = null,
     val repeatDays: Int? = null,
+    /** Reminds to check how this occurrence of a pest or disease is going. */
+    val occurrenceId: String? = null,
+    /** Reminds to see whether this pest or disease of past seasons is back. */
+    val problemId: String? = null,
 )
 
 @Serializable
 data class Photo(
     val id: String,
-    val speciesId: String,
+    /** Empty for the label of a product. */
+    val speciesId: String = "",
     val plantId: String? = null,
     val takenOn: Day,
     val notes: String? = null,
     val width: Int = 3,
     val height: Int = 4,
+    val occurrenceId: String? = null,
+    val checkId: String? = null,
+    val productId: String? = null,
 )
 
 /** Everything about a garden the app shows; kept on the phone, so it can be read without a signal. */
 @Serializable
-data class Snapshot(val garden: Garden, val tasks: List<Task>, val photos: List<Photo>) {
+data class Snapshot(
+    val garden: Garden,
+    val tasks: List<Task>,
+    val photos: List<Photo>,
+    /** Missing in what an older version of the app saved. */
+    val health: Health = Health(),
+) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }
 

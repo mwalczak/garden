@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.mwalczak.garden.data.Entry
+import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
@@ -71,9 +72,11 @@ import com.mwalczak.garden.data.entries
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
+import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.placeOf
+import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.skyOf
@@ -161,7 +164,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
         }
         if (day != null) item("signs") { DaySigns(snapshot.garden, day, Modifier.padding(horizontal = 16.dp)) }
         if (listed.past.isNotEmpty()) {
-            item("past") { Section("Zrobione i posadzone", Modifier.padding(horizontal = 16.dp)) }
+            item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         }
     }
@@ -178,6 +181,7 @@ private val Entry.key get() = when (this) {
     is Entry.Work -> task.id
     is Entry.Repeat -> "repeat ${task.id}"
     is Entry.Planting -> "planted $day ${species.id}"
+    is Entry.Event -> "event $id"
 }
 
 private fun late(snapshot: Snapshot, before: LocalDate) =
@@ -280,7 +284,7 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
                 done -> Modifier
                 late -> Modifier.background(colors.errorContainer, shape)
                 entry is Entry.Repeat -> Modifier.border(1.dp, Line, shape)
-                entry is Entry.Planting -> Modifier.background(colors.surfaceVariant, shape)
+                entry is Entry.Planting || entry is Entry.Event -> Modifier.background(colors.surfaceVariant, shape)
                 else -> Modifier.background(GreenSoft, shape)
             },
         ).padding(horizontal = 2.dp),
@@ -312,12 +316,15 @@ private fun EntryRow(snapshot: Snapshot, entry: Entry, whole: Boolean, modifier:
             { Text(entry.species.emoji, fontSize = 22.sp) }, "Posadzono: ${entry.species.name}",
             "${entry.day.relative()} · ${count(entry.plants.size, "sztuka", "sztuki", "sztuk")}", modifier,
         ) { ui.nav.open(Screen.Page(Subject(entry.species.id, entry.plants.singleOrNull()?.id))) }
+        is Entry.Event -> Fact(
+            { Text(entry.icon, fontSize = 22.sp) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${snapshot.plantName(entry.subject)}", modifier,
+        ) { ui.nav.open(entry.occurrenceId?.let { Screen.Occurrence(it) } ?: Screen.History(HistoryFilter(entry.subject))) }
     }
 }
 
 /** What a task is called in a list, e.g. "💧 Podlewanie · 🍅 Pomidor". */
 fun Snapshot.name(task: Task, showPlace: Boolean = true): String =
-    "${task.kind.icon} ${task.heading().first}" + if (showPlace) placeOf(task)?.let { " · $it" }.orEmpty() else ""
+    "${task.icon} ${task.heading().first}" + if (showPlace) placeOf(task)?.let { " · $it" }.orEmpty() else ""
 
 /** Something in the calendar that can't be ticked off. */
 @Composable

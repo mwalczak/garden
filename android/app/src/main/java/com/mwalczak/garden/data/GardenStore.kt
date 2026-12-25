@@ -134,19 +134,51 @@ class GardenStore(private val dir: File, private val api: Api) {
                 tasks = s.tasks.map { if (it.plantId == id) it.copy(plantId = null) else it },
             )
         }
+        refresh()
+    }
+
+    /** Adds or changes a record of plant health; the lists are named as in the API. Gives its id. Reloads, since it may change more. */
+    suspend fun saveRecord(list: String, id: String?, fields: JsonObject): String {
+        val saved = if (id == null) api.createRecord(gardenId(), list, fields) else id.also { api.updateRecord(gardenId(), list, id, fields) }
+        refresh()
+        return saved
+    }
+
+    suspend fun deleteRecord(list: String, id: String) {
+        api.deleteRecord(gardenId(), list, id)
+        refresh()
+    }
+
+    suspend fun acceptForecast(forecast: Forecast, day: LocalDate) {
+        api.acceptForecast(gardenId(), forecast, day)
+        refresh()
+    }
+
+    suspend fun rejectForecast(forecast: Forecast) {
+        api.rejectForecast(gardenId(), forecast)
+        refresh()
     }
 
     suspend fun updatePhoto(id: String, fields: JsonObject) {
         val photo = api.updatePhoto(gardenId(), id, fields)
-        edit { s -> s.copy(photos = s.photos.map { if (it.id == id) photo else it }) }
+        edit { s ->
+            fun List<Photo>.changed() = map { if (it.id == id) photo else it }
+            s.copy(photos = s.photos.changed(), health = s.health.copy(photos = s.health.photos.changed()))
+        }
     }
 
     suspend fun deletePhoto(id: String) {
         api.deletePhoto(gardenId(), id)
-        edit { s -> s.copy(photos = s.photos.filter { it.id != id }) }
+        edit { s -> s.copy(photos = s.photos.filter { it.id != id }, health = s.health.copy(photos = s.health.photos.filter { it.id != id })) }
     }
 
     /** A photo has arrived on the server. */
     suspend fun photoSent(garden: String, photo: Photo) =
-        change(garden) { s -> s?.copy(photos = s.photos.filter { it.id != photo.id } + photo) }
+        change(garden) { s ->
+            when {
+                s == null -> null
+                photo.productId != null -> s.copy(health = s.health.copy(photos = s.health.photos.filter { it.id != photo.id } + photo))
+                else -> s.copy(photos = s.photos.filter { it.id != photo.id } + photo)
+            }
+        }
 }

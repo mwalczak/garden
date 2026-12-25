@@ -11,7 +11,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mwalczak.garden.GardenApp
+import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
+import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.json
 import kotlinx.coroutines.CancellationException
@@ -26,14 +28,19 @@ sealed interface Screen {
     @Serializable data object Gardens : Screen
     /** A plant or a species, with its photos through the years. */
     @Serializable data class Page(val subject: Subject) : Screen
-    @Serializable data class Viewer(val subject: Subject, val photoId: String) : Screen
-    @Serializable data class Compare(val subject: Subject) : Screen
+    /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
+    @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null) : Screen
+    @Serializable data class Compare(val subject: Subject, val about: About? = null) : Screen
     /** Without a subject, the plant is chosen after taking the photo. */
-    @Serializable data class Camera(val subject: Subject?) : Screen
-    @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?) : Screen
+    @Serializable data class Camera(val subject: Subject?, val about: About? = null) : Screen
+    @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null) : Screen
+    /** One occurrence of a pest or disease. */
+    @Serializable data class Occurrence(val id: String) : Screen
+    /** The history of a plant, a problem or a product. */
+    @Serializable data class History(val filter: HistoryFilter) : Screen
 }
 
-enum class Tab(val label: String) { Today("Dziś"), Plants("Rośliny"), Plan("Plan") }
+enum class Tab(val label: String) { Today("Dziś"), Plants("Rośliny"), Plan("Plan"), Health("Zdrowie") }
 
 /** The screens open one over another. Survives Android closing the app in the background. */
 class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
@@ -81,6 +88,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
 /** What screens use to reach the rest of the app. */
 class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, private val scope: CoroutineScope) {
     private var running by mutableIntStateOf(0)
+    /** The form of plant health that is open, over any screen. */
+    var form by mutableStateOf<HealthForm?>(null)
     /** A change is being saved. */
     val busy get() = running > 0
 

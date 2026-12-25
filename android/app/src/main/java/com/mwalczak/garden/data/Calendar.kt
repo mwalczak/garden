@@ -26,6 +26,10 @@ sealed interface Entry {
     data class Repeat(override val day: LocalDate, val task: Task) : Entry
     /** Plants of one species planted on a day. */
     data class Planting(override val day: LocalDate, val species: Species, val plants: List<Plant>) : Entry
+    /** A pest or disease noticed, treated or checked. Without an occurrence, it was a preventive check. */
+    data class Event(
+        override val day: LocalDate, val id: String, val icon: String, val problem: String, val what: String, val subject: Subject, val occurrenceId: String?,
+    ) : Entry
 }
 
 val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn == null
@@ -39,7 +43,20 @@ fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Ent
         .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
         .sortedWith { a, b -> byName.compare(a.species, b.species) }
     val (open, done) = work.partition { it.open }
-    return (open + repeats + plantings + done).sortedBy { it.day }
+    return (open + repeats + events().filter { it.day in from..to } + plantings + done).sortedBy { it.day }
+}
+
+/** The history of plants' health, for the calendar. It is never something to do. */
+private fun Snapshot.events(): List<Entry.Event> {
+    fun checked(check: PlantCheck, problem: String, subject: Subject) = Entry.Event(
+        check.checkedOn, check.id, CHECK_ICON, problem, "kontrola, ${check.result.label.lowercase(POLISH)}", subject, check.occurrenceId,
+    )
+    return health.occurrences.flatMap { o ->
+        val problem = health.problemName(o.problemId)
+        listOf(Entry.Event(o.noticedOn, o.id, health.problemIcon(o.problemId), problem, "zauważono", o.subject, o.id)) +
+            o.treatments.map { Entry.Event(it.doneOn, it.id, TREATMENT_ICON, problem, "zabieg, ${health.nameOf(it)}", o.subject, o.id) } +
+            o.checks.map { checked(it, problem, o.subject) }
+    } + health.preventiveChecks.map { checked(it, health.problemName(it.problemId), Subject(it.speciesId.orEmpty(), it.plantId)) }
 }
 
 /** The repeats of an open task that fall in the range, without the task itself. */
@@ -64,10 +81,11 @@ fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Planting -> "${entry.species.emoji} ${entry.species.name}"
     is Entry.Work -> brief(entry.task)
     is Entry.Repeat -> brief(entry.task)
+    is Entry.Event -> "${entry.icon} ${entry.problem}"
 }
 
 private fun Snapshot.brief(task: Task): String {
     val about = subjectOf(task)?.name ?: task.notes?.let { firstPhrase.find(it) }?.groupValues?.get(1) ?: area(task.areaId)?.name ?: task.kind.label
     // The icon of "other" would only take the place of words.
-    return if (task.kind == TaskKind.Other) about else "${task.kind.icon} $about"
+    return if (task.kind == TaskKind.Other && !task.isCheck) about else "${task.icon} $about"
 }

@@ -56,5 +56,17 @@
     "items": [
       "Informacja o nowej wersji pojawia się sama w otwartej aplikacji i po powrocie do niej, bez uruchamiania jej od nowa"
     ]
+  },
+  {
+    "id": 7,
+    "date": "2026-12-25",
+    "title": "Zdrowie roślin",
+    "items": [
+      "Nowa zakładka Zdrowie: zapisuj szkodniki i choroby na roślinach, zabiegi, kontrole i zdjęcia do porównania",
+      "W „Moich środkach” masz listę preparatów w domu, z datą ważności i zdjęciem etykiety",
+      "Zaplanuj kontrolę w kalendarzu, a potem zapisz jej wynik prosto z listy prac",
+      "Gdy ten sam problem wraca o podobnej porze dwa lata z rzędu, aplikacja podpowie, żeby obejrzeć roślinę wcześniej",
+      "Zakładka Zdrowie pokazuje historię każdej rośliny, problemu i środka"
+    ]
   }
 ]

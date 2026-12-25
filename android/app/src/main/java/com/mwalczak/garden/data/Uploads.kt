@@ -31,8 +31,11 @@ data class PendingPhoto(
     val notes: String?,
     /** Why the server refused it; it isn't sent again until the user says so. */
     val problem: String? = null,
+    val occurrenceId: String? = null,
+    val checkId: String? = null,
+    val productId: String? = null,
 ) {
-    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes)
+    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId)
 }
 
 /**
@@ -103,6 +106,8 @@ class Uploads(
                     // Signed out: it waits for the next sign-in.
                     e.status == 401 -> return true
                     e.status == 429 || e.status >= 500 -> return false
+                    // What was recorded about the plant was deleted in the meantime; the photo still shows the plant.
+                    e.status == 404 && (photo.checkId ?: photo.occurrenceId) != null -> replace(photo.copy(checkId = null, occurrenceId = null))
                     // The plant was taken off the plan in the meantime; the photo still shows its species.
                     e.status == 404 && photo.plantId != null -> replace(photo.copy(plantId = null))
                     else -> replace(photo.copy(problem = e.message ?: "Serwer odrzucił zdjęcie."))

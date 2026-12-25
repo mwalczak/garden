@@ -113,6 +113,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
             item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }
         }
         tasks(snapshot, plan.overdue + plan.today, onEdit)
+        forecasts(snapshot, snapshot.health.forecasts)
         if (earlier.isNotEmpty()) {
             item {
                 Section("O tej porze")
@@ -151,15 +152,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tasks(snapshot: Snaps
 fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, onEdit: () -> Unit) {
     val ui = LocalUi.current
     val today = LocalDate.now()
+    val check = remember(snapshot, task) { snapshot.checkOf(task) }
     Row(modifier.fillMaxWidth().clickable(onClick = onEdit).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(
             {
-                ui.act({
+                // A check is done once it is known what was seen.
+                if (check != null) ui.form = check else ui.act({
                     ui.say("Zrobione: ${task.kind.label.lowercase()}", "Cofnij") { ui.act { ui.app.gardens.reopen(task) } }
                 }) { ui.app.gardens.complete(task) }
             },
             enabled = !ui.busy,
-        ) { Icon(Icons.Rounded.RadioButtonUnchecked, "Oznacz jako zrobione: ${task.kind.label}", Modifier.size(28.dp), tint = Green) }
+        ) { Icon(Icons.Rounded.RadioButtonUnchecked, if (check != null) "Zapisz wynik: ${task.heading().first}" else "Oznacz jako zrobione: ${task.kind.label}", Modifier.size(28.dp), tint = Green) }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(snapshot.name(task, showPlace), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

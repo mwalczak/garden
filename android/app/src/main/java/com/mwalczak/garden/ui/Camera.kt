@@ -64,13 +64,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.dayAndMonth
-import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.of
 import java.time.LocalDate
 
 /**
@@ -78,7 +79,7 @@ import java.time.LocalDate
  * picture, so the next one can be taken from the same spot and the years compare well.
  */
 @Composable
-fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject?) {
+fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject?, about: About? = null) {
     val ui = LocalUi.current
     val context = LocalContext.current
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -88,7 +89,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
     LaunchedEffect(Unit) { if (!granted && !asked) ask.launch(Manifest.permission.CAMERA) }
 
     var working by remember { mutableStateOf(false) }
-    fun done(drafts: List<Draft>) = ui.nav.replace(Screen.Save(drafts, subject))
+    fun done(drafts: List<Draft>) = ui.nav.replace(Screen.Save(drafts, subject, about))
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { picked ->
         if (picked.isEmpty()) return@rememberLauncherForActivityResult
         working = true
@@ -105,7 +106,10 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
         }
     }
 
-    val last = remember(allPhotos, subject) { subject?.let { s -> allPhotos.lastOrNull { it.photo.isOf(s) } } }
+    // Symptoms are compared with how they looked before, not with a photo of the whole plant.
+    val last = remember(allPhotos, subject, about) {
+        subject?.let { allPhotos.of(it, about).lastOrNull() }?.takeIf { about?.productId == null }
+    }
     var ghost by rememberSaveable { mutableFloatStateOf(0.35f) }
     val owner = LocalLifecycleOwner.current
     val controller = remember {
@@ -152,7 +156,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 val species = subject?.let { snapshot.species[it.speciesId] }
-                Text(species?.let { "${it.emoji} ${it.name}" } ?: "Zdjęcie rośliny", style = MaterialTheme.typography.titleMedium)
+                Text(about?.let(snapshot::nameOf) ?: species?.let { "${it.emoji} ${it.name}" } ?: "Zdjęcie rośliny", style = MaterialTheme.typography.titleMedium)
             }
             // The same shape as the photo, so what shows is what is taken.
             Box(Modifier.weight(1f, fill = false).align(Alignment.CenterHorizontally).aspectRatio(3 / 4f).clip(MaterialTheme.shapes.medium)) {

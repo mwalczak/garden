@@ -2,14 +2,25 @@ package com.mwalczak.garden
 
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.CheckResult
+import com.mwalczak.garden.data.Diagnosis
+import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
+import com.mwalczak.garden.data.Health
+import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.PlantCheck
 import com.mwalczak.garden.data.PlantKind
+import com.mwalczak.garden.data.Problem
+import com.mwalczak.garden.data.ProblemKind
+import com.mwalczak.garden.data.Product
+import com.mwalczak.garden.data.Severity
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.Treatment
 import com.mwalczak.garden.data.Zone
 import java.time.LocalDate
 
@@ -41,6 +52,7 @@ val SAMPLE = Snapshot(
         Task("t1", TaskKind.Watering, plantId = "tomato", dueOn = today.minusDays(1), repeatDays = 2),
         Task("t2", TaskKind.Pruning, "Usuń suche gałęzie.", speciesId = "apple-s", dueOn = today),
         Task("t3", TaskKind.Weeding, areaId = "front", dueOn = today.plusDays(6), repeatDays = 14),
+        Task("t5", TaskKind.Other, "Kontrola (Mszyce).", plantId = "tomato", dueOn = today, occurrenceId = "o2"),
         Task("t4", TaskKind.Fertilizing, speciesId = "apple-s", dueOn = today.minusDays(40), doneOn = today.minusDays(39)),
     ),
     photos = listOf(
@@ -50,5 +62,30 @@ val SAMPLE = Snapshot(
         Photo("f4", "apple-s", "apple", today.minusMonths(5)),
         Photo("f5", "apple-s", "apple", today.minusDays(9)),
         Photo("f6", "lavender-s", "l1", today.minusYears(1).minusDays(3)),
+        Photo("h1", "tomato-s", "tomato", today.minusDays(12), occurrenceId = "o2"),
+        Photo("h2", "tomato-s", "tomato", today.minusDays(5), occurrenceId = "o2", checkId = "c1"),
+    ),
+    health = Health(
+        products = listOf(
+            Product("soap", "Szare mydło", null, "mszyce", 0.5, "l", today.plusYears(1)),
+            Product("old", "Topsin", "tiofanat metylowy", "choroby grzybowe", 20.0, "ml", today.minusDays(30)),
+            Product("empty", "Polysect", usedUpOn = today.minusDays(300)),
+        ),
+        problems = listOf(
+            Problem("aphids", "Mszyce", ProblemKind.Pest, "Lepki nalot i zwinięte liście."),
+            Problem("scab", "Parch jabłoni", ProblemKind.Disease),
+        ),
+        occurrences = listOf(
+            Occurrence("o1", "apple-s", "apple", "scab", Diagnosis.Confirmed, today.minusYears(1).plusDays(20), resolvedOn = today.minusYears(1).plusDays(40)),
+            Occurrence(
+                "o2", "tomato-s", "tomato", "aphids", Diagnosis.Suspected, today.minusDays(12), "Zwinięte liście u góry.", Severity.Moderate,
+                treatments = listOf(Treatment("tr1", "o2", today.minusDays(10), "oprysk od spodu liści", "soap", "20 ml na 1 l wody")),
+                checks = listOf(PlantCheck("c1", "o2", checkedOn = today.minusDays(5), result = CheckResult.Improved, severity = Severity.Mild)),
+            ),
+        ),
+        preventiveChecks = listOf(PlantCheck("c2", null, "apple-s", "apple", "scab", today.minusDays(200), CheckResult.NoSymptoms)),
+        forecasts = listOf(
+            Forecast("apple", "scab", today.year + 1, today.plusDays(25), today.plusDays(15), listOf(Forecast.Past("o1", today.minusYears(1).plusDays(20)))),
+        ),
     ),
 )

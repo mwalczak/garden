@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -26,6 +27,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.core.view.drawToBitmap
 import androidx.lifecycle.Lifecycle
@@ -78,6 +81,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Answers like the API, from the sample garden. */
 object FakeServer : Dispatcher() {
     val requests = CopyOnWriteArrayList<String>()
+    val bodies = CopyOnWriteArrayList<String>()
     var photos = SAMPLE.photos
     @Volatile var latestBuild = 1
     val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
@@ -93,6 +97,7 @@ object FakeServer : Dispatcher() {
             return answer("""{"tag_name":"build-$latestBuild","assets":[{"name":"garden.apk","browser_download_url":"$url/garden.apk","size":9}]}""")
         }
         requests += "${request.method} $path"
+        if (request.method == "POST" && !path.endsWith("/photos")) bodies += request.body?.utf8().orEmpty()
         assertEquals("Bearer t", request.headers["Authorization"])
         return when {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
@@ -100,6 +105,9 @@ object FakeServer : Dispatcher() {
             path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
+            path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
+            path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
+            path.endsWith("/forecasts/accept") -> answer(json.encodeToString(SAMPLE.tasks.first()), 201)
             path.endsWith("/complete") -> {
                 val task = SAMPLE.tasks.first { it.id in path }.copy(doneOn = LocalDate.now())
                 answer("""{"task":${json.encodeToString(task)},"next":null}""")
@@ -158,6 +166,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.photos = SAMPLE.photos
         FakeServer.latestBuild = 1
         FakeServer.requests.clear()
+        FakeServer.bodies.clear()
         super.onCreate()
         session.start("t", User("u1", "ola@example.com", "Ola"))
         session.gardenId = "g1"
@@ -301,6 +310,91 @@ class ScreensTest {
         tapIcon("Zdjęcie: ")
         await("po posadzeniu")
         picture("viewer")
+    }
+
+    @Test
+    fun `the result of a planned check is written down`() {
+        await("Podlewanie")
+        tapIcon("Zapisz wynik: Kontrola (Mszyce)")
+        await("Co widać")
+        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        tap("Problem ustąpił")
+        screen.onAllNodesWithText("Nasilenie").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        tap("Pogorszenie")
+        await("Nasilenie")
+        picture("check", "Co widać")
+        screen.onNodeWithText("Zapisz").performClick()
+        await("Kontrola zapisana")
+        assertTrue("POST /v1/gardens/g1/checks" in FakeServer.requests)
+        assertTrue(FakeServer.bodies.single().let { "\"occurrence_id\":\"o2\"" in it && "\"task_id\":\"t5\"" in it && "\"result\":\"worse\"" in it })
+    }
+
+    @Test
+    fun `pests and diseases`() {
+        await("Podlewanie")
+        tap("Zdrowie")
+        await("Warto sprawdzić wcześniej")
+        picture("health")
+        tap("Dodaj do kalendarza")
+        await("Kontrola jest w kalendarzu")
+        assertTrue("POST /v1/gardens/g1/forecasts/accept" in FakeServer.requests)
+        tap("Środki")
+        await("Szare mydło")
+        screen.onAllNodesWithText("Topsin").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        tap("Tylko dostępne")
+        await("Po terminie")
+        picture("products")
+        tap("Problemy")
+        await("1 wystąpienie")
+        picture("problems")
+        tap("Środki")
+        tap("Szare mydło")
+        await("Zapisz i dodaj zdjęcie etykiety")
+        picture("product", "Zapisz i dodaj zdjęcie etykiety")
+    }
+
+    @Test
+    fun `how a problem on a plant went`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Pomidor")
+        tap("Pomidor")
+        await("Zdrowie")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Cała historia zdrowia", substring = true))
+        picture("plant-health")
+        screen.onNodeWithText("Mszyce").performClick()
+        await("Przebieg")
+        screen.onNodeWithText("dawka: 20 ml", substring = true).assertExists()
+        picture("occurrence")
+        tap("Porównaj")
+        await("Wcześniej")
+        tapIcon("Wstecz")
+        await("Przebieg")
+        tap("Zapisz zabieg")
+        await("Co zrobiono")
+        picture("treatment", "Co zrobiono")
+    }
+
+    @Test
+    fun `a new problem is described and put on the list`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Bazylia")
+        tap("Pomidor")
+        await("Zdrowie")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dodaj"))
+        tap("Dodaj")
+        await("Szkodnik lub choroba")
+        tap("Jeszcze nie wiem")
+        await("Nowy na liście")
+        tap("Nowy na liście")
+        await("Rozpoznanie")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Przędziorki")
+        picture("noticed", "Rozpoznanie")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("Przebieg")
+        assertTrue("POST /v1/gardens/g1/problems" in FakeServer.requests)
+        assertTrue("\"plant_id\":\"tomato\"" in FakeServer.bodies.last() && "\"diagnosis\":\"suspected\"" in FakeServer.bodies.last())
     }
 
     @Test

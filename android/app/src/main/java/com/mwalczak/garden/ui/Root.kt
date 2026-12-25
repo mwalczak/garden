@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -65,6 +66,7 @@ import com.mwalczak.garden.BuildConfig
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.ofHealth
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.shownPhotos
 import kotlinx.coroutines.launch
@@ -96,7 +98,8 @@ private fun SignedIn() {
     val app = ui.app
     val state by app.gardens.state.collectAsStateWithLifecycle()
     val pending by app.uploads.pending.collectAsStateWithLifecycle()
-    val photos = remember(state.snapshot, pending) { state.snapshot?.let { shownPhotos(it, pending) }.orEmpty() }
+    val all = remember(state.snapshot, pending) { state.snapshot?.let { shownPhotos(it, pending) }.orEmpty() }
+    val photos = remember(all) { all.filter { !it.photo.ofHealth } }
 
     LaunchedEffect(Unit) {
         app.session.gardenId?.let { app.gardens.open(it) }
@@ -112,23 +115,26 @@ private fun SignedIn() {
     kept.SaveableStateProvider("${nav.stack.size} $screen") {
         when {
             screen == Screen.Gardens -> GardensScreen()
-            screen == Screen.Home -> HomeScreen(snapshot, photos)
+            screen == Screen.Home -> HomeScreen(snapshot, photos, all)
             snapshot == null -> Loading()
             else -> when (screen) {
                 is Screen.Page -> SubjectScreen(snapshot, photos, screen.subject)
-                is Screen.Viewer -> ViewerScreen(snapshot, photos, screen)
-                is Screen.Compare -> CompareScreen(snapshot, photos, screen.subject)
-                is Screen.Camera -> CameraScreen(snapshot, photos, screen.subject)
-                is Screen.Save -> SaveScreen(snapshot, photos, screen)
+                is Screen.Viewer -> ViewerScreen(snapshot, all, screen)
+                is Screen.Compare -> CompareScreen(snapshot, all, screen.subject, screen.about)
+                is Screen.Camera -> CameraScreen(snapshot, all, screen.subject, screen.about)
+                is Screen.Save -> SaveScreen(snapshot, all, screen)
+                is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
+                is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
                 Screen.Home, Screen.Gardens -> Unit
             }
         }
     }
+    if (snapshot != null) ui.form?.let { key(it) { HealthSheet(snapshot, all, it) } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>) {
+private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<ShownPhoto>) {
     val ui = LocalUi.current
     val nav = ui.nav
     val state by ui.app.gardens.state.collectAsStateWithLifecycle()
@@ -173,6 +179,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>) {
                                     Tab.Today -> Icons.Outlined.Checklist
                                     Tab.Plants -> Icons.Outlined.LocalFlorist
                                     Tab.Plan -> Icons.Outlined.Map
+                                    Tab.Health -> Icons.Outlined.HealthAndSafety
                                 },
                                 null,
                             )
@@ -194,7 +201,11 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>) {
             // The plan is moved with a finger, so pulling must not refresh it.
             nav.tab == Tab.Plan -> PlanTab(snapshot, photos, modifier)
             else -> PullToRefreshBox(state.loading, { scope.launch { ui.app.gardens.refresh() } }, modifier.fillMaxSize()) {
-                if (nav.tab == Tab.Today) TodayTab(snapshot, photos) else PlantsTab(snapshot, photos)
+                when (nav.tab) {
+                    Tab.Today -> TodayTab(snapshot, photos)
+                    Tab.Health -> HealthTab(snapshot, all)
+                    else -> PlantsTab(snapshot, photos)
+                }
             }
         }
     }

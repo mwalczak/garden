@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
@@ -54,6 +55,7 @@ import com.mwalczak.garden.data.byYear
 import com.mwalczak.garden.data.concerns
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
@@ -77,6 +79,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     val years = remember(photos) { byYear(photos) }
     val plants = remember(snapshot, subject) { snapshot.garden.plants.filter { it.speciesId == subject.speciesId } }
     val tasks = remember(snapshot, subject) { snapshot.tasks.filter { it.concerns(subject) } }
+    val records = remember(snapshot, subject) { snapshot.health.history(HistoryFilter(subject)) }
     var editingTask by remember { mutableStateOf<TaskEdit?>(null) }
     var editing by remember { mutableStateOf(false) }
 
@@ -151,6 +154,23 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     val done = tasks.filter { it.doneOn != null }.sortedByDescending { it.doneOn }.take(3)
                     for (t in done) Text("✓ ${t.kind.label}, ${t.doneOn!!.relative()}", color = Muted, style = MaterialTheme.typography.bodyMedium)
                     if (open.isEmpty() && done.isEmpty()) Text("Nic nie zaplanowano.", color = Muted)
+                }
+            }
+            wide("health") {
+                Section("Zdrowie") {
+                    if (plants.isNotEmpty()) {
+                        TextButton({ ui.form = HealthForm.Noticed(subject = if (plant != null) subject else Subject(species.id, plants.singleOrNull()?.id)) }) { Text("Dodaj") }
+                    }
+                }
+            }
+            val forecasts = snapshot.health.forecasts.filter { if (plant != null) it.plantId == plant.id else plants.any { p -> p.id == it.plantId } }
+            for (f in forecasts) wide("forecast ${f.key}") { ForecastCard(snapshot, f) }
+            for (r in records.take(3)) wide("record ${r.key}") { RecordRow(snapshot, r, showPlant = plant == null) }
+            wide("health end") {
+                if (records.isEmpty()) {
+                    Text("Bez szkodników i chorób w historii.", color = Muted)
+                } else {
+                    TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject))) }) { Text("Cała historia zdrowia (${records.size})") }
                 }
             }
             wide("growth") {

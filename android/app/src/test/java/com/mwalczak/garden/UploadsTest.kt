@@ -49,6 +49,15 @@ class UploadsTest {
     }
 
     @Test
+    fun `a photo of a deleted check stays with the plant`() = runBlocking {
+        val uploads = uploads()
+        uploads.add(photo("a").copy(occurrenceId = "o", checkId = "c"), folder.newFile("a-taken.jpg"))
+        answer = { if (it.checkId != null) throw ApiException(404, "nie ma") }
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf("p1" to null), sent.map { it.plantId to it.occurrenceId })
+    }
+
+    @Test
     fun `a refused photo doesn't hold up the others`() = runBlocking {
         val uploads = uploads().apply { take("a"); take("b") }
         answer = { if (it.id == "a") throw ApiException(400, "złe") }

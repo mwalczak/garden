@@ -54,6 +54,9 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     private data class SignedIn(val session: Token, val user: User)
 
     @Serializable
+    private data class Created(val id: String)
+
+    @Serializable
     private data class Refusal(val message: String = "")
 
     suspend fun googleClientId(): String? = get<Config>("/v1/auth/config").googleClientId
@@ -82,7 +85,24 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         get("$url/v1/places".toHttpUrl().newBuilder().addQueryParameter("q", name).build().run { "$encodedPath?$encodedQuery" })
 
     suspend fun snapshot(garden: String): Snapshot =
-        Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"))
+        Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"), get("/v1/gardens/$garden/health"))
+
+    /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
+    suspend fun createRecord(garden: String, list: String, record: JsonObject): String =
+        send<Created>("POST", "/v1/gardens/$garden/$list", record).id
+
+    suspend fun updateRecord(garden: String, list: String, id: String, change: JsonObject): Unit =
+        send("PATCH", "/v1/gardens/$garden/$list/$id", change)
+
+    suspend fun deleteRecord(garden: String, list: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/$list/$id")
+
+    suspend fun acceptForecast(garden: String, forecast: Forecast, day: LocalDate): Unit =
+        send("POST", "/v1/gardens/$garden/forecasts/accept", body(*forecast.key(), "check_on" to day))
+
+    suspend fun rejectForecast(garden: String, forecast: Forecast): Unit =
+        send("POST", "/v1/gardens/$garden/forecasts/reject", body(*forecast.key()))
+
+    private fun Forecast.key() = arrayOf("plant_id" to plantId, "problem_id" to problemId, "season" to season)
 
     suspend fun createSpecies(garden: String, name: String, emoji: String, kind: PlantKind): Species =
         send("POST", "/v1/gardens/$garden/species", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase()))
@@ -118,8 +138,16 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("id", photo.id)
             .addFormDataPart("taken_on", photo.takenOn.toString())
-        photo.plantId?.let { form.addFormDataPart("plant_id", it) }
-        form.addFormDataPart("species_id", photo.speciesId)
+        when {
+            // The server knows the plant from these.
+            photo.checkId != null -> form.addFormDataPart("check_id", photo.checkId)
+            photo.occurrenceId != null -> form.addFormDataPart("occurrence_id", photo.occurrenceId)
+            photo.productId != null -> form.addFormDataPart("product_id", photo.productId)
+            else -> {
+                photo.plantId?.let { form.addFormDataPart("plant_id", it) }
+                form.addFormDataPart("species_id", photo.speciesId)
+            }
+        }
         photo.notes?.let { form.addFormDataPart("notes", it) }
         form.addFormDataPart("file", "photo.jpg", file.asRequestBody("image/jpeg".toMediaType()))
         return decode(request("POST", "/v1/gardens/${photo.gardenId}/photos", form.build()))
@@ -178,6 +206,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     private companion object {
         val CONFLICTS = listOf(
             "already exists" to "To już jest na liście.",
+            "used in a treatment" to "Ten środek jest w historii zabiegów. Zamiast usuwać, oznacz go jako zużyty.",
+            "in the history of a plant" to "Ten problem jest w historii roślin, więc nie można go usunąć z listy.",
             "already done" to "Ta praca jest już oznaczona jako zrobiona.",
             "another Google account" to "Ten adres e-mail należy już do innego konta Google.",
             "at most" to "Osiągnięto limit. Usuń coś, żeby dodać następne.",

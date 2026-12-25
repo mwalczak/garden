@@ -61,7 +61,10 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
             Arrangement.spacedBy(12.dp),
         ) {
             Text(if (task == null) "Zaplanuj pracę" else "Zmień pracę", style = MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val check = task?.let(snapshot::checkOf)
+            if (check != null) {
+                Button({ onClose(); ui.form = check }, Modifier.fillMaxWidth()) { Text("Zapisz wynik kontroli") }
+            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (k in TaskKind.entries) FilterChip(kind == k, { kind = k }, { Text("${k.icon} ${k.label}") })
             }
             if (task != null) {

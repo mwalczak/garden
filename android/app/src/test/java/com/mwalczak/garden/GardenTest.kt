@@ -1,13 +1,17 @@
 package com.mwalczak.garden
 
+import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.Entry
+import com.mwalczak.garden.data.Health
+import com.mwalczak.garden.data.HealthRecord
+import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Pictures
-import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlanView
+import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Strip
@@ -23,12 +27,21 @@ import com.mwalczak.garden.data.concerns
 import com.mwalczak.garden.data.entries
 import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
+import com.mwalczak.garden.data.history
+import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.matches
+import com.mwalczak.garden.data.of
+import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.plantName
+import com.mwalczak.garden.data.problemOf
+import com.mwalczak.garden.data.quantity
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.strips
+import com.mwalczak.garden.data.summary
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.yearsAgo
@@ -123,6 +136,7 @@ class GardenTest {
                     is Entry.Work -> it.task.id
                     is Entry.Repeat -> "repeat ${it.task.id}"
                     is Entry.Planting -> "planted ${it.plants.size}"
+                    is Entry.Event -> it.what
                 }
             },
         )
@@ -142,6 +156,59 @@ class GardenTest {
         assertEquals("Zimna Zośka", brief(task("Zimna Zośka. Sprawdź prognozę.")))
         assertEquals("💧 Pomidor", brief(SAMPLE.tasks[0]))
         assertEquals("🌿 Przed domem", brief(SAMPLE.tasks[2]))
+    }
+
+    @Test
+    fun `pests, treatments and checks in the calendar`() {
+        val today = LocalDate.now()
+        val events = SAMPLE.entries(today.minusDays(13), today, today).filterIsInstance<Entry.Event>()
+        assertEquals(listOf("🐛 zauważono", "🧴 zabieg, Szare mydło", "🔎 kontrola, poprawa"), events.map { "${it.icon} ${it.what}" })
+        // What happened is never something to do, so it can't be late.
+        assertFalse(events.any { it.open })
+        val reminder = SAMPLE.tasks.first { it.isCheck }
+        assertEquals("🔎 Pomidor", SAMPLE.brief(Entry.Work(reminder.dueOn, reminder)))
+        assertEquals("Mszyce", SAMPLE.problemOf(reminder))
+    }
+
+    @Test
+    fun `history of plants' health`() {
+        val today = LocalDate.now()
+        val health = SAMPLE.health
+        fun ids(filter: HistoryFilter) = health.history(filter).map { if (it is HealthRecord.Seen) it.occurrence.id else (it as HealthRecord.Prevention).check.id }
+        assertEquals(listOf("o2", "c2", "o1"), ids(HistoryFilter()))
+        assertEquals(listOf("c2", "o1"), ids(HistoryFilter(Subject("apple-s", "apple"))))
+        assertEquals(listOf("o2"), ids(HistoryFilter(productId = "soap")))
+        assertEquals(listOf("c2", "o1"), ids(HistoryFilter(problemId = "scab")))
+        val lasting = health.occurrence("o2")!!
+        assertEquals("1 zabieg, poprawa", lasting.summary())
+        assertTrue(lasting.lasts(today))
+        assertFalse(lasting.lasts(today.plusYears(1)))
+        assertFalse(health.occurrence("o1")!!.lasts(today))
+        assertEquals(listOf(true, false, false), health.products.map { it.available(today) })
+        assertEquals("0,5 l", health.products[0].quantity())
+    }
+
+    @Test
+    fun `photos of symptoms stay apart from those of growth`() {
+        val photos = shownPhotos(SAMPLE, listOf(PendingPhoto("l", "g1", "", null, LocalDate.now(), null, productId = "soap")))
+        val tomato = Subject("tomato-s", "tomato")
+        assertEquals(emptyList<String>(), photos.of(tomato, null).map { it.photo.id })
+        assertEquals(listOf("h1", "h2"), photos.of(tomato, About(occurrenceId = "o2")).map { it.photo.id })
+        assertEquals(listOf("l"), photos.of(Subject(""), About(productId = "soap")).map { it.photo.id })
+    }
+
+    @Test
+    fun `plants of a species are told apart by place`() {
+        assertEquals("🍎 Jabłoń", SAMPLE.plantName(Subject("apple-s", "apple")))
+        assertEquals("🪻 Lawenda, Przed domem (2,5 m od lewej, 10,5 m od góry)", SAMPLE.plantName(Subject("lavender-s", "l1")))
+        assertEquals("🍎 Jabłoń, już nie na planie", SAMPLE.plantName(Subject("apple-s")))
+    }
+
+    @Test
+    fun `a garden saved by an older version opens`() {
+        val old = json.encodeToString(Snapshot.serializer(), SAMPLE.copy(health = Health())).replace(Regex(""","health":\{.*\}$"""), "}")
+        assertFalse("health" in old)
+        assertEquals(Health(), json.decodeFromString(Snapshot.serializer(), old).health)
     }
 
     @Test

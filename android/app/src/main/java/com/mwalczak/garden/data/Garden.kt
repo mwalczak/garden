@@ -64,9 +64,11 @@ data class ShownPhoto(val photo: Photo, val pending: PendingPhoto? = null)
 
 /** Oldest first. */
 fun shownPhotos(snapshot: Snapshot, pending: List<PendingPhoto>): List<ShownPhoto> {
-    val sent = snapshot.photos.mapTo(HashSet()) { it.id }
+    // Labels of products come with the rest of plant health.
+    val all = snapshot.photos + snapshot.health.photos.filter { it.productId != null }
+    val sent = all.mapTo(HashSet()) { it.id }
     val waiting = pending.filter { it.gardenId == snapshot.garden.id && it.id !in sent }.map { ShownPhoto(it.asPhoto(), it) }
-    return (snapshot.photos.map { ShownPhoto(it) } + waiting).sortedBy { it.photo.takenOn }
+    return (all.map { ShownPhoto(it) } + waiting).sortedBy { it.photo.takenOn }
 }
 
 /** Newest year first, and the newest photo first within a year. */

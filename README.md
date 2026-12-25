@@ -84,6 +84,9 @@ in the web app. Wide areas are shown upright, and a plant is placed by moving th
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 
+*Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
+by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew.
+
 Pushes to `main` that change `android/` run the **Android** workflow, which tests the app, starts it on an emulator and publishes it as a GitHub
 release. While it is on the screen, the app looks there for newer builds every few minutes and offers to install them.
 
