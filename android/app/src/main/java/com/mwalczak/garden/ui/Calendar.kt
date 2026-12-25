@@ -67,6 +67,7 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.dayAndMonth
+import com.mwalczak.garden.data.daySigns
 import com.mwalczak.garden.data.entries
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.grid
@@ -139,6 +140,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
                 Section(day.long().replaceFirstChar { it.uppercase() }, Modifier.padding(horizontal = 16.dp)) {
                     TextButton({ onDay(null) }) { Text("Cały miesiąc") }
                 }
+                DaySigns(remember(day) { daySigns(day) }, Modifier.padding(horizontal = 16.dp))
             }
         }
         if (day == null) item("gap") { Spacer(Modifier.height(8.dp)) }
@@ -223,7 +225,8 @@ private fun RowScope.DayCell(
     snapshot: Snapshot, day: LocalDate, entries: List<Entry>, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val said = "${day.long()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}"
+    val signs = remember(day) { daySigns(day) }
+    val said = "${day.long()}, ${signs.joinToString { it.name }}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}"
     Column(
         Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (outside) 0.45f else 1f).clip(shape).background(Card)
             .then(if (chosen) Modifier.border(2.dp, Green, shape) else Modifier)
@@ -234,11 +237,13 @@ private fun RowScope.DayCell(
             val now = day == today
             Text(
                 "${day.dayOfMonth}",
-                Modifier.background(if (now) Green else Color.Transparent, CircleShape).padding(horizontal = 4.dp),
+                Modifier.background(if (now) Green else Color.Transparent, CircleShape).padding(horizontal = 3.dp),
                 color = if (now) Card else Ink, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = if (now) FontWeight.Bold else FontWeight.Medium,
             )
+            Text(signs.joinToString("") { it.drawable }, Modifier.weight(1f), fontSize = 9.sp, lineHeight = 17.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
             val hidden = entries.size - SHOWN_PER_DAY
-            if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 17.sp, maxLines = 1)
+            // An ice saint takes this place, four days a year.
+            if (hidden > 0 && signs.size == 1) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 17.sp, maxLines = 1)
         }
         Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(1.dp)) {
             for (entry in entries.take(SHOWN_PER_DAY)) Chip(snapshot.brief(entry), entry, today, alone = entries.size == 1)

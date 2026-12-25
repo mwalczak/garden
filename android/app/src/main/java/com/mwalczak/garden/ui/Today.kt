@@ -31,6 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.ShownPhoto
@@ -38,6 +41,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.agenda
+import com.mwalczak.garden.data.daySigns
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.relative
@@ -84,11 +88,18 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
+    val signs = remember(today) { daySigns(today) }
+    var showSigns by rememberSaveable { mutableStateOf(false) }
     var showLater by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
         item {
-            Section(today.long().replaceFirstChar { it.uppercase() })
+            Section(today.long().replaceFirstChar { it.uppercase() }) {
+                TextButton({ showSigns = !showSigns }, Modifier.semantics { contentDescription = signs.joinToString { it.name } }) {
+                    Text(signs.joinToString(" ") { it.drawable }, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+                }
+            }
+            if (showSigns) DaySigns(signs)
         }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
             item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }

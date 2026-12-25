@@ -28,5 +28,15 @@
       "Po aktualizacji aplikacja pokazuje, co się zmieniło",
       "Wszystkie zmiany znajdziesz w menu ⋮ → Co nowego"
     ]
+  },
+  {
+    "id": 4,
+    "date": "2026-12-25",
+    "title": "Kwadry księżyca i zimni ogrodnicy",
+    "items": [
+      "Przy każdym dniu kalendarza jest ikona kwadry: 🍃 Liść, 🍎 Owoc, 🥕 Korzeń albo Uprawa",
+      "Dotknij dnia w kalendarzu albo ikony przy dzisiejszej dacie, żeby zobaczyć tradycyjnie zalecane prace",
+      "Od 12 do 15 maja ❄️ przypomina o zimnych ogrodnikach i Zimnej Zośce"
+    ]
   }
 ]

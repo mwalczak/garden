@@ -34,11 +34,15 @@ import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenSummary
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
+import com.mwalczak.garden.data.Task
+import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.User
+import com.mwalczak.garden.data.daySigns
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.title
+import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.LocalUi
 import com.mwalczak.garden.ui.Nav
@@ -171,6 +175,10 @@ class ScreensTest {
         await("Podlewanie")
         screen.onNodeWithText("O tej porze").assertIsDisplayed()
         picture("today")
+        val moon = daySigns(LocalDate.now()).first()
+        tapIcon(moon.name)
+        await(moon.about)
+        tapIcon(moon.name)
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("Zrobione: przycinanie")
         assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
@@ -188,6 +196,7 @@ class ScreensTest {
         tapIcon(LocalDate.now().long())
         await("Cały miesiąc")
         screen.onNodeWithText("Przycinanie", substring = true).assertIsDisplayed()
+        screen.onNodeWithText(daySigns(LocalDate.now()).first().about).assertIsDisplayed()
         picture("calendar")
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("zrobione dzisiaj")
@@ -198,6 +207,24 @@ class ScreensTest {
         assertTrue((screen.activity.application as GardenApp).session.calendar)
         tap("Lista")
         await("O tej porze")
+    }
+
+    @Test
+    fun `an ice saint in the calendar`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val day = LocalDate.of(2026, 5, 13)
+        val tasks = List(3) { Task("may$it", TaskKind.Protecting, dueOn = day.plusDays(it / 2 * 7L)) } +
+            List(4) { Task("more$it", TaskKind.Watering, dueOn = day.plusDays(5)) }
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(tasks = tasks), day, day, {}, {}) } }
+            }
+        }
+        await("Serwacy")
+        screen.onNodeWithText("Uprawa").assertIsDisplayed()
+        picture("calendar-may")
     }
 
     @Test
