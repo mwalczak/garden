@@ -103,10 +103,13 @@ A species with plants on the plan can't be deleted. Also:
   `disabled`.
 - `POST /v1/gardens {"name": "…", "areas": [{"name": "…", "width": 20, "height": 12}]}`, `PATCH G {"name": "…"}`
 - Sharing (the owner's agent only): `GET G/sharing`, `POST G/members {"email": "…"}`, `PUT G/public-link`.
+- Ideas and bugs about the app itself, only when the user asks you to report one: `GET /v1/reports/options`, look for the
+  same one with `GET /v1/reports?q=…`, then `POST /v1/reports` as a form (`multipart/form-data`) with `type`, `title`,
+  `description` and `platform`. Other users can read reports, so leave private things out.
 
 ## Errors
 
-They look like `{"error": "conflict", "message": "…"}`. 400: something in the request is wrong, the message says what.
+They look like `{"error": "conflict", "message": "…"}`. 400 or 422: something in the request is wrong, the message says what.
 401: the key is wrong or was reset; ask the user for the new one. 403: only the owner, or only the user in the app, can
 do this. 404: no such record in this garden. 409: it clashes with what is there. 429: wait as many seconds as
 `Retry-After` says; use batches.

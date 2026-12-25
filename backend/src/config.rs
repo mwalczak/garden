@@ -17,6 +17,11 @@ pub struct Config {
     /// 64 hex characters for encrypting agent keys. Without it a random one is used, and agent keys made before a
     /// restart keep working but can no longer be shown.
     pub key_secret: Option<String>,
+    /// PMO, the issue tracker that ideas and bugs go to; without its URL and key, reporting is unavailable.
+    pub pmo_api_url: Option<String>,
+    pub pmo_api_key: Option<String>,
+    /// The project's key in PMO.
+    pub pmo_project: String,
 }
 
 impl Config {
@@ -39,6 +44,9 @@ impl Config {
             google_client_id: var("GOOGLE_CLIENT_ID"),
             seed_owner_email: var("SEED_OWNER_EMAIL"),
             key_secret: var("KEY_SECRET"),
+            pmo_api_url: var("PMO_API_URL"),
+            pmo_api_key: var("PMO_API_KEY"),
+            pmo_project: var("PMO_PROJECT").unwrap_or_else(|| "GARDEN".to_owned()),
         })
     }
 }

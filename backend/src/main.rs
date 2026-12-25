@@ -47,6 +47,17 @@ async fn serve() -> Result<()> {
     {
         tracing::info!("loaded the Veggie Palace garden");
     }
+    let pmo = match (config.pmo_api_url.clone(), config.pmo_api_key.clone()) {
+        (Some(url), Some(key)) => Some(Arc::new(garden_api::pmo::Pmo::new(url, key, config.pmo_project.clone())?)),
+        _ => {
+            tracing::warn!("PMO_API_URL or PMO_API_KEY is not set; reporting ideas and bugs is unavailable");
+            None
+        }
+    };
+    if let Some(pmo) = pmo.clone() {
+        // Says in the log whether the key works, without holding up the start.
+        tokio::spawn(async move { pmo.log_connection().await });
+    }
     let state = AppState {
         db,
         public_url: config.public_url.clone(),
@@ -60,6 +71,7 @@ async fn serve() -> Result<()> {
                 garden_api::sealed::Sealer::new(rand::random())
             }
         },
+        pmo,
     };
     if state.google.is_none() {
         tracing::warn!("GOOGLE_CLIENT_ID is not set; nobody can sign in");

@@ -22,6 +22,10 @@ pub enum ApiError {
     TooManyRequests(u64),
     /// A feature that is not configured on this server.
     Unavailable(String),
+    /// The issue tracker refused a report.
+    ReportRejected(String),
+    /// The issue tracker is not configured or doesn't work.
+    ReportsUnavailable,
     Internal(anyhow::Error),
 }
 
@@ -29,7 +33,7 @@ pub enum ApiError {
 #[derive(Serialize, ToSchema)]
 pub struct ErrorBody {
     /// Machine-readable code: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `rate_limited`,
-    /// `unavailable` or `internal`.
+    /// `unavailable`, `report_rejected`, `reports_unavailable` or `internal`.
     pub error: &'static str,
     pub message: String,
 }
@@ -77,6 +81,12 @@ impl IntoResponse for ApiError {
                     .into_response();
             }
             Self::Unavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable", m),
+            Self::ReportRejected(m) => (StatusCode::UNPROCESSABLE_ENTITY, "report_rejected", m),
+            Self::ReportsUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "reports_unavailable",
+                "reports are not available right now".to_owned(),
+            ),
             Self::Internal(e) => {
                 tracing::error!(error = ?e, "internal error");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error".to_owned())

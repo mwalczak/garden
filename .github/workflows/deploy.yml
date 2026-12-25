@@ -109,10 +109,13 @@ jobs:
           # The client ID isn't secret, so it may be a secret or a variable.
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID || vars.GOOGLE_CLIENT_ID }}
           SEED_OWNER_EMAIL: ${{ secrets.SEED_OWNER_EMAIL }}
+          PMO_API_URL: ${{ secrets.PMO_API_URL }}
+          PMO_API_KEY: ${{ secrets.PMO_API_KEY }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           [ -n "$GOOGLE_CLIENT_ID" ] || echo "::warning::GOOGLE_CLIENT_ID is not set, so nobody can sign in"
           [ -n "$SEED_OWNER_EMAIL" ] || echo "::notice::SEED_OWNER_EMAIL is not set, so Veggie Palace is not loaded"
+          [ -n "$PMO_API_URL" ] && [ -n "$PMO_API_KEY" ] || echo "::warning::PMO_API_URL or PMO_API_KEY is not set, so nobody can report ideas and bugs"
           # k8s.yaml starts with the Namespace, so apply creates it before the secrets below.
           {
             sed -e "s|API_IMAGE_PLACEHOLDER|${API_IMAGE}:${TAG}|" -e "s|WEB_IMAGE_PLACEHOLDER|${WEB_IMAGE}:${TAG}|" \
@@ -120,7 +123,9 @@ jobs:
             echo '---'
             kubectl create secret generic garden --namespace garden --dry-run=client -o yaml \
               --from-literal=GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" \
-              --from-literal=SEED_OWNER_EMAIL="$SEED_OWNER_EMAIL"
+              --from-literal=SEED_OWNER_EMAIL="$SEED_OWNER_EMAIL" \
+              --from-literal=PMO_API_URL="$PMO_API_URL" \
+              --from-literal=PMO_API_KEY="$PMO_API_KEY"
             echo '---'
             # Works until this job ends, which is enough: the node keeps the images it pulled.
             kubectl create secret docker-registry ghcr --namespace garden --dry-run=client -o yaml \
@@ -151,3 +156,17 @@ jobs:
                kubectl -n garden exec statefulset/postgres -- \
                  psql -U garden -tAc "SELECT '"'"'Starting data loaded: '"'"' || count(*) FROM seeds"' \
             < rendered.yaml
+
+      # The API asks PMO for the project when it starts, and logs whether that worked.
+      - name: Check the connection to PMO
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          log=$(ssh "debian@$VPS_HOST" \
+            'export KUBECONFIG=$HOME/.kube/config; sleep 12; kubectl -n garden logs -l app=api --tail=-1' | grep PMO || true)
+          echo "$log"
+          case "$log" in
+            *'reports go to PMO'*) ;;
+            *) echo "::warning::Reporting ideas and bugs does not work: $log" ;;
+          esac

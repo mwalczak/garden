@@ -3,12 +3,14 @@ mod auth;
 mod calendar;
 mod gardens;
 mod plants;
+mod reports;
 mod sharing;
 mod species;
 mod tasks;
 
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     http::{HeaderValue, Method, StatusCode, header},
     response::{Html, IntoResponse, Redirect},
     routing::get,
@@ -22,7 +24,10 @@ use utoipa::{
     openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
     openapi::{Content, Ref, RefOr, ResponseBuilder},
 };
-use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouterExt},
+    routes,
+};
 
 pub use areas::set_zone;
 
@@ -43,7 +48,8 @@ measured in metres, whose square metres are painted with zones), its own list of
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
 what was planted and the tasks in a range of dates.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
-guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.",
+guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
+**Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
     ),
     modifiers(&BearerAuth),
     security(("session" = [])),
@@ -55,6 +61,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "plants", description = "Plants placed on the plan"),
         (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
+        (name = "reports", description = "Ideas and bugs concerning the app"),
     )
 )]
 struct ApiDoc;
@@ -101,6 +108,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(tasks::update, tasks::delete))
         .routes(routes!(tasks::complete))
         .routes(routes!(tasks::reopen))
+        .routes(routes!(reports::options))
+        .routes(routes!(reports::list, reports::create).layer(DefaultBodyLimit::max(reports::MAX_BODY)))
+        .routes(routes!(reports::comments))
 }
 
 /// The OpenAPI document, with `public_url` as its server when given.
