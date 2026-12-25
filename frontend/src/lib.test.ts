@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
 import { addDays, addMonths, monthGrid, relativeDay } from './dates'
 import { plantCount } from './labels'
-import { daySigns, elongation, quarterOf } from './moon'
 import { paintCells, rectangle, snap, strips } from './plan'
+import { MAIN_PHASES, moonTimes, skyOf, sunTimes } from './sky'
+import almanac from './sky.test.json'
 
 test('month grid has whole weeks from Monday', () => {
   const may = monthGrid('2026-05')
@@ -43,20 +44,34 @@ test('painting replaces zones and strips join them', () => {
   ])
 })
 
-test('moon quarters follow the almanac', () => {
-  // New moon, first quarter, full moon and last quarter, from an ephemeris.
-  const almanac = ['2026-12-09T00:51:46Z', '2026-12-17T05:42:36Z', '2026-12-24T01:28:09Z', '2026-12-30T18:59:25Z']
-  almanac.forEach((time, quarter) => {
-    const off = (elongation(new Date(time)) - quarter * 90 + 540) % 360 - 180
-    expect(Math.abs(off)).toBeLessThan(0.05)
-  })
-  // A quarter holds from the day it begins to the day before the next one, whatever the year.
-  expect(['2026-12-16', '2026-12-18', '2026-12-23', '2026-12-25', '2026-12-29', '2027-01-01'].map(quarterOf)).toEqual([0, 1, 1, 2, 2, 3])
-  expect(['2040-05-10', '2040-05-12'].map(quarterOf)).toEqual([3, 0])
+/** Minutes between two clock times; `null` only matches `null`. */
+const apart = (a: string | null, b: string | null) => {
+  if (a === null || b === null) return a === b ? 0 : Infinity
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+  return Math.abs(minutes(a) - minutes(b))
+}
+
+test.each(almanac)('the sky of $day in $location.place', ({ day, location, sun, moon, phase }) => {
+  const [sunNow, moonNow, sky] = [sunTimes(day, location), moonTimes(day, location), skyOf(day, location, [])]
+  expect(apart(sunNow.rise, sun.rise), 'sunrise').toBeLessThan(3)
+  expect(apart(sunNow.set, sun.set), 'sunset').toBeLessThan(3)
+  expect(apart(moonNow.rise, moon.rise), 'moonrise').toBeLessThan(3)
+  expect(apart(moonNow.set, moon.set), 'moonset').toBeLessThan(3)
+  expect(apart(sky.phase.time, phase?.time ?? null), 'phase').toBeLessThan(3)
+  if (phase) expect(sky.phase.name).toBe(MAIN_PHASES.find((p) => p.id === phase.id)!.name)
 })
 
-test('ice saints come every May next to the moon', () => {
-  const names = (day: string) => daySigns(day).map((s) => s.name)
-  expect(['2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2027-05-15', '2026-05-16'].map((d) => names(d)[1])).toEqual(
+test('quarters last from the day of their phase to the day before the next', () => {
+  const warsaw = { place: 'Piaseczno', latitude: 52.08, longitude: 21.02, time_zone: 'Europe/Warsaw' }
+  const days = ['2026-12-23', '2026-12-24', '2026-12-29', '2026-12-30', '2027-01-06', '2027-01-07'].map((d) => skyOf(d, warsaw, ['full_moon']))
+  expect(days.map((d) => d.quarter.name)).toEqual(['Owoc', 'Korzeń', 'Korzeń', 'Uprawa', 'Uprawa', 'Liść'])
+  expect(days.map((d) => d.phase.icon)).toEqual(['🌔', '🌕', '🌖', '🌗', '🌘', '🌑'])
+  // A rest day gives no advice on sowing.
+  expect(days.map((d) => d.rest)).toEqual([false, true, false, false, false, false])
+  expect(days[1]!.quarter.about).toBe('Od pełni do ostatniej kwadry.')
+})
+
+test('ice saints come every May', () => {
+  expect(['2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2027-05-15', '2026-05-16'].map((d) => skyOf(d, null, []).saint?.name)).toEqual(
     [undefined, 'Pankracy', 'Serwacy', 'Bonifacy', 'Zimna Zośka', undefined])
 })

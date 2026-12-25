@@ -107,6 +107,10 @@ A species with plants on the plan, or with photos, can't be deleted. Also:
 - `POST G/photos` as a form (`multipart/form-data`) with `file` (JPEG, PNG or WebP), `taken_on`, `plant_id` or
   `species_id`, and optionally `notes`. Take the day from the photo's metadata or ask; don't guess it.
   `PATCH` and `DELETE G/photos/{id}`, and many at once with `delete` and `update` in `POST G/photos/batch`.
+- Where the garden is: `GET /v1/places?q=Piase` finds a town or village; then `PATCH G {"location": {"place": "Piaseczno",
+  "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}}`. The app uses it for sunrise and moonrise. Days of
+  the moon's phases in `"rest_phases"` (`new_moon`, `first_quarter`, `full_moon`, `last_quarter`) are for rest: the calendar
+  advises against sowing and planting then.
 - `POST /v1/gardens {"name": "…", "areas": [{"name": "…", "width": 20, "height": 12}]}`, `PATCH G {"name": "…"}`
 - Sharing (the owner's agent only): `GET G/sharing`, `POST G/members {"email": "…"}`, `PUT G/public-link`.
 - Ideas and bugs about the app itself, only when the user asks you to report one: `GET /v1/reports/options`, look for the

@@ -1,0 +1,14 @@
+[
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-03-29", "sun": {"rise": "06:18", "set": "19:04"}, "moon": {"rise": "14:51", "set": "05:11"}, "phase": null},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-05-31", "sun": {"rise": "04:22", "set": "20:45"}, "moon": {"rise": "21:41", "set": "03:38"}, "phase": {"id": "full_moon", "time": "10:45"}},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-06-21", "sun": {"rise": "04:15", "set": "21:00"}, "moon": {"rise": "12:11", "set": "00:10"}, "phase": {"id": "first_quarter", "time": "23:55"}},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-10-25", "sun": {"rise": "06:18", "set": "16:21"}, "moon": {"rise": "15:34", "set": "05:21"}, "phase": null},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-12-24", "sun": {"rise": "07:43", "set": "15:28"}, "moon": {"rise": "15:34", "set": "08:33"}, "phase": {"id": "full_moon", "time": "02:28"}},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-12-25", "sun": {"rise": "07:44", "set": "15:28"}, "moon": {"rise": "17:06", "set": "09:16"}, "phase": null},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2026-12-30", "sun": {"rise": "07:45", "set": "15:32"}, "moon": {"rise": null, "set": "10:44"}, "phase": {"id": "last_quarter", "time": "19:59"}},
+  {"location": {"place": "Piaseczno", "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}, "day": "2040-05-11", "sun": {"rise": "04:47", "set": "20:18"}, "moon": {"rise": "05:02", "set": "20:50"}, "phase": {"id": "new_moon", "time": "05:28"}},
+  {"location": {"place": "Tromsø", "latitude": 69.65, "longitude": 18.96, "time_zone": "Europe/Oslo"}, "day": "2026-06-21", "sun": {"rise": null, "set": null}, "moon": {"rise": "12:18", "set": "00:37"}, "phase": {"id": "first_quarter", "time": "23:55"}},
+  {"location": {"place": "Tromsø", "latitude": 69.65, "longitude": 18.96, "time_zone": "Europe/Oslo"}, "day": "2026-12-21", "sun": {"rise": null, "set": null}, "moon": {"rise": null, "set": null}, "phase": null},
+  {"location": {"place": "Quito", "latitude": -0.23, "longitude": -78.52, "time_zone": "America/Guayaquil"}, "day": "2027-01-07", "sun": {"rise": "06:16", "set": "18:24"}, "moon": {"rise": "06:03", "set": "18:28"}, "phase": {"id": "new_moon", "time": "15:24"}},
+  {"location": {"place": "Sydney", "latitude": -33.87, "longitude": 151.21, "time_zone": "Australia/Sydney"}, "day": "2026-10-04", "sun": {"rise": "06:29", "set": "19:00"}, "moon": {"rise": "01:17", "set": "12:04"}, "phase": null}
+]

@@ -3,6 +3,7 @@ mod auth;
 mod calendar;
 mod gardens;
 mod photos;
+mod places;
 mod plants;
 mod reports;
 mod sharing;
@@ -88,6 +89,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::agent_key, auth::reset_agent_key))
         .routes(routes!(gardens::list, gardens::create))
         .routes(routes!(gardens::get, gardens::update, gardens::delete))
+        .routes(routes!(places::find))
         .routes(routes!(areas::create))
         .routes(routes!(areas::update, areas::delete))
         .routes(routes!(areas::paint))

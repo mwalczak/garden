@@ -4,7 +4,8 @@ import type { Calendar, Garden, NewTask, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
-import { daySigns, drawable } from '../moon'
+import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
+import { SkySettings } from '../SkySettings'
 import { TaskForm } from '../TaskForm'
 import { ConfirmButton, Dialog, Failed, Loading, useAction } from '../ui'
 
@@ -107,14 +108,7 @@ export function CalendarPage() {
       <aside>
         <section>
           <h2>{longDay(day)}</h2>
-          <ul className="signs">
-            {daySigns(day).map((s) => (
-              <li key={s.name}>
-                <span className="entry-icon" aria-hidden="true">{drawable(s.icon)}</span>
-                <span><strong>{s.name}</strong><small>{s.about}</small></span>
-              </li>
-            ))}
-          </ul>
+          <DaySky day={day} />
           {!chosen && <p className="hint">Nic na ten dzień.</p>}
           {chosen && (
             <ul className="entries">
@@ -197,6 +191,51 @@ function about(task: Task, garden: Garden): string {
   return 'Cały ogród'
 }
 
+/** What the sky and tradition say about the chosen day. */
+function DaySky({ day }: { day: string }) {
+  const { garden, readOnly } = useGarden()
+  const [choosing, setChoosing] = useState(false)
+  const { location, rest_phases } = garden
+  const { phase, rest, quarter, saint } = skyOf(day, location, rest_phases)
+  return (
+    <div className="sky">
+      <p>{phase.icon} {phase.name}{phase.time && `, ${phase.time}`}</p>
+      {rest && <p className="rest">{REST_DAY}</p>}
+      {location && (
+        <p className="times">
+          <RiseSet icon="☀️" name="Słońce" times={sunTimes(day, location)} />
+          <RiseSet icon="🌙" name="Księżyc" times={moonTimes(day, location)} />
+          {!readOnly && <button className="quiet" onClick={() => setChoosing(true)}>{location.place}</button>}
+        </p>
+      )}
+      {!location && !readOnly && (
+        <p><button className="quiet" onClick={() => setChoosing(true)}>Wybierz miejscowość, żeby widzieć wschody i zachody</button></p>
+      )}
+      <ul className="signs">
+        {[quarter, saint].map((s) => s && (
+          <li key={s.name}>
+            <span className="entry-icon" aria-hidden="true">{drawable(s.icon)}</span>
+            <span><strong>{s.name}</strong><small>{s.about}</small></span>
+          </li>
+        ))}
+      </ul>
+      {choosing && (
+        <Dialog title="Słońce i Księżyc" onClose={() => setChoosing(false)}>
+          <SkySettings />
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+function RiseSet({ icon, name, times }: { icon: string; name: string; times: RiseAndSet }) {
+  return (
+    <span role="img" aria-label={`${name}: wschód ${times.rise ?? 'brak'}, zachód ${times.set ?? 'brak'}`}>
+      {icon} ↑ {times.rise ?? '–'} ↓ {times.set ?? '–'}
+    </span>
+  )
+}
+
 function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
   day: string
   content: Day | undefined
@@ -220,18 +259,22 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
     items.push({ key: p.species_id, className: 'planted', icon: species?.emoji ?? '🌱', text: `${species?.name ?? ''}${times}` })
   }
   const hidden = items.length - SHOWN_PER_DAY
-  const signs = daySigns(day)
+  const { phase, rest, quarter, saint } = useMemo(() => skyOf(day, garden.location, garden.rest_phases), [day, garden.location, garden.rest_phases])
   const classes = ['day', outside && 'outside', day === now && 'today']
   return (
     <button
       className={classes.filter(Boolean).join(' ')}
       aria-pressed={chosen}
-      aria-label={[longDay(day), ...signs.map((s) => s.name), count(items.length, 'wpis', 'wpisy', 'wpisów')].join(', ')}
+      aria-label={[longDay(day), quarter.name, saint?.name, phase.name, rest && 'dzień odpoczynku', count(items.length, 'wpis', 'wpisy', 'wpisów')].filter(Boolean).join(', ')}
       onClick={onChoose}
     >
       <span className="date">
         <span className="number">{Number(day.slice(8))}</span>
-        {signs.map((s) => <span key={s.name} className="sign" title={s.name}>{drawable(s.icon)}</span>)}
+        <span className="sign" title={quarter.name}>{drawable(quarter.icon)}</span>
+        {saint && <span className="sign" title={saint.name}>{saint.icon}</span>}
+      </span>
+      <span className={rest ? 'phase rest' : 'phase'} title={rest ? REST_DAY : phase.name}>
+        {phase.icon} <span className="phase-name">{phase.short}</span> {phase.time}
       </span>
       {items.slice(0, SHOWN_PER_DAY).map((i) => (
         <span key={i.key} className={`chip ${i.className}`}><span>{i.icon}</span> <span className="chip-text">{i.text}</span></span>

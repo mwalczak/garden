@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, type Area, type NewArea, type NewSpecies, type Species } from '../api'
 import { useGarden } from '../garden'
 import { PLANT_KINDS, plantCount } from '../labels'
+import { SkySettings } from '../SkySettings'
 import { SpeciesForm } from '../SpeciesForm'
 import { ConfirmButton, Dialog, Field, useAction } from '../ui'
 
@@ -15,7 +16,7 @@ export function SettingsPage() {
   const rename = (e: FormEvent) => {
     e.preventDefault()
     void run(async () => {
-      await api.renameGarden(garden.id, name)
+      await api.updateGarden(garden.id, { name })
       change((g) => ({ ...g, name: name.trim() }))
     })
   }
@@ -37,6 +38,10 @@ export function SettingsPage() {
           <input aria-label="Nazwa ogrodu" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
           <button disabled={busy || name.trim() === garden.name}>Zapisz</button>
         </form>
+      </section>
+      <section>
+        <h2>Słońce i Księżyc</h2>
+        <SkySettings />
       </section>
       <section>
         <h2>Części ogrodu</h2>

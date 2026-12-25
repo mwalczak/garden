@@ -149,6 +149,17 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .chip.done { text-decoration: line-through; color: var(--muted); }
 .chip.later { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .more { font-size: 0.75rem; color: var(--muted); padding-left: 4px; }
+.day .phase { font-size: 0.6875rem; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; padding: 0 2px; }
+.day.outside .phase { opacity: 0.5; }
+.day .phase.rest { background: #ecd9f0; color: #54305f; }
+.sky { display: grid; gap: 0.5rem; }
+.sky .rest { background: #ecd9f0; color: #54305f; border-radius: 8px; padding: 0.5rem 0.75rem; font-weight: 600; }
+.sky .times { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; align-items: center; font-variant-numeric: tabular-nums; }
+.sky button.quiet { color: var(--green); text-decoration: underline; padding: 0; text-align: left; }
+.places { display: grid; gap: 0.5rem; width: 100%; }
+.places button { width: 100%; text-align: left; }
+.places small { display: block; }
+.sky-settings { display: grid; gap: 0.9rem; width: 100%; }
 .signs { display: grid; gap: 0.5rem; }
 .signs li { display: flex; gap: 0.7rem; }
 .signs small { display: block; }
@@ -211,6 +222,8 @@ dialog::backdrop { background: #1a2a1c88; }
   .day .number { width: auto; min-width: 1rem; font-size: 0.8125rem; }
   .day.today .number { width: 1.4rem; height: 1.4rem; margin: 0.1rem 0; }
   .day .sign { font-size: 0.625rem; }
+  .day .phase { flex: 1 0 100%; font-size: 0.625rem; padding: 0; text-overflow: clip; }
+  .day .phase-name { display: none; }
 }
 .plan.read-only .plant { cursor: pointer; touch-action: auto; }
 .link-row { width: 100%; }
