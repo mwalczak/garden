@@ -85,7 +85,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         get("$url/v1/places".toHttpUrl().newBuilder().addQueryParameter("q", name).build().run { "$encodedPath?$encodedQuery" })
 
     suspend fun snapshot(garden: String): Snapshot =
-        Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"), get("/v1/gardens/$garden/health"))
+        Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"), get("/v1/gardens/$garden/health"), get("/v1/gardens/$garden/sightings"))
 
     /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
     suspend fun createRecord(garden: String, list: String, record: JsonObject): String =
@@ -149,7 +149,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             }
         }
         photo.notes?.let { form.addFormDataPart("notes", it) }
-        form.addFormDataPart("file", "photo.jpg", file.asRequestBody("image/jpeg".toMediaType()))
+        form.addPhoto(file)
         return decode(request("POST", "/v1/gardens/${photo.gardenId}/photos", form.build()))
     }
 
@@ -157,6 +157,27 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         send("PATCH", "/v1/gardens/$garden/photos/$id", change)
 
     suspend fun deletePhoto(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/photos/$id")
+
+    /** `days` are the first and the last one it was seen. */
+    suspend fun createSighting(garden: String, name: String?, days: Pair<LocalDate, LocalDate>?, photo: File?): Sighting {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+        name?.let { form.addFormDataPart("name", it) }
+        days?.let { (from, to) -> form.addFormDataPart("seen_from", "$from").addFormDataPart("seen_to", "$to") }
+        photo?.let { form.addPhoto(it) }
+        return decode(request("POST", "/v1/gardens/$garden/sightings", form.build()))
+    }
+
+    suspend fun updateSighting(garden: String, id: String, change: JsonObject): Sighting =
+        send("PATCH", "/v1/gardens/$garden/sightings/$id", change)
+
+    suspend fun setSightingPhoto(garden: String, id: String, photo: File): Sighting =
+        decode(request("PUT", "/v1/gardens/$garden/sightings/$id/photo", MultipartBody.Builder().setType(MultipartBody.FORM).addPhoto(photo).build()))
+
+    suspend fun deleteSightingPhoto(garden: String, id: String): Sighting = send("DELETE", "/v1/gardens/$garden/sightings/$id/photo")
+
+    suspend fun deleteSighting(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/sightings/$id")
+
+    private fun MultipartBody.Builder.addPhoto(file: File) = addFormDataPart("file", "photo.jpg", file.asRequestBody("image/jpeg".toMediaType()))
 
     fun photoUrl(garden: String, id: String, small: Boolean): String =
         "$url/v1/gardens/$garden/photos/$id/image?size=${if (small) "small" else "full"}"

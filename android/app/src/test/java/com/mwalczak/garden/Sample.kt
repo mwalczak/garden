@@ -16,6 +16,7 @@ import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
 import com.mwalczak.garden.data.Product
 import com.mwalczak.garden.data.Severity
+import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Task
@@ -87,5 +88,10 @@ val SAMPLE = Snapshot(
         forecasts = listOf(
             Forecast("apple", "scab", today.year + 1, today.plusDays(25), today.plusDays(15), listOf(Forecast.Past("o1", today.minusYears(1).plusDays(20)))),
         ),
+    ),
+    sightings = listOf(
+        Sighting("s1", null, today.minusDays(3), today.minusDays(3), "f2"),
+        Sighting("s2", "Jeż", LocalDate.of(2025, 6, 1), LocalDate.of(2025, 8, 31)),
+        Sighting("s3", "Sójka", photoId = "f4"),
     ),
 )

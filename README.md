@@ -89,6 +89,9 @@ stored in the file. They are saved on the phone first and sent when there is a c
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew.
 
+The menu's *Mieszkańcy i goście* has the animals seen in the garden. They are saved straight to the server, so adding one
+needs a connection.
+
 Pushes to `main` that change `android/` run the **Android** workflow, which tests the app, starts it on an emulator and publishes it as a GitHub
 release. While it is on the screen, the app looks there for newer builds every few minutes and offers to install them.
 

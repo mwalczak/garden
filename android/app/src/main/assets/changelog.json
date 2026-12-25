@@ -76,5 +76,15 @@
     "items": [
       "Ikona Księżyca jest tylko w dniach nowiu, pierwszej kwadry, pełni i ostatniej kwadry; w pozostałe dni nazwę fazy zobaczysz po dotknięciu dnia"
     ]
+  },
+  {
+    "id": 9,
+    "date": "2026-12-25",
+    "title": "Mieszkańcy i goście",
+    "items": [
+      "Zapisuj zwierzęta widziane w ogrodzie: menu ⋮ w prawym górnym rogu, „Mieszkańcy i goście”",
+      "Wystarczy nazwa albo samo zdjęcie, więc nie musisz znać gatunku",
+      "Podaj dokładny dzień, porę roku albo miesiące, np. „lato 2026”; możesz też nie podawać daty"
+    ]
   }
 ]

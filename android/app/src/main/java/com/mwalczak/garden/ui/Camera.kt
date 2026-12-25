@@ -3,6 +3,7 @@ package com.mwalczak.garden.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -64,12 +65,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
-import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.of
 import java.time.LocalDate
@@ -79,7 +78,8 @@ import java.time.LocalDate
  * picture, so the next one can be taken from the same spot and the years compare well.
  */
 @Composable
-fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject?, about: About? = null) {
+fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Camera) {
+    val (subject, about, forSighting) = screen
     val ui = LocalUi.current
     val context = LocalContext.current
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -89,9 +89,18 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
     LaunchedEffect(Unit) { if (!granted && !asked) ask.launch(Manifest.permission.CAMERA) }
 
     var working by remember { mutableStateOf(false) }
-    fun done(drafts: List<Draft>) = ui.nav.replace(Screen.Save(drafts, subject, about))
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { picked ->
-        if (picked.isEmpty()) return@rememberLauncherForActivityResult
+    fun done(drafts: List<Draft>) {
+        // Left before the picture was ready.
+        if (ui.nav.current != screen) return
+        if (forSighting) {
+            ui.taken = drafts.first()
+            ui.nav.back()
+        } else {
+            ui.nav.replace(Screen.Save(drafts, subject, about))
+        }
+    }
+    fun read(picked: List<Uri>) {
+        if (picked.isEmpty()) return
         working = true
         val drafts = ArrayList<Draft>()
         ui.act({ done(drafts) }) {
@@ -105,6 +114,8 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
             if (unread > 0) ui.say("Nie udało się odczytać części zdjęć: $unread.")
         }
     }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50), ::read)
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { read(listOfNotNull(it)) }
 
     // Symptoms are compared with how they looked before, not with a photo of the whole plant.
     val last = remember(allPhotos, subject, about) {
@@ -156,7 +167,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 val species = subject?.let { snapshot.species[it.speciesId] }
-                Text(about?.let(snapshot::nameOf) ?: species?.let { "${it.emoji} ${it.name}" } ?: "Zdjęcie rośliny", style = MaterialTheme.typography.titleMedium)
+                Text(about?.let(snapshot::nameOf) ?: species?.let { "${it.emoji} ${it.name}" } ?: if (forSighting) "Zdjęcie zwierzęcia" else "Zdjęcie rośliny", style = MaterialTheme.typography.titleMedium)
             }
             // The same shape as the photo, so what shows is what is taken.
             Box(Modifier.weight(1f, fill = false).align(Alignment.CenterHorizontally).aspectRatio(3 / 4f).clip(MaterialTheme.shapes.medium)) {
@@ -184,7 +195,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subje
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     IconButton(
-                        { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        { (if (forSighting) one else gallery).launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         Modifier.size(56.dp).background(Color.White.copy(alpha = 0.15f), CircleShape), enabled = !working,
                     ) { Icon(Icons.Rounded.PhotoLibrary, "Dodaj z galerii") }
                     Box(

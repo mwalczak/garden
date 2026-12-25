@@ -195,7 +195,7 @@ private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: His
 
 /** A choice from a list that opens; `none` is the one that stands for no choice. */
 @Composable
-fun <T : Any> Pick(label: String, none: String, options: List<Pair<T, String>>, chosen: T?, onPick: (T?) -> Unit) {
+fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>, chosen: T?, onPick: (T?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(
@@ -204,7 +204,7 @@ fun <T : Any> Pick(label: String, none: String, options: List<Pair<T, String>>, 
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(20.dp)) },
         )
         DropdownMenu(open, { open = false }, containerColor = Card) {
-            DropdownMenuItem({ Text(none) }, { open = false; onPick(null) })
+            if (none != null) DropdownMenuItem({ Text(none) }, { open = false; onPick(null) })
             for ((value, name) in options) DropdownMenuItem({ Text(name) }, { open = false; onPick(value) })
         }
     }

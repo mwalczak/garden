@@ -121,10 +121,12 @@ private fun SignedIn() {
                 is Screen.Page -> SubjectScreen(snapshot, photos, screen.subject)
                 is Screen.Viewer -> ViewerScreen(snapshot, all, screen)
                 is Screen.Compare -> CompareScreen(snapshot, all, screen.subject, screen.about)
-                is Screen.Camera -> CameraScreen(snapshot, all, screen.subject, screen.about)
+                is Screen.Camera -> CameraScreen(snapshot, all, screen)
                 is Screen.Save -> SaveScreen(snapshot, all, screen)
                 is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
                 is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
+                Screen.Sightings -> SightingsScreen(snapshot)
+                is Screen.SightingForm -> SightingFormScreen(snapshot, screen)
                 Screen.Home, Screen.Gardens -> Unit
             }
         }
@@ -264,6 +266,7 @@ private fun MainMenu() {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             fun item(action: () -> Unit) = { open = false; action() }
+            DropdownMenuItem({ Text("Mieszkańcy i goście") }, item { ui.nav.open(Screen.Sightings) })
             DropdownMenuItem({ Text("Moje ogrody") }, item { ui.nav.open(Screen.Gardens) })
             DropdownMenuItem({ Text("Otwórz w przeglądarce") }, item { browse(context, BuildConfig.WEB_URL) })
             DropdownMenuItem({ Text("Zgłoś błąd lub pomysł") }, item { browse(context, "${BuildConfig.WEB_URL}/zglos?platform=android") })

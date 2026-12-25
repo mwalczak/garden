@@ -18,6 +18,7 @@ import com.mwalczak.garden.data.Strip
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.When
 import com.mwalczak.garden.data.Zone
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.agenda
@@ -33,6 +34,7 @@ import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.open
+import com.mwalczak.garden.data.periodName
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.problemOf
@@ -267,5 +269,24 @@ class GardenTest {
         assertTrue(UpdateState(currentBuild = 1, latestBuild = 9).available)
         assertTrue(UpdateState(currentBuild = 5, latestBuild = 9).available)
         assertFalse(UpdateState(currentBuild = 9, latestBuild = 9).available)
+    }
+
+    @Test
+    fun `when an animal was seen`() {
+        fun name(from: String, to: String) = periodName(LocalDate.parse(from), LocalDate.parse(to))
+        assertEquals("5 września 2026", name("2026-09-05", "2026-09-05"))
+        assertEquals("lato 2026", name("2026-06-01", "2026-08-31"))
+        assertEquals("zima 2026/2027", name("2026-12-01", "2027-02-28"))
+        assertEquals("kwiecień–maj 2026", name("2026-04-01", "2026-05-31"))
+        assertEquals("lipiec 2026", name("2026-07-01", "2026-07-31"))
+        assertEquals("listopad 2026 – styczeń 2027", name("2026-11-01", "2027-01-31"))
+        assertEquals("rok 2026", name("2026-01-01", "2026-12-31"))
+        assertEquals("3 czerwca 2026 – 10 lipca 2026", name("2026-06-03", "2026-07-10"))
+        assertEquals("nie wiadomo kiedy", periodName(null, null))
+        for ((from, to) in listOf("2026-09-05" to "2026-09-05", "2026-06-01" to "2026-08-31", "2027-12-01" to "2028-02-29")) {
+            val days = LocalDate.parse(from) to LocalDate.parse(to)
+            assertEquals(days, When.of(days.first, days.second).days())
+        }
+        assertNull(When.of(null, null).days())
     }
 }

@@ -184,6 +184,7 @@ data class Snapshot(
     val photos: List<Photo>,
     /** Missing in what an older version of the app saved. */
     val health: Health = Health(),
+    val sightings: List<Sighting> = emptyList(),
 ) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }

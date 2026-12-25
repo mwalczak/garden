@@ -107,6 +107,8 @@ object FakeServer : Dispatcher() {
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
+            "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
+            path.endsWith("/sightings") -> answer(json.encodeToString(SAMPLE.sightings))
             path.endsWith("/forecasts/accept") -> answer(json.encodeToString(SAMPLE.tasks.first()), 201)
             path.endsWith("/complete") -> {
                 val task = SAMPLE.tasks.first { it.id in path }.copy(doneOn = LocalDate.now())
@@ -431,6 +433,47 @@ class ScreensTest {
         tapIcon("Zrób zdjęcie rośliny")
         await("Zdjęcie rośliny")
         picture("camera")
+    }
+
+    @Test
+    fun `animals seen in the garden`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Mieszkańcy i goście")
+        await("lato 2025")
+        screen.onNodeWithText("Nieznane zwierzę").assertIsDisplayed()
+        picture("sightings")
+        tap("Dodaj zwierzę")
+        await("Nowe zwierzę")
+        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        screen.onNode(hasSetTextAction()).performTextInput("Ropucha")
+        tap("Mniej więcej")
+        tap("zima")
+        val year = LocalDate.now().year
+        await("Zapisze się jako: zima $year/${year + 1}")
+        picture("sighting-new")
+        // What was typed is still there after the camera.
+        tap("Dodaj zdjęcie")
+        await("Zdjęcie zwierzęcia")
+        tapIcon("Wstecz")
+        await("Ropucha")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("lato 2025")
+        val sent = FakeServer.bodies.last()
+        assertTrue("Ropucha" in sent && "$year-12-01" in sent && "seen_to" in sent)
+        // The next form starts empty.
+        tap("Dodaj zwierzę")
+        await("Nowe zwierzę")
+        screen.onAllNodesWithText("Ropucha").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        tapIcon("Wstecz")
+        await("lato 2025")
+        tap("Sójka")
+        await("Zmień zdjęcie")
+        picture("sighting")
+        tap("Usuń zdjęcie")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("lato 2025")
+        assertEquals(listOf("PATCH /v1/gardens/g1/sightings/s3", "DELETE /v1/gardens/g1/sightings/s3/photo"), FakeServer.requests.filter { "/sightings/s3" in it })
     }
 
     @Test

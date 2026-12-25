@@ -151,7 +151,7 @@ private class Next(val subject: Subject? = null, val about: About? = null, val t
 private fun text(value: String) = value.trim().ifEmpty { null }
 
 @Composable
-private fun TextField(value: String, onChange: (String) -> Unit, label: String, limit: Int, example: String? = null, lines: Int = 1) = OutlinedTextField(
+fun TextField(value: String, onChange: (String) -> Unit, label: String, limit: Int, example: String? = null, lines: Int = 1) = OutlinedTextField(
     value, { onChange(it.take(limit)) }, Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = example?.let { { Text(it) } },
     singleLine = lines == 1, minLines = lines, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 )
@@ -159,7 +159,7 @@ private fun TextField(value: String, onChange: (String) -> Unit, label: String, 
 /** One of a few; touching the chosen one again takes the choice back when `clearable`. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T : Any> Chips(label: String, options: List<Pair<T, String>>, chosen: T?, clearable: Boolean = false, onPick: (T?) -> Unit) = Column {
+fun <T : Any> Chips(label: String, options: List<Pair<T, String>>, chosen: T?, clearable: Boolean = false, onPick: (T?) -> Unit) = Column {
     Text(label, color = Muted, style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((value, name) in options) FilterChip(value == chosen, { onPick(value.takeUnless { clearable && it == chosen }) }, { Text(name) })

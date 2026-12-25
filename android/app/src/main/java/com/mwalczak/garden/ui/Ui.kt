@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 @Serializable
 sealed interface Screen {
@@ -31,13 +32,17 @@ sealed interface Screen {
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
     @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null) : Screen
     @Serializable data class Compare(val subject: Subject, val about: About? = null) : Screen
-    /** Without a subject, the plant is chosen after taking the photo. */
-    @Serializable data class Camera(val subject: Subject?, val about: About? = null) : Screen
+    /** Without a subject, the plant is chosen after taking the photo. With `forSighting`, the photo goes back to the form of an animal. */
+    @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forSighting: Boolean = false) : Screen
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null) : Screen
     /** One occurrence of a pest or disease. */
     @Serializable data class Occurrence(val id: String) : Screen
     /** The history of a plant, a problem or a product. */
     @Serializable data class History(val filter: HistoryFilter) : Screen
+    /** Animals seen in the garden. */
+    @Serializable data object Sightings : Screen
+    /** Adds an animal, or changes the one with `id`. `opening` keeps what was typed in one form out of the next. */
+    @Serializable data class SightingForm(val id: String?, val opening: String = UUID.randomUUID().toString()) : Screen
 }
 
 enum class Tab(val label: String) { Today("Dziś"), Plants("Rośliny"), Plan("Plan"), Health("Zdrowie") }
@@ -90,6 +95,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     private var running by mutableIntStateOf(0)
     /** The form of plant health that is open, over any screen. */
     var form by mutableStateOf<HealthForm?>(null)
+    /** The photo just taken for the form of an animal, until the form takes it. */
+    var taken by mutableStateOf<Draft?>(null)
     /** A change is being saved. */
     val busy get() = running > 0
 

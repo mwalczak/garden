@@ -149,6 +149,28 @@ class GardenStore(private val dir: File, private val api: Api) {
         refresh()
     }
 
+    /** Adds an animal seen in the garden. */
+    suspend fun addSighting(name: String?, days: Pair<LocalDate, LocalDate>?, photo: File?) {
+        api.createSighting(gardenId(), name, days, photo)
+        refresh()
+    }
+
+    /** `photo` takes the place of the one it had. */
+    suspend fun updateSighting(id: String, name: String?, days: Pair<LocalDate, LocalDate>?, periodChanged: Boolean, photo: File?, withoutPhoto: Boolean) {
+        val garden = gardenId()
+        val period = if (periodChanged) arrayOf("seen_from" to days?.first, "seen_to" to days?.second) else emptyArray()
+        // In this order there is always a name or a photo.
+        if (photo != null) api.setSightingPhoto(garden, id, photo)
+        api.updateSighting(garden, id, body("name" to name, *period))
+        if (withoutPhoto && photo == null) api.deleteSightingPhoto(garden, id)
+        refresh()
+    }
+
+    suspend fun deleteSighting(id: String) {
+        api.deleteSighting(gardenId(), id)
+        refresh()
+    }
+
     suspend fun acceptForecast(forecast: Forecast, day: LocalDate) {
         api.acceptForecast(gardenId(), forecast, day)
         refresh()
