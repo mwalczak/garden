@@ -77,8 +77,19 @@ export interface NewEvent {
   notes: string | null
   species_id: string | null
   plant_id: string | null
+  /** The first of its kind in its season, compared with those of the same name in other years. */
+  first_sign?: boolean
 }
-export interface GardenEvent extends NewEvent { id: string }
+export interface GardenEvent extends NewEvent { id: string; first_sign: boolean }
+/** A conclusion for the next season, drawn from that of `year`: about a plant, a species, an event or the whole garden. */
+export interface NewSeasonNote {
+  year: number
+  text: string
+  species_id?: string | null
+  plant_id?: string | null
+  event_id?: string | null
+}
+export interface SeasonNote extends Required<NewSeasonNote> { id: string }
 /** The weather of a past day; null is not known, which is not 0. */
 export interface WeatherDay {
   day: string
@@ -400,6 +411,10 @@ export const api = {
       createEvent: (body: NewEvent) => call<GardenEvent>('POST', `${base}/events`, body),
       updateEvent: (id: string, body: NewEvent) => call<GardenEvent>('PATCH', `${base}/events/${id}`, body),
       deleteEvent: (id: string) => call<void>('DELETE', `${base}/events/${id}`),
+      seasonNotes: () => call<SeasonNote[]>('GET', `${base}/season-notes`),
+      createSeasonNote: (body: NewSeasonNote) => call<SeasonNote>('POST', `${base}/season-notes`, body),
+      updateSeasonNote: (id: string, body: Partial<Pick<SeasonNote, 'year' | 'text'>>) => call<SeasonNote>('PATCH', `${base}/season-notes/${id}`, body),
+      deleteSeasonNote: (id: string) => call<void>('DELETE', `${base}/season-notes/${id}`),
       createTask: (body: NewTask) => call<Task>('POST', `${base}/tasks`, body),
       updateTask: (id: string, body: Partial<Pick<Task, 'kind' | 'due_on' | 'notes' | 'repeat_days'>>) =>
         call<Task>('PATCH', `${base}/tasks/${id}`, body),
@@ -458,6 +473,7 @@ export const api = {
       weatherYears: (from: string, to: string, years: number) =>
         call<{ source: string; periods: WeatherPeriod[] }>('GET', `${base}/weather/years?from=${from}&to=${to}&years=${years}`),
       photosOfTask: (id: string) => call<Photo[]>('GET', `${base}/photos?task_id=${id}`),
+      photosOfEvent: (id: string) => call<Photo[]>('GET', `${base}/photos?event_id=${id}`),
       updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id' | 'event_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
       deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),
     }

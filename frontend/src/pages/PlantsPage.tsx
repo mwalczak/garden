@@ -3,8 +3,9 @@ import { Link, useSearchParams } from 'react-router'
 import type { Garden, Plant, Species, Task } from '../api'
 import { fullDay, toDay } from '../dates'
 import { useGarden } from '../garden'
-import { kindOf, placeOf, plantName, speciesName } from '../health'
+import { findPlant, kindOf, placeOf, plantName, speciesName } from '../health'
 import { count, PLANT_KINDS } from '../labels'
+import { SeasonNotes } from '../SeasonNotes'
 import { ConfirmButton, Dialog, Loading, useAction, useToast } from '../ui'
 
 const specimens = (n: number) => count(n, 'sztuka', 'sztuki', 'sztuk')
@@ -19,7 +20,9 @@ export function PlantsPage() {
   const { busy, run } = useAction()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
-  const [history, setHistory] = useState<Subject | null>(null)
+  const asked = findPlant(garden, params.get('roslina'))
+  const [history, setHistory] = useState<Subject | null>(asked ? { plant: asked } : null)
+  const [notesOf, setNotesOf] = useState<Species | null>(null)
   const inArchive = params.get('widok') === 'archiwum'
 
   const of = (plants: Plant[], species: Species) => plants.filter((p) => p.species_id === species.id)
@@ -96,6 +99,7 @@ export function PlantsPage() {
                   <div className="buttons">
                     <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
                     <Link className="button" to={`..?gatunek=${s.id}`} relative="path">Pokaż na planie</Link>
+                    <button onClick={() => setNotesOf(s)}>Wnioski na sezon</button>
                     <ConfirmButton confirm={`Przenieść: ${specimens(plants.length)}?`} disabled={busy} onConfirm={() => archiveSpecies(s)}>Przenieś do archiwum cały gatunek</ConfirmButton>
                   </div>
                   <ul className="entries">
@@ -124,6 +128,11 @@ export function PlantsPage() {
             </details>
           )}
         </>
+      )}
+      {notesOf && (
+        <Dialog title={speciesName(garden, notesOf.id)} onClose={() => setNotesOf(null)}>
+          <SeasonNotes about={{ species_id: notesOf.id }} />
+        </Dialog>
       )}
       {history && (
         <Dialog title={history.plant ? plantName(garden, history.plant.id) : speciesName(garden, history.species.id)} onClose={() => setHistory(null)}>
@@ -197,6 +206,7 @@ function History({ plant, species }: Subject) {
         <Link to={plant ? `../zdjecia?roslina=${plant.id}` : `../zdjecia?gatunek=${speciesId}`} relative="path">Galeria</Link>
         {plant && <Link to={`../zdrowie?roslina=${plant.id}`} relative="path">Choroby, szkodniki i zabiegi</Link>}
       </p>
+      <SeasonNotes about={plant ? { plant_id: plant.id } : { species_id: speciesId }} />
       <h3>Wykonane prace</h3>
       {error ? <p>{error}</p> : !tasks ? <Loading /> : tasks.length === 0 ? <p className="hint">Nie zapisano żadnych prac.</p> : (
         <ul className="entries">

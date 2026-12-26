@@ -27,9 +27,11 @@ pub struct Event {
     /// The plant's species, or the species it is about in general.
     pub species_id: Option<Uuid>,
     pub plant_id: Option<Uuid>,
+    /// The first of its kind in its season, such as the first crocus: those of the same name are compared between years.
+    pub first_sign: bool,
 }
 
-const COLUMNS: &str = "id, name, day, notes, species_id, plant_id";
+const COLUMNS: &str = "id, name, day, notes, species_id, plant_id, first_sign";
 
 /// List events, oldest first.
 #[utoipa::path(
@@ -49,7 +51,7 @@ pub async fn list(
 }
 
 /// A species is not needed with `plant_id`: it is the plant's.
-async fn subject(
+pub async fn subject(
     db: &mut PgConnection,
     garden_id: Uuid,
     plant_id: Option<Uuid>,
@@ -76,6 +78,9 @@ pub struct CreateEvent {
     pub plant_id: Option<Uuid>,
     /// The species it is about in general. Not needed with `plant_id`.
     pub species_id: Option<Uuid>,
+    /// Whether it is the first of its kind in its season. Name it as in other years, so that they are compared.
+    #[serde(default)]
+    pub first_sign: bool,
 }
 
 /// Add an event to the calendar.
@@ -103,7 +108,8 @@ pub async fn create(
     check_room(&mut db, garden_id, "events").await?;
     let (plant_id, species_id) = subject(&mut db, garden_id, body.plant_id, body.species_id).await?;
     let created = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO events (id, garden_id, name, day, notes, species_id, plant_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO events (id, garden_id, name, day, notes, species_id, plant_id, first_sign)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (id) DO NOTHING RETURNING {COLUMNS}",
     )))
     .bind(id)
@@ -113,6 +119,7 @@ pub async fn create(
     .bind(notes)
     .bind(species_id)
     .bind(plant_id)
+    .bind(body.first_sign)
     .fetch_optional(&mut *db)
     .await?;
     match created {
@@ -125,7 +132,7 @@ pub async fn create(
     }
 }
 
-async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Event>> {
+pub async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Event>> {
     sqlx::query_as("SELECT * FROM events WHERE garden_id = $1 AND id = $2")
         .bind(garden_id)
         .bind(id)
@@ -148,6 +155,7 @@ pub struct UpdateEvent {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub species_id: Option<Option<Uuid>>,
+    pub first_sign: Option<bool>,
 }
 
 /// Change an event. Its photos keep the days they were taken on.
@@ -173,7 +181,7 @@ pub async fn update(
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE events SET name = COALESCE($3, name), day = COALESCE($4, day), notes = CASE WHEN $5 THEN $6 ELSE notes END,
-           plant_id = $7, species_id = $8, updated_at = now()
+           plant_id = $7, species_id = $8, first_sign = COALESCE($9, first_sign), updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING {COLUMNS}",
     )))
     .bind(garden_id)
@@ -184,6 +192,7 @@ pub async fn update(
     .bind(notes(body.notes.flatten())?)
     .bind(plant_id)
     .bind(species_id)
+    .bind(body.first_sign)
     .fetch_optional(&mut *db)
     .await?
     .map(Json)

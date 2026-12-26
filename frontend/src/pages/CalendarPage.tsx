@@ -1,14 +1,15 @@
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Calendar, Garden, GardenEvent, HealthEvent, NewEvent, NewTask, Photo, PhotoLinks, Task } from '../api'
+import type { Calendar, Garden, GardenEvent, HealthEvent, NewTask, Photo, PhotoLinks, SeasonNote, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore } from '../dates'
-import { EVENT_ICON, EventForm } from '../Events'
+import { EVENT_ICON, EventDialog, newEvent, SIGN_ICON } from '../Events'
 import { useGarden } from '../garden'
 import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, plantName, plantOrSpecies } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
 import { LastYear, loadMemories, type Memories } from '../LastYear'
 import { MonthWorks } from '../MonthWorks'
 import { Photos, useSendPhotos } from '../Photos'
+import { NOTE_ICON } from '../SeasonNotes'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
 import { TaskForm } from '../TaskForm'
@@ -55,14 +56,17 @@ export function CalendarPage() {
   const [memories, setMemories] = useState<Memories | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<{ task?: Task } | null>(null)
-  const [event, setEvent] = useState<GardenEvent | null>(null)
+  const [event, setEvent] = useState<{ event: GardenEvent; stored: boolean } | null>(null)
   const days = useMemo(() => monthGrid(month), [month])
 
+  const [conclusions, setConclusions] = useState<SeasonNote[]>([])
+
   const load = useCallback(async () => {
-    const [shown, soon, done] = await Promise.all([
+    const [shown, soon, done, learnt] = await Promise.all([
       calls.calendar(days[0]!, days.at(-1)!),
       calls.calendar(now, addDays(now, AHEAD)),
       readOnly ? [] : calls.doneOn(now),
+      readOnly ? [] : calls.seasonNotes(),
     ])
     const late = done.filter((t) => t.due_on < now)
     const ofLate = await Promise.all(late.map((t) => calls.photosOfTask(t.id)))
@@ -70,6 +74,7 @@ export function CalendarPage() {
       setCalendar(shown)
       setLoaded(days[0]!)
       setTodo(soon)
+      setConclusions(learnt)
       setJustDone({ tasks: late, photos: ofLate.flat() })
       setError(null)
     }
@@ -112,16 +117,6 @@ export function CalendarPage() {
     if (!done) return
     setForm(null)
     if (form?.task?.due_on !== due_on) show(due_on)
-  }
-  const submitEvent = async (body: NewEvent, files: File[]) => {
-    const { id, day: before } = event!
-    const done = await act(async () => {
-      await calls.updateEvent(id, body)
-      await sendPhotos(files, body.day, { species_id: body.plant_id ? null : body.species_id, plant_id: body.plant_id, event_id: id })
-    })
-    if (!done) return
-    setEvent(null)
-    if (body.day !== before) show(body.day)
   }
   const { quarter } = skyOf(day, garden.location, garden.rest_phases)
   const show = (next: string) => {
@@ -194,14 +189,16 @@ export function CalendarPage() {
               ))}
               {chosen.events.map((e) => (
                 <li key={e.id} className="entry">
-                  <span className="entry-icon">{EVENT_ICON}</span>
+                  <span className="entry-icon">{e.first_sign ? SIGN_ICON : EVENT_ICON}</span>
                   <span>
                     {e.name}
+                    {e.first_sign && <small>Pierwsza oznaka sezonu. <Link to="../sezony" relative="path">Porównaj lata</Link></small>}
                     {e.species_id && <small>{plantOrSpecies(garden, e)}</small>}
                     {e.notes && <small className="note">{e.notes}</small>}
+                    {conclusions.filter((n) => n.event_id === e.id).map((n) => <small key={n.id} className="note">{NOTE_ICON} Na przyszły sezon: {n.text}</small>)}
                     <Photos photos={photos.filter((p) => p.event_id === e.id)} busy={busy} act={act} caption={(p) => (p.notes !== e.notes && p.notes) || ''} />
                   </span>
-                  <button className="quiet" onClick={() => setEvent(e)}>Zmień</button>
+                  <button className="quiet" onClick={() => setEvent({ event: e, stored: true })}>Zmień</button>
                 </li>
               ))}
               {chosen.health.map((e, i) => (
@@ -229,13 +226,14 @@ export function CalendarPage() {
               })}
             </ul>
           )}
+          {!readOnly && <p><button className="quiet add-event" onClick={() => setEvent({ event: newEvent(day), stored: false })}>Dodaj wydarzenie</button></p>}
           {pictures.length > 0 && (
             <div>
               <h3>Zdjęcia</h3>
               <Photos photos={pictures} busy={busy} act={act} caption={caption} />
             </div>
           )}
-          {memories?.day === yearBefore(day) && <LastYear key={day} memories={memories} onOpen={(entry) => ('task' in entry ? setForm(entry) : setEvent(entry.event))} />}
+          {memories?.day === yearBefore(day) && <LastYear key={day} memories={memories} onOpen={(entry) => ('task' in entry ? setForm(entry) : setEvent({ event: entry.event, stored: true }))} />}
         </section>
         <section>
           <h2>Do zrobienia</h2>
@@ -265,15 +263,15 @@ export function CalendarPage() {
         </Dialog>
       )}
       {event && (
-        <Dialog title="Wydarzenie" onClose={() => setEvent(null)}>
-          <Photos photos={photos.filter((p) => p.event_id === event.id)} busy={busy} act={act} caption={(p) => (p.notes !== event.notes && p.notes) || ''} />
-          <EventForm event={event} busy={busy} onSubmit={submitEvent} />
-          <div className="dialog-foot">
-            <ConfirmButton confirm="Na pewno usunąć? Zdjęcia zostaną." disabled={busy} onConfirm={async () => (await act(() => calls.deleteEvent(event.id))) && setEvent(null)}>
-              Usuń wydarzenie
-            </ConfirmButton>
-          </div>
-        </Dialog>
+        <EventDialog
+          {...event}
+          onClose={() => setEvent(null)}
+          onChanged={async (saved) => {
+            ;(await load())()
+            ;(await remember())()
+            if (saved && saved !== event.event.day) show(saved)
+          }}
+        />
       )}
     </main>
   )
@@ -388,7 +386,7 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
     const times = p.plant_ids.length > 1 ? ` × ${p.plant_ids.length}` : ''
     items.push({ key: p.species_id, className: 'planted', icon: species?.emoji ?? '🌱', text: `${species?.name ?? ''}${times}` })
   }
-  for (const e of content?.events ?? []) items.push({ key: e.id, className: 'event', icon: EVENT_ICON, text: e.name })
+  for (const e of content?.events ?? []) items.push({ key: e.id, className: 'event', icon: e.first_sign ? SIGN_ICON : EVENT_ICON, text: e.name })
   const pictured = (content?.pictures.length ?? 0) > 0
   const hidden = items.length - SHOWN_PER_DAY
   const { phase, rest, quarter, saint } = useMemo(() => skyOf(day, garden.location, garden.rest_phases), [day, garden.location, garden.rest_phases])

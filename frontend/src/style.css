@@ -358,3 +358,8 @@ dialog::backdrop { background: #1a2a1c88; }
 @media (max-width: 40rem) {
   .report { flex-direction: column; gap: 0.4rem; }
 }
+.season-notes { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.season-notes h3 { margin: 0; font: 600 1.1rem var(--display); }
+.add-event { padding-left: 0; color: var(--green); text-decoration: underline; }
+.page form, .entry form { display: grid; gap: 0.75rem; }
+.entry form + .buttons { margin-top: 0.5rem; }

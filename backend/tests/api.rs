@@ -1289,7 +1289,7 @@ async fn events(db: PgPool) {
     let snow = app.post(&path, &ola, first.clone()).await;
     assert_eq!(
         snow,
-        json!({ "id": id, "name": "Pierwszy śnieg", "day": "2024-12-02", "notes": "Do kolan", "species_id": null, "plant_id": null })
+        json!({ "id": id, "name": "Pierwszy śnieg", "day": "2024-12-02", "notes": "Do kolan", "species_id": null, "plant_id": null, "first_sign": false })
     );
     // Sent again, it is the same one; another garden can't have it.
     assert_eq!(app.call(Method::POST, &path, &ola, first.clone()).await, (StatusCode::OK, snow.clone()));
@@ -1331,13 +1331,14 @@ async fn events(db: PgPool) {
     assert_eq!(app.call(Method::PATCH, &one, &ola, json!({ "event_id": species })).await.0, StatusCode::NOT_FOUND);
 
     let one = format!("{path}/{id}");
-    let change = json!({ "name": "Śnieg", "day": "2024-12-01", "notes": null, "species_id": species });
+    let change =
+        json!({ "name": "Śnieg", "day": "2024-12-01", "notes": null, "species_id": species, "first_sign": true });
     let (status, changed) = app.call(Method::PATCH, &one, &ola, change).await;
     assert_eq!(
         (status, &changed),
         (
             StatusCode::OK,
-            &json!({ "id": id, "name": "Śnieg", "day": "2024-12-01", "notes": null, "species_id": species, "plant_id": null })
+            &json!({ "id": id, "name": "Śnieg", "day": "2024-12-01", "notes": null, "species_id": species, "plant_id": null, "first_sign": true })
         )
     );
     assert_eq!(app.call(Method::PATCH, &one, &ola, json!({})).await.1, changed);
@@ -1351,6 +1352,41 @@ async fn events(db: PgPool) {
         left.as_array().unwrap().iter().map(|p| p["event_id"].clone()).collect::<Vec<_>>(),
         [Value::Null, Value::Null]
     );
+}
+
+#[sqlx::test]
+async fn conclusions_for_the_next_season(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, _, species) = app.garden(&ola).await;
+    let path = format!("{garden}/season-notes");
+    let event = app.post(&format!("{garden}/events"), &ola, json!({ "name": "Zbiór", "day": "2025-08-02" })).await;
+    let event = event["id"].as_str().unwrap();
+    let id = "0197f3a4-0000-7000-8000-000000000002";
+    let sent = json!({ "id": id, "year": 2025, "text": " Większe odstępy ", "species_id": species });
+    let note = app.post(&path, &ola, sent.clone()).await;
+    let kept = json!({ "id": id, "year": 2025, "text": "Większe odstępy", "species_id": species, "plant_id": null, "event_id": null });
+    assert_eq!(note, kept);
+    assert_eq!(app.call(Method::POST, &path, &ola, sent).await, (StatusCode::OK, note.clone()));
+    let later = app.post(&path, &ola, json!({ "year": 2026, "text": "Siać wcześniej", "event_id": event })).await;
+    assert_eq!(app.get(&path, &ola).await, json!([later, note]));
+
+    let status = async |body: Value| app.call(Method::POST, &path, &ola, body).await.0;
+    assert_eq!(status(json!({ "year": 2026, "text": " " })).await, StatusCode::BAD_REQUEST);
+    assert_eq!(status(json!({ "year": 26, "text": "x" })).await, StatusCode::BAD_REQUEST);
+    let both = json!({ "year": 2026, "text": "x", "event_id": event, "species_id": species });
+    assert_eq!(status(both).await, StatusCode::BAD_REQUEST);
+    assert_eq!(status(json!({ "year": 2026, "text": "x", "event_id": species })).await, StatusCode::NOT_FOUND);
+
+    // It outlives its event.
+    let one = format!("{path}/{}", later["id"].as_str().unwrap());
+    let (_, changed) = app.call(Method::PATCH, &one, &ola, json!({ "text": "Siać w marcu" })).await;
+    assert_eq!((&changed["text"], &changed["event_id"]), (&json!("Siać w marcu"), &json!(event)));
+    app.call(Method::DELETE, &format!("{garden}/events/{event}"), &ola, Value::Null).await;
+    let left = app.get(&path, &ola).await;
+    assert_eq!((&left[0]["text"], &left[0]["event_id"]), (&json!("Siać w marcu"), &Value::Null));
+    assert_eq!(app.call(Method::DELETE, &one, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&path, &ola).await, json!([note]));
 }
 
 #[sqlx::test]

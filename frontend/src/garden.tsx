@@ -53,6 +53,7 @@ export function GardenLayout() {
         <NavLink to="." end>Plan</NavLink>
         <NavLink to="rosliny">Rośliny</NavLink>
         <NavLink to="kalendarz">Kalendarz</NavLink>
+        <NavLink to="sezony">Sezony</NavLink>
         <NavLink to="zdjecia">Zdjęcia</NavLink>
         <NavLink to="zdrowie">Zdrowie</NavLink>
         <NavLink to="zwierzeta">Zwierzęta</NavLink>

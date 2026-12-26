@@ -1,11 +1,14 @@
-import { type FormEvent, useEffect, useState } from 'react'
-import type { GardenEvent, NewEvent, PhotoLinks } from './api'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import type { GardenEvent, NewEvent, Photo, PhotoLinks } from './api'
 import { fullDay } from './dates'
 import { useGarden } from './garden'
-import { linksOf, PhotoPicker, SubjectField, subjectOf } from './Photos'
-import { Field } from './ui'
+import { linksOf, PhotoPicker, Photos, SubjectField, subjectOf, useSendPhotos } from './Photos'
+import { SeasonNotes } from './SeasonNotes'
+import { signs } from './seasons'
+import { ConfirmButton, Dialog, Field, useAction } from './ui'
 
 export const EVENT_ICON = '📌'
+export const SIGN_ICON = '🌱'
 
 /** The entry of the calendar photos are to be in; a new one has its name, and an id at once, so that it is never made twice. */
 export type EventChoice = { id: string; name?: string } | null
@@ -50,23 +53,88 @@ export function EventFields({ value, day, onChange }: { value: EventChoice; day:
   )
 }
 
-/** Changes an event that is in the calendar, and adds photos to it. */
-export function EventForm({ event, busy, onSubmit }: { event: GardenEvent; busy: boolean; onSubmit: (body: NewEvent, photos: File[]) => void }) {
+/** One not in the calendar yet. It has its id at once, so that it is never made twice. */
+export const newEvent = (day: string, first_sign = false): GardenEvent =>
+  ({ id: crypto.randomUUID(), name: '', day, notes: null, species_id: null, plant_id: null, first_sign })
+
+/** Adds an event, or changes one that is `stored`, with its photos and conclusions. */
+export function EventDialog({ event, stored, onClose, onChanged }: {
+  event: GardenEvent
+  stored: boolean
+  onClose: () => void
+  /** Something is different now; `day` is there when the event was saved. */
+  onChanged: (day?: string) => Promise<unknown> | void
+}) {
+  const { calls } = useGarden()
+  const { busy, run } = useAction()
+  const sendPhotos = useSendPhotos()
+  const [photos, setPhotos] = useState<Photo[]>([])
+  // When only the photos failed, trying again must not leave it as it was sent first.
+  const kept = useRef(stored)
+  const loadPhotos = useCallback(async () => {
+    if (kept.current) setPhotos(await calls.photosOfEvent(event.id))
+  }, [calls, event.id])
+  useEffect(() => void loadPhotos().catch(() => {}), [loadPhotos])
+  const act = (action: () => Promise<unknown>) =>
+    run(async () => {
+      await action()
+      await loadPhotos()
+      await onChanged()
+    })
+  const submit = async (body: NewEvent, files: File[]) => {
+    const done = await run(async () => {
+      await (kept.current ? calls.updateEvent(event.id, body) : calls.createEvent({ id: event.id, ...body }))
+      kept.current = true
+      await sendPhotos(files, body.day, { species_id: body.plant_id ? null : body.species_id, plant_id: body.plant_id, event_id: event.id })
+      await onChanged(body.day)
+    })
+    if (done) onClose()
+  }
+  return (
+    <Dialog title={stored ? 'Wydarzenie' : event.first_sign ? 'Pierwsza oznaka sezonu' : 'Dodaj wydarzenie'} onClose={onClose}>
+      <Photos photos={photos} busy={busy} act={act} caption={(p) => (p.notes !== event.notes && p.notes) || ''} />
+      <EventForm event={event} busy={busy} onSubmit={submit} />
+      {stored && (
+        <>
+          <SeasonNotes about={{ event_id: event.id }} onChanged={() => void onChanged()} />
+          <div className="dialog-foot">
+            <ConfirmButton confirm="Na pewno usunąć? Zdjęcia zostaną." disabled={busy} onConfirm={async () => (await run(async () => { await calls.deleteEvent(event.id); await onChanged() })) && onClose()}>
+              Usuń wydarzenie
+            </ConfirmButton>
+          </div>
+        </>
+      )}
+    </Dialog>
+  )
+}
+
+function EventForm({ event, busy, onSubmit }: { event: GardenEvent; busy: boolean; onSubmit: (body: NewEvent, photos: File[]) => void }) {
+  const { calls } = useGarden()
   const [{ name, day, notes }, setTexts] = useState({ name: event.name, day: event.day, notes: event.notes ?? '' })
+  const [first_sign, setFirstSign] = useState(event.first_sign)
+  const [known, setKnown] = useState<string[]>([])
+  // The names of past years are only a help.
+  useEffect(() => void calls.events().then((all) => setKnown(signs(all).map((s) => s.name)), () => {}), [calls])
   const [subject, setSubject] = useState(subjectOf(event))
   const [photos, setPhotos] = useState<File[]>([])
   const set = (change: { name?: string; day?: string; notes?: string }) => setTexts((texts) => ({ ...texts, ...change }))
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const { species_id = null, plant_id = null } = linksOf(subject)
-    onSubmit({ name, day, notes: notes.trim() || null, species_id, plant_id }, photos)
+    onSubmit({ name, day, notes: notes.trim() || null, species_id, plant_id, first_sign }, photos)
   }
   return (
     <form onSubmit={submit}>
       <div className="row">
-        <Field label="Nazwa"><input required maxLength={200} value={name} onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="Nazwa"><input required maxLength={200} list={first_sign ? 'known-signs' : undefined} value={name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="Dzień"><input type="date" required value={day} onChange={(e) => set({ day: e.target.value })} /></Field>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={first_sign} onChange={(e) => setFirstSign(e.target.checked)} />
+        Pierwsza oznaka sezonu
+      </label>
+      {first_sign && <p className="hint">Nazwij ją tak samo jak w innych latach, a daty porównają się na stronie „Sezony”.</p>}
+      <datalist id="known-signs">{known.map((n) => <option key={n} value={n} />)}</datalist>
       <Field label="Notatka"><textarea rows={2} maxLength={4000} value={notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
       <SubjectField label="Czego dotyczy" value={subject} onChange={setSubject} />
       <PhotoPicker label="Zdjęcia" files={photos} onChange={setPhotos} />

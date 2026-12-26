@@ -164,6 +164,11 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Something to remember, but not work (the first snow, a storm, a visit): an event of the calendar. `GET G/events`, `POST G/events
   {"name": "Pierwszy śnieg", "day": "2026-12-02", "notes": …, "plant_id": …}` (or `species_id`, or neither), `PATCH` and `DELETE
   G/events/{id}`. Its photos have its `event_id`: set it in `POST G/photos` or `PATCH G/photos/{id}`. Never make one unasked.
+- The first of its kind in a season (the first crocus, bee, ripe tomato, frost) is an event with `"first_sign": true`. Name it
+  exactly as in other years, see `GET G/events`, because those of the same name are compared.
+- Conclusions for the next season: `GET G/season-notes`, `POST G/season-notes {"year": 2026, "text": "Posadzić pomidory w większych
+  odstępach", "plant_id": …}` (or `species_id`, `event_id`, or none), `PATCH` and `DELETE G/season-notes/{id}`. `year` is the season
+  it was learnt in. Read them before planning a season; they are not tasks.
 - A photo with no plant and no task shows the garden in general. `GET G/photos?all=true` lists these too. `PATCH G/photos/{id}`
   changes the links later: `plant_id`, `species_id` (`null`: no plant) and `task_id` (`null`: out of the calendar).
 - Animals seen in the garden: `GET G/sightings`; `POST G/sightings` as a form with a `name`, a photo as `file`, or both, and

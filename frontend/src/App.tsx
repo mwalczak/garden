@@ -10,6 +10,7 @@ import { PhotosPage } from './pages/PhotosPage'
 import { PlanPage } from './pages/PlanPage'
 import { PlantsPage } from './pages/PlantsPage'
 import { ReportPage } from './pages/ReportPage'
+import { SeasonsPage } from './pages/SeasonsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SharingPage } from './pages/SharingPage'
 import { SightingsPage } from './pages/SightingsPage'
@@ -73,6 +74,7 @@ function SignedInApp() {
           <Route index element={<PlanPage />} />
           <Route path="kalendarz" element={<CalendarPage />} />
           <Route path="rosliny" element={<PlantsPage />} />
+          <Route path="sezony" element={<SeasonsPage />} />
           <Route path="zdjecia" element={<PhotosPage />} />
           <Route path="zdrowie" element={<HealthPage />} />
           <Route path="zwierzeta" element={<SightingsPage />} />
