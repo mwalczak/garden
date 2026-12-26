@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +83,7 @@ fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
             )
         }
         if (location == null) {
-            TextButton({ choosing = true }, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody i zachody") }
+            TextButton({ choosing = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody i zachody") }
         } else {
             val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -100,14 +101,17 @@ fun DaySigns(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     val sky = remember(garden.location, garden.restPhases, day) { skyOf(day, garden.location, garden.restPhases) }
     Column(modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         for (sign in listOfNotNull(sky.quarter, sky.saint)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(sign.drawable, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
-                Column {
-                    Text(sign.name, style = MaterialTheme.typography.titleMedium)
-                    Text(sign.about, color = Muted, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            SignRow(sign)
         }
+    }
+}
+
+@Composable
+fun SignRow(sign: Sign, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(12.dp)) {
+    Text(sign.drawable, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
+    Column {
+        Text(sign.name, style = MaterialTheme.typography.titleMedium)
+        Text(sign.about, color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

@@ -189,5 +189,16 @@
       "Wydarzenie to pamiątka, nie praca: nie odhacza się go i nigdy nie jest zaległe",
       "Dni ze zdjęciami mają w kalendarzu zieloną ramkę, a po otwarciu dnia widać miniatury z opisami"
     ]
+  },
+  {
+    "id": 21,
+    "date": "2026-12-26",
+    "title": "Więcej miejsca na dzień w kalendarzu",
+    "items": [
+      "„Dzisiaj” jest zawsze na górze kalendarza, obok nazwy miesiąca, i otwiera dzisiejszy dzień",
+      "Kwadrę ogrodniczą pokazuje sama ikona obok daty; opis jest nadal w widoku listy, po dotknięciu ikony pod datą",
+      "Do całego miesiąca wrócisz, dotykając wybranego dnia jeszcze raz",
+      "Nazwa miesiąca w zdjęciach ogrodu otwiera ten miesiąc w kalendarzu"
+    ]
   }
 ]

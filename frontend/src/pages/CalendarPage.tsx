@@ -37,9 +37,14 @@ export function CalendarPage() {
   const sendPhotos = useSendPhotos()
   const now = today()
   const [params] = useSearchParams()
-  const first = params.get('dzien') ?? now
+  const asked = params.get('miesiac')
+  const first = params.get('dzien') ?? (asked ? firstShown(asked, now) : now)
   const [month, setMonth] = useState(monthOf(first))
   const [day, setDay] = useState(first)
+  // It may be opened from far down another page.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
   const [calendar, setCalendar] = useState<Calendar | null>(null)
   /** The first day of the weeks in `calendar`: another month may still be on its way. */
   const [loaded, setLoaded] = useState('')
@@ -117,6 +122,7 @@ export function CalendarPage() {
     setEvent(null)
     if (body.day !== before) show(body.day)
   }
+  const { quarter } = skyOf(day, garden.location, garden.rest_phases)
   const show = (next: string) => {
     setDay(next)
     if (!days.includes(next) || monthOf(next) !== month) setMonth(monthOf(next))
@@ -125,7 +131,7 @@ export function CalendarPage() {
   const turn = (months: number) => {
     const next = addMonths(month, months)
     setMonth(next)
-    setDay(next === monthOf(now) ? now : `${next}-01`)
+    setDay(firstShown(next, now))
   }
 
   if (error && !calendar) return <Failed message={error} retry={() => load().then((s) => s(), (e: Error) => setError(e.message))} />
@@ -171,9 +177,8 @@ export function CalendarPage() {
         <section {...swipe}>
           <header className="day-head">
             <button aria-label="Poprzedni dzień" onClick={() => show(addDays(day, -1))}>‹</button>
-            <h2 aria-live="polite">{longDay(day)}{day.slice(0, 4) !== now.slice(0, 4) && ` ${day.slice(0, 4)}`}</h2>
+            <h2 aria-live="polite">{longDay(day)}{day.slice(0, 4) !== now.slice(0, 4) && ` ${day.slice(0, 4)}`} <span role="img" aria-label={quarter.name} title={`${quarter.name}. ${quarter.about}`}>{drawable(quarter.icon)}</span></h2>
             <button aria-label="Następny dzień" onClick={() => show(addDays(day, 1))}>›</button>
-            {day !== now && <button className="quiet" onClick={() => show(now)}>Dzisiaj</button>}
           </header>
           <DaySky day={day} />
           {!chosen && <p className="hint">{loaded === days[0] ? 'Nic na ten dzień.' : 'Wczytuję…'}</p>}
@@ -273,6 +278,9 @@ export function CalendarPage() {
   )
 }
 
+/** The day to show in a month at first. */
+const firstShown = (month: string, now: string) => (month === monthOf(now) ? now : `${month}-01`)
+
 /** Touch handlers for a finger moved sideways: to the left gives 1, to the right -1. */
 function useSwipe(onSwipe: (step: 1 | -1) => void) {
   const start = useRef<{ x: number; y: number } | null>(null)
@@ -317,7 +325,7 @@ function DaySky({ day }: { day: string }) {
   const { garden, readOnly } = useGarden()
   const [choosing, setChoosing] = useState(false)
   const { location, rest_phases } = garden
-  const { phase, rest, quarter, saint } = skyOf(day, location, rest_phases)
+  const { phase, rest, saint } = skyOf(day, location, rest_phases)
   return (
     <div className="sky">
       <p>{phase.main?.icon} {phase.name}{phase.main?.time && `, ${phase.main.time}`}</p>
@@ -332,14 +340,12 @@ function DaySky({ day }: { day: string }) {
       {!location && !readOnly && (
         <p><button className="quiet" onClick={() => setChoosing(true)}>Wybierz miejscowość, żeby widzieć wschody i zachody</button></p>
       )}
-      <ul className="signs">
-        {[quarter, saint].map((s) => s && (
-          <li key={s.name}>
-            <span className="entry-icon" aria-hidden="true">{drawable(s.icon)}</span>
-            <span><strong>{s.name}</strong><small>{s.about}</small></span>
-          </li>
-        ))}
-      </ul>
+      {saint && (
+        <p className="saint">
+          <span className="entry-icon" aria-hidden="true">{saint.icon}</span>
+          <span><strong>{saint.name}</strong><small>{saint.about}</small></span>
+        </p>
+      )}
       {choosing && (
         <Dialog title="Słońce i Księżyc" onClose={() => setChoosing(false)}>
           <SkySettings />

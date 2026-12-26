@@ -1,5 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import type { Photo, PhotoLinks } from '../api'
 import { dayAndMonth, monthOf, monthTitle, today } from '../dates'
 import { type EventChoice, EventFields, saveChoice } from '../Events'
@@ -11,6 +11,9 @@ import { Dialog, Failed, Field, Loading, useAction } from '../ui'
 
 /** Symptoms are in the history of plants' health; here they would hide how a plant looks. */
 const ofHealth = (p: Photo) => p.occurrence_id !== null || p.check_id !== null
+
+/** How far each visit was scrolled when it was left for the calendar, to come back to the same place. */
+const left = new Map<string, number>()
 
 /** The garden's photos by year and month, or the gallery of a plant or species by year. */
 export function PhotosPage() {
@@ -27,6 +30,11 @@ export function PhotosPage() {
   }, [calls])
   const reload = useCallback(() => load().catch((e: Error) => setError(e.message)), [load])
   useEffect(() => void reload(), [reload])
+  const { key } = useLocation()
+  const loaded = photos !== null
+  useLayoutEffect(() => {
+    if (loaded && left.has(key)) window.scrollTo(0, left.get(key)!)
+  }, [loaded, key])
 
   if (error && !photos) return <Failed message={error} retry={reload} />
   if (!photos) return <Loading />
@@ -79,7 +87,7 @@ export function PhotosPage() {
           <h3>{year} <small>{count(taken.length, 'zdjęcie', 'zdjęcia', 'zdjęć')}</small></h3>
           {species ? <Photos photos={taken} busy={busy} act={act} caption={(p) => dayAndMonth(p.taken_on)} /> : groups(taken, (p) => monthOf(p.taken_on)).map(([month, some]) => (
             <div key={month} className="month-photos">
-              <h4>{monthTitle(month).split(' ')[0]}</h4>
+              <h4><Link to={`../kalendarz?miesiac=${month}`} relative="path" title="Pokaż w kalendarzu" onClick={() => left.set(key, window.scrollY)}>{monthTitle(month).split(' ')[0]}</Link></h4>
               <Photos photos={some} busy={busy} act={act} />
             </div>
           ))}

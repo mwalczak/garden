@@ -139,9 +139,8 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .month-works ul { flex: 1 0 100%; }
 .month-works label { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.2rem 0; }
 .month-works li.done .name, .entry.done .name, .entry.done .note { text-decoration: line-through; color: var(--muted); }
-.day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.day-head { display: flex; align-items: center; gap: 0.5rem; }
 .day-head h2 { flex: 1; text-align: center; }
-.day-head .quiet { flex: 1 0 100%; padding: 0; color: var(--green); text-decoration: underline; }
 .month h2::first-letter, .calendar-page aside h2::first-letter { text-transform: uppercase; }
 .weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays { font-size: 0.8125rem; color: var(--muted); padding-left: 0.5rem; }
@@ -178,9 +177,8 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .places button { width: 100%; text-align: left; }
 .places small { display: block; }
 .sky-settings { display: grid; gap: 0.9rem; width: 100%; }
-.signs { display: grid; gap: 0.5rem; }
-.signs li { display: flex; gap: 0.7rem; }
-.signs small { display: block; }
+.sky .saint { display: flex; gap: 0.7rem; }
+.sky .saint small { display: block; }
 .entries { display: grid; }
 .entry { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.6rem 0; border-top: 1px solid var(--line); }
 .entry > :nth-child(2) { flex: 1; min-width: 0; }
@@ -219,6 +217,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .page > section > h3 { margin: 0; font: 600 1.2rem var(--display); }
 .page > section > h3 small { font: 0.9rem var(--body, inherit); color: var(--muted); }
 .month-photos h4 { margin: 0.75rem 0 0; font-weight: 600; }
+.month-photos h4 a { color: inherit; text-decoration: underline 1px var(--muted); text-underline-offset: 0.2em; }
 .photos small { display: block; color: var(--muted); max-width: 5.5rem; overflow-wrap: anywhere; }
 .photos button { width: 5.5rem; height: 5.5rem; padding: 0; overflow: hidden; background: var(--green-soft); display: block; }
 .photos img { width: 100%; height: 100%; object-fit: cover; display: block; }

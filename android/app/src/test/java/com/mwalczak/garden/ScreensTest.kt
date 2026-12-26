@@ -220,6 +220,7 @@ class ScreensTest {
     val screen = createAndroidComposeRule<MainActivity>()
 
     private fun await(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitIcon(description: String) = screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = screen.onAllNodesWithText(text, substring = true).onFirst().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
@@ -305,8 +306,8 @@ class ScreensTest {
         tap("Kalendarz")
         await(YearMonth.now().title())
         tapIcon(LocalDate.now().long())
-        await("Cały miesiąc")
-        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
+        awaitIcon("Następny dzień")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
         list.performScrollToNode(hasText("Przycinanie", substring = true))
         screen.onNodeWithText("Przycinanie", substring = true).assertIsDisplayed()
         screen.onNodeWithText(skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).phase.name, substring = true).assertIsDisplayed()
@@ -338,8 +339,8 @@ class ScreensTest {
         repeat(ChronoUnit.MONTHS.between(YearMonth.from(done.dueOn), YearMonth.now()).toInt()) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
         await(YearMonth.from(done.dueOn).title())
         tapIcon(done.dueOn.long())
-        await("Cały miesiąc")
-        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
+        awaitIcon("Następny dzień")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
         list.performScrollToNode(hasContentDescription("2 zdjęcia"))
         picture("calendar-photos")
         tap("Nawożenie")
@@ -370,6 +371,16 @@ class ScreensTest {
         // The longest name.
         repeat((10 + 12 - YearMonth.now().monthValue) % 12) { tapIcon("Następny miesiąc"); screen.waitForIdle() }
         picture("calendar-narrow")
+        // So do those of days.
+        tapIcon("15 października")
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasContentDescription("Następny dzień"))
+        fun day(name: String) = screen.onNodeWithContentDescription("$name dzień").fetchSemanticsNode().boundsInRoot
+        val days = List(9) {
+            (day("Poprzedni").let { it.left to it.size } to day("Następny").let { it.left to it.size }).also { tapIcon("Następny dzień"); screen.waitForIdle() }
+        }
+        assertEquals(1, days.toSet().size)
+        picture("day-narrow")
     }
 
     @Test
@@ -406,13 +417,13 @@ class ScreensTest {
         scroll("O tej porze")
         tap("Kalendarz")
         tapIcon(today.long())
-        await("Cały miesiąc")
+        awaitIcon("Następny dzień")
         // Into the next month, still with a day chosen.
         val next = YearMonth.from(today).plusMonths(1).atDay(1)
         repeat(ChronoUnit.DAYS.between(today, next).toInt()) { tapIcon("Następny dzień"); screen.waitForIdle() }
         await(heading(next))
         await(YearMonth.from(next).title())
-        await("Cały miesiąc")
+        awaitIcon("Następny dzień")
         picture("calendar-next-month")
         tapIcon("Poprzedni dzień")
         await(heading(next.minusDays(1)))
@@ -430,9 +441,9 @@ class ScreensTest {
         picture("photo-days")
         screen.onAllNodesWithContentDescription("${day.long()}", substring = true).onFirst().assertContentDescriptionContains("są zdjęcia", substring = true)
         tapIcon(day.long())
-        await("Cały miesiąc")
+        awaitIcon("Następny dzień")
         picture("photo-day-chosen")
-        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
         list.performScrollToNode(hasText("Pierwszy przymrozek", substring = true))
         await("Minus 3 stopnie")
         await("Szron na trawie")
@@ -444,7 +455,7 @@ class ScreensTest {
         picture("event", "Nazwa wydarzenia")
         screen.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Przymrozek")
         tap("Zapisz")
-        await("Przymrozek")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nazwa wydarzenia").fetchSemanticsNodes().isEmpty() }
         assertTrue("PATCH /v1/gardens/g1/events/e1" in FakeServer.requests)
         tap("Przymrozek")
         await("Nazwa wydarzenia")
@@ -452,6 +463,8 @@ class ScreensTest {
         await("Usunąć wydarzenie?")
         screen.onAllNodesWithText("Usuń").onLast().performClick()
         // Its photos stay, on the day they were taken.
+        await("Następna: ")
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Zdjęcia"))
         await("Szron na trawie")
         await("Zdjęcia")
         assertTrue("DELETE /v1/gardens/g1/events/e1" in FakeServer.requests)
@@ -497,11 +510,13 @@ class ScreensTest {
         screen.runOnUiThread {
             screen.activity.setContent {
                 val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
-                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw")), tasks = tasks), day, day, {}, {}) } }
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw")), tasks = tasks), day, day, {}) {} } }
             }
         }
         await("Serwacy")
-        screen.onNodeWithText("Uprawa").assertIsDisplayed()
+        // The quarter is only an icon beside the date, with its name for those who can't see it.
+        screen.onNodeWithText("Środa, 13 maja", substring = true).assertIsDisplayed().assertContentDescriptionContains("Uprawa", substring = true)
+        assertEquals(0, screen.onAllNodesWithText("Uprawa").fetchSemanticsNodes().size)
         picture("calendar-may")
     }
 
@@ -855,6 +870,30 @@ class ScreensTest {
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
         tapIcon("Zdjęcie: ")
         await("Nawożenie")
+    }
+
+    @Test
+    fun `from photos to their month in the calendar and back`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Zdjęcia ogrodu")
+        await("Importuj zdjęcia z telefonu")
+        val oldest = SAMPLE.photos.first { it.id == "f1" }.takenOn
+        val month = YearMonth.from(oldest)
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("${month.year} ·", substring = true))
+        // The same month may be there in later years too.
+        fun name() = screen.onAllNodesWithText(month.title().substringBefore(' ')).onLast()
+        val before = name().fetchSemanticsNode().positionInRoot
+        assertTrue(before.y > 0)
+        name().performClick()
+        await(month.title())
+        picture("month-from-photos")
+        tapIcon(oldest.long())
+        awaitIcon("Następny dzień")
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień"))).performScrollToNode(hasText("Świeżo posadzona"))
+        tapIcon("Wstecz")
+        await("Zdjęcia ogrodu")
+        assertEquals(before, name().fetchSemanticsNode().positionInRoot)
     }
 
     @Test

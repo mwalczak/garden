@@ -1,6 +1,8 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.ShownPhoto
@@ -64,7 +67,15 @@ fun GardenPhotosScreen(snapshot: Snapshot, all: List<ShownPhoto>) {
             for ((year, months) in years) {
                 item("$year", { GridItemSpan(maxLineSpan) }) { Section("$year · ${photoCount(months.values.sumOf { it.size })}") }
                 for ((month, photos) in months) {
-                    item("$month", { GridItemSpan(maxLineSpan) }) { Text(month.title().substringBefore(' '), Modifier.padding(top = 4.dp), color = Muted) }
+                    item("$month", { GridItemSpan(maxLineSpan) }) {
+                        Box {
+                            Text(
+                                month.title().substringBefore(' '),
+                                Modifier.clickable(onClickLabel = "Pokaż w kalendarzu") { ui.nav.open(Screen.Month(month.atDay(1))) }.padding(top = 10.dp, bottom = 6.dp, end = 16.dp),
+                                color = Muted, textDecoration = TextDecoration.Underline,
+                            )
+                        }
+                    }
                     items(photos, { it.photo.id }) { shown ->
                         Column {
                             Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, general = general)) }

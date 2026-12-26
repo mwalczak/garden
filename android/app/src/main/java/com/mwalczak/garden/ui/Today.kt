@@ -2,9 +2,11 @@ package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,7 +24,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +58,7 @@ import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** What to do in the garden now, and how it looked at this time in earlier years. */
 @Composable
@@ -88,6 +93,20 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
 }
 
+/** The calendar opened at a month from elsewhere, to go back there. */
+@Composable
+fun MonthScreen(snapshot: Snapshot, first: LocalDate, today: LocalDate = LocalDate.now()) {
+    val ui = LocalUi.current
+    var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var editing by remember { mutableStateOf<TaskEdit?>(null) }
+    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Kalendarz", ui.nav::back) }) { inside ->
+        Box(Modifier.padding(inside).consumeWindowInsets(inside)) {
+            CalendarView(snapshot, today, day, { day = it }, YearMonth.from(first)) { editing = TaskEdit(it, null) }
+        }
+    }
+    editing?.let { TaskSheet(snapshot, it) { editing = null } }
+}
+
 /** Today with what is ahead, or just another `day`. */
 @Composable
 private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, day: LocalDate, onDay: (LocalDate) -> Unit, onEdit: (Task) -> Unit) {
@@ -104,7 +123,9 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
 
     LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
         item("day") {
-            DayHeader(day, today, onDay) {
+            DayHeader(day, today, onDay)
+            Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
+                if (day != today) TextButton({ onDay(today) }) { Text("Dzisiaj") }
                 TextButton({ showSky = !showSky }, Modifier.semantics { contentDescription = (signs.map { it.name } + sky.phase.name).joinToString() }) {
                     Text((signs.map { "${it.drawable} ${it.name}" } + listOfNotNull(sky.phase.icon)).joinToString("  "), Modifier.clearAndSetSemantics {})
                 }

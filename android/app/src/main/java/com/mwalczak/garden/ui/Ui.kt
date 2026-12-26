@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.Day
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HistoryFilter
@@ -38,6 +39,8 @@ sealed interface Screen {
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null) : Screen
     /** All photos of the garden by year and month. */
     @Serializable data object Photos : Screen
+    /** The calendar at the month that begins on `first`. */
+    @Serializable data class Month(val first: Day) : Screen
     /** Many photos from the phone at once, at first of the given plant. */
     @Serializable data class Import(val subject: Subject?) : Screen
     /** One occurrence of a pest or disease. */

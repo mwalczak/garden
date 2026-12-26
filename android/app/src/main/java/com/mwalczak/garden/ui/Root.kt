@@ -126,6 +126,7 @@ private fun SignedIn() {
                 is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
                 is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
                 Screen.Photos -> GardenPhotosScreen(snapshot, all)
+                is Screen.Month -> MonthScreen(snapshot, screen.first)
                 is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
                 Screen.Sightings -> SightingsScreen(snapshot)
                 is Screen.SightingForm -> SightingFormScreen(snapshot, screen)
