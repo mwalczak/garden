@@ -69,6 +69,7 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.dayAndMonth
+import com.mwalczak.garden.data.daysWithPhotos
 import com.mwalczak.garden.data.entries
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.grid
@@ -118,6 +119,8 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (
     val listed = remember(snapshot, month, day, today) { if (day == null) ofMonth(snapshot, month, today) else ofDay(snapshot, day, today) }
     val ofTasks = photosOfTasks(snapshot)
     fun photos(entry: Entry) = (entry as? Entry.Work)?.let { ofTasks[it.task.id]?.size } ?: 0
+    val all = allPhotos(snapshot)
+    val pictured = remember(snapshot, all) { snapshot.daysWithPhotos(all) }
     val swipe = if (day == null) Modifier else Modifier.onDaySwipe { show(day.plusDays(it)) }
     LazyColumn(Modifier.fillMaxSize().then(swipe), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("month") {
@@ -143,7 +146,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (
             // A day is too narrow for much larger text; the list below shows it in full size.
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
-                Months(pager, snapshot, ::photos, today, day) { if (it == day) onDay(null) else show(it) }
+                Months(pager, snapshot, ::photos, pictured, today, day) { if (it == day) onDay(null) else show(it) }
             }
         }
         if (day != null) {
@@ -173,6 +176,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (
             item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         }
+        if (day != null) item("pictures") { DayPictures(snapshot, day, Modifier.padding(horizontal = 16.dp)) }
         if (day != null) item("last year") { LastYear(snapshot, day, Modifier.padding(horizontal = 16.dp), onEdit) }
     }
     if (picking) DayPicker(day ?: maxOf(today, month.atDay(1)).takeIf { YearMonth.from(it) == month } ?: month.atDay(1), false, false, { picking = false }) {
@@ -206,6 +210,7 @@ val Entry.key get() = when (this) {
     is Entry.Repeat -> "repeat ${task.id}"
     is Entry.Planting -> "planted $day ${species.id}"
     is Entry.Event -> "event $id"
+    is Entry.Occasion -> "occasion ${event.id}"
 }
 
 private fun late(snapshot: Snapshot, before: LocalDate, today: LocalDate) =
@@ -227,7 +232,7 @@ private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Lis
 
 /** Months side by side, as tall as the one shown: four to six weeks. */
 @Composable
-private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int, today: LocalDate, chosen: LocalDate?, onChoose: (LocalDate) -> Unit) {
+private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int, pictured: Set<LocalDate>, today: LocalDate, chosen: LocalDate?, onChoose: (LocalDate) -> Unit) {
     val week = with(LocalDensity.current) { 72.sp.toDp() }
     fun weeks(page: Int) = monthAt(page).grid().size / 7f
     val offset = pager.currentPageOffsetFraction
@@ -241,7 +246,7 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
             for (row in days.chunked(7)) {
                 Row(Modifier.height(week)) {
                     for (day in row) {
-                        DayCell(snapshot, day, entries[day].orEmpty(), photos, today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
+                        DayCell(snapshot, day, entries[day].orEmpty(), photos, day in pictured, today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
                     }
                 }
             }
@@ -251,18 +256,20 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
 
 @Composable
 private fun RowScope.DayCell(
-    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
+    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, pictured: Boolean, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val garden = snapshot.garden
     val sky = remember(day, garden.location, garden.restPhases) { skyOf(day, garden.location, garden.restPhases) }
     val signs = listOfNotNull(sky.quarter, sky.saint)
     val about = signs.map { it.name } + sky.phase.name + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
-    val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}"
+    val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}" + if (pictured) ", są zdjęcia" else ""
     Column(
-        Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (outside) 0.45f else 1f).clip(shape).background(Card)
+        Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (outside) 0.45f else 1f).clip(shape).background(if (chosen) GreenSoft else Card)
+            // Days with photos have a thin frame; the chosen one keeps its thick frame around it.
             .then(if (chosen) Modifier.border(2.dp, Green, shape) else Modifier)
-            .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(3.dp),
+            .then(if (pictured) Modifier.padding(if (chosen) 3.5.dp else 0.dp).border(1.dp, Green, if (chosen) RoundedCornerShape(5.dp) else shape) else Modifier)
+            .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(if (chosen && pictured) 1.dp else 3.dp),
         Arrangement.spacedBy(1.dp),
     ) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
@@ -308,7 +315,7 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
                 done -> Modifier
                 late -> Modifier.background(colors.errorContainer, shape)
                 entry is Entry.Repeat -> Modifier.border(1.dp, Line, shape)
-                entry is Entry.Planting || entry is Entry.Event -> Modifier.background(colors.surfaceVariant, shape)
+                entry is Entry.Planting || entry is Entry.Event || entry is Entry.Occasion -> Modifier.background(colors.surfaceVariant, shape)
                 else -> Modifier.background(GreenSoft, shape)
             },
         ).padding(horizontal = 2.dp),
@@ -336,6 +343,7 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             { Text(entry.species.emoji, fontSize = 22.sp) }, "Posadzono: ${entry.species.name}",
             "${entry.day.relative()} · ${count(entry.plants.size, "sztuka", "sztuki", "sztuk")}", modifier,
         ) { ui.nav.open(entry.screen) }
+        is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(
             { Text(entry.icon, fontSize = 22.sp) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${snapshot.plantName(entry.subject)}", modifier,
         ) { ui.nav.open(entry.screen) }

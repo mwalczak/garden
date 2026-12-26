@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
@@ -34,6 +35,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -130,6 +132,8 @@ object FakeServer : Dispatcher() {
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
             "/photos/" in path && request.method == "PATCH" -> answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
+            path.endsWith("/events") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.events))
+            "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.single().copy(name = "Przymrozek")))
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
@@ -413,6 +417,45 @@ class ScreensTest {
         tapIcon("Poprzedni dzień")
         await(heading(next.minusDays(1)))
         await(YearMonth.from(today).title())
+    }
+
+    @Test
+    fun `an event with photos`() {
+        await("Podlewanie")
+        val day = SAMPLE.events.single().day
+        tap("Kalendarz")
+        await("Więcej")
+        repeat(ChronoUnit.MONTHS.between(YearMonth.from(day), YearMonth.now()).toInt()) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
+        await(YearMonth.from(day).title())
+        picture("photo-days")
+        screen.onAllNodesWithContentDescription("${day.long()}", substring = true).onFirst().assertContentDescriptionContains("są zdjęcia", substring = true)
+        tapIcon(day.long())
+        await("Cały miesiąc")
+        picture("photo-day-chosen")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
+        list.performScrollToNode(hasText("Pierwszy przymrozek", substring = true))
+        await("Minus 3 stopnie")
+        await("Szron na trawie")
+        // Its photos are with it, not once more below.
+        assertEquals(0, screen.onAllNodesWithText("Zdjęcia").fetchSemanticsNodes().size)
+        picture("event-day")
+        tap("Pierwszy przymrozek")
+        await("Nazwa wydarzenia")
+        picture("event", "Nazwa wydarzenia")
+        screen.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Przymrozek")
+        tap("Zapisz")
+        await("Przymrozek")
+        assertTrue("PATCH /v1/gardens/g1/events/e1" in FakeServer.requests)
+        tap("Przymrozek")
+        await("Nazwa wydarzenia")
+        tap("Usuń")
+        await("Usunąć wydarzenie?")
+        screen.onAllNodesWithText("Usuń").onLast().performClick()
+        // Its photos stay, on the day they were taken.
+        await("Szron na trawie")
+        await("Zdjęcia")
+        assertTrue("DELETE /v1/gardens/g1/events/e1" in FakeServer.requests)
+        picture("photos-of-day")
     }
 
     @Test
@@ -720,6 +763,16 @@ class ScreensTest {
         picture("whose", "Co jest na zdjęciu?")
         tap("Jabłoń")
         await("W pliku nie ma daty")
+        tap("Pokaż w kalendarzu")
+        await("Albo wybierz istniejące")
+        picture("event-choice", "Albo wybierz istniejące")
+        screen.onNodeWithText("Nowe wydarzenie").assertIsNotEnabled()
+        screen.onNode(hasSetTextAction() and hasText("Nazwa wydarzenia")).performTextInput("Szadź")
+        tap("Nowe wydarzenie")
+        await("📌 Szadź")
+        tap("📌 Szadź")
+        tap("Pierwszy przymrozek")
+        await("📌 Pierwszy przymrozek")
         screen.onNodeWithText("Zapisz").assertIsNotEnabled()
         picture("save")
         tap("Kiedy zrobione?")
@@ -795,8 +848,9 @@ class ScreensTest {
         tapIcon("Menu")
         tap("Zdjęcia ogrodu")
         await("Importuj zdjęcia z telefonu")
-        await("Lawenda")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lawenda"))
         picture("photos")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ogród, bez roślin"))
         tap("Ogród, bez roślin")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
         tapIcon("Zdjęcie: ")

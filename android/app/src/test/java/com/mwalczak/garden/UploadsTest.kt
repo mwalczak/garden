@@ -1,6 +1,7 @@
 package com.mwalczak.garden
 
 import com.mwalczak.garden.data.ApiException
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.OfflineException
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Uploads
@@ -64,6 +65,19 @@ class UploadsTest {
         answer = { if (it.taskId != null) throw ApiException(404, "nie ma", "task not found") }
         assertTrue(uploads.sendAll())
         assertEquals(listOf("p1" to null), sent.map { it.plantId to it.taskId })
+    }
+
+    @Test
+    fun `photos of a new event bring it along`() = runBlocking {
+        val uploads = uploads()
+        val event = GardenEvent("e", "Pierwszy śnieg", LocalDate.parse("2025-05-01"))
+        uploads.add(photo("a").copy(eventId = "e", event = event), folder.newFile("a-taken.jpg"))
+        uploads.add(photo("b").copy(eventId = "e"), folder.newFile("b-taken.jpg"))
+        assertEquals(listOf(event, event), uploads.pending.value.map { it.event })
+        // Deleted in the meantime.
+        answer = { if (it.eventId != null) throw ApiException(404, "nie ma", "event not found") }
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf("p1" to null, "p1" to null), sent.map { it.plantId to it.eventId })
     }
 
     @Test

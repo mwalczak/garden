@@ -26,6 +26,10 @@ sealed interface Entry {
     data class Repeat(override val day: LocalDate, val task: Task) : Entry
     /** Plants of one species planted on a day. */
     data class Planting(override val day: LocalDate, val species: Species, val plants: List<Plant>) : Entry
+    /** Something the user wants to remember. */
+    data class Occasion(val event: GardenEvent) : Entry {
+        override val day get() = event.day
+    }
     /** A pest or disease noticed, treated or checked. Without an occurrence, it was a preventive check. */
     data class Event(
         override val day: LocalDate, val id: String, val icon: String, val problem: String, val what: String, val subject: Subject, val occurrenceId: String?,
@@ -35,6 +39,25 @@ sealed interface Entry {
 /** Something to do, or a task that was. */
 val Entry.isWork get() = this is Entry.Work || this is Entry.Repeat
 val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn == null
+
+const val EVENT_ICON = "📌"
+
+/** The photos taken on a day and those of its work, but for those of its events: they are shown with them. */
+fun Snapshot.picturesOf(day: LocalDate, photos: List<ShownPhoto>): List<ShownPhoto> {
+    val work = tasks.filter { it.dueOn == day }.mapTo(HashSet()) { it.id }
+    val events = events.filter { it.day == day }.mapTo(HashSet()) { it.id }
+    return photos.filter { (photo) -> photo.productId == null && photo.eventId !in events && (photo.takenOn == day || photo.taskId in work) }
+}
+
+/** The days on which `picturesOf` or an event has photos. */
+fun Snapshot.daysWithPhotos(photos: List<ShownPhoto>): Set<LocalDate> {
+    val entries = tasks.associate { it.id to it.dueOn } + events.associate { it.id to it.day }
+    return photos.filter { it.photo.productId == null }.flatMapTo(HashSet()) { (photo) -> listOfNotNull(photo.takenOn, entries[photo.taskId ?: photo.eventId]) }
+}
+
+/** What to write under a photo in the calendar. */
+fun Snapshot.caption(photo: Photo): String =
+    photo.notes ?: tasks.firstOrNull { it.id == photo.taskId }?.takeIf { photo.speciesId.isEmpty() }?.heading()?.first ?: species[photo.speciesId]?.name ?: "Ogród"
 
 /** What happens in a range of dates, day by day: on each day first the work, done or not. */
 fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
@@ -52,20 +75,22 @@ fun Snapshot.yearBefore(day: LocalDate): List<Entry> {
 /** Whether a photo shows what an entry is about, on its day. Work has photos of its own. */
 fun Photo.isOf(entry: Entry): Boolean = when (entry) {
     is Entry.Work -> taskId == entry.task.id
+    is Entry.Occasion -> eventId == entry.event.id
     is Entry.Event -> checkId == entry.id || occurrenceId != null && occurrenceId == entry.occurrenceId && takenOn == entry.day
-    is Entry.Planting -> ofPlant && takenOn == entry.day && speciesId == entry.species.id && (plantId == null || entry.plants.any { it.id == plantId })
+    is Entry.Planting -> ofPlant && eventId == null && takenOn == entry.day && speciesId == entry.species.id && (plantId == null || entry.plants.any { it.id == plantId })
     is Entry.Repeat -> false
 }
 
-/** Plant health and plantings. */
-private fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events().filter { it.day in from..to } +
+/** Events, plant health and plantings. */
+private fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events.filter { it.day in from..to }.sortedBy { it.id }.map { Entry.Occasion(it) } +
+    healthEvents().filter { it.day in from..to } +
     plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
         .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
         .sortedWith { a, b -> byName.compare(a.species, b.species) }
 
 /** The history of plants' health, for the calendar. It is never something to do. */
-private fun Snapshot.events(): List<Entry.Event> {
+private fun Snapshot.healthEvents(): List<Entry.Event> {
     fun checked(check: PlantCheck, problem: String, subject: Subject) = Entry.Event(
         check.checkedOn, check.id, CHECK_ICON, problem, "kontrola, ${check.result.label.lowercase(POLISH)}", subject, check.occurrenceId,
     )
@@ -100,6 +125,7 @@ fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Work -> brief(entry.task)
     is Entry.Repeat -> brief(entry.task)
     is Entry.Event -> "${entry.icon} ${entry.problem}"
+    is Entry.Occasion -> "$EVENT_ICON ${entry.event.name}"
 }
 
 private fun Snapshot.brief(task: Task): String {

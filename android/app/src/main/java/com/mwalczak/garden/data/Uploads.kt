@@ -35,8 +35,11 @@ data class PendingPhoto(
     val checkId: String? = null,
     val productId: String? = null,
     val taskId: String? = null,
+    val eventId: String? = null,
+    /** The event, when it was made with this photo or others: the server may not have it yet. */
+    val event: GardenEvent? = null,
 ) {
-    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId)
+    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId)
 }
 
 /**
@@ -63,8 +66,11 @@ class Uploads(
             .sortedBy { it.takenOn }
     }
 
-    /** Takes over the picture's file. */
-    fun add(photo: PendingPhoto, picture: File) {
+    /** Takes over the picture's file. A photo for an event that is waiting too brings it along, as it may be sent first. */
+    fun add(taken: PendingPhoto, picture: File) {
+        val photo = if (taken.eventId == null || taken.event != null) taken else {
+            taken.copy(event = _pending.value.firstNotNullOfOrNull { p -> p.event?.takeIf { it.id == taken.eventId } })
+        }
         if (!picture.renameTo(file(photo.id))) {
             picture.copyTo(file(photo.id), overwrite = true)
             picture.delete()
@@ -109,6 +115,11 @@ class Uploads(
                     e.status == 429 || e.status >= 500 -> return false
                     // The work was deleted in the meantime; the photo still shows the plant or the garden.
                     e.status == 404 && photo.taskId != null && "task" in e.detail -> replace(photo.copy(taskId = null))
+                    // The plant was deleted in the meantime; a new event is then about its species.
+                    e.status == 404 && photo.event?.plantId != null && "plant" in e.detail ->
+                        replace(photo.copy(plantId = null, event = photo.event.copy(plantId = null)))
+                    // So was the event.
+                    e.status == 404 && photo.eventId != null && "event" in e.detail -> replace(photo.copy(eventId = null, event = null))
                     // What was recorded about the plant was deleted in the meantime; the photo still shows the plant.
                     e.status == 404 && (photo.checkId ?: photo.occurrenceId) != null -> replace(photo.copy(checkId = null, occurrenceId = null))
                     // The plant was taken off the plan in the meantime; the photo still shows its species.

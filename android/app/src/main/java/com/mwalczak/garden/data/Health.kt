@@ -156,7 +156,7 @@ fun Snapshot.problemOf(task: Task) = health.problemName(task.problemId ?: health
 
 /** What else a photo is of, besides a plant: at most one of these. */
 @Serializable
-data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null)
+data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null, val eventId: String? = null)
 
 /** Tells a plant from others of its species by where it stands, in the same words as the web app. */
 fun Snapshot.plantName(subject: Subject): String {
@@ -233,6 +233,7 @@ fun List<ShownPhoto>.of(subject: Subject, about: About?): List<ShownPhoto> = fil
         about.occurrenceId != null -> photo.occurrenceId == about.occurrenceId
         about.checkId != null -> photo.checkId == about.checkId
         about.taskId != null -> photo.taskId == about.taskId
+        about.eventId != null -> photo.eventId == about.eventId
         else -> photo.productId == about.productId
     }
 }

@@ -162,8 +162,8 @@ class PhotoImport(
         }
     }
 
-    /** Saves the chosen photos that have a date; those left can be saved as something else. */
-    fun saveChosen(subject: Subject, taskId: String?) {
+    /** Saves the chosen photos that have a date, with the `event` when it is new; those left can be saved as something else. */
+    fun saveChosen(subject: Subject, taskId: String?, eventId: String? = null, event: GardenEvent? = null) {
         val start = _state.value ?: return
         val photos = start.photos.filter { it.chosen && it.takenOn != null }
         if (photos.isEmpty() || start.saving != null) return
@@ -172,7 +172,7 @@ class PhotoImport(
             for ((i, photo) in photos.withIndex()) {
                 val saved = runCatching {
                     val draft = Pictures.draft(context, photo.uri, photo.takenOn)
-                    save(PendingPhoto(draft.id, start.gardenId, subject.speciesId, subject.plantId, photo.takenOn!!, null, taskId = taskId), draft.file)
+                    save(PendingPhoto(draft.id, start.gardenId, subject.speciesId, subject.plantId, photo.takenOn!!, null, taskId = taskId, eventId = eventId, event = event), draft.file)
                 }.isSuccess
                 _state.update { s ->
                     s?.copy(

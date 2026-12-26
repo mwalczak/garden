@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.mwalczak.garden.data.Album
 import com.mwalczak.garden.data.Candidate
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
@@ -301,6 +302,8 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
     var taskId by rememberSaveable { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
+    // Kept for the next photos, which may be of the same event.
+    var event by remember { mutableStateOf<GardenEvent?>(null) }
     val task = snapshot.tasks.firstOrNull { it.id == taskId }
     val subject = Subject(speciesId, plantId)
     fun set(of: Subject) { speciesId = of.speciesId; plantId = of.plantId }
@@ -319,10 +322,11 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
             OutlinedButton({ linking = true }, Modifier.fillMaxWidth()) {
                 Text(task?.let { "${snapshot.name(it)}, ${(it.doneOn ?: it.dueOn).full()}" } ?: "Bez pracy z kalendarza", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (task == null) EventButton(snapshot, event, chosen.mapNotNull { it.takenOn }.minOrNull()) { event = it }
             if (undated.isNotEmpty()) {
                 DayButton(null, "Podaj datę: ${photoCount(undated.size)}", Modifier.fillMaxWidth(), pastOnly = true) { if (it != null) import.date(undated.mapTo(HashSet()) { p -> p.uri }, it) }
             }
-            Button({ import.saveChosen(subject, task?.id) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && state.reading == 0) {
+            Button({ import.saveChosen(subject, task?.id, event?.id, event?.takeIf { e -> snapshot.events.none { it.id == e.id } }?.about(subject)) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && state.reading == 0) {
                 Text(if (undated.isEmpty()) "Zapisz: ${photoCount(chosen.size)}" else "Najpierw podaj brakujące daty")
             }
         }
@@ -331,6 +335,8 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
     if (choosing) SubjectPicker(snapshot, "Co jest na zdjęciach?", { choosing = false }, recent, none = true) { set(it); choosing = false }
     if (linking) TaskPicker(snapshot, chosen.firstNotNullOfOrNull { it.takenOn } ?: LocalDate.now(), { linking = false }) {
         taskId = it?.id
+        // Photos are in one entry of the calendar at most.
+        if (it != null) event = null
         // Work on a plant is most likely what its photos show.
         if (it != null && speciesId.isEmpty()) snapshot.subject(it)?.let(::set)
         linking = false

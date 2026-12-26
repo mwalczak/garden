@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.json
@@ -99,6 +100,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     private var running by mutableIntStateOf(0)
     /** The form of plant health that is open, over any screen. */
     var form by mutableStateOf<HealthForm?>(null)
+    /** The event of the calendar that is open, over any screen. */
+    var event by mutableStateOf<GardenEvent?>(null)
     /** The photo just taken for the form of an animal, until the form takes it. */
     var taken by mutableStateOf<Draft?>(null)
     /** A change is being saved. */

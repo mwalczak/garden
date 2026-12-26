@@ -116,17 +116,21 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
                 Text("${sky.phase.name}: $REST_DAY", color = OnRestColor)
             }
         }
-        if (day != today) {
-            if (listed.todo.isEmpty()) item("nothing") { Text("Brak prac na ten dzień.", Modifier.padding(vertical = 8.dp), color = Muted) }
-            val row: @Composable LazyItemScope.(Entry) -> Unit = {
-                EntryRow(snapshot, it, (it as? Entry.Work)?.let { work -> ofTasks[work.task.id]?.size } ?: 0, true, Modifier.animateItem(), onEdit)
-            }
-            items(listed.todo, { it.key }, itemContent = row)
+        val row: @Composable LazyItemScope.(Entry) -> Unit = {
+            EntryRow(snapshot, it, (it as? Entry.Work)?.let { work -> ofTasks[work.task.id]?.size } ?: 0, true, Modifier.animateItem(), onEdit)
+        }
+        fun past() {
             if (listed.past.isNotEmpty()) {
                 item("past") { Section("Co się działo") }
                 items(listed.past, { it.key }, itemContent = row)
             }
+            item("pictures") { DayPictures(snapshot, day) }
             item("last year") { LastYear(snapshot, day, onEdit = onEdit) }
+        }
+        if (day != today) {
+            if (listed.todo.isEmpty()) item("nothing") { Text("Brak prac na ten dzień.", Modifier.padding(vertical = 8.dp), color = Muted) }
+            items(listed.todo, { it.key }, itemContent = row)
+            past()
             return@LazyColumn
         }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
@@ -134,7 +138,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
         }
         tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
         forecasts(snapshot, snapshot.health.forecasts)
-        item("last year") { LastYear(snapshot, day, onEdit = onEdit) }
+        past()
         if (earlier.isNotEmpty()) {
             item {
                 Section("O tej porze")

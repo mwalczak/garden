@@ -90,7 +90,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun snapshot(garden: String): Snapshot =
         Snapshot(
             get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
-            get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"),
+            get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
         )
 
     /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
@@ -153,13 +153,24 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     @Serializable
     data class Completed(val task: Task, val next: Task? = null)
 
+    /** Sending the same event again gives back the one already there, thanks to its `id`. */
+    suspend fun createEvent(garden: String, event: GardenEvent): GardenEvent = send(
+        "POST", "/v1/gardens/$garden/events",
+        body("id" to event.id, "name" to event.name, "day" to event.day, "notes" to event.notes, "species_id" to event.speciesId, "plant_id" to event.plantId),
+    )
+
+    suspend fun updateEvent(garden: String, id: String, change: JsonObject): GardenEvent = send("PATCH", "/v1/gardens/$garden/events/$id", change)
+
+    suspend fun deleteEvent(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/events/$id")
+
     suspend fun completeTask(garden: String, id: String, day: LocalDate): Completed =
         send("POST", "/v1/gardens/$garden/tasks/$id/complete", body("done_on" to day))
 
     suspend fun reopenTask(garden: String, id: String): Task = send("POST", "/v1/gardens/$garden/tasks/$id/reopen")
 
-    /** Sending the same photo again gives back the one already there, thanks to its `id`. */
+    /** Sending the same photo again gives back the one already there, thanks to its `id`. A new event goes first. */
     suspend fun createPhoto(photo: PendingPhoto, file: File): Photo {
+        photo.event?.let { createEvent(photo.gardenId, it) }
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("id", photo.id)
             .addFormDataPart("taken_on", photo.takenOn.toString())
@@ -174,6 +185,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             }
         }
         photo.taskId?.let { form.addFormDataPart("task_id", it) }
+        photo.eventId?.let { form.addFormDataPart("event_id", it) }
         photo.notes?.let { form.addFormDataPart("notes", it) }
         form.addPhoto(file)
         return decode(request("POST", "/v1/gardens/${photo.gardenId}/photos", form.build()))

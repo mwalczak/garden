@@ -53,7 +53,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         session = Session(this)
         api = Api(apiUrl, http, session)
         gardens = GardenStore(filesDir, api)
-        uploads = Uploads(File(filesDir, "uploads"), api::createPhoto) { waiting, photo -> gardens.photoSent(waiting.gardenId, photo) }
+        uploads = Uploads(File(filesDir, "uploads"), api::createPhoto) { waiting, photo -> gardens.photoSent(waiting.gardenId, photo, waiting.event) }
         photoImport = PhotoImport(
             this, scope,
             inGarden = { gardens.state.value.snapshot?.let { shownPhotos(it, uploads.pending.value) }.orEmpty() },

@@ -110,6 +110,24 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }, photos = s.photos.mapNotNull { if (it.taskId != id) it else it.copy(taskId = null).takeIf { p -> p.speciesId.isNotEmpty() } }) }
     }
 
+    /** Saves an event, unless the server has it: a new one may still be waiting on the phone with its photos. */
+    suspend fun createEvent(event: GardenEvent) {
+        if (_state.value.snapshot?.events.orEmpty().any { it.id == event.id }) return
+        val saved = api.createEvent(gardenId(), event)
+        edit { s -> s.copy(events = s.events.filter { it.id != saved.id } + saved) }
+    }
+
+    suspend fun updateEvent(event: GardenEvent, fields: JsonObject) {
+        createEvent(event)
+        val saved = api.updateEvent(gardenId(), event.id, fields)
+        edit { s -> s.copy(events = s.events.map { if (it.id == event.id) saved else it }) }
+    }
+
+    suspend fun deleteEvent(id: String) {
+        api.deleteEvent(gardenId(), id)
+        edit { s -> s.copy(events = s.events.filter { it.id != id }, photos = s.photos.map { if (it.eventId == id) it.copy(eventId = null) else it }) }
+    }
+
     suspend fun setMonth(month: Int, works: List<String>) = keep(api.setMonth(gardenId(), month, works))
 
     suspend fun tickWork(month: YearMonth, work: String, done: Boolean) = keep(api.tickWork(gardenId(), month, work, done))
@@ -228,13 +246,16 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(photos = s.photos.filter { it.id != id }, health = s.health.copy(photos = s.health.photos.filter { it.id != id })) }
     }
 
-    /** A photo has arrived on the server. */
-    suspend fun photoSent(garden: String, photo: Photo) =
+    /** A photo has arrived on the server, and before it the `event` it was sent with. */
+    suspend fun photoSent(garden: String, photo: Photo, event: GardenEvent?) =
         change(garden) { s ->
             when {
                 s == null -> null
                 photo.productId != null -> s.copy(health = s.health.copy(photos = s.health.photos.filter { it.id != photo.id } + photo))
-                else -> s.copy(photos = s.photos.filter { it.id != photo.id } + photo)
+                else -> s.copy(
+                    photos = s.photos.filter { it.id != photo.id } + photo,
+                    events = if (event == null || s.events.any { it.id == event.id }) s.events else s.events + event,
+                )
             }
         }
 }

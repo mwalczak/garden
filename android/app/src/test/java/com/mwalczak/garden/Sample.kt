@@ -6,6 +6,7 @@ import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.MonthWorks
 import com.mwalczak.garden.data.Occurrence
@@ -75,6 +76,8 @@ val SAMPLE = Snapshot(
         Photo("f6", "lavender-s", "l1", today.minusYears(1).minusDays(3)),
         Photo("h1", "tomato-s", "tomato", today.minusDays(12), occurrenceId = "o2"),
         Photo("h2", "tomato-s", "tomato", today.minusDays(5), occurrenceId = "o2", checkId = "c1"),
+        Photo("e1", takenOn = today.minusDays(70), notes = "Szron na trawie", eventId = "e1"),
+        Photo("e2", "apple-s", "apple", today.minusDays(70), eventId = "e1"),
         Photo("w1", takenOn = today.minusDays(39), taskId = "t4"),
         Photo("w2", takenOn = today.minusYears(1), taskId = "y1"),
     ),
@@ -102,6 +105,7 @@ val SAMPLE = Snapshot(
         ),
     ),
     months = listOf(MonthWorks(today.monthValue, listOf("Usuń z drzew zaschnięte owoce (mumie)", "Sprawdź, czy potrzebny jest pierwszy oprysk drzew owocowych", "Naostrz sekator"))),
+    events = listOf(GardenEvent("e1", "Pierwszy przymrozek", today.minusDays(70), "Minus 3 stopnie nad ranem.")),
     sightings = listOf(
         Sighting("s1", null, today.minusDays(3), today.minusDays(3), "f2"),
         Sighting("s2", "Jeż", LocalDate.of(2025, 6, 1), LocalDate.of(2025, 8, 31)),

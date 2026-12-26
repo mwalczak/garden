@@ -7,6 +7,7 @@ import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.Health
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HealthRecord
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Look
@@ -52,6 +53,9 @@ import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.strips
+import com.mwalczak.garden.data.caption
+import com.mwalczak.garden.data.daysWithPhotos
+import com.mwalczak.garden.data.picturesOf
 import com.mwalczak.garden.data.summary
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.title
@@ -150,6 +154,7 @@ class GardenTest {
                     is Entry.Repeat -> "repeat ${it.task.id}"
                     is Entry.Planting -> "planted ${it.plants.size}"
                     is Entry.Event -> it.what
+                    is Entry.Occasion -> it.event.name
                 }
             },
         )
@@ -177,6 +182,7 @@ class GardenTest {
                 is Entry.Event -> it.id
                 is Entry.Planting -> it.species.id
                 is Entry.Repeat -> "repeat"
+                is Entry.Occasion -> it.event.id
             }
         })
         assertTrue(snapshot.yearBefore(day("2029-05-04")).isEmpty())
@@ -187,6 +193,30 @@ class GardenTest {
         assertFalse(symptoms.isOf(planting))
         assertFalse(symptoms.copy(takenOn = day("2027-05-06")).isOf(event))
         assertTrue(symptoms.copy(occurrenceId = null).isOf(planting))
+    }
+
+    @Test
+    fun `events and days with photos`() {
+        val snow = GardenEvent("snow", "Pierwszy śnieg", day("2027-01-10"))
+        val snapshot = Snapshot(SAMPLE.garden, listOf(Task("t", TaskKind.Pruning, dueOn = day("2027-01-12"), doneOn = day("2027-01-20"))), emptyList(), events = listOf(snow))
+        assertEquals(listOf(Entry.Occasion(snow)), snapshot.yearBefore(day("2028-01-10")))
+        val photos = listOf(
+            Photo("of event", takenOn = day("2027-01-11"), eventId = "snow"),
+            Photo("of work", takenOn = day("2027-01-20"), taskId = "t"),
+            Photo("loose", "lavender-s", takenOn = day("2027-01-11")),
+            Photo("label", takenOn = day("2027-01-15"), productId = "soap"),
+        ).map { ShownPhoto(it) }
+        fun on(date: String) = snapshot.picturesOf(day(date), photos).map { it.photo.id }
+        // Those of an event are shown with it on its day.
+        assertEquals(emptyList<String>(), on("2027-01-10"))
+        assertEquals(listOf("of event", "loose"), on("2027-01-11"))
+        assertEquals(listOf("of work"), on("2027-01-12"))
+        assertEquals(emptyList<String>(), on("2027-01-15"))
+        assertEquals(listOf(10, 11, 12, 20), snapshot.daysWithPhotos(photos).map { it.dayOfMonth }.sorted())
+        assertEquals(listOf("Ogród", "Przycinanie", "Lawenda"), photos.take(3).map { snapshot.caption(it.photo) })
+        // A new event shows before it is sent, once.
+        val waiting = listOf("a", "b").map { PendingPhoto(it, "g1", "", null, day("2027-02-01"), null, eventId = "e", event = GardenEvent("e", "Kulig", day("2027-02-01"))) }
+        assertEquals(listOf("snow", "e"), snapshot.with(waiting).events.map { it.id })
     }
 
     @Test

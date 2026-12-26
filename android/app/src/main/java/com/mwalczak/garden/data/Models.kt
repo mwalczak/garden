@@ -197,7 +197,24 @@ data class Photo(
     val checkId: String? = null,
     val productId: String? = null,
     val taskId: String? = null,
+    val eventId: String? = null,
 )
+
+/** Something to remember on a day, with photos: those with its `eventId`. It is never something to do. */
+@Serializable
+data class GardenEvent(
+    val id: String,
+    val name: String,
+    val day: Day,
+    val notes: String? = null,
+    val speciesId: String? = null,
+    val plantId: String? = null,
+) {
+    /** What it is about; without a species, the garden in general. */
+    val subject get() = Subject(speciesId.orEmpty(), plantId)
+
+    fun about(subject: Subject) = copy(speciesId = subject.speciesId.ifEmpty { null }, plantId = subject.plantId)
+}
 
 /** Short hints on what to do in a month (1 to 12) of every year. They have no day, so they are never overdue. */
 @Serializable
@@ -217,6 +234,7 @@ data class Snapshot(
     val health: Health = Health(),
     val sightings: List<Sighting> = emptyList(),
     val months: List<MonthWorks> = emptyList(),
+    val events: List<GardenEvent> = emptyList(),
 ) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }
@@ -226,6 +244,13 @@ data class Snapshot(
     val plants: Map<String, Plant> = (garden.plants + garden.archivedPlants).associateBy { it.id }
 
     fun worksOf(month: Int): MonthWorks = months.firstOrNull { it.month == month } ?: MonthWorks(month, emptyList())
+
+    /** Also with the new events of photos that are still waiting on the phone. */
+    fun with(pending: List<PendingPhoto>): Snapshot {
+        val known = events.mapTo(HashSet()) { it.id }
+        val new = pending.filter { it.gardenId == garden.id }.mapNotNull { it.event }.filter { known.add(it.id) }
+        return if (new.isEmpty()) this else copy(events = events + new)
+    }
 
     fun area(id: String?): Area? = garden.areas.firstOrNull { it.id == id }
 }

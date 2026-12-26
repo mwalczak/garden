@@ -110,7 +110,7 @@ private fun SignedIn() {
 
     val kept = rememberSaveableStateHolder()
     val screen = nav.current
-    val snapshot = state.snapshot
+    val snapshot = remember(state.snapshot, pending) { state.snapshot?.with(pending) }
     // The depth tells apart the same screen opened twice.
     kept.SaveableStateProvider("${nav.stack.size} $screen") {
         when {
@@ -134,6 +134,7 @@ private fun SignedIn() {
         }
     }
     if (snapshot != null) ui.form?.let { key(it) { HealthSheet(snapshot, all, it) } }
+    if (snapshot != null) ui.event?.let { key(it.id) { EventSheet(snapshot, it) { ui.event = null } } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

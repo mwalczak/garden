@@ -75,6 +75,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.EVENT_ICON
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
@@ -130,7 +132,8 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 Column(Modifier.weight(1f)) {
                     Text(shown.photo.takenOn.full(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
-                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
+                    val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
+                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, event?.let { "$EVENT_ICON ${it.name}" }, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     shown.photo.notes?.let { Text(it) }
                 }
@@ -163,6 +166,7 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
     var choosing by remember { mutableStateOf(false) }
     // What a label or symptoms are of is known already.
     val free = shown.photo.run { productId == null && occurrenceId == null && checkId == null }
+    var event by remember { mutableStateOf(snapshot.events.firstOrNull { it.id == shown.photo.eventId }) }
     val moved = when {
         subject == old -> emptyArray()
         subject.plantId != null -> arrayOf("plant_id" to subject.plantId)
@@ -177,12 +181,16 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
             if (free) SubjectButton(snapshot, subject) { choosing = true }
             DayButton(day, "Kiedy zrobione", pastOnly = true) { if (it != null) day = it }
             OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka") })
+            // A photo of work is in the calendar already.
+            if (shown.photo.productId == null && shown.photo.taskId == null) EventButton(snapshot, event, day) { event = it }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 {
                     problem = null
                     ui.act(onClose, { problem = it }) {
-                        ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to notes.trim().ifEmpty { null }, *moved))
+                        val entry = event?.id.let { if (it == shown.photo.eventId) emptyArray() else arrayOf("event_id" to it) }
+                        event?.let { e -> ui.app.gardens.createEvent(if (e in snapshot.events) e else e.about(subject)) }
+                        ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to notes.trim().ifEmpty { null }, *moved, *entry))
                     }
                 },
                 Modifier.padding(bottom = 16.dp), enabled = !ui.busy,
@@ -199,8 +207,7 @@ fun SubjectButton(snapshot: Snapshot, subject: Subject?, onClick: () -> Unit) = 
         when {
             subject == null -> "Wybierz roślinę"
             subject.speciesId.isEmpty() -> "Ogród, bez wskazanej rośliny"
-            subject.plantId != null -> snapshot.plantName(subject)
-            else -> snapshot.species[subject.speciesId]?.let { "${it.emoji} ${it.name}" }.orEmpty()
+            else -> snapshot.nameOf(subject).orEmpty()
         },
     )
 }
@@ -310,9 +317,14 @@ private fun Strip(label: String, photos: List<ShownPhoto>, chosen: ShownPhoto, o
 
 private fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: species[subject.speciesId]?.name.orEmpty()
 
+/** A plant, a species, or nothing for the garden in general. */
+fun Snapshot.nameOf(subject: Subject): String? =
+    if (subject.plantId != null) plantName(subject) else species[subject.speciesId]?.let { "${it.emoji} ${it.name}" }
+
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {
     tasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
+    events.firstOrNull { it.id == about.eventId }?.let { return "$EVENT_ICON ${it.name}" }
     val product = health.product(about.productId)
     if (product != null) return "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId
@@ -329,6 +341,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
     var drafts by remember { mutableStateOf(screen.drafts.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }) }
     var notes by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(screen.subject == null) }
+    var event by remember { mutableStateOf<GardenEvent?>(null) }
     val undated = drafts.count { it.takenOn == null }
     val recent = remember(allPhotos) {
         // Ids made when photos are saved don't tell the order, so the newest days stand for "recently".
@@ -347,6 +360,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                         PendingPhoto(
                             it.id, garden, of.speciesId, of.plantId, it.takenOn!!, notes.trim().ifEmpty { null },
                             occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
+                            eventId = event?.id ?: screen.about?.eventId, event = event?.takeIf { e -> snapshot.events.none { it.id == e.id } }?.about(of),
                         ) to it.file
                     })
                     // Back to where the photo was started from, or to the plant when it was chosen here.
@@ -373,7 +387,8 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 if (undated > 0) Text("W pliku nie ma daty zrobienia zdjęcia. Podaj ją, żeby trafiło na swoje miejsce w historii.", color = Clay)
                 if (screen.about != null) Text(snapshot.nameOf(screen.about))
-                if (screen.about == null || screen.about.taskId != null) SubjectButton(snapshot, subject) { choosing = true }
+                if (screen.about == null || screen.about.taskId != null || screen.about.eventId != null) SubjectButton(snapshot, subject) { choosing = true }
+                if (screen.about == null) EventButton(snapshot, event, drafts.firstNotNullOfOrNull { it.takenOn }) { event = it }
                 OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") }, singleLine = true)
             }
         }

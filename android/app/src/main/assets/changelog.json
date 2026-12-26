@@ -179,5 +179,15 @@
       "Po odhaczeniu pracy nic już nie zasłania listy; ponowne dotknięcie kółka cofa wykonanie",
       "Strzałki zmiany miesiąca są zawsze w tym samym miejscu, a „Dzisiaj” jest po ich prawej stronie"
     ]
+  },
+  {
+    "id": 20,
+    "date": "2026-12-26",
+    "title": "Wydarzenia i zdjęcia w kalendarzu",
+    "items": [
+      "Przy dodawaniu i zmienianiu zdjęć jest „Pokaż w kalendarzu”: zdjęcia trafią do nowego albo istniejącego wydarzenia z nazwą, dniem i notatką",
+      "Wydarzenie to pamiątka, nie praca: nie odhacza się go i nigdy nie jest zaległe",
+      "Dni ze zdjęciami mają w kalendarzu zieloną ramkę, a po otwarciu dnia widać miniatury z opisami"
+    ]
   }
 ]
