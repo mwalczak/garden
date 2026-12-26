@@ -219,5 +219,14 @@
       "W zdjęciach ogrodu wybierzesz dwa zdjęcia do porównania i przesuniesz palcem granicę między nimi",
       "„Dopasuj kadr”: przesuń i powiększ jedno ze zdjęć, żeby pokryło się z drugim. Oryginał się nie zmienia. Działa też przy porównywaniu zdjęć rośliny"
     ]
+  },
+  {
+    "id": 24,
+    "date": "2026-12-26",
+    "title": "Pogoda w minionych dniach",
+    "items": [
+      "Miniony dzień w kalendarzu pokazuje temperaturę, opady, przymrozek i śnieg w miejscowości ogrodu",
+      "„Pogoda w innych latach” porównuje ten sam miesiąc, tydzień albo dzień z poprzednimi latami"
+    ]
   }
 ]

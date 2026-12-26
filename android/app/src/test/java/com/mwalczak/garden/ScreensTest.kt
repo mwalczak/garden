@@ -11,6 +11,9 @@ import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -134,6 +137,15 @@ object FakeServer : Dispatcher() {
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/events") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.events))
             "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.single().copy(name = "Przymrozek")))
+            path.endsWith("/weather") -> {
+                val from = LocalDate.parse(request.url.queryParameter("from"))
+                answer("""{"source":"Open-Meteo.com","days":[{"day":"$from","temp_min":-3.2,"temp_max":4.0,"precipitation":2.4,"snow_depth":12},{"day":"${from.plusDays(1)}","temp_min":null,"temp_max":null,"precipitation":0.0,"snow_depth":null}]}""")
+            }
+            path.endsWith("/weather/years") -> {
+                val from = LocalDate.parse(request.url.queryParameter("from"))
+                val years = List(request.url.queryParameter("years")!!.toInt()) { """{"from":"${from.minusYears(it.toLong())}","to":"${from.minusYears(it.toLong()).plusDays(if (it == 0) 9 else 30)}","temp_min":-12.3,"temp_max":9.1,"temp_mean":0.4,"precipitation":${if (it == 2) "null" else "31.5"},"frost_days":14,"snow_days":0}""" }
+                answer("""{"source":"Open-Meteo.com","periods":$years}""")
+            }
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
@@ -518,6 +530,31 @@ class ScreensTest {
         screen.onNodeWithText("Środa, 13 maja", substring = true).assertIsDisplayed().assertContentDescriptionContains("Uprawa", substring = true)
         assertEquals(0, screen.onAllNodesWithText("Uprawa").fetchSemanticsNodes().size)
         picture("calendar-may")
+    }
+
+    @Test
+    fun `the weather of a past day`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val day = LocalDate.of(2025, 12, 1)
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                var shown by remember { mutableStateOf<LocalDate?>(day) }
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))), LocalDate.of(2026, 1, 2), shown, { shown = it }) {} } }
+            }
+        }
+        await("🌡️ od −3,2 do 4 °C · 🥶 przymrozek · 🌧️ 2,4 mm · ❄️ śnieg 12 cm")
+        picture("weather")
+        tapIcon("Następny dzień")
+        // Not known is not 0.
+        await("brak danych o temperaturze · bez opadów · brak danych o śniegu")
+        tap("Pogoda w innych latach")
+        await("2021")
+        await("brak")
+        picture("weather-years", "10 lat")
+        tap("10 lat")
+        await("2016")
     }
 
     @Test

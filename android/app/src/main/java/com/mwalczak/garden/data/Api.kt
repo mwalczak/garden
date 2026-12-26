@@ -153,6 +153,11 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     @Serializable
     data class Completed(val task: Task, val next: Task? = null)
 
+    suspend fun weather(garden: String, from: LocalDate, to: LocalDate): WeatherHistory = get("/v1/gardens/$garden/weather?from=$from&to=$to")
+
+    suspend fun weatherYears(garden: String, from: LocalDate, to: LocalDate, years: Int): WeatherYears =
+        get("/v1/gardens/$garden/weather/years?from=$from&to=$to&years=$years")
+
     /** Sending the same event again gives back the one already there, thanks to its `id`. */
     suspend fun createEvent(garden: String, event: GardenEvent): GardenEvent = send(
         "POST", "/v1/gardens/$garden/events",

@@ -83,13 +83,14 @@ fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
             )
         }
         if (location == null) {
-            TextButton({ choosing = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody i zachody") }
+            TextButton({ choosing = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę") }
         } else {
             val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Times("☀️", "Słońce", sun)
                 Times("🌙", "Księżyc", moon)
             }
+            if (day < LocalDate.now()) DayWeather(garden, location, day)
         }
     }
     if (choosing) SkySheet(garden) { choosing = false }
