@@ -1,10 +1,11 @@
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Calendar, Garden, HealthEvent, NewTask, PhotoLinks, Task } from '../api'
-import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
+import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore } from '../dates'
 import { useGarden } from '../garden'
-import { DIAGNOSES, EVENT_ICONS, findPlant, kindOf, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
+import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, plantName } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
+import { LastYear, loadMemories, type Memories } from '../LastYear'
 import { MonthWorks } from '../MonthWorks'
 import { Photos, useSendPhotos } from '../Photos'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
@@ -26,13 +27,6 @@ interface Day {
   health: HealthEvent[]
 }
 
-/** A reminder of a check is named by that, whatever its kind. */
-/** E.g. "Mszyce: zabieg, Szare mydło". */
-function eventName(e: HealthEvent): string {
-  const what = e.kind === 'noticed' ? 'zauważono' : e.kind === 'treatment' ? `zabieg, ${e.treatment}` : `kontrola, ${RESULTS[e.result!].toLocaleLowerCase('pl')}`
-  return `${e.problem ?? UNKNOWN_PROBLEM}: ${what}`
-}
-
 export function CalendarPage() {
   const { garden, calls, readOnly } = useGarden()
   const { busy, run } = useAction()
@@ -46,7 +40,9 @@ export function CalendarPage() {
   /** The first day of the weeks in `calendar`: another month may still be on its way. */
   const [loaded, setLoaded] = useState('')
   const [todo, setTodo] = useState<Calendar | null>(null)
-  const [justDone, setJustDone] = useState<Task[]>([])
+  /** What was overdue until today. */
+  const [justDone, setJustDone] = useState<Pick<Calendar, 'tasks' | 'photos'>>({ tasks: [], photos: [] })
+  const [memories, setMemories] = useState<Memories | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<{ task?: Task } | null>(null)
   const days = useMemo(() => monthGrid(month), [month])
@@ -57,11 +53,13 @@ export function CalendarPage() {
       calls.calendar(now, addDays(now, AHEAD)),
       readOnly ? [] : calls.doneOn(now),
     ])
+    const late = done.filter((t) => t.due_on < now)
+    const ofLate = await Promise.all(late.map((t) => calls.photosOfTask(t.id)))
     return () => {
       setCalendar(shown)
       setLoaded(days[0]!)
       setTodo(soon)
-      setJustDone(done)
+      setJustDone({ tasks: late, photos: ofLate.flat() })
       setError(null)
     }
   }, [calls, days, now, readOnly])
@@ -74,10 +72,24 @@ export function CalendarPage() {
     }
   }, [load])
 
+  const remember = useCallback(async () => {
+    const found = readOnly ? null : await loadMemories(calls, day)
+    return () => setMemories(found)
+  }, [calls, day, readOnly])
+  // The calendar is of use without them, so a failure only leaves them out.
+  useEffect(() => {
+    let current = true
+    remember().then((show) => current && show(), () => {})
+    return () => {
+      current = false
+    }
+  }, [remember])
+
   const act = async (action: () => Promise<unknown>) =>
     run(async () => {
       await action()
       ;(await load())()
+      ;(await remember())()
     })
   const toggle = (task: Task) => act(() => (task.done_on ? calls.reopenTask(task.id) : calls.completeTask(task.id, now)))
   const submit = async (body: NewTask, photos: File[], shows: PhotoLinks) => {
@@ -88,7 +100,7 @@ export function CalendarPage() {
     })
     if (!done) return
     setForm(null)
-    show(due_on)
+    if (form?.task?.due_on !== due_on) show(due_on)
   }
   const show = (next: string) => {
     setDay(next)
@@ -107,9 +119,10 @@ export function CalendarPage() {
   const byDay = group(calendar)
   const chosen = byDay.get(day)
   // What was overdue until today stays in its place, ticked off.
-  const late = [...todo.overdue, ...justDone.filter((t) => t.due_on < now)].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.id.localeCompare(b.id))
+  const late = [...todo.overdue, ...justDone.tasks].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.id.localeCompare(b.id))
   const work = [...late, ...todo.tasks]
-  const photosOf = (task: Task) => (days.includes(task.due_on) ? calendar : todo).photos.filter((p) => p.task_id === task.id)
+  const photos = [...new Map([calendar, todo, justDone, memories].flatMap((from) => from?.photos ?? []).map((p) => [p.id, p])).values()]
+  const photosOf = (task: Task) => photos.filter((p) => p.task_id === task.id)
   const row = (task: Task) => (
     <TaskRow key={task.id} task={task} photos={photosOf(task).length} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
   )
@@ -178,6 +191,7 @@ export function CalendarPage() {
               })}
             </ul>
           )}
+          {memories?.day === yearBefore(day) && <LastYear key={day} memories={memories} onOpen={(task) => setForm({ task })} />}
         </section>
         <section>
           <h2>Do zrobienia</h2>
@@ -242,18 +256,6 @@ function group(calendar: Calendar): Map<string, Day> {
   const open = new Map([...calendar.overdue, ...calendar.tasks].map((t) => [t.id, t]))
   for (const u of calendar.upcoming) at(u.date).upcoming.push(open.get(u.task_id)!)
   return days
-}
-
-/** What a task concerns, e.g. "🪻 Lawenda, wszystkie". */
-function about(task: Task, garden: Garden): string {
-  const name = (id: string | undefined) => {
-    const species = garden.species.find((s) => s.id === id)
-    return species ? `${species.emoji} ${species.name}` : ''
-  }
-  if (task.plant_id) return name(findPlant(garden, task.plant_id)?.species_id)
-  if (task.species_id) return `${name(task.species_id)}, wszystkie`
-  if (task.area_id) return garden.areas.find((a) => a.id === task.area_id)?.name ?? ''
-  return 'Cały ogród'
 }
 
 /** What the sky and tradition say about the chosen day. */

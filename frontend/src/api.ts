@@ -67,8 +67,7 @@ export interface NewTask {
 }
 export interface Task extends NewTask { id: string }
 export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }
-/** What to do in a month (1 to 12) of every year. */
-/** `done`: those ticked off, each in its year. */
+/** What to do in a month (1 to 12) of every year. `done`: those ticked off, each in its year. */
 export interface MonthWorks { month: number; works: string[]; done: { year: number; work: string }[] }
 export interface Calendar {
   plantings: { date: string; species_id: string; plant_ids: string[] }[]
@@ -415,6 +414,8 @@ export const api = {
       picture: async (id: string, size: 'small' | 'full') =>
         (await request('GET', `${base}/photos/${id}/image?size=${size}`)).blob(),
       photos: () => call<Photo[]>('GET', `${base}/photos?all=true`),
+      photosTaken: (day: string) => call<Photo[]>('GET', `${base}/photos?all=true&from=${day}&to=${day}`),
+      photosOfTask: (id: string) => call<Photo[]>('GET', `${base}/photos?task_id=${id}`),
       updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
       deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),
     }

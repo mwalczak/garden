@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addDays, addMonths, monthGrid, relativeDay } from './dates'
+import { addDays, addMonths, monthGrid, relativeDay, yearBefore } from './dates'
 import { plantCount } from './labels'
 import { paintCells, rectangle, snap, strips } from './plan'
 import { MAIN_PHASES, moonTimes, skyOf, sunTimes } from './sky'
@@ -15,6 +15,7 @@ test('dates cross months, years and daylight saving changes', () => {
   expect(addDays('2026-03-28', 2)).toBe('2026-03-30')
   expect(addDays('2026-01-01', -1)).toBe('2025-12-31')
   expect(addMonths('2026-12', 1)).toBe('2027-01')
+  expect(['2027-01-01', '2028-02-29'].map(yearBefore)).toEqual(['2026-01-01', '2027-02-28'])
   expect(relativeDay('2026-05-02', '2026-05-01')).toBe('jutro')
 })
 

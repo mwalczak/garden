@@ -28,6 +28,8 @@ to scale and keep track of what was planted and what needs doing.
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats. A task that is done stays
   on the day it was due, crossed out.
+- **A year ago**: under the work of a chosen day is what was done, noticed and planted on the same day of the year before,
+  with photos. Work counts on the day it was really done. The public link doesn't show it.
 - **Month's works**: short hints for a month of every year, shown under its name in the calendar. They have no day, so they
   make no tasks and are never overdue. They are ticked off each year anew. The public link doesn't show them.
 - **Sky**: the calendar shows the four main moon phases on their days, the kind of plants its quarter traditionally favours (leaf, fruit,

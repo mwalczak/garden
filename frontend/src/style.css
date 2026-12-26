@@ -185,6 +185,12 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .entry-icon { width: 1.15rem; text-align: center; }
 .entry.late small:not(.note) { color: var(--clay); }
 .entry.later { color: var(--muted); }
+.memories { margin-top: 1rem; }
+.memories h3 { font: 600 1.1rem var(--display); }
+.memories > button { padding: 0; color: var(--green); text-decoration: underline; }
+.memories .memory > * { display: flex; gap: 0.7rem; align-items: center; justify-content: flex-start; width: 100%; padding: 0.4rem 0; font: inherit; color: inherit; text-align: left; text-decoration: none; }
+.memory img, .memory .mark { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 8px; object-fit: cover; background: var(--card); font-size: 1.3rem; }
+.memory small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 .chip.health { background: #f0dcc4; color: #5e3a12; }
 .health { gap: 1.75rem; }

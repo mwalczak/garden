@@ -15,6 +15,12 @@ export function addDays(day: string, days: number): string {
   return toDay(date)
 }
 
+/** The same day of the year before; for 29 February, the last one of that month. */
+export function yearBefore(day: string): string {
+  const before = `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`
+  return day.endsWith('-02-29') ? `${before.slice(0, 8)}28` : before
+}
+
 export const monthOf = (day: string) => day.slice(0, 7)
 
 export function addMonths(month: string, months: number): string {

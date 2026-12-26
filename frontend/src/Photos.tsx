@@ -148,7 +148,7 @@ function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
   )
 }
 
-function SmallPicture({ id }: { id: string }) {
+export function SmallPicture({ id }: { id: string }) {
   const url = usePicture(id, 'small')
   return url && <img src={url} alt="" />
 }

@@ -112,3 +112,21 @@ export function steps(o: Occurrence): Step[] {
   const checks = o.checks.map((check): Step => ({ kind: 'check', date: check.checked_on, check }))
   return [...treatments, ...checks].sort((a, b) => a.date.localeCompare(b.date))
 }
+
+/** E.g. "Mszyce: zabieg, Szare mydło". */
+export function eventName(e: HealthEvent): string {
+  const what = e.kind === 'noticed' ? 'zauważono' : e.kind === 'treatment' ? `zabieg, ${e.treatment}` : `kontrola, ${RESULTS[e.result!].toLocaleLowerCase('pl')}`
+  return `${e.problem ?? UNKNOWN_PROBLEM}: ${what}`
+}
+
+/** What a task concerns, e.g. "🪻 Lawenda, wszystkie". */
+export function about(task: Task, garden: Garden): string {
+  const name = (id: string | undefined) => {
+    const species = garden.species.find((s) => s.id === id)
+    return species ? `${species.emoji} ${species.name}` : ''
+  }
+  if (task.plant_id) return name(findPlant(garden, task.plant_id)?.species_id)
+  if (task.species_id) return `${name(task.species_id)}, wszystkie`
+  if (task.area_id) return garden.areas.find((a) => a.id === task.area_id)?.name ?? ''
+  return 'Cały ogród'
+}
