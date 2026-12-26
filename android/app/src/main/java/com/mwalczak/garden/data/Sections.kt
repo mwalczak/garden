@@ -55,6 +55,22 @@ fun List<GardenSection>.marked(id: String, areaId: String, cells: Set<CellPositi
     section.copy(places = if (kept.isEmpty()) others else others + GardenSection.Place(areaId, kept))
 }
 
+/** The groups of cells that touch by a side, each to be numbered on the plan. */
+fun pieces(cells: Collection<CellPosition>): List<List<CellPosition>> {
+    val left = cells.toCollection(LinkedHashSet())
+    return buildList {
+        while (left.isNotEmpty()) {
+            val piece = mutableListOf(left.first().also(left::remove))
+            var i = 0
+            while (i < piece.size) {
+                val (row, col) = piece[i++]
+                piece += listOf(CellPosition(row - 1, col), CellPosition(row + 1, col), CellPosition(row, col - 1), CellPosition(row, col + 1)).filter(left::remove)
+            }
+            add(piece)
+        }
+    }
+}
+
 /** The sides of cells with nothing of the same section behind them, from corner to corner in metres. */
 fun border(cells: Collection<CellPosition>): List<Pair<Pair<Int, Int>, Pair<Int, Int>>> {
     val inside = cells.toHashSet()

@@ -371,7 +371,12 @@ dialog::backdrop { background: #1a2a1c88; }
 .plan .section path { fill-opacity: 0.16; }
 .plan .section.selected path { fill-opacity: 0.32; }
 .plan .section .border { fill: none; stroke-width: 2.5; }
-.plan .section-name { text-anchor: start; font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #fffdf6; stroke-width: 3; }
+.plan .section-number { pointer-events: none; }
+.plan .section-number text { text-anchor: middle; font-size: 11px; font-weight: 700; fill: #fff; }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.legend button { display: flex; align-items: center; gap: 0.6rem; text-align: left; padding: 0.3rem 0.5rem; border: 0; background: none; font-weight: 400; overflow-wrap: anywhere; }
+.legend button:hover, .legend button[aria-pressed='true'] { background: var(--green-soft); }
+.legend i { flex: none; min-width: 1.4rem; line-height: 1.4rem; padding: 0 0.35rem; border-radius: 0.7rem; color: #fff; font-style: normal; font-size: 0.8rem; font-weight: 700; text-align: center; }
 .plan.tool-section { cursor: crosshair; touch-action: none; }
 .plan.tool-section .plant { pointer-events: none; opacity: 0.45; }
 .marking { display: grid; gap: 0.6rem; padding: 0.8rem; border-radius: 12px; background: var(--green-soft); position: sticky; top: 0; z-index: 1; }

@@ -869,6 +869,10 @@ class ScreensTest {
         tapIcon("Strefy")
         await("Pokaż strefy na planie")
         picture("sections", "Strefy ogrodu")
+        tapLast("Strefa 2")
+        await("2 rośliny · 1 zdjęcie")
+        tapIcon("Strefy")
+        await("Pokaż strefy na planie")
         tap("Nowa strefa")
         await("Dalej")
         // The lowest free number.
@@ -898,8 +902,10 @@ class ScreensTest {
         assertEquals("3. Taras: ${sent["cells"]!!.jsonArray.size} m²", marked)
         assertTrue(sent["cells"]!!.jsonArray.size in 3..8)
 
-        tapIcon("Strefy")
-        await("Pokaż strefy na planie")
+        tapIcon("Zamknij")
+        // The names are under the plan.
+        await("Warzywnik")
+        picture("sections-legend")
         tap("Strefa 2")
         await("2 rośliny · 1 zdjęcie")
         picture("section")
@@ -930,10 +936,20 @@ class ScreensTest {
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h640dp-420dpi")
+    fun `the gallery is one touch away on a narrow screen`() {
+        await("Podlewanie")
+        screen.onNodeWithContentDescription("Zmień ogród", useUnmergedTree = true).assertIsDisplayed()
+        screen.onNodeWithContentDescription("Menu").assertIsDisplayed()
+        picture("top-bar-narrow")
+        tap("Galeria")
+        await("Zdjęcia ogrodu")
+    }
+
+    @Test
     fun `a plant from the plan suggests the section of a photo`() {
         await("Podlewanie")
-        tapIcon("Menu")
-        tap("Zdjęcia ogrodu")
+        tap("Galeria")
         await("Importuj zdjęcia z telefonu")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ogród, bez roślin"))
         tap("Ogród, bez roślin")
@@ -1122,8 +1138,7 @@ class ScreensTest {
     @Test
     fun `all photos by month`() {
         await("Podlewanie")
-        tapIcon("Menu")
-        tap("Zdjęcia ogrodu")
+        tap("Galeria")
         await("Importuj zdjęcia z telefonu")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lawenda"))
         picture("photos")
@@ -1137,8 +1152,7 @@ class ScreensTest {
     @Test
     fun `two photos of the garden are compared and matched`() {
         await("Podlewanie")
-        tapIcon("Menu")
-        tap("Zdjęcia ogrodu")
+        tap("Galeria")
         await("Porównaj dwa zdjęcia")
         tap("Porównaj dwa zdjęcia")
         await("Wybrane: 0 z 2")
@@ -1169,8 +1183,7 @@ class ScreensTest {
     @Test
     fun `from photos to their month in the calendar and back`() {
         await("Podlewanie")
-        tapIcon("Menu")
-        tap("Zdjęcia ogrodu")
+        tap("Galeria")
         await("Importuj zdjęcia z telefonu")
         val oldest = SAMPLE.photos.first { it.id == "f1" }.takenOn
         val month = YearMonth.from(oldest)

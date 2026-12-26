@@ -10,7 +10,7 @@ import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
 import { paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
 import { useSendPhotos } from '../Photos'
-import { SectionDetails, SectionPalette } from '../Sections'
+import { SectionDetails, SectionPalette, SectionsLegend } from '../Sections'
 import { markCells, sectionName, sectionOf } from '../sections'
 import { SpeciesForm } from '../SpeciesForm'
 import { TaskForm } from '../TaskForm'
@@ -202,6 +202,13 @@ export function PlanPage() {
             />
           )}
         </div>
+        <SectionsLegend sections={shownSections} areaId={area.id} selected={tool.type === 'section' ? tool.section : selectedSection} onPick={(id) => {
+          if (tool.type === 'section') return setTool({ type: 'section', section: id })
+          setTool({ type: 'select' })
+          setSelected(null)
+          setSelectedBed(null)
+          setSelectedSection(id)
+        }} />
         <p className="hint">{readOnly ? 'Kliknij roślinę, żeby zobaczyć szczegóły.' : hint(tool, plants.length)}</p>
       </section>
 

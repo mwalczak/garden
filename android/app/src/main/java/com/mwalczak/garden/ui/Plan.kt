@@ -306,6 +306,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             }
             bed != null -> BedPanel(snapshot, bed, section, { selectedBed = null; selectedSection = null }, { selectedBed = null }) { place(bed) }
             section != null -> SectionPanel(snapshot, section, all, { selectedSection = null }, { naming = section }) { mark(section) }
+            pointed == null -> SectionsLegend(sections, area.id) { show(it); current.fit() }
             else -> pointed?.let { subject ->
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {

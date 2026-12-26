@@ -46,5 +46,23 @@ export function outline(cells: CellPosition[], scale: number): string {
   }).join('')
 }
 
-/** The leftmost cell of the highest row, where the name is written. */
+/** The groups of cells that touch by a side, each to be numbered on the plan. */
+export function pieces(cells: CellPosition[]): CellPosition[][] {
+  const left = new Map(cells.map((c) => [key(c), c]))
+  const groups: CellPosition[][] = []
+  for (const cell of cells) {
+    if (!left.delete(key(cell))) continue
+    const piece = [cell]
+    // Grows as it goes.
+    for (const { row, col } of piece) {
+      for (const next of [{ row: row - 1, col }, { row: row + 1, col }, { row, col: col - 1 }, { row, col: col + 1 }]) {
+        if (left.delete(key(next))) piece.push(next)
+      }
+    }
+    groups.push(piece)
+  }
+  return groups
+}
+
+/** The leftmost cell of the highest row, where the number is written. */
 export const firstCell = (cells: CellPosition[]) => cells.reduce<CellPosition | null>((a, c) => (!a || c.row < a.row || (c.row === a.row && c.col < a.col) ? c : a), null)

@@ -2,7 +2,7 @@ import { type MouseEvent, type PointerEvent, useMemo, useRef, useState } from 'r
 import type { Area, Bed, CellPosition, Plant, Rect, Section, Species, Zone } from './api'
 import { PLANT_KINDS, ZONES } from './labels'
 import { rectangle, rectBetween, snap, strips } from './plan'
-import { cellsOn, firstCell, outline, sectionAt, sectionColor, sectionName } from './sections'
+import { cellsOn, firstCell, outline, pieces, sectionAt, sectionColor, sectionName } from './sections'
 
 /** Room for the ruler, in pixels. */
 const MARGIN = 22
@@ -51,7 +51,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   const zoneStrips = useMemo(() => strips(area.zones), [area.zones])
   const marked = useMemo(
     () => sections.map((s) => ({ section: s, color: sectionColor(s), cells: cellsOn(s, area.id) })).filter((s) => s.cells.length > 0)
-      .map((s) => ({ ...s, border: outline(s.cells, scale), first: firstCell(s.cells)! })),
+      .map((s) => ({ ...s, border: outline(s.cells, scale), starts: pieces(s.cells).map((p) => firstCell(p)!) })),
     [sections, area.id, scale],
   )
   // Small plants on top, so a tree never hides what grows under it.
@@ -225,9 +225,17 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
           )
         })}
         {beds.map((b) => b.place && <text key={b.id} className="bed-name" x={(b.place.x + b.place.width / 2) * scale} y={b.place.y * scale - 3}>{b.name}</text>)}
-        {marked.map(({ section, color, first }) => (
-          <text key={section.id} className="section-name" fill={color} x={first.col * scale + 4} y={first.row * scale + 13}>{sectionName(section)}</text>
-        ))}
+        {/* Only numbers, so that nothing hides the plants; the names are under the plan. */}
+        {marked.map(({ section, color, starts }) => starts.map((c) => {
+          const width = Math.max(17, `${section.number}`.length * 7 + 8)
+          return (
+            <g key={`${section.id}-${c.row}-${c.col}`} className="section-number" transform={`translate(${c.col * scale + 2} ${c.row * scale + 2})`}>
+              <title>{sectionName(section)}</title>
+              <rect width={width} height="17" rx="8.5" fill={color} />
+              <text x={width / 2} y="12.5">{section.number}</text>
+            </g>
+          )
+        }))}
         {tool.type === 'plant' && ghost && (
           <g className="ghost" transform={`translate(${ghost.x * scale} ${ghost.y * scale})`}>
             <PlantMark species={tool.species} size={tool.spread * scale} />

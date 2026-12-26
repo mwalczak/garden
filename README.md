@@ -20,7 +20,7 @@ to scale and keep track of what was planted and what needs doing.
   (grass, foil, flowerbed, water…).
 - **Section**: a numbered part of the garden with an optional name, such as "1. Warzywnik": any square metres of its areas,
   each in one section at most, whatever covers them. A plant is in the section its centre is on, so nothing has to be kept in
-  step when it is moved. The public link doesn't show sections.
+  step when it is moved. The plan shows only their numbers, with the names listed under it. The public link doesn't show sections.
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.
 - **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres.
 - **Archive**: a plant no longer in the garden can be archived instead of deleted. It leaves the plan, and keeps its photos,
@@ -131,7 +131,7 @@ stored in the file. They are saved on the phone first and sent when there is a c
 *Importuj zdjęcia z telefonu* in the menu brings many at once, picked one by one (which needs no permission) or as a whole
 album. They are looked through first, and saved in groups, each of one plant, of work in the calendar or of the garden in
 general. A photo that looks like one of the garden's from the same day is marked as a possible duplicate and left out unless
-chosen (`data/Import.kt`; the pictures are compared on the phone). *Zdjęcia ogrodu* shows all photos by year and month, and a
+chosen (`data/Import.kt`; the pictures are compared on the phone). *Galeria* at the top of the screen shows all photos by year and month, and a
 month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`). They can be
 narrowed to a section, and many put in one at once.
 

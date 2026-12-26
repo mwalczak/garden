@@ -278,5 +278,15 @@
       "W formularzu zdjęcia wybierzesz strefę; gdy wskażesz konkretną roślinę z planu, aplikacja sama ją podpowie",
       "W „Zdjęciach ogrodu” pokażesz zdjęcia jednej strefy i przypiszesz do niej wiele wcześniejszych naraz"
     ]
+  },
+  {
+    "id": 30,
+    "date": "2026-12-26",
+    "title": "Galeria pod ręką i czytelniejszy plan",
+    "items": [
+      "Zdjęcia ogrodu otworzysz jednym dotknięciem: przycisk „Galeria” jest teraz na górnym pasku, obok menu",
+      "Na planie strefy mają same numery, więc nazwy nie zasłaniają roślin; pełne nazwy są na liście pod planem",
+      "Dotknij nazwy strefy na tej liście, żeby zobaczyć jej rośliny i zdjęcia"
+    ]
   }
 ]

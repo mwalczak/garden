@@ -60,6 +60,7 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.periodName
+import com.mwalczak.garden.data.pieces
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.problemOf
@@ -481,6 +482,7 @@ class GardenTest {
         assertEquals(emptyList<GardenSection.Place>(), moved.marked("b", "front", emptySet())[1].places)
         assertEquals(listOf("front", "back"), sections.marked("a", "back", cells(0 to 0).toSet())[0].places.map { it.areaId })
         assertEquals(6, border(cells(0 to 0, 0 to 1)).size)
+        assertEquals(listOf(3, 1, 1), pieces(cells(0 to 0, 3 to 3, 1 to 1, 0 to 1, 4 to 4)).map { it.size })
 
         // Two of a species in different sections, and one in none.
         val plants = listOf("in-a" to 0.5, "in-b" to 3.5, "out" to 8.0).map { (id, at) -> Plant(id, "front", "lavender-s", at, at, 1.0) }

@@ -27,6 +27,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -166,7 +168,11 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                             Icon(Icons.Rounded.ArrowDropDown, "Zmień ogród", tint = Ink)
                         }
                     },
-                    actions = { MainMenu() },
+                    actions = {
+                        // The garden's name gives way to it on a narrow screen.
+                        FilledTonalButton({ nav.open(Screen.Photos()) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Galeria", maxLines = 1) }
+                        MainMenu()
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper),
                 )
                 UpdateBanner()
@@ -276,7 +282,6 @@ private fun MainMenu() {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             fun item(action: () -> Unit) = { open = false; action() }
-            DropdownMenuItem({ Text("Zdjęcia ogrodu") }, item { ui.nav.open(Screen.Photos()) })
             DropdownMenuItem({ Text("Importuj zdjęcia z telefonu") }, item { ui.nav.open(Screen.Import(null)) })
             DropdownMenuItem({ Text("Sezony") }, item { ui.nav.open(Screen.Seasons()) })
             DropdownMenuItem({ Text("Mieszkańcy i goście") }, item { ui.nav.open(Screen.Sightings) })

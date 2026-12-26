@@ -21,6 +21,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -44,6 +45,7 @@ import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.border
+import com.mwalczak.garden.data.pieces
 import com.mwalczak.garden.data.strips
 import kotlin.math.hypot
 import kotlin.math.max
@@ -118,6 +120,8 @@ fun plantAt(plants: List<Plant>, x: Double, y: Double, slop: Double): Plant? {
         ?: plants.filter { distance(it) <= it.spread / 2 + slop }.minByOrNull { distance(it) - it.spread / 2 }
 }
 
+private data class Marked(val section: GardenSection, val cells: List<CellPosition>, val sides: List<Pair<Pair<Int, Int>, Pair<Int, Int>>>, val pieces: List<List<CellPosition>>)
+
 /** An area seen from above. One finger moves it, two zoom, a tap picks a plant. */
 @Composable
 fun PlanCanvas(
@@ -139,12 +143,12 @@ fun PlanCanvas(
 ) {
     val area = camera.view.area
     val ground = remember(area) { strips(area.zones) }
-    val marked = remember(sections, area.id) { sections.map { it to it.cellsOn(area.id) }.filter { it.second.isNotEmpty() }.map { (s, cells) -> Triple(s, cells, border(cells)) } }
+    val marked = remember(sections, area.id) { sections.map { it to it.cellsOn(area.id) }.filter { it.second.isNotEmpty() }.map { (s, cells) -> Marked(s, cells, border(cells), pieces(cells)) } }
     val mark by rememberUpdatedState(onMark)
     // Small plants on top, so a tree never hides what grows under it.
     val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
-    val names = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; strokeJoin = Paint.Join.ROUND } }
+    val numbers = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = 0xFFFFFFFF.toInt() } }
     Canvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
@@ -222,17 +226,16 @@ fun PlanCanvas(
             paint.alpha = 255
             drawContext.canvas.nativeCanvas.drawText(bed.name, (a.x + b.x) / 2, min(a.y, b.y) - 3.dp.toPx(), paint)
         }
-        for ((section, cells, _) in marked) {
+        // Only numbers, so that nothing hides the plants; the names are under the plan.
+        for ((section, _, _, pieces) in marked) for (piece in pieces) {
             // In the highest row on the screen, from its left end.
-            val at = cells.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }.minWith(compareBy({ it.second }, { it.first }))
-            names.textSize = 12.sp.toPx()
-            val (left, top) = camera.offset.x + (at.first - 0.5).toFloat() * scale + 4.dp.toPx() to camera.offset.y + (at.second - 0.5).toFloat() * scale + 14.dp.toPx()
-            for ((style, color) in listOf(Paint.Style.STROKE to 0xFFFFFDF6, Paint.Style.FILL to section.color)) {
-                names.style = style
-                names.strokeWidth = 3.dp.toPx()
-                names.color = color.toInt()
-                drawContext.canvas.nativeCanvas.drawText(section.title, left, top, names)
-            }
+            val at = piece.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }.minWith(compareBy({ it.second }, { it.first }))
+            val corner = Offset(camera.offset.x + (at.first - 0.5).toFloat() * scale, camera.offset.y + (at.second - 0.5).toFloat() * scale) + Offset(2.dp.toPx(), 2.dp.toPx())
+            numbers.textSize = 11.sp.toPx()
+            val height = numbers.textSize * 1.5f
+            val size = Size(max(height, numbers.measureText("${section.number}") + height / 2), height)
+            drawRoundRect(Color(section.color), corner, size, CornerRadius(height / 2))
+            drawContext.canvas.nativeCanvas.drawText("${section.number}", corner.x + size.width / 2, corner.y + height / 2 - (numbers.ascent() + numbers.descent()) / 2, numbers)
         }
     }
 }

@@ -5,7 +5,7 @@ import { useGarden } from './garden'
 import { speciesName } from './health'
 import { plantCount } from './labels'
 import { Photos } from './Photos'
-import { sectionColor, sectionName, sectionOf } from './sections'
+import { cellsOn, sectionColor, sectionName, sectionOf } from './sections'
 import { ConfirmButton, Dialog, Field, useAction } from './ui'
 
 /** Photos shown next to the plan; the gallery has the rest. */
@@ -117,6 +117,19 @@ function bySpecies(plants: Plant[]): Plant[][] {
   const groups = new Map<string, Plant[]>()
   for (const p of plants) groups.set(p.species_id, [...(groups.get(p.species_id) ?? []), p])
   return [...groups.values()].sort((a, b) => b.length - a.length)
+}
+
+/** The names of the sections whose numbers are on the plan above. */
+export function SectionsLegend({ sections, areaId, selected, onPick }: { sections: Section[]; areaId: string; selected: string | null; onPick: (id: string) => void }) {
+  const shown = sections.filter((s) => cellsOn(s, areaId).length > 0)
+  if (shown.length === 0) return null
+  return (
+    <ul className="legend" aria-label="Strefy na planie">
+      {shown.map((s) => (
+        <li key={s.id}><button aria-pressed={s.id === selected} onClick={() => onPick(s.id)}><i style={{ background: sectionColor(s) }}>{s.number}</i> {s.name ?? sectionName(s)}</button></li>
+      ))}
+    </ul>
+  )
 }
 
 /** Where a photo was taken; nothing to choose in a garden without sections. */

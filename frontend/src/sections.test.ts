@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Garden, Section } from './api'
-import { cellsOn, firstCell, markCells, outline, sectionAt, sectionName, suggestedSection } from './sections'
+import { cellsOn, firstCell, markCells, outline, pieces, sectionAt, sectionName, suggestedSection } from './sections'
 
 const cell = (row: number, col: number) => ({ row, col })
 const section = (id: string, number: number, cells: [number, number][]): Section => ({ id, number, name: null, places: [{ area_id: 'front', cells: cells.map(([r, c]) => cell(r, c)) }] })
@@ -23,6 +23,10 @@ test('a square metre moves from one section to another, or out of any', () => {
 test('the border goes only around', () => {
   expect(outline([cell(0, 0), cell(0, 1)], 10).split('M').length - 1).toBe(6)
   expect(firstCell([cell(2, 0), cell(1, 5), cell(1, 3)])).toEqual(cell(1, 3))
+})
+
+test('each separate part is numbered', () => {
+  expect(pieces([cell(0, 0), cell(3, 3), cell(1, 1), cell(0, 1), cell(4, 4)]).map((p) => p.length)).toEqual([3, 1, 1])
 })
 
 test('a chosen plant suggests its section, and never undoes what the user picked', () => {
