@@ -33,6 +33,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,6 +57,8 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.SpeciesRow
 import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.archiveRows
+import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
 import com.mwalczak.garden.data.relative
@@ -68,11 +73,75 @@ fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = 
     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Card, unfocusedContainerColor = Card, unfocusedBorderColor = Line),
 )
 
-/** Everything that grows in the garden, with its latest photo. */
+/** Everything that grows in the garden, with its latest photo, and the archive of what no longer does. */
 @Composable
 fun PlantsTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
-    val ui = LocalUi.current
+    var archive by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    Column {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            for ((i, label) in listOf("Moje rośliny", "Archiwum roślin").withIndex()) {
+                SegmentedButton(
+                    archive == (i == 1), { archive = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
+                    colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
+                ) { Text(label, maxLines = 1) }
+            }
+        }
+        if (archive) Archive(snapshot, photos, search) { search = it } else Growing(snapshot, photos, search) { search = it }
+    }
+}
+
+@Composable
+private fun Archive(snapshot: Snapshot, photos: List<ShownPhoto>, search: String, onSearch: (String) -> Unit) {
+    val ui = LocalUi.current
+    val rows = remember(snapshot, photos, search) { archiveRows(snapshot, photos, search) }
+    LazyColumn(
+        Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (rows.isNotEmpty() || search.isNotEmpty()) item { SearchField(search, onSearch) }
+        if (rows.isEmpty()) {
+            item {
+                Empty(
+                    if (search.isNotEmpty()) "Nie ma takiej rośliny w archiwum."
+                    else "Archiwum jest puste. Roślinę, której już nie masz, przeniesiesz tu z jej menu, razem ze zdjęciami i całą historią.",
+                )
+            }
+        }
+        for (row in rows) {
+            row.species.archivedAt?.let { since ->
+                item(row.species.id) {
+                    ArchiveItem(row.species, "cały gatunek", "W archiwum od ${since.full()}", row.photos.lastOrNull()) {
+                        ui.nav.open(Screen.Page(Subject(row.species.id)))
+                    }
+                }
+            }
+            items(row.plants, { it.id }) { plant ->
+                val life = listOfNotNull(plant.plantedOn?.let { "Posadzona ${it.full()}" }, plant.archivedAt?.let { "w archiwum od ${it.full()}" })
+                ArchiveItem(
+                    row.species, snapshot.area(plant.areaId)?.name.orEmpty(), life.joinToString(", "),
+                    row.photos.lastOrNull { it.photo.plantId == plant.id },
+                ) { ui.nav.open(Screen.Page(Subject(row.species.id, plant.id))) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArchiveItem(species: Species, what: String, since: String, latest: ShownPhoto?, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    SpeciesMark(species, latest, 60.dp)
+    Column(Modifier.weight(1f)) {
+        Text((if (latest != null) "${species.emoji} " else "") + species.name + ", " + what, style = MaterialTheme.typography.titleMedium)
+        Text(since, color = Muted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String, onSearch: (String) -> Unit) {
+    val ui = LocalUi.current
     var area by rememberSaveable { mutableStateOf<String?>(null) }
     val rows = remember(snapshot, photos, area, search) { speciesRows(snapshot, photos, area, search) }
     val (growing, unused) = rows.partition { it.plants.isNotEmpty() || it.photos.isNotEmpty() }
@@ -80,7 +149,7 @@ fun PlantsTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
         Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        item { SearchField(search, { search = it }) }
+        item { SearchField(search, onSearch) }
         if (snapshot.garden.areas.size > 1) {
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -140,6 +209,7 @@ fun SubjectPicker(
                 SearchField(search, { search = it })
                 if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text("Ogród, bez wskazywania rośliny") }
                 LazyColumn(Modifier.weight(1f).imePadding()) {
+                    val recent = recent.filter { snapshot.species[it.speciesId]?.archivedAt == null && snapshot.plants[it.plantId]?.archivedAt == null }
                     if (search.isBlank() && recent.isNotEmpty()) {
                         item { Text("Ostatnio", color = Muted, style = MaterialTheme.typography.labelLarge) }
                         items(recent, { "recent ${it.speciesId} ${it.plantId}" }) { subject ->

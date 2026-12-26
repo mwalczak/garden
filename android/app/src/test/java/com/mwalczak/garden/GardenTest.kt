@@ -23,6 +23,7 @@ import com.mwalczak.garden.data.When
 import com.mwalczak.garden.data.Zone
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.agenda
+import com.mwalczak.garden.data.archiveRows
 import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.byYear
 import com.mwalczak.garden.data.concerns
@@ -48,6 +49,7 @@ import com.mwalczak.garden.data.strips
 import com.mwalczak.garden.data.summary
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.title
+import com.mwalczak.garden.data.workOn
 import com.mwalczak.garden.data.yearsAgo
 import com.mwalczak.garden.ui.plantAt
 import com.mwalczak.garden.update.Release
@@ -232,6 +234,22 @@ class GardenTest {
         assertEquals("apple", rows.getValue("Jabłoń").subject.plantId)
         assertNull(rows.getValue("Lawenda").subject.plantId)
         assertNull(rows.getValue("Bazylia").subject.plantId)
+    }
+
+    @Test
+    fun `an archived plant keeps the work done while it grew`() {
+        val saved = """{"id":"p","area_id":"front","species_id":"apple-s","x":1,"y":1,"spread":1,"planted_on":"2024-04-01","archived_at":"2026-05-10T12:30:00.123456Z"}"""
+        val plant = json.decodeFromString<Plant>(saved)
+        assertEquals(day("2026-05-10"), plant.archivedAt)
+        fun work(id: String, done: String?, about: String? = null) = Task(id, TaskKind.Pruning, speciesId = "apple-s".takeIf { about == null }, plantId = about, dueOn = day("2026-05-01"), doneOn = done?.let(::day))
+        val garden = SAMPLE.copy(
+            garden = SAMPLE.garden.copy(archivedPlants = listOf(plant)),
+            tasks = listOf(work("before", "2024-03-01"), work("shared", "2025-03-01"), work("own", "2026-05-11", "p"), work("after", "2026-06-01"), work("open", null)),
+        )
+        assertEquals(listOf("shared", "own"), garden.workOn(Subject("apple-s", "p")).map { it.id })
+        assertEquals("🍎 Jabłoń, w archiwum", garden.plantName(Subject("apple-s", "p")))
+        assertEquals(listOf("Róża"), archiveRows(SAMPLE, emptyList(), "roz").map { it.species.name })
+        assertFalse(speciesRows(SAMPLE, emptyList(), null, "").any { it.species.name == "Róża" })
     }
 
     @Test

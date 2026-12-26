@@ -38,7 +38,7 @@ val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn
 fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
     val work = tasks.map { Entry.Work(it.doneOn ?: it.dueOn, it) }.filter { it.day in from..to }
     val repeats = tasks.filter { it.doneOn == null }.flatMap { task -> task.repeats(maxOf(from, today), to).map { Entry.Repeat(it, task) } }
-    val plantings = garden.plants.filter { it.plantedOn != null && it.plantedOn in from..to }
+    val plantings = plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
         .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
         .sortedWith { a, b -> byName.compare(a.species, b.species) }

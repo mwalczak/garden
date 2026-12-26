@@ -130,5 +130,15 @@
       "Zdjęcie dodane w kalendarzu możesz przypisać do rośliny i widać je w obu miejscach",
       "Ołówek przy powiększonym zdjęciu pozwala zmienić, co na nim jest"
     ]
+  },
+  {
+    "id": 15,
+    "date": "2026-12-26",
+    "title": "Archiwum roślin",
+    "items": [
+      "Roślinę, której już nie masz, przeniesiesz do archiwum z menu na jej stronie: znika z planu i listy, a jej zdjęcia, prace i historia zdrowia zostają",
+      "Archiwum otworzysz na liście roślin, w zakładce „Archiwum roślin”; możesz tam przeglądać rośliny i je przywrócić",
+      "Do archiwum trafi jedna sztuka albo cały gatunek"
+    ]
   }
 ]

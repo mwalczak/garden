@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -117,6 +118,7 @@ object FakeServer : Dispatcher() {
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
+            path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
             "/months/" in path -> answer(request.body!!.utf8().replaceFirst("{", """{"month":${path.substringAfterLast("/")},"""))
             path.endsWith("/months") -> answer(json.encodeToString(SAMPLE.months))
             path.endsWith("/sightings") -> answer(json.encodeToString(SAMPLE.sightings))
@@ -390,6 +392,37 @@ class ScreensTest {
         tap("Zapisz")
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
         assertTrue("\"species_id\":null" in FakeServer.changes.single())
+    }
+
+    @Test
+    fun `the archive of plants`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Jeszcze nieposadzone")
+        screen.onAllNodesWithText("Róża", substring = true).assertCountEquals(0)
+        tap("Archiwum roślin")
+        await("cały gatunek")
+        picture("archive")
+        tap("Róża, Przed domem")
+        await("Przemarzła.")
+        await("W archiwum od")
+        picture("archived-plant")
+        tap("Przywróć")
+        screen.waitUntil(10_000) { FakeServer.bodies.isNotEmpty() }
+        assertEquals("""{"update":[{"id":"rose","archived":false}]}""", FakeServer.bodies.single())
+        tapIcon("Wstecz")
+        await("Moje rośliny")
+        tap("Moje rośliny")
+        tap("Lawenda")
+        await("Gdzie rośnie")
+        tapIcon("Menu")
+        await("Przenieś do archiwum")
+        tap("Przenieś do archiwum")
+        await("Z planu znikną wszystkie jej sztuki (3).")
+        screen.onAllNodesWithText("Przenieś").onFirst().performClick()
+        screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
+        assertEquals("""{"archived":true}""", FakeServer.changes.single())
+        assertEquals(3, Regex("true").findAll(FakeServer.bodies.last()).count())
     }
 
     @Test

@@ -163,14 +163,15 @@ fun Snapshot.plantName(subject: Subject): String {
     val species = species[subject.speciesId]
     val name = species?.let { "${it.emoji} ${it.name}" } ?: "Roślina"
     val plant = plants[subject.plantId] ?: return "$name, już nie na planie"
-    val same = garden.plants.filter { it.speciesId == plant.speciesId }
+    val archived = plant.archivedAt != null
+    val same = (if (archived) garden.archivedPlants else garden.plants).filter { it.speciesId == plant.speciesId }
     val place = area(plant.areaId)?.name.orEmpty()
     fun metres(n: Double) = "%.1f".format(POLISH, n).removeSuffix(",0")
     return when {
         same.size == 1 -> name
         same.count { it.areaId == plant.areaId } == 1 -> "$name, $place"
         else -> "$name, $place (${metres(plant.x)} m od lewej, ${metres(plant.y)} m od góry)"
-    }
+    } + if (archived) ", w archiwum" else ""
 }
 
 @Serializable

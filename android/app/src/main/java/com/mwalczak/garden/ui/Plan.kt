@@ -155,7 +155,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
                 }
             }
         }
-        val plant = snapshot.plants[selected]
+        val plant = snapshot.plants[selected]?.takeIf { it.archivedAt == null }
         when {
             placing != null -> PlacingPanel(placing!!, spread, { spread = it }, ::stop) {
                 val what = placing!!

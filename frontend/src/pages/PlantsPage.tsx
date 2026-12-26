@@ -37,11 +37,9 @@ export function PlantsPage() {
       await calls.archivePlants(of(garden.plants, species).map((p) => p.id), true)
       await calls.archiveSpecies(species.id, true)
     }, `Przeniesiono do archiwum: ${species.name}.`)
-  const restoreSpecies = (species: Species) =>
-    act(async () => {
-      await calls.archiveSpecies(species.id, false)
-      await calls.archivePlants(of(garden.archived_plants, species).map((p) => p.id), false)
-    }, `Przywrócono: ${species.name}.`)
+  // Its species comes back with them.
+  const restoreAll = (species: Species) =>
+    act(() => calls.archivePlants(of(garden.archived_plants, species).map((p) => p.id), false), `Wróciły na plan: ${species.name}.`)
 
   return (
     <main className="page">
@@ -64,9 +62,12 @@ export function PlantsPage() {
                   <div className="buttons">
                     <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
                     <button onClick={() => setHistory({ species: s })}>Historia gatunku</button>
-                    {(s.archived_at || plants.length > 1) && (
-                      <button disabled={busy} onClick={() => restoreSpecies(s)}>{plants.length > 0 ? 'Przywróć ze wszystkimi sztukami' : 'Przywróć'}</button>
+                    {s.archived_at && (
+                      <button disabled={busy} onClick={() => act(() => calls.archiveSpecies(s.id, false), `Przywrócono na listę: ${s.name}.`)}>
+                        {plants.length > 0 ? 'Przywróć sam gatunek' : 'Przywróć'}
+                      </button>
                     )}
+                    {plants.length > 1 && <button disabled={busy} onClick={() => restoreAll(s)}>Przywróć wszystkie sztuki</button>}
                     {plants.length === 0 && (
                       <ConfirmButton confirm="Usunąć na zawsze?" disabled={busy} onConfirm={() => act(() => calls.deleteSpecies(s.id), `Usunięto: ${s.name}.`)}>Usuń</ConfirmButton>
                     )}

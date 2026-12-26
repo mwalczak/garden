@@ -10,7 +10,9 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /** The API's format, also used for files on the phone. */
 @OptIn(ExperimentalSerializationApi::class)
@@ -18,6 +20,13 @@ val json = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
     namingStrategy = JsonNamingStrategy.SnakeCase
+}
+
+/** The day, on this phone's clock, of a moment such as "2026-12-26T10:00:00.123Z". */
+object MomentAsDay : KSerializer<LocalDate> {
+    override val descriptor = PrimitiveSerialDescriptor("MomentAsDay", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: LocalDate) = encoder.encodeString(value.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toString())
+    override fun deserialize(decoder: Decoder): LocalDate = Instant.parse(decoder.decodeString()).atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
 object DayAsText : KSerializer<LocalDate> {
@@ -92,7 +101,15 @@ data class Cell(val row: Int, val col: Int, val zone: Zone)
 data class Area(val id: String, val name: String, val width: Int, val height: Int, val zones: List<Cell> = emptyList())
 
 @Serializable
-data class Species(val id: String, val name: String, val emoji: String, val kind: PlantKind, val notes: String? = null)
+data class Species(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val kind: PlantKind,
+    val notes: String? = null,
+    /** Since when it is in the archive; null for one in use. */
+    @Serializable(MomentAsDay::class) val archivedAt: LocalDate? = null,
+)
 
 /** A circle of diameter `spread` centred at (`x`, `y`), in metres from the area's top left corner. */
 @Serializable
@@ -105,6 +122,8 @@ data class Plant(
     val spread: Double,
     val plantedOn: Day? = null,
     val notes: String? = null,
+    /** Since when it is in the archive; null for one on the plan. */
+    @Serializable(MomentAsDay::class) val archivedAt: LocalDate? = null,
 )
 
 /** The moon's main phases; each begins a gardening quarter. */
@@ -137,8 +156,11 @@ data class Garden(
     val name: String,
     val role: String,
     val areas: List<Area> = emptyList(),
+    /** Also those in the archive. */
     val species: List<Species> = emptyList(),
+    /** Those on the plan. */
     val plants: List<Plant> = emptyList(),
+    val archivedPlants: List<Plant> = emptyList(),
     val location: Location? = null,
     /** The phases on whose days the garden rests. */
     val restPhases: List<MoonPhase> = listOf(MoonPhase.NewMoon, MoonPhase.FullMoon),
@@ -195,8 +217,9 @@ data class Snapshot(
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }
 
+    /** On the plan and in the archive. */
     @kotlinx.serialization.Transient
-    val plants: Map<String, Plant> = garden.plants.associateBy { it.id }
+    val plants: Map<String, Plant> = (garden.plants + garden.archivedPlants).associateBy { it.id }
 
     fun worksOf(month: Int): List<String> = months.firstOrNull { it.month == month }?.works.orEmpty()
 

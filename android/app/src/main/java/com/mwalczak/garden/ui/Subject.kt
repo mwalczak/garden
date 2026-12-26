@@ -36,6 +36,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,11 +54,11 @@ import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.byYear
-import com.mwalczak.garden.data.concerns
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
@@ -65,6 +66,8 @@ import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.workOn
+import java.time.LocalDate
 
 private const val COLUMNS = 3
 
@@ -82,7 +85,8 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
 
     val photos = remember(allPhotos, subject) { allPhotos.filter { it.photo.isOf(subject) } }
     val plants = remember(snapshot, subject) { snapshot.garden.plants.filter { it.speciesId == subject.speciesId } }
-    val tasks = remember(snapshot, subject) { snapshot.tasks.filter { it.concerns(subject) } }
+    val archived = if (plant != null) plant.archivedAt else species.archivedAt
+    val tasks = remember(snapshot, subject) { snapshot.workOn(subject) }
     val records = remember(snapshot, subject) { snapshot.health.history(HistoryFilter(subject)) }
     var editingTask by remember { mutableStateOf<TaskEdit?>(null) }
     var editing by remember { mutableStateOf(false) }
@@ -93,7 +97,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
             PageBar("${species.emoji} ${species.name}", ui.nav::back) {
-                SubjectMenu(subject, plant, photos.size) { editing = true }
+                SubjectMenu(species, plant, plants.size, photos.size) { editing = true }
             }
         },
     ) { inside ->
@@ -117,6 +121,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     Text("Zdjęcie", Modifier.padding(start = 8.dp))
                 }
             }
+            if (archived != null) wide("archived") { Archived(snapshot, species, plant, archived) }
             if (gallery) {
                 gallery(snapshot, allPhotos, photos, subject, camera)
                 return@LazyVerticalGrid
@@ -135,7 +140,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                         Text("$place · " + (plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"), color = Muted)
                         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     } else {
-                        Text("${species.kind.label} · ${if (plants.isEmpty()) "jeszcze nie na planie" else plantCount(plants.size)}", color = Muted)
+                        Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else plantCount(plants.size)}", color = Muted)
                     }
                     species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                 }
@@ -153,7 +158,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 }
             }
             wide("care") {
-                Section("Prace") { TextButton({ editingTask = TaskEdit(null, subject) }) { Text("Zaplanuj") } }
+                Section("Prace") { if (archived == null) TextButton({ editingTask = TaskEdit(null, subject) }) { Text("Zaplanuj") } }
             }
             val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
             for (task in open) wide("task ${task.id}") {
@@ -161,14 +166,14 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             }
             wide("done") {
                 Column {
-                    val done = tasks.filter { it.doneOn != null }.sortedByDescending { it.doneOn }.take(3)
+                    val done = tasks.filter { it.doneOn != null }.sortedByDescending { it.doneOn }.take(if (archived == null) 3 else tasks.size)
                     for (t in done) Text("✓ ${t.kind.label}, ${t.doneOn!!.relative()}", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                    if (open.isEmpty() && done.isEmpty()) Text("Nic nie zaplanowano.", color = Muted)
+                    if (open.isEmpty() && done.isEmpty()) Text(if (archived == null) "Nic nie zaplanowano." else "Nie zapisano żadnych prac.", color = Muted)
                 }
             }
             wide("health") {
                 Section("Zdrowie") {
-                    if (plants.isNotEmpty()) {
+                    if (plants.isNotEmpty() && archived == null) {
                         TextButton({ ui.form = HealthForm.Noticed(subject = if (plant != null) subject else Subject(species.id, plants.singleOrNull()?.id)) }) { Text("Dodaj") }
                     }
                 }
@@ -187,6 +192,32 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     }
     editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }
     if (editing && plant != null) EditPlant(plant) { editing = false }
+}
+
+/** Says that a plant or species is in the archive, and brings it back. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Archived(snapshot: Snapshot, species: Species, plant: Plant?, since: LocalDate) {
+    val ui = LocalUi.current
+    val kept = snapshot.garden.archivedPlants.filter { it.speciesId == species.id }
+    Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.padding(16.dp, 12.dp)) {
+            Text("W archiwum od ${since.full()}", fontWeight = FontWeight.Bold)
+            Text("Nie widać jej na planie ani na liście, a zdjęcia i historia zostają.", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (plant != null) {
+                    Button({ ui.act({ ui.say("Roślina wróciła na plan.") }) { ui.app.gardens.archivePlants(listOf(plant.id), false) } }, enabled = !ui.busy) { Text("Przywróć") }
+                } else {
+                    Button({ ui.act({ ui.say("Gatunek wrócił na listę.") }) { ui.app.gardens.archiveSpecies(species.id, false) } }, enabled = !ui.busy) {
+                        Text(if (kept.isEmpty()) "Przywróć" else "Przywróć sam gatunek")
+                    }
+                    if (kept.isNotEmpty()) OutlinedButton(
+                        { ui.act({ ui.say("Rośliny wróciły na plan.") }) { ui.app.gardens.archivePlants(kept.map { it.id }, false) } }, enabled = !ui.busy,
+                    ) { Text("Przywróć z roślinami (${kept.size})") }
+                }
+            }
+        }
+    }
 }
 
 /** An item as wide as the screen. */
@@ -242,24 +273,36 @@ private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, pho
 }
 
 @Composable
-private fun SubjectMenu(subject: Subject, plant: Plant?, photos: Int, onEdit: () -> Unit) {
+private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, onEdit: () -> Unit) {
     val ui = LocalUi.current
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var archiving by remember { mutableStateOf(false) }
+    val archived = (if (plant != null) plant.archivedAt else species.archivedAt) != null
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
-            DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(subject) })
-            if (plant != null) {
-                DropdownMenuItem({ Text("Zmień datę i notatki") }, { open = false; onEdit() })
-                DropdownMenuItem({ Text("Usuń z planu") }, { open = false; deleting = true })
-            }
+            if (!archived) DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(Subject(species.id, plant?.id)) })
+            if (plant != null) DropdownMenuItem({ Text("Zmień datę i notatki") }, { open = false; onEdit() })
+            if (!archived) DropdownMenuItem({ Text("Przenieś do archiwum") }, { open = false; archiving = true })
+            if (plant != null || archived) DropdownMenuItem({ Text(if (archived) "Usuń na zawsze" else "Usuń z planu") }, { open = false; deleting = true })
         }
     }
     if (deleting && plant != null) {
         val kept = if (photos > 0) "Zdjęcia zostaną przy gatunku. " else ""
-        Confirm("Usunąć roślinę z planu?", kept + "Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
+        val instead = if (archived) "" else " Jeśli chcesz zachować historię, przenieś ją do archiwum."
+        Confirm(if (archived) "Usunąć roślinę na zawsze?" else "Usunąć roślinę z planu?", kept + "Tego nie da się cofnąć." + instead, "Usuń", { deleting = false }) {
             ui.act { ui.app.gardens.deletePlant(plant.id) }
+        }
+    } else if (deleting) {
+        Confirm("Usunąć gatunek na zawsze?", "Tego nie da się cofnąć.", "Usuń", { deleting = false }) { ui.act { ui.app.gardens.deleteSpecies(species.id) } }
+    }
+    if (archiving) {
+        val what = if (plant != null) "Zniknie z planu i z listy." else if (planted > 0) "Z planu znikną wszystkie jej sztuki ($planted)." else "Zniknie z listy."
+        Confirm("Przenieść do archiwum?", "$what Zdjęcia i historia zostaną, a z archiwum można ją przywrócić.", "Przenieś", { archiving = false }) {
+            ui.act({ ui.say("Przeniesiono do archiwum.") }) {
+                if (plant != null) ui.app.gardens.archivePlants(listOf(plant.id), true) else ui.app.gardens.archiveSpecies(species.id, true)
+            }
         }
     }
 }

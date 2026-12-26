@@ -42,6 +42,7 @@ val SAMPLE = Snapshot(
             Species("lavender-s", "Lawenda", "🪻", PlantKind.Flower),
             Species("tomato-s", "Pomidor", "🍅", PlantKind.Vegetable),
             Species("basil-s", "Bazylia", "🌱", PlantKind.Herb),
+            Species("rose-s", "Róża", "🌹", PlantKind.Flower, archivedAt = today.minusDays(60)),
         ),
         plants = listOf(
             Plant("apple", "front", "apple-s", 4.0, 3.0, 3.0, today.minusYears(3), "Od dziadka."),
@@ -49,6 +50,9 @@ val SAMPLE = Snapshot(
             Plant("l2", "front", "lavender-s", 4.5, 10.5, 1.0, today.minusYears(2)),
             Plant("l3", "front", "lavender-s", 20.5, 11.0, 1.0),
             Plant("tomato", "back", "tomato-s", 2.0, 2.0, 0.5, today.minusMonths(2)),
+        ),
+        archivedPlants = listOf(
+            Plant("rose", "front", "rose-s", 4.0, 9.0, 1.0, today.minusYears(2), "Przemarzła.", archivedAt = today.minusDays(60)),
         ),
     ),
     tasks = listOf(

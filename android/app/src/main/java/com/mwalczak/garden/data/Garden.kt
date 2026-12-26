@@ -156,9 +156,27 @@ fun matches(name: String, search: String): Boolean {
 fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, search: String): List<SpeciesRow> {
     val plants = snapshot.garden.plants.groupBy { it.speciesId }
     val bySpecies = photos.groupBy { it.photo.speciesId }
-    return snapshot.garden.species.filter { matches(it.name, search) }.sortedWith(byName)
+    return snapshot.garden.species.filter { it.archivedAt == null && matches(it.name, search) }.sortedWith(byName)
         .map { s -> SpeciesRow(s, plants[s.id].orEmpty(), bySpecies[s.id].orEmpty()) }
         .filter { row -> areaId == null || row.plants.any { it.areaId == areaId } }
+}
+
+/** What is in the archive of a species: the species itself or only some of its plants, with all photos of the species. */
+data class ArchiveRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>)
+
+fun archiveRows(snapshot: Snapshot, photos: List<ShownPhoto>, search: String): List<ArchiveRow> {
+    val plants = snapshot.garden.archivedPlants.groupBy { it.speciesId }
+    val bySpecies = photos.groupBy { it.photo.speciesId }
+    return snapshot.garden.species.filter { matches(it.name, search) && (it.archivedAt != null || it.id in plants) }.sortedWith(byName)
+        .map { s -> ArchiveRow(s, plants[s.id].orEmpty().sortedByDescending { it.archivedAt }, bySpecies[s.id].orEmpty()) }
+}
+
+/** The work about a plant or species. An archived plant has only what was done while it grew. */
+fun Snapshot.workOn(subject: Subject): List<Task> {
+    val plant = plants[subject.plantId]
+    val about = tasks.filter { it.concerns(subject) }
+    val until = plant?.archivedAt ?: return about
+    return about.filter { it.doneOn != null && (it.plantId != null || it.doneOn <= until && (plant.plantedOn == null || it.doneOn >= plant.plantedOn)) }
 }
 
 /**

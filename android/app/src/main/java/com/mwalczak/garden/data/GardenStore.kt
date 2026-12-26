@@ -115,6 +115,10 @@ class GardenStore(private val dir: File, private val api: Api) {
     }
 
     suspend fun createSpecies(name: String, emoji: String, kind: PlantKind): Species {
+        // Its name is taken, though it isn't on the list.
+        if (_state.value.snapshot?.garden?.species.orEmpty().any { it.archivedAt != null && it.name.equals(name, ignoreCase = true) }) {
+            throw ApiException(409, "Ta roślina jest w archiwum. Przywróć ją na liście roślin, w zakładce „Archiwum roślin”.")
+        }
         val species = api.createSpecies(gardenId(), name, emoji, kind)
         edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species + species)) }
         return species
@@ -128,14 +132,34 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     suspend fun updatePlant(id: String, fields: JsonObject) {
         val plant = api.updatePlant(gardenId(), id, fields)
-        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { if (it.id == id) plant else it })) }
+        fun List<Plant>.changed() = map { if (it.id == id) plant else it }
+        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.changed(), archivedPlants = s.garden.archivedPlants.changed())) }
+    }
+
+    /** Puts plants in the archive, or back on the plan with their species. Reloads, since their open tasks go and come with them. */
+    suspend fun archivePlants(ids: List<String>, archived: Boolean) {
+        api.archivePlants(gardenId(), ids, archived)
+        refresh()
+    }
+
+    /** Puts a species in the archive with the plants it has on the plan, or brings back the species alone. */
+    suspend fun archiveSpecies(id: String, archived: Boolean) {
+        val garden = gardenId()
+        if (archived) api.archivePlants(garden, _state.value.snapshot?.garden?.plants.orEmpty().filter { it.speciesId == id }.map { it.id }, true)
+        api.archiveSpecies(garden, id, archived)
+        refresh()
+    }
+
+    suspend fun deleteSpecies(id: String) {
+        api.deleteSpecies(gardenId(), id)
+        refresh()
     }
 
     suspend fun deletePlant(id: String) {
         api.deletePlant(gardenId(), id)
         edit { s ->
             s.copy(
-                garden = s.garden.copy(plants = s.garden.plants.filter { it.id != id }),
+                garden = s.garden.copy(plants = s.garden.plants.filter { it.id != id }, archivedPlants = s.garden.archivedPlants.filter { it.id != id }),
                 photos = s.photos.map { if (it.plantId == id) it.copy(plantId = null) else it },
                 tasks = s.tasks.map { if (it.plantId == id) it.copy(plantId = null) else it },
             )

@@ -35,6 +35,7 @@ fun body(vararg fields: Pair<String, Any?>): JsonObject = buildJsonObject {
             when (value) {
                 null -> JsonNull
                 is Number -> JsonPrimitive(value)
+                is Boolean -> JsonPrimitive(value)
                 is JsonElement -> value
                 is List<*> -> kotlinx.serialization.json.JsonArray(value.map { it as JsonObject })
                 else -> JsonPrimitive(value.toString())
@@ -119,6 +120,18 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun updatePlant(garden: String, id: String, change: JsonObject): Plant =
         send("PATCH", "/v1/gardens/$garden/plants/$id", change)
+
+    /** Puts plants in the archive, or back on the plan. */
+    suspend fun archivePlants(garden: String, ids: List<String>, archived: Boolean) {
+        for (some in ids.chunked(1000)) {
+            send<Unit>("POST", "/v1/gardens/$garden/plants/batch", body("update" to some.map { body("id" to it, "archived" to archived) }))
+        }
+    }
+
+    suspend fun archiveSpecies(garden: String, id: String, archived: Boolean): Unit =
+        send("PATCH", "/v1/gardens/$garden/species/$id", body("archived" to archived))
+
+    suspend fun deleteSpecies(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/species/$id")
 
     suspend fun deletePlant(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/plants/$id")
 
@@ -236,6 +249,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     private companion object {
         val CONFLICTS = listOf(
             "already exists" to "To już jest na liście.",
+            "plants of this species" to "Ta roślina jest na planie lub w archiwum, więc nie można jej usunąć.",
+            "photos of this species" to "Ta roślina ma zdjęcia, więc nie można jej usunąć.",
+            "history of pests" to "Ta roślina ma historię szkodników lub chorób, więc nie można jej usunąć.",
+            "archive the plants" to "Ktoś posadził tę roślinę w międzyczasie. Spróbuj ponownie.",
             "used in a treatment" to "Ten środek jest w historii zabiegów. Zamiast usuwać, oznacz go jako zużyty.",
             "in the history of a plant" to "Ten problem jest w historii roślin, więc nie można go usunąć z listy.",
             "already done" to "Ta praca jest już oznaczona jako zrobiona.",
