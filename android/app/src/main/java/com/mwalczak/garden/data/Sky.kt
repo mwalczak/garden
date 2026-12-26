@@ -10,9 +10,9 @@ import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.pow
 
-// What the sky and folk tradition say about a day in the garden: the moon's phase and quarter, rest days, the "ice
-// saints" of May, and when the sun and the moon rise and set. Only shown, never stored. The web app has the same in
-// `sky.ts`; both are tested against its `sky.test.json`.
+// What the sky says about a day in the garden: the moon's phase and quarter, rest days, and when the sun and the moon rise
+// and set. Only shown, never stored; what tradition advises then comes from the API. The web app has the same in `sky.ts`;
+// both are tested against its `sky.test.json`.
 //
 // The positions follow Jean Meeus, "Astronomical Algorithms", chapters 12, 13, 25 and 47. Phases come out right to
 // a minute, and rising and setting to a minute or two (they depend on the weather and the horizon anyway).
@@ -29,68 +29,35 @@ data class Sky(
     val phase: ShownPhase,
     /** A day of a phase the garden rests on. */
     val rest: Boolean,
-    /** The gardening quarter. */
-    val quarter: Sign,
-    val saint: Sign?,
-)
-
-private class Quarter(val icon: String, val name: String, val whole: String, val advice: String)
-
-/** Which kind of plant a quarter favours, from the new moon on. */
-private val QUARTERS = listOf(
-    Quarter(
-        "🍃", "Liść", "Od nowiu do pierwszej kwadry.",
-        "Tradycyjnie czas na siew i sadzenie roślin liściowych: sałaty, szpinaku, kapusty i ziół.",
-    ),
-    Quarter(
-        "🍎", "Owoc", "Od pierwszej kwadry do pełni.",
-        "Tradycyjnie czas na siew i sadzenie roślin owocujących: pomidorów, ogórków, papryki, fasoli i grochu.",
-    ),
-    Quarter(
-        "🥕", "Korzeń", "Od pełni do ostatniej kwadry.",
-        "Tradycyjnie czas na rośliny korzeniowe i cebulowe oraz sadzenie bylin, krzewów i drzew.",
-    ),
-    Quarter(
-        "🪏", "Uprawa", "Od ostatniej kwadry do nowiu.",
-        "Tradycyjnie bez siewu i sadzenia: czas na pielenie, spulchnianie ziemi, kompost i przycinanie.",
-    ),
+    /** The gardening quarter; null when the advice hasn't come from the API yet. */
+    val quarter: Sign?,
 )
 
 /** Between the main phases, each of which begins a quarter. */
 private val BETWEEN = listOf(
     ShownPhase("Przybywający sierp"), ShownPhase("Przybywający garbaty"), ShownPhase("Ubywający garbaty"), ShownPhase("Ubywający sierp"),
 )
-const val REST_DAY = "Dzień odpoczynku według kalendarza księżycowego – odłóż siew i sadzenie"
-
-private const val COLD_DAYS = "Zimny ogrodnik. Według tradycji w tych dniach wracają przymrozki, więc wrażliwe rośliny lepiej osłonić."
-private val ICE_SAINTS = mapOf(
-    12 to Sign("❄️", "Pankracy", COLD_DAYS),
-    13 to Sign("❄️", "Serwacy", COLD_DAYS),
-    14 to Sign("❄️", "Bonifacy", COLD_DAYS),
-    15 to Sign("❄️", "Zimna Zośka", "Dzień po zimnych ogrodnikach. Według tradycji po nim mijają wiosenne przymrozki."),
-)
 
 /** The garden's time zone, or the phone's when nobody said where the garden is. */
 val Location?.zone: ZoneId get() = this?.let { runCatching { ZoneId.of(it.timeZone) }.getOrNull() } ?: ZoneId.systemDefault()
 
-fun skyOf(day: LocalDate, location: Location?, restPhases: List<MoonPhase>): Sky {
-    val zone = location.zone
+fun skyOf(day: LocalDate, garden: Garden): Sky {
+    val zone = garden.location.zone
     val start = day.atStartOfDay(zone).toInstant().toEpochMilli()
     val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val before = (elongation(start) / 90).toInt()
     // The day on which a quarter begins already belongs to it.
     val now = (elongation(end) / 90).toInt()
     val main = if (now == before) null else MoonPhase.entries[now]
-    val rest = main != null && main in restPhases
-    val quarter = QUARTERS[now]
+    val rest = main != null && main in garden.restPhases
+    val quarter = garden.moonAdvice.quarters.getOrNull(now)
     return Sky(
         phase = if (main == null) BETWEEN[now] else {
             val change = crossing(start, end) { (elongation(it) - now * 90 + 540).mod(360.0) - 180 }
             ShownPhase(main.label, main.icon, clock(change, end, zone))
         },
         rest = rest,
-        quarter = Sign(quarter.icon, quarter.name, if (rest) quarter.whole else "${quarter.whole} ${quarter.advice}"),
-        saint = ICE_SAINTS[day.dayOfMonth].takeIf { day.monthValue == 5 },
+        quarter = quarter?.run { Sign(icon, name, if (rest) period else "$period $advice") },
     )
 }
 

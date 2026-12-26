@@ -242,7 +242,7 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
                 year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Sezon") }, singleLine = true, isError = season == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
-            val again = if (crop.speciesId.isEmpty()) emptyList() else bed.repeated(now)
+            val again = if (crop.speciesId.isEmpty()) emptyList() else bed.repeated(now, snapshot.garden.cropRestYears)
             if (again.isNotEmpty()) Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.SemiBold)
             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(GreenSoft).padding(12.dp)) {
                 Text("Co rosło tu wcześniej", fontWeight = FontWeight.Bold)

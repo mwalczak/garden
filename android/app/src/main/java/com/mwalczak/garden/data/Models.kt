@@ -135,6 +135,13 @@ enum class MoonPhase(val label: String, val icon: String) {
     @SerialName("last_quarter") LastQuarter("Ostatnia kwadra", "🌗"),
 }
 
+/** What tradition advises in the quarters of the moon, from the new moon on, and on the days of rest. */
+@Serializable
+data class MoonAdvice(val quarters: List<Quarter> = emptyList(), val restDay: String = "Dzień odpoczynku") {
+    @Serializable
+    data class Quarter(val icon: String, val name: String, val period: String, val advice: String)
+}
+
 /** Where the garden is, for sunrise and the like. */
 @Serializable
 data class Location(val place: String, val latitude: Double, val longitude: Double, val timeZone: String)
@@ -164,6 +171,12 @@ data class Garden(
     val location: Location? = null,
     /** The phases on whose days the garden rests. */
     val restPhases: List<MoonPhase> = listOf(MoonPhase.NewMoon, MoonPhase.FullMoon),
+    /** This and the rest is missing in what an older version of the app saved. */
+    val moonAdvice: MoonAdvice = MoonAdvice(),
+    /** From January. */
+    val yearlyDates: List<YearlyDate> = emptyList(),
+    /** In how many years before a crop the same species in the bed is pointed out; 0 for never. */
+    val cropRestYears: Int = 3,
 )
 
 @Serializable

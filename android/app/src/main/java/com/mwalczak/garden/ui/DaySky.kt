@@ -44,10 +44,11 @@ import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.Place
-import com.mwalczak.garden.data.REST_DAY
 import com.mwalczak.garden.data.RiseAndSet
 import com.mwalczak.garden.data.Sign
+import com.mwalczak.garden.data.Sky
 import com.mwalczak.garden.data.moonTimes
+import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.sunTimes
 import java.time.LocalDate
@@ -59,12 +60,15 @@ val Sign.drawable get() = if (icon == "🪏") shovel else icon
 val RestColor = Color(0xFFECD9F0)
 val OnRestColor = Color(0xFF54305F)
 
+@Composable
+fun rememberSky(garden: Garden, day: LocalDate): Sky = remember(day, garden.location, garden.restPhases, garden.moonAdvice) { skyOf(day, garden) }
+
 /** The day's moon phase, whether to rest, and when the sun and the moon rise and set. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     val location = garden.location
-    val sky = remember(garden.location, garden.restPhases, day) { skyOf(day, location, garden.restPhases) }
+    val sky = rememberSky(garden, day)
     var choosing by remember { mutableStateOf(false) }
     Column(modifier.padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -78,7 +82,7 @@ fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
         }
         if (sky.rest) {
             Text(
-                REST_DAY, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
+                garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
                 color = OnRestColor, fontWeight = FontWeight.SemiBold,
             )
         }
@@ -96,15 +100,21 @@ fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     if (choosing) SkySheet(garden) { choosing = false }
 }
 
-/** What tradition says about a day: the gardening quarter and the ice saint. */
+/** What to know about a day: the gardening quarter and the dates of every year. */
 @Composable
 fun DaySigns(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
-    val sky = remember(garden.location, garden.restPhases, day) { skyOf(day, garden.location, garden.restPhases) }
+    val sky = rememberSky(garden, day)
     Column(modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        for (sign in listOfNotNull(sky.quarter, sky.saint)) {
-            SignRow(sign)
-        }
+        sky.quarter?.let { SignRow(it) }
+        YearlyDates(garden, day)
     }
+}
+
+/** What the calendar reminds of on this day of every year; touching one opens it. */
+@Composable
+fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    for (date in garden.yearlyDates.on(day)) SignRow(date.sign, modifier.fillMaxWidth().clickable(onClickLabel = "Zmień") { ui.yearlyDate = date }.padding(vertical = 4.dp))
 }
 
 @Composable
@@ -112,7 +122,7 @@ fun SignRow(sign: Sign, modifier: Modifier = Modifier) = Row(modifier, Arrangeme
     Text(sign.drawable, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
     Column {
         Text(sign.name, style = MaterialTheme.typography.titleMedium)
-        Text(sign.about, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (sign.about.isNotEmpty()) Text(sign.about, color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

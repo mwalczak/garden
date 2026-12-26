@@ -248,5 +248,15 @@
       "Każde miejsce ma historię upraw według lat, z przedplonem, plonem głównym i poplonem",
       "Planując uprawę, widzisz, co rosło tu wcześniej, i możesz połączyć ją z wpisami kalendarza"
     ]
+  },
+  {
+    "id": 27,
+    "date": "2026-12-26",
+    "title": "Coroczne daty w kalendarzu",
+    "items": [
+      "Zimni ogrodnicy są teraz wpisami w kalendarzu Twojego ogrodu: dotknij daty, żeby ją zmienić albo usunąć",
+      "Pod wybranym dniem kalendarza dodasz własną coroczną datę z ikoną i notatką",
+      "To, ile lat ta sama uprawa ma nie wracać w to samo miejsce, ustawisz na stronie w zakładce „Sezony”, w płodozmianie"
+    ]
   }
 ]

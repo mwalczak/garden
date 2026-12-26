@@ -50,11 +50,10 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
-import com.mwalczak.garden.data.REST_DAY
 import com.mwalczak.garden.data.agenda
 import com.mwalczak.garden.data.heading
+import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.relative
-import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
@@ -117,8 +116,8 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
     val ofTasks = photosOfTasks(snapshot)
     val garden = snapshot.garden
-    val sky = remember(day, garden.location, garden.restPhases) { skyOf(day, garden.location, garden.restPhases) }
-    val signs = listOfNotNull(sky.quarter, sky.saint)
+    val sky = rememberSky(garden, day)
+    val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
     var showSky by rememberSaveable { mutableStateOf(false) }
     var showLater by rememberSaveable { mutableStateOf(false) }
 
@@ -135,7 +134,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
                 DaySky(garden, day)
                 DaySigns(garden, day)
             } else if (sky.rest) {
-                Text("${sky.phase.name}: $REST_DAY", color = OnRestColor)
+                Text("${sky.phase.name}: ${garden.moonAdvice.restDay}", color = OnRestColor)
             }
         }
         val row: @Composable LazyItemScope.(Entry) -> Unit = {

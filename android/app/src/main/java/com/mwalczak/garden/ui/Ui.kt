@@ -20,6 +20,7 @@ import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.SeasonNote
 import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -121,6 +122,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var form by mutableStateOf<HealthForm?>(null)
     /** The event of the calendar that is open, over any screen. */
     var event by mutableStateOf<GardenEvent?>(null)
+    /** The date of every year that is open, over any screen. */
+    var yearlyDate by mutableStateOf<YearlyDate?>(null)
     /** The conclusion for the next season that is open, over any screen. */
     var note by mutableStateOf<SeasonNote?>(null)
     /** The bed whose name is being given or changed, over any screen. */

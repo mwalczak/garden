@@ -436,8 +436,10 @@ class GardenTest {
     fun `crops of a bed`() {
         fun crop(id: String, species: String, year: Int, from: String? = null, to: String? = null) = Crop(id, "b", species, year, grownFrom = from?.let(::day), grownTo = to?.let(::day))
         val bed = Bed("b", "front", "Skrzynia", Bed.Place(1.0, 1.0, 1.2, 0.8), listOf(crop("1", "tomato", 2026), crop("2", "tomato", 2025), crop("3", "pea", 2025), crop("4", "tomato", 2022)))
-        assertEquals(listOf(2026, 2025), bed.repeated(crop("", "tomato", 2027)))
-        assertEquals(listOf(2025), bed.repeated(bed.crops[0]))
+        assertEquals(listOf(2026, 2025), bed.repeated(crop("", "tomato", 2027), 3))
+        assertEquals(listOf(2026, 2025, 2022), bed.repeated(crop("", "tomato", 2027), 5))
+        assertEquals(emptyList<Int>(), bed.repeated(crop("", "tomato", 2027), 0))
+        assertEquals(listOf(2025), bed.repeated(bed.crops[0], 3))
         assertEquals("wiosna–lato", crop("", "", 2026, "2026-03-10", "2026-07-01").seasons)
         assertEquals("10 marca – 1 lipca 2026", crop("", "", 2026, "2026-03-10", "2026-07-01").days)
         assertEquals(listOf(true, true, false), listOf(crop("", "", 2027), crop("", "", 2026, "2026-07-01"), crop("", "", 2026)).map { it.isPlanned(day("2026-06-01")) })

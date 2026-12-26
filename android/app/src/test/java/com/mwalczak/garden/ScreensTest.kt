@@ -64,6 +64,7 @@ import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.User
+import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.shownPhotos
@@ -143,6 +144,7 @@ object FakeServer : Dispatcher() {
             path.endsWith("/crops") -> answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","""), 201)
             "/beds/" in path -> answer(json.encodeToString(SAMPLE.beds[1].copy(place = Bed.Place(4.0, 3.0, 1.2, 2.0))))
             "/crops/" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","id":"${path.substringAfterLast('/')}","""))
+            "/yearly-dates" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"id":"${if (request.method == "POST") "d2" else "d1"}","""))
             path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
             "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
             path.endsWith("/weather") -> {
@@ -292,7 +294,7 @@ class ScreensTest {
         val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Podlewanie", substring = true)))
         list.performScrollToNode(hasText("O tej porze"))
         list.performScrollToNode(hasContentDescription("Następny dzień"))
-        val moon = skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).quarter
+        val moon = skyOf(LocalDate.now(), SAMPLE.garden).quarter!!
         tapIcon(moon.name)
         await(moon.about)
         tap("Wybierz miejscowość")
@@ -330,7 +332,7 @@ class ScreensTest {
         val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
         list.performScrollToNode(hasText("Przycinanie", substring = true))
         screen.onNodeWithText("Przycinanie", substring = true).assertIsDisplayed()
-        screen.onNodeWithText(skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).phase.name, substring = true).assertIsDisplayed()
+        screen.onNodeWithText(skyOf(LocalDate.now(), SAMPLE.garden).phase.name, substring = true).assertIsDisplayed()
         picture("calendar")
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("zrobione dzisiaj")
@@ -492,6 +494,37 @@ class ScreensTest {
     }
 
     @Test
+    fun `dates of every year`() {
+        await("Podlewanie")
+        tap("Kalendarz")
+        await(YearMonth.now().title())
+        val today = LocalDate.now()
+        screen.onAllNodesWithContentDescription(today.long(), substring = true).onFirst().assertContentDescriptionContains("Pankracy", substring = true)
+        tapIcon(today.long())
+        awaitIcon("Następny dzień")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
+        list.performScrollToNode(hasText("Dodaj coroczną datę"))
+        picture("yearly-dates")
+        tap("Dodaj coroczną datę")
+        await("Nowa coroczna data")
+        screen.onAllNodes(hasSetTextAction())[1].performTextInput("Imieniny ogrodu")
+        picture("yearly-date", "Nowa coroczna data")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nowa coroczna data").fetchSemanticsNodes().isEmpty() }
+        assertTrue("POST /v1/gardens/g1/yearly-dates" in FakeServer.requests)
+        await("Imieniny ogrodu")
+        list.performScrollToNode(hasText("Pankracy"))
+        tap("Pankracy")
+        await("Coroczna data")
+        // Not the note "Usuń suche gałęzie." behind the sheet.
+        screen.onNodeWithText("Usuń").performClick()
+        await("Usunąć tę datę?")
+        screen.onAllNodesWithText("Usuń").onLast().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Pankracy").fetchSemanticsNodes().isEmpty() }
+        assertTrue("DELETE /v1/gardens/g1/yearly-dates/d1" in FakeServer.requests)
+    }
+
+    @Test
     fun `short works of a month`() {
         await("Podlewanie")
         tap("Kalendarz")
@@ -525,12 +558,13 @@ class ScreensTest {
         await("Podlewanie")
         val app = screen.activity.application as GardenApp
         val day = LocalDate.of(2026, 5, 13)
+        val dates = listOf(YearlyDate("d", 5, 13, "Serwacy", "❄️", "Zimny ogrodnik."), YearlyDate("e", 5, 14, "Bonifacy", "❄️"))
         val tasks = List(3) { Task("may$it", TaskKind.Protecting, dueOn = day.plusDays(it / 2 * 7L)) } +
             List(4) { Task("more$it", TaskKind.Watering, dueOn = day.plusDays(5)) }
         screen.runOnUiThread {
             screen.activity.setContent {
                 val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
-                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw")), tasks = tasks), day, day, {}) {} } }
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"), yearlyDates = dates), tasks = tasks), day, day, {}) {} } }
             }
         }
         await("Serwacy")

@@ -9,10 +9,7 @@ import kotlin.math.roundToInt
 
 const val BED_ICON = "🪴"
 
-/** For how many years before a crop the same species is pointed out. The web's `crops.ts` counts all of this the same way. */
-private const val REST_YEARS = 3
-
-/** A place where crops change from year to year, such as a raised bed. */
+/** A place where crops change from year to year, such as a raised bed. The web's `crops.ts` counts its history the same way. */
 @Serializable
 data class Bed(
     val id: String,
@@ -74,9 +71,9 @@ data class Crop(
 
 private fun seasonOf(day: LocalDate) = listOf("zima", "wiosna", "lato", "jesień")[day.monthValue % 12 / 3]
 
-/** The latest years before that of `crop` in which its species grew in the bed, which crop rotation avoids. */
-fun Bed.repeated(crop: Crop): List<Int> =
-    crops.filter { it.id != crop.id && it.speciesId == crop.speciesId && it.year in crop.year - REST_YEARS until crop.year }.map { it.year }.distinct().sortedDescending()
+/** The latest of the `rest` years before that of `crop` in which its species grew in the bed, which crop rotation avoids. */
+fun Bed.repeated(crop: Crop, rest: Int): List<Int> =
+    crops.filter { it.id != crop.id && it.speciesId == crop.speciesId && it.year in crop.year - rest until crop.year }.map { it.year }.distinct().sortedDescending()
 
 /** Plants of the plan and the archive that stand in the bed and aren't in its history, by species and the day of planting. */
 fun Snapshot.plantsWithoutCrop(bed: Bed): List<Pair<Crop, Int>> {

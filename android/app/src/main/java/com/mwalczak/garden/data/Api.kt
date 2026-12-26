@@ -169,6 +169,15 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun deleteEvent(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/events/$id")
 
+    /** Adds one without an id, or changes the one with its id. */
+    suspend fun saveYearlyDate(garden: String, date: YearlyDate): YearlyDate {
+        val fields = body("month" to date.month, "day" to date.day, "name" to date.name, "icon" to date.icon, "notes" to date.notes)
+        val path = "/v1/gardens/$garden/yearly-dates"
+        return if (date.id.isEmpty()) send("POST", path, fields) else send("PATCH", "$path/${date.id}", fields)
+    }
+
+    suspend fun deleteYearlyDate(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/yearly-dates/$id")
+
     /** Sending the same note again gives back the one already there, thanks to its `id`. */
     suspend fun createNote(garden: String, note: SeasonNote): SeasonNote = send(
         "POST", "/v1/gardens/$garden/season-notes",

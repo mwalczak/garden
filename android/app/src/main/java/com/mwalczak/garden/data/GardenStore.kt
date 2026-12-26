@@ -86,6 +86,20 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(garden = s.garden.copy(restPhases = phases)) }
     }
 
+    /** Adds a date of every year, one without an id, or changes the one with its id. */
+    suspend fun saveYearlyDate(date: YearlyDate) {
+        val saved = api.saveYearlyDate(gardenId(), date)
+        editYearlyDates { dates -> (dates.filter { it.id != saved.id } + saved).sortedBy { it.date } }
+    }
+
+    suspend fun deleteYearlyDate(id: String) {
+        api.deleteYearlyDate(gardenId(), id)
+        editYearlyDates { dates -> dates.filter { it.id != id } }
+    }
+
+    private suspend fun editYearlyDates(update: (List<YearlyDate>) -> List<YearlyDate>) =
+        edit { s -> s.copy(garden = s.garden.copy(yearlyDates = update(s.garden.yearlyDates))) }
+
     suspend fun complete(task: Task, day: LocalDate = LocalDate.now()) {
         val done = api.completeTask(gardenId(), task.id, day)
         edit { s -> s.copy(tasks = s.tasks.map { if (it.id == task.id) done.task else it } + listOfNotNull(done.next)) }

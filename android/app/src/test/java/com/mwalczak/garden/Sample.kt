@@ -11,6 +11,7 @@ import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.MonthWorks
+import com.mwalczak.garden.data.MoonAdvice
 import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Plant
@@ -29,6 +30,7 @@ import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.Treatment
+import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.Zone
 import java.time.LocalDate
 
@@ -59,6 +61,16 @@ val SAMPLE = Snapshot(
         archivedPlants = listOf(
             Plant("rose", "front", "rose-s", 4.0, 9.0, 1.0, today.minusYears(2), "Przemarzła.", archivedAt = today.minusDays(60)),
         ),
+        moonAdvice = MoonAdvice(
+            listOf(
+                MoonAdvice.Quarter("🍃", "Liść", "Od nowiu do pierwszej kwadry.", "Czas na sałatę."),
+                MoonAdvice.Quarter("🍎", "Owoc", "Od pierwszej kwadry do pełni.", "Czas na pomidory."),
+                MoonAdvice.Quarter("🥕", "Korzeń", "Od pełni do ostatniej kwadry.", "Czas na marchew."),
+                MoonAdvice.Quarter("🪏", "Uprawa", "Od ostatniej kwadry do nowiu.", "Czas na pielenie."),
+            ),
+            "Dzień odpoczynku – odłóż siew i sadzenie",
+        ),
+        yearlyDates = listOf(YearlyDate("d1", today.monthValue, today.dayOfMonth, "Pankracy", "❄️", "Zimny ogrodnik.")),
     ),
     tasks = listOf(
         Task("t1", TaskKind.Watering, plantId = "tomato", dueOn = today.minusDays(1), repeatDays = 2),

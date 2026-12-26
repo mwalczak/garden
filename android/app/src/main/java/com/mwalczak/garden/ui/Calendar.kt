@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -76,13 +77,13 @@ import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.inOrder
 import com.mwalczak.garden.data.isWork
 import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.overdue
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
-import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -147,7 +148,7 @@ fun CalendarView(
         }
         if (day != null) {
             item("chosen") {
-                DayHeader(day, today, ::show, Modifier.padding(horizontal = 4.dp), skyOf(day, snapshot.garden.location, snapshot.garden.restPhases).quarter)
+                DayHeader(day, today, ::show, Modifier.padding(horizontal = 4.dp), rememberSky(snapshot.garden, day).quarter)
                 DaySky(snapshot.garden, day, Modifier.padding(horizontal = 16.dp))
             }
         }
@@ -167,14 +168,16 @@ fun CalendarView(
                 }
             }
         }
-        val saint = day?.let { skyOf(it, snapshot.garden.location, snapshot.garden.restPhases).saint }
-        if (saint != null) item("saint") { SignRow(saint, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        if (day != null) item("yearly") { Column { YearlyDates(snapshot.garden, day, Modifier.padding(horizontal = 16.dp)) } }
         if (listed.past.isNotEmpty()) {
             item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         }
         if (day != null) item("add event") {
-            TextButton({ ui.event = newEvent(day) }, Modifier.padding(horizontal = 16.dp), contentPadding = PaddingValues(0.dp)) { Text("Dodaj wydarzenie") }
+            FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(24.dp)) {
+                TextButton({ ui.event = newEvent(day) }, contentPadding = PaddingValues(0.dp)) { Text("Dodaj wydarzenie") }
+                TextButton({ ui.yearlyDate = newYearlyDate(day) }, contentPadding = PaddingValues(0.dp)) { Text("Dodaj coroczną datę") }
+            }
         }
         if (day != null) item("pictures") { DayPictures(snapshot, day, Modifier.padding(horizontal = 16.dp)) }
         if (day != null) item("last year") { LastYear(snapshot, day, Modifier.padding(horizontal = 16.dp), onEdit) }
@@ -254,8 +257,8 @@ private fun RowScope.DayCell(
 ) {
     val shape = RoundedCornerShape(8.dp)
     val garden = snapshot.garden
-    val sky = remember(day, garden.location, garden.restPhases) { skyOf(day, garden.location, garden.restPhases) }
-    val signs = listOfNotNull(sky.quarter, sky.saint)
+    val sky = rememberSky(garden, day)
+    val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
     val about = signs.map { it.name } + sky.phase.name + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
     val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}" + if (pictured) ", są zdjęcia" else ""
     Column(
