@@ -175,8 +175,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
     Ok(species)
 }
 
-/// Remove a species from the list. Refused while plants of it are on the plan or in the archive, or it has photos or a history of
-/// pests and diseases.
+/// Remove a species from the list. Refused while plants of it are on the plan or in the archive, or it has photos, a history of
+/// pests and diseases, or is in the history of crops.
 #[utoipa::path(
     delete, operation_id = "deleteSpecies", path = "/v1/gardens/{garden_id}/species/{id}", tag = "species",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -206,6 +206,9 @@ async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<(
                 if matches!(db.constraint(), Some("occurrences_species_fkey" | "checks_species_fkey")) =>
             {
                 ApiError::conflict("this species has a history of pests or diseases")
+            }
+            sqlx::Error::Database(db) if db.constraint() == Some("crops_species_fkey") => {
+                ApiError::conflict("this species is in the history of crops")
             }
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
                 ApiError::conflict("plants of this species are on the plan or in the archive")

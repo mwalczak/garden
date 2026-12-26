@@ -51,7 +51,7 @@ pub async fn list(
     Ok(Json(notes))
 }
 
-fn check_year(year: i32) -> ApiResult<i32> {
+pub fn check_year(year: i32) -> ApiResult<i32> {
     if (1900..=2200).contains(&year) { Ok(year) } else { Err(ApiError::bad_request("year must be from 1900 to 2200")) }
 }
 

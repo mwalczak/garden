@@ -1,5 +1,6 @@
 mod areas;
 mod auth;
+mod beds;
 mod calendar;
 mod checks;
 mod events;
@@ -60,7 +61,7 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted, the tasks and the user's own **events** in a range of dates. **Season notes** are conclusions for the next season. **Photos** show how plants grow over the years. **Occurrences** \
+what was planted, the tasks and the user's own **events** in a range of dates. **Season notes** are conclusions for the next season. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. **Occurrences** \
 of pests and diseases (**problems**) on plants have their **treatments**, with the user's own **products**, and **checks**. **Sightings** are animals seen in the garden.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
@@ -74,6 +75,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "areas", description = "Rectangles of ground and what covers them"),
         (name = "species", description = "The garden's list of plants to choose from"),
         (name = "plants", description = "Plants placed on the plan"),
+        (name = "beds", description = "Places where crops change from year to year, and what grew there"),
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
         (name = "health", description = "Pests and diseases of plants, what was done about them, and the user's products"),
         (name = "sightings", description = "Animals seen in the garden"),
@@ -116,6 +118,10 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(plants::list, plants::create))
         .routes(routes!(plants::batch))
         .routes(routes!(plants::update, plants::delete))
+        .routes(routes!(beds::list, beds::create))
+        .routes(routes!(beds::update, beds::delete))
+        .routes(routes!(beds::create_crop))
+        .routes(routes!(beds::update_crop, beds::delete_crop))
         .routes(routes!(photos::list, photos::create).layer(DefaultBodyLimit::max(photos::MAX_BODY)))
         .routes(routes!(photos::batch))
         .routes(routes!(photos::update, photos::delete))

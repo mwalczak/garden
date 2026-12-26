@@ -38,6 +38,11 @@ to scale and keep track of what was planted and what needs doing.
 - **Season notes**: conclusions for the next season about a plant, a species, an event or the whole garden, each with the year it
   was drawn from. They are read together when the next season is planned, have no date, make no tasks, and stay when what they
   are about is deleted. The public link doesn't show them.
+- **Bed**: a named place where crops change, such as a raised bed or a part of the greenhouse, with its rectangle once it is
+  marked on the plan. Its **crops** say what grew there in which season, as the main crop, before or after it, many at once,
+  with days when they are known; those of a later day or year are plans. They can be linked with tasks and events of the
+  calendar. Planning one shows what grew there before, and the same species in the last three years is pointed out. A species
+  with crops can't be deleted, nor an area whose beds have any. The public link doesn't show beds.
 - **Month's works**: short hints for a month of every year, shown under its name in the calendar. They have no day, so they
   make no tasks and are never overdue. They are ticked off each year anew. The public link doesn't show them.
 - **Sky**: the calendar shows the four main moon phases on their days, the kind of plants its quarter traditionally favours (leaf, fruit,

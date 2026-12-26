@@ -1,6 +1,6 @@
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Calendar, Garden, GardenEvent, HealthEvent, NewTask, Photo, PhotoLinks, SeasonNote, Task } from '../api'
+import type { Bed, Calendar, Garden, GardenEvent, HealthEvent, NewTask, Photo, PhotoLinks, SeasonNote, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore } from '../dates'
 import { EVENT_ICON, EventDialog, newEvent, SIGN_ICON } from '../Events'
 import { useGarden } from '../garden'
@@ -12,6 +12,7 @@ import { Photos, useSendPhotos } from '../Photos'
 import { NOTE_ICON } from '../SeasonNotes'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
+import { CropOf, useBeds } from '../Beds'
 import { TaskForm } from '../TaskForm'
 import { DayWeather } from '../Weather'
 import { ConfirmButton, Dialog, Failed, Loading, useAction } from '../ui'
@@ -59,6 +60,7 @@ export function CalendarPage() {
   const [event, setEvent] = useState<{ event: GardenEvent; stored: boolean } | null>(null)
   const days = useMemo(() => monthGrid(month), [month])
 
+  const [beds] = useBeds()
   const [conclusions, setConclusions] = useState<SeasonNote[]>([])
 
   const load = useCallback(async () => {
@@ -146,7 +148,7 @@ export function CalendarPage() {
     return p.notes ?? (task && !p.species_id ? kindOf(task).label : plantOrSpecies(garden, p))
   }
   const row = (task: Task) => (
-    <TaskRow key={task.id} task={task} photos={photosOf(task).length} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
+    <TaskRow key={task.id} task={task} beds={beds} photos={photosOf(task).length} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
   )
   return (
     <main className="calendar-page">
@@ -195,6 +197,7 @@ export function CalendarPage() {
                     {e.first_sign && <small>Pierwsza oznaka sezonu. <Link to="../sezony" relative="path">Porównaj lata</Link></small>}
                     {e.species_id && <small>{plantOrSpecies(garden, e)}</small>}
                     {e.notes && <small className="note">{e.notes}</small>}
+                    <CropOf beds={beds} id={e.id} />
                     {conclusions.filter((n) => n.event_id === e.id).map((n) => <small key={n.id} className="note">{NOTE_ICON} Na przyszły sezon: {n.text}</small>)}
                     <Photos photos={photos.filter((p) => p.event_id === e.id)} busy={busy} act={act} caption={(p) => (p.notes !== e.notes && p.notes) || ''} />
                   </span>
@@ -420,8 +423,9 @@ function PhotoCount({ count: n }: { count: number }) {
   return n > 0 && <span className="photo-count" role="img" aria-label={count(n, 'zdjęcie', 'zdjęcia', 'zdjęć')}> 📷 {n}</span>
 }
 
-function TaskRow({ task, photos, garden, now, busy, readOnly, onToggle, onEdit }: {
+function TaskRow({ task, beds, photos, garden, now, busy, readOnly, onToggle, onEdit }: {
   task: Task
+  beds: Bed[]
   /** How many it has. */
   photos: number
   garden: Garden
@@ -442,6 +446,7 @@ function TaskRow({ task, photos, garden, now, busy, readOnly, onToggle, onEdit }
         <span className="name">{icon} {label}</span><PhotoCount count={photos} />
         <small>{details.filter(Boolean).join(', ')}</small>
         {task.notes && <small className="note">{task.notes}</small>}
+        <CropOf beds={beds} id={task.id} />
         {!readOnly && !task.done_on && label === 'Kontrola' && <small><Link to={`../zdrowie?zadanie=${task.id}`} relative="path">Zapisz wynik kontroli</Link></small>}
       </span>
       {!readOnly && <button className="quiet" onClick={onEdit}>Zmień</button>}

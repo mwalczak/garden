@@ -169,6 +169,11 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Conclusions for the next season: `GET G/season-notes`, `POST G/season-notes {"year": 2026, "text": "Posadzić pomidory w większych
   odstępach", "plant_id": …}` (or `species_id`, `event_id`, or none), `PATCH` and `DELETE G/season-notes/{id}`. `year` is the season
   it was learnt in. Read them before planning a season; they are not tasks.
+- Crop rotation: `GET G/beds` gives the beds (raised beds, patches, parts of a greenhouse) with their `crops`. `POST G/beds {"name":
+  "Skrzynia przy tarasie", "area_id": …, "place": {"x": 1, "y": 2, "width": 1.2, "height": 0.8}}` (metres; `place` may be left out),
+  `PATCH` and `DELETE G/beds/{id}`, which deletes the history too. `POST G/beds/{id}/crops {"species_id": …, "year": 2026, "stage":
+  "main", "grown_from": "2026-05-10", "grown_to": null, "task_ids": […], "event_ids": […]}`, `PATCH` and `DELETE G/crops/{id}`.
+  `stage` is `before`, `main` or `after` the main crop. Look at the past crops before planning, and don't guess days.
 - A photo with no plant and no task shows the garden in general. `GET G/photos?all=true` lists these too. `PATCH G/photos/{id}`
   changes the links later: `plant_id`, `species_id` (`null`: no plant) and `task_id` (`null`: out of the calendar).
 - Animals seen in the garden: `GET G/sightings`; `POST G/sightings` as a form with a `name`, a photo as `file`, or both, and

@@ -162,8 +162,8 @@ pub async fn lock_size(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiR
 
 /// Rename or resize an area.
 ///
-/// The top left corner stays where it is. Making the area smaller is refused while plants stand outside the new
-/// size.
+/// The top left corner stays where it is. Making the area smaller is refused while plants stand or beds
+/// reach outside the new size.
 #[utoipa::path(
     patch, operation_id = "updateArea", path = "/v1/gardens/{garden_id}/areas/{id}", tag = "areas",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdateArea,
@@ -192,6 +192,16 @@ pub async fn update(
     if outside > 0 {
         return Err(ApiError::conflict(format!("{outside} plants stand outside the new size; move them first")));
     }
+    let beds: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM beds WHERE area_id = $1 AND (x + width > $2 OR y + height > $3)")
+            .bind(id)
+            .bind(f64::from(width) + 1e-6)
+            .bind(f64::from(height) + 1e-6)
+            .fetch_one(&mut *tx)
+            .await?;
+    if beds > 0 {
+        return Err(ApiError::conflict(format!("{beds} beds reach outside the new size; move them first")));
+    }
     sqlx::query(r#"DELETE FROM area_zones WHERE area_id = $1 AND (col >= $2 OR "row" >= $3)"#)
         .bind(id)
         .bind(width)
@@ -211,7 +221,7 @@ pub async fn update(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Delete an area with its plants. Refused while plants from it are in the archive.
+/// Delete an area with its plants. Refused while plants from it are in the archive, or its beds have a history of crops.
 #[utoipa::path(
     delete, operation_id = "deleteArea", path = "/v1/gardens/{garden_id}/areas/{id}", tag = "areas",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -232,6 +242,14 @@ pub async fn delete(
             .await?;
     if archived {
         return Err(ApiError::conflict("plants from this area are in the archive"));
+    }
+    let grown: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM beds b JOIN crops c ON c.bed_id = b.id WHERE b.area_id = $1)")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if grown {
+        return Err(ApiError::conflict("beds of this area have a history of crops"));
     }
     let deleted = sqlx::query("DELETE FROM areas WHERE garden_id = $1 AND id = $2")
         .bind(garden_id)

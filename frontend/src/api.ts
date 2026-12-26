@@ -90,6 +90,34 @@ export interface NewSeasonNote {
   event_id?: string | null
 }
 export interface SeasonNote extends Required<NewSeasonNote> { id: string }
+/** A place where crops change from year to year, such as a raised bed. */
+export interface Bed extends NewBed {
+  id: string
+  /** The latest year first, in a year in the order of the stages. */
+  crops: Crop[]
+}
+export interface NewBed {
+  area_id: string
+  name: string
+  /** Null: not marked on the plan yet. */
+  place: Rect | null
+}
+/** On an area, in metres from its top left corner. */
+export interface Rect { x: number; y: number; width: number; height: number }
+export type Stage = 'before' | 'main' | 'after'
+/** What grew in a bed in the season of `year`, or is planned there. */
+export interface NewCrop {
+  species_id: string
+  year: number
+  stage: Stage
+  grown_from: string | null
+  grown_to: string | null
+  notes: string | null
+  /** Entries of the calendar it is linked with. */
+  task_ids: string[]
+  event_ids: string[]
+}
+export interface Crop extends NewCrop { id: string; bed_id: string }
 /** The weather of a past day; null is not known, which is not 0. */
 export interface WeatherDay {
   day: string
@@ -303,6 +331,9 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
 const CONFLICTS: [string, string][] = [
   ['already exists', 'To już jest na liście.'],
   ["garden's owner", 'To adres właściciela ogrodu.'],
+  ['beds reach outside', 'Część grządek znalazłaby się poza nowym wymiarem. Najpierw je przesuń.'],
+  ['beds of this area', 'Grządki z tej części ogrodu mają historię upraw. Najpierw usuń te miejsca albo przenieś je do innej części.'],
+  ['history of crops', 'Ta roślina jest w historii upraw, więc nie można jej usunąć z listy.'],
   ['outside the new size', 'Część roślin znalazłaby się poza nowym wymiarem. Najpierw je przesuń.'],
   ['plants of this species', 'Ta roślina jest na planie lub w archiwum, więc nie można jej usunąć z listy.'],
   ['archive the plants', 'Ta roślina jest na planie. Najpierw przenieś do archiwum wszystkie jej sztuki.'],
@@ -411,6 +442,15 @@ export const api = {
       createEvent: (body: NewEvent) => call<GardenEvent>('POST', `${base}/events`, body),
       updateEvent: (id: string, body: NewEvent) => call<GardenEvent>('PATCH', `${base}/events/${id}`, body),
       deleteEvent: (id: string) => call<void>('DELETE', `${base}/events/${id}`),
+      beds: () => call<Bed[]>('GET', `${base}/beds`),
+      createBed: (body: NewBed & { id: string }) => call<Bed>('POST', `${base}/beds`, body),
+      updateBed: (id: string, body: Partial<NewBed>) => call<Bed>('PATCH', `${base}/beds/${id}`, body),
+      deleteBed: (id: string) => call<void>('DELETE', `${base}/beds/${id}`),
+      createCrop: (bed: string, body: NewCrop & { id: string }) => call<Crop>('POST', `${base}/beds/${bed}/crops`, body),
+      updateCrop: (id: string, body: Partial<NewCrop>) => call<Crop>('PATCH', `${base}/crops/${id}`, body),
+      deleteCrop: (id: string) => call<void>('DELETE', `${base}/crops/${id}`),
+      /** Of any time, done or not. */
+      tasks: () => call<Task[]>('GET', `${base}/tasks`),
       seasonNotes: () => call<SeasonNote[]>('GET', `${base}/season-notes`),
       createSeasonNote: (body: NewSeasonNote) => call<SeasonNote>('POST', `${base}/season-notes`, body),
       updateSeasonNote: (id: string, body: Partial<Pick<SeasonNote, 'year' | 'text'>>) => call<SeasonNote>('PATCH', `${base}/season-notes/${id}`, body),

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { CellPosition, NewSpecies, NewTask, PhotoLinks, Plant, Species, Zone } from '../api'
+import type { Bed, CellPosition, NewSpecies, NewTask, PhotoLinks, Plant, Species, Zone } from '../api'
+import { BedDetails, BedDialog, useBeds } from '../Beds'
+import { BED_ICON } from '../crops'
 import { fullDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { checkArchive } from '../health'
@@ -24,7 +26,10 @@ export function PlanPage() {
   const [areaId, setAreaId] = useState(
     () => garden.plants.find((p) => p.species_id === highlighted)?.area_id ?? garden.areas[0]?.id,
   )
-  const [tool, setTool] = useState<Tool>({ type: 'select' })
+  const [tool, setTool] = useState<Tool>({ type: params.get('narzedzie') === 'grzadki' && !readOnly ? 'bed' : 'select' })
+  const [allBeds, setBeds] = useBeds()
+  const [selectedBed, setSelectedBed] = useState<string | null>(null)
+  const [changingBed, setChangingBed] = useState<(Partial<Bed> & { area_id: string }) | null>(null)
   const [plantedOn, setPlantedOn] = useState<string>(today())
   const [selected, setSelected] = useState<string | null>(null)
   const [zoom, setZoom] = useState<number | null>(null)
@@ -36,6 +41,8 @@ export function PlanPage() {
   const species = useMemo(() => new Map(garden.species.map((s) => [s.id, s])), [garden.species])
   const growing = garden.species.filter((s) => !s.archived_at)
   const plant = plants.find((p) => p.id === selected)
+  const beds = allBeds.filter((b) => b.area_id === area?.id)
+  const bed = beds.find((b) => b.id === selectedBed)
 
   useLayoutEffect(() => {
     const element = board.current
@@ -49,6 +56,7 @@ export function PlanPage() {
       if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
       setTool({ type: 'select' })
       setSelected(null)
+      setSelectedBed(null)
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
@@ -152,7 +160,14 @@ export function PlanPage() {
               selected={selected}
               highlighted={highlighted}
               readOnly={readOnly}
-              onSelect={setSelected}
+              beds={beds}
+              selectedBed={selectedBed}
+              onSelect={(id) => {
+                setSelected(id)
+                setSelectedBed(null)
+              }}
+              onSelectBed={setSelectedBed}
+              onDrawBed={(place) => setChangingBed({ area_id: area.id, place })}
               onMove={(p, x, y) => updatePlant(p.id, { x, y })}
               onPlace={place}
               onPaint={paint}
@@ -184,6 +199,15 @@ export function PlanPage() {
           >
             Maluj teren
           </button>
+          <button
+            aria-pressed={tool.type === 'bed'}
+            onClick={() => {
+              setSelected(null)
+              setTool({ type: 'bed' })
+            }}
+          >
+            Grządki
+          </button>
         </div>}
         {tool.type === 'zone' && <ZonePalette zone={tool.zone} onPick={(zone) => setTool({ type: 'zone', zone })} />}
         {tool.type === 'plant' && (
@@ -194,7 +218,21 @@ export function PlanPage() {
             onChange={(next) => setTool({ ...tool, ...next })}
           />
         )}
-        {tool.type === 'select' &&
+        {tool.type === 'bed' && !bed && <BedPalette beds={allBeds} onPick={(b) => {
+          setAreaId(b.area_id)
+          setSelectedBed(b.id)
+        }} />}
+        {bed && !plant && (tool.type === 'bed' || tool.type === 'select') && (
+          <BedDetails
+            bed={bed}
+            onChange={() => setChangingBed(bed)}
+            onRemove={() => run(async () => {
+              await calls.deleteBed(bed.id)
+              setBeds((all) => all.filter((b) => b.id !== bed.id))
+            })}
+          />
+        )}
+        {tool.type === 'select' && !(bed && !plant) &&
           (plant && readOnly ? (
             <PlantFacts plant={plant} species={species.get(plant.species_id)} />
           ) : plant ? (
@@ -213,14 +251,42 @@ export function PlanPage() {
             />
           ))}
       </aside>
+      {changingBed && (
+        <BedDialog
+          bed={changingBed}
+          unmarked={changingBed.id ? [] : allBeds.filter((b) => !b.place)}
+          onClose={() => setChangingBed(null)}
+          onSaved={(saved) => {
+            setBeds((all) => [...all.filter((b) => b.id !== saved.id), saved])
+            setChangingBed(null)
+            setSelectedBed(saved.id)
+          }}
+        />
+      )}
     </main>
   )
 }
 
 function hint(tool: Tool, plants: number): string {
+  if (tool.type === 'bed') return 'Przeciągnij prostokąt w miejscu skrzyni lub grządki i nadaj jej nazwę. Kliknij istniejącą, żeby ją zmienić.'
   if (tool.type === 'zone') return 'Kliknij pole albo przeciągnij, żeby zamalować prostokąt. Jedno pole to 1 × 1 m.'
   if (tool.type === 'plant') return 'Kliknij miejsce na planie, żeby posadzić. Esc kończy sadzenie.'
   return plants > 0 ? 'Kliknij roślinę, żeby zobaczyć szczegóły. Przeciągnij, żeby ją przesunąć.' : 'Zacznij od „Maluj teren”, a potem wybierz „Sadź”.'
+}
+
+/** The beds of the garden; those not on the plan yet can be drawn. */
+function BedPalette({ beds, onPick }: { beds: Bed[]; onPick: (bed: Bed) => void }) {
+  const unmarked = beds.filter((b) => !b.place)
+  return (
+    <>
+      <h2>Skrzynie i grządki</h2>
+      {beds.length === 0 && <p className="hint">Nie ma jeszcze żadnej. Narysuj pierwszą na planie.</p>}
+      <div className="species" role="group" aria-label="Skrzynie i grządki">
+        {beds.filter((b) => b.place).map((b) => <button key={b.id} onClick={() => onPick(b)}><span>{BED_ICON}</span> {b.name}</button>)}
+      </div>
+      {unmarked.length > 0 && <p className="hint">Do zaznaczenia na planie: {unmarked.map((b) => b.name).join(', ')}. Narysuj miejsce i wybierz je z listy.</p>}
+    </>
+  )
 }
 
 function ZonePalette({ zone, onPick }: { zone: Zone | null; onPick: (zone: Zone | null) => void }) {

@@ -1355,6 +1355,65 @@ async fn events(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn what_grew_in_a_bed(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let beds = format!("{garden}/beds");
+    let place = json!({ "x": 0.5, "y": 0.5, "width": 1.2, "height": 0.8 });
+    let bed = app.post(&beds, &ola, json!({ "area_id": area, "name": " Skrzynia ", "place": place })).await;
+    assert_eq!((&bed["name"], &bed["place"], &bed["crops"]), (&json!("Skrzynia"), &place, &json!([])));
+    let status = async |method: Method, path: &str, body: Value| app.call(method, path, &ola, body).await.0;
+    let far = json!({ "area_id": area, "name": "x", "place": { "x": 199.9, "y": 0, "width": 1, "height": 1 } });
+    assert_eq!(status(Method::POST, &beds, far).await, StatusCode::BAD_REQUEST);
+
+    // A few at once, with what comes before and after, and linked with the calendar.
+    let one = format!("{beds}/{}", bed["id"].as_str().unwrap());
+    let task = app.post(&format!("{garden}/tasks"), &ola, json!({ "kind": "sowing", "due_on": "2026-03-10" })).await;
+    let event = app.post(&format!("{garden}/events"), &ola, json!({ "name": "Zbiór", "day": "2026-08-01" })).await;
+    let grow = async |body: Value| {
+        let mut crop = json!({ "species_id": species, "year": 2026, "stage": "main" });
+        crop.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+        app.post(&format!("{one}/crops"), &ola, crop).await
+    };
+    let after = grow(json!({ "stage": "after", "grown_from": "2026-09-01" })).await;
+    let main = grow(json!({ "event_ids": [event["id"]], "notes": "Obok siebie" })).await;
+    let before = grow(
+        json!({ "stage": "before", "task_ids": [task["id"]], "grown_from": "2026-03-10", "grown_to": "2026-05-10" }),
+    )
+    .await;
+    let old = grow(json!({ "year": 2025 })).await;
+    assert_eq!((&before["task_ids"], &main["event_ids"]), (&json!([task["id"]]), &json!([event["id"]])));
+    let listed = async || app.get(&beds, &ola).await[0]["crops"].clone();
+    assert_eq!(listed().await, json!([before, main, after, old]));
+    let mixed = json!({ "species_id": species, "year": 2026, "stage": "main", "grown_from": "2026-05-02", "grown_to": "2026-05-01" });
+    assert_eq!(status(Method::POST, &format!("{one}/crops"), mixed).await, StatusCode::BAD_REQUEST);
+    let stranger = json!({ "species_id": species, "year": 2026, "stage": "main", "task_ids": [event["id"]] });
+    assert_eq!(status(Method::POST, &format!("{one}/crops"), stranger).await, StatusCode::NOT_FOUND);
+
+    let crop = format!("{garden}/crops/{}", before["id"].as_str().unwrap());
+    let (_, changed) = app.call(Method::PATCH, &crop, &ola, json!({ "grown_to": null, "task_ids": [] })).await;
+    assert_eq!(
+        (&changed["grown_from"], &changed["grown_to"], &changed["task_ids"]),
+        (&json!("2026-03-10"), &Value::Null, &json!([]))
+    );
+    assert_eq!(status(Method::PATCH, &crop, json!({ "grown_to": "2026-01-01" })).await, StatusCode::BAD_REQUEST);
+    app.call(Method::DELETE, &format!("{garden}/events/{}", event["id"].as_str().unwrap()), &ola, Value::Null).await;
+    assert_eq!(listed().await[1]["event_ids"], json!([]));
+
+    // The history keeps its area and species.
+    let area = format!("{garden}/areas/{}", area.as_str());
+    assert_eq!(status(Method::DELETE, &area, Value::Null).await, StatusCode::CONFLICT);
+    assert_eq!(status(Method::PATCH, &area, json!({ "width": 1 })).await, StatusCode::CONFLICT);
+    let species = format!("{garden}/species/{}", species.as_str());
+    assert_eq!(status(Method::DELETE, &species, Value::Null).await, StatusCode::CONFLICT);
+    let (_, unmarked) = app.call(Method::PATCH, &one, &ola, json!({ "place": null })).await;
+    assert_eq!((&unmarked["place"], &unmarked["name"]), (&Value::Null, &json!("Skrzynia")));
+    assert_eq!(status(Method::DELETE, &one, Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&beds, &ola).await, json!([]));
+}
+
+#[sqlx::test]
 async fn conclusions_for_the_next_season(db: PgPool) {
     let app = TestApp::new(db);
     let ola = app.user("ola@example.com").await;

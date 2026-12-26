@@ -1,20 +1,23 @@
 import { type MouseEvent, type PointerEvent, useMemo, useRef, useState } from 'react'
-import type { Area, CellPosition, Plant, Species, Zone } from './api'
+import type { Area, Bed, CellPosition, Plant, Rect, Species, Zone } from './api'
 import { PLANT_KINDS, ZONES } from './labels'
-import { rectangle, snap, strips } from './plan'
+import { rectangle, rectBetween, snap, strips } from './plan'
 
 /** Room for the ruler, in pixels. */
 const MARGIN = 22
 /** How far the pointer may wander during a click, in pixels. */
 const CLICK_SLOP = 5
 
-export type Tool = { type: 'select' } | { type: 'plant'; species: Species; spread: number } | { type: 'zone'; zone: Zone | null }
+export type Tool = { type: 'select' } | { type: 'plant'; species: Species; spread: number } | { type: 'zone'; zone: Zone | null } | { type: 'bed' }
 
+type Point = { x: number; y: number }
 type Drag =
   | { type: 'move'; plant: Plant; startX: number; startY: number; dx: number; dy: number; moved: boolean }
   | { type: 'paint'; from: CellPosition; to: CellPosition }
+  /** The corners in metres. */
+  | { type: 'bed'; from: Point; to: Point }
 
-export function PlanCanvas({ area, plants, species, tool, scale, selected, highlighted, readOnly, onSelect, onMove, onPlace, onPaint }: {
+export function PlanCanvas({ area, plants, species, tool, scale, selected, highlighted, readOnly, beds, selectedBed, onSelect, onSelectBed, onDrawBed, onMove, onPlace, onPaint }: {
   area: Area
   plants: Plant[]
   species: Map<string, Species>
@@ -26,7 +29,11 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   highlighted: string | null
   /** Plants can be selected, but not moved. */
   readOnly: boolean
+  beds: Bed[]
+  selectedBed: string | null
   onSelect: (id: string | null) => void
+  onSelectBed: (id: string | null) => void
+  onDrawBed: (place: Rect) => void
   onMove: (plant: Plant, x: number, y: number) => void
   onPlace: (x: number, y: number) => void
   onPaint: (cells: CellPosition[]) => void
@@ -45,6 +52,10 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
     const box = svg.current!.getBoundingClientRect()
     return { x: (e.clientX - box.left - MARGIN) / scale, y: (e.clientY - box.top - MARGIN) / scale }
   }
+  /** The smallest one, as beds can be in one another. */
+  const bedAt = ({ x, y }: Point) =>
+    beds.filter(({ place: p }) => p && x >= p.x && x <= p.x + p.width && y >= p.y && y <= p.y + p.height)
+      .sort((a, b) => a.place!.width * a.place!.height - b.place!.width * b.place!.height)[0]?.id ?? null
   const cellAt = (e: PointerEvent): CellPosition => {
     const { x, y } = at(e)
     const inside = (n: number, size: number) => Math.min(Math.max(Math.floor(n), 0), size - 1)
@@ -59,6 +70,10 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
       svg.current!.setPointerCapture(e.pointerId)
       setDrag({ type: 'paint', from: cellAt(e), to: cellAt(e) })
     }
+    if (tool.type === 'bed' && isInside(at(e))) {
+      svg.current!.setPointerCapture(e.pointerId)
+      setDrag({ type: 'bed', from: at(e), to: at(e) })
+    }
   }
   const grab = (e: PointerEvent, plant: Plant) => {
     if (tool.type !== 'select' || e.button !== 0) return
@@ -71,6 +86,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   }
   const move = (e: PointerEvent) => {
     if (drag?.type === 'paint') setDrag({ ...drag, to: cellAt(e) })
+    else if (drag?.type === 'bed') setDrag({ ...drag, to: at(e) })
     else if (drag?.type === 'move') {
       const moved = drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > CLICK_SLOP
       if (moved) {
@@ -85,6 +101,11 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   }
   const up = () => {
     if (drag?.type === 'paint') onPaint(rectangle(drag.from, drag.to))
+    if (drag?.type === 'bed') {
+      const place = rectBetween(drag.from, drag.to, area)
+      if (place) onDrawBed(place)
+      else onSelectBed(bedAt(drag.from))
+    }
     if (drag?.type === 'move' && drag.moved && ghost && (ghost.x !== drag.plant.x || ghost.y !== drag.plant.y)) {
       onMove(drag.plant, ghost.x, ghost.y)
     }
@@ -101,12 +122,16 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
       if (!isInside(point)) return
       const { x, y } = snap(point.x, point.y, tool.spread, area)
       onPlace(x, y)
-    } else if (tool.type === 'select' && !grabbed.current) onSelect(null)
+    } else if (tool.type === 'select' && !grabbed.current) {
+      onSelect(null)
+      onSelectBed(bedAt(at(e)))
+    }
   }
 
   const [width, height] = [area.width * scale, area.height * scale]
   const lines = (count: number) => Array.from({ length: count - 1 }, (_, i) => i + 1)
   const ruler = (count: number) => Array.from({ length: count }, (_, i) => i + 1).filter((n) => scale >= 22 || n % 5 === 0 || n === 1)
+  const drawn = drag?.type === 'bed' ? rectBetween(drag.from, drag.to, area) : null
   const brush = drag?.type === 'paint' ? drag : null
 
   return (
@@ -158,6 +183,12 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
             fill={tool.type === 'zone' && tool.zone ? ZONES[tool.zone].color : '#fff'}
           />
         )}
+        {beds.map((b) => b.place && (
+          <g key={b.id} className={`bed${b.id === selectedBed ? ' selected' : ''}`}>
+            <rect x={b.place.x * scale} y={b.place.y * scale} width={b.place.width * scale} height={b.place.height * scale} rx="3" />
+          </g>
+        ))}
+        {drawn && <rect className="brush" x={drawn.x * scale} y={drawn.y * scale} width={drawn.width * scale} height={drawn.height * scale} fill="#fff" />}
         {ordered.map((p) => {
           const kind = species.get(p.species_id)
           if (!kind) return null
@@ -175,6 +206,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
             </g>
           )
         })}
+        {beds.map((b) => b.place && <text key={b.id} className="bed-name" x={(b.place.x + b.place.width / 2) * scale} y={b.place.y * scale - 3}>{b.name}</text>)}
         {tool.type === 'plant' && ghost && (
           <g className="ghost" transform={`translate(${ghost.x * scale} ${ghost.y * scale})`}>
             <PlantMark species={tool.species} size={tool.spread * scale} />

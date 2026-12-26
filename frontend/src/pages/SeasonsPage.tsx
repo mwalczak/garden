@@ -9,19 +9,21 @@ import { count } from '../labels'
 import { NoteForm, NoteRow, useSeasonNotes } from '../SeasonNotes'
 import { signs } from '../seasons'
 import { Failed, Field, Loading } from '../ui'
+import { Rotation } from './Rotation'
 
-/** What is learnt from one season for the next: when nature started, and what to do otherwise. */
+/** What is learnt from one season for the next: when nature started, what to do otherwise, and what grew where. */
 export function SeasonsPage() {
   const [params, setParams] = useSearchParams()
-  const view = params.get('widok') === 'wnioski' ? 'wnioski' : 'oznaki'
+  const view = params.get('widok') ?? 'oznaki'
   return (
     <main className="page">
       <h2>Sezony</h2>
       <div className="buttons" role="group" aria-label="Co pokazać">
         <button aria-pressed={view === 'oznaki'} onClick={() => setParams({})}>Pierwsze oznaki</button>
         <button aria-pressed={view === 'wnioski'} onClick={() => setParams({ widok: 'wnioski' })}>Wnioski na przyszły sezon</button>
+        <button aria-pressed={view === 'uprawy'} onClick={() => setParams({ widok: 'uprawy' })}>Płodozmian</button>
       </div>
-      {view === 'oznaki' ? <Signs /> : <Conclusions />}
+      {view === 'uprawy' ? <Rotation /> : view === 'wnioski' ? <Conclusions /> : <Signs />}
     </main>
   )
 }
