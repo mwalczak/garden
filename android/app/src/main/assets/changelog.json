@@ -140,5 +140,16 @@
       "Archiwum otworzysz na liście roślin, w zakładce „Archiwum roślin”; możesz tam przeglądać rośliny i je przywrócić",
       "Do archiwum trafi jedna sztuka albo cały gatunek"
     ]
+  },
+  {
+    "id": 16,
+    "date": "2026-12-26",
+    "title": "Import zdjęć z telefonu",
+    "items": [
+      "W menu jest „Importuj zdjęcia z telefonu”: wybierasz wiele zdjęć naraz albo cały album i oglądasz je przed zapisaniem",
+      "Aplikacja odczytuje daty zdjęć, a brakujące uzupełnisz ręcznie; możliwe duplikaty są oznaczone i pomijane, dopóki ich nie zaznaczysz",
+      "Zdjęcia przypiszesz do rośliny, do pracy z kalendarza albo zostawisz jako ogólne zdjęcia ogrodu",
+      "„Zdjęcia ogrodu” w menu pokazują wszystkie zdjęcia według lat i miesięcy"
+    ]
   }
 ]

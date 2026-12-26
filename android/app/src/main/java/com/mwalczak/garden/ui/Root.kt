@@ -125,6 +125,8 @@ private fun SignedIn() {
                 is Screen.Save -> SaveScreen(snapshot, all, screen)
                 is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
                 is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
+                Screen.Photos -> GardenPhotosScreen(snapshot, all)
+                is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
                 Screen.Sightings -> SightingsScreen(snapshot)
                 is Screen.SightingForm -> SightingFormScreen(snapshot, screen)
                 Screen.Home, Screen.Gardens -> Unit
@@ -266,6 +268,8 @@ private fun MainMenu() {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             fun item(action: () -> Unit) = { open = false; action() }
+            DropdownMenuItem({ Text("Zdjęcia ogrodu") }, item { ui.nav.open(Screen.Photos) })
+            DropdownMenuItem({ Text("Importuj zdjęcia z telefonu") }, item { ui.nav.open(Screen.Import(null)) })
             DropdownMenuItem({ Text("Mieszkańcy i goście") }, item { ui.nav.open(Screen.Sightings) })
             DropdownMenuItem({ Text("Moje ogrody") }, item { ui.nav.open(Screen.Gardens) })
             DropdownMenuItem({ Text("Otwórz w przeglądarce") }, item { browse(context, BuildConfig.WEB_URL) })
@@ -288,6 +292,7 @@ private fun MainMenu() {
             "Wyloguj", { leaving = false },
         ) {
             ui.act {
+                ui.app.photoImport.clear()
                 ui.app.uploads.discardAll()
                 ui.app.gardens.forgetAll()
                 coil3.SingletonImageLoader.get(context).run { memoryCache?.clear(); diskCache?.clear() }

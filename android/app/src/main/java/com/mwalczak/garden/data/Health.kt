@@ -237,6 +237,9 @@ fun List<ShownPhoto>.of(subject: Subject, about: About?): List<ShownPhoto> = fil
     }
 }
 
+/** Photos of the garden from the oldest: all but labels of products, or only those that show no plant. */
+fun List<ShownPhoto>.gardenPhotos(general: Boolean): List<ShownPhoto> = filter { (photo) -> photo.productId == null && (!general || photo.speciesId.isEmpty()) }
+
 /** How much of a product there is, e.g. "0,5 l". */
 fun Product.quantity(): String? =
     amount?.let { "${it.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')} ${unit.orEmpty()}".trim() }

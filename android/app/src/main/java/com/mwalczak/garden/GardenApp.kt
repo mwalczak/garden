@@ -2,17 +2,24 @@ package com.mwalczak.garden
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.toBitmap
 import com.mwalczak.garden.data.Api
 import com.mwalczak.garden.data.GardenStore
 import com.mwalczak.garden.data.PendingPhoto
+import com.mwalczak.garden.data.PhotoImport
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.Session
 import com.mwalczak.garden.data.UploadWorker
+import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Uploads
+import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.update.News
 import com.mwalczak.garden.update.Releases
 import com.mwalczak.garden.update.Updater
@@ -37,6 +44,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     lateinit var api: Api private set
     lateinit var gardens: GardenStore private set
     lateinit var uploads: Uploads private set
+    lateinit var photoImport: PhotoImport private set
     lateinit var updater: Updater private set
     lateinit var news: News private set
 
@@ -46,6 +54,11 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         api = Api(apiUrl, http, session)
         gardens = GardenStore(filesDir, api)
         uploads = Uploads(File(filesDir, "uploads"), api::createPhoto) { waiting, photo -> gardens.photoSent(waiting.gardenId, photo) }
+        photoImport = PhotoImport(
+            this, scope,
+            inGarden = { gardens.state.value.snapshot?.let { shownPhotos(it, uploads.pending.value) }.orEmpty() },
+            pictureOf = ::thumbnail, save = uploads::add, send = ::sendPhotos,
+        )
         updater = Updater(this, http, scope, build, latestReleaseUrl)
         news = News(this)
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp) }
@@ -56,6 +69,13 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         if (uploads.pending.value.none { it.problem == null } || session.token == null) return
         UploadWorker.schedule(this)
         scope.launch { uploads.sendAll() }
+    }
+
+    /** A small picture of a photo, whose pixels can be read; null when it can't be loaded. */
+    private suspend fun thumbnail(shown: ShownPhoto): Bitmap? {
+        val source: Any = if (shown.pending != null) uploads.file(shown.photo.id) else api.photoUrl(gardens.state.value.id.orEmpty(), shown.photo.id, small = true)
+        val request = ImageRequest.Builder(this).data(source).size(320).allowHardware(false).build()
+        return SingletonImageLoader.get(this).execute(request).image?.toBitmap()
     }
 
     fun savePhotos(photos: List<Pair<PendingPhoto, File>>) {

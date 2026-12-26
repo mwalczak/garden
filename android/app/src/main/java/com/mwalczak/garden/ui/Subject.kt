@@ -230,6 +230,7 @@ private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, pho
         val ui = LocalUi.current
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             camera()
+            OutlinedButton({ ui.nav.open(Screen.Import(subject)) }) { Text("Importuj z telefonu") }
             if (photos.size > 1) {
                 OutlinedButton({ ui.nav.open(Screen.Compare(subject)) }) {
                     Icon(Icons.Rounded.Compare, null, Modifier.size(20.dp))

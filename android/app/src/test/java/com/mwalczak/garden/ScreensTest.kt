@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
 import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
@@ -39,7 +41,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.work.Configuration
 import coil3.imageDecoderEnabled
 import coil3.request.crossfade
+import com.mwalczak.garden.data.Candidate
 import com.mwalczak.garden.data.Draft
+import com.mwalczak.garden.data.ImportState
+import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.GardenSummary
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.PendingPhoto
@@ -624,6 +629,82 @@ class ScreensTest {
         tap("Kiedy zrobione?")
         await("Anuluj")
         picture("date", "Anuluj")
+    }
+
+    @Test
+    fun `many photos from the phone`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        tapIcon("Menu")
+        tap("Importuj zdjęcia z telefonu")
+        await("Wybierz cały album")
+        picture("import-start")
+        fun file(i: Int) = Uri.fromFile(File(app.cacheDir, "phone$i.jpg").apply { writeBytes(FakeServer.pictures[i]) })
+        val today = LocalDate.now()
+        // The second one is in the garden already.
+        val photos = listOf(today.minusDays(3), today.minusDays(9), today.minusMonths(2), null).mapIndexed { i, day ->
+            val same = shownPhotos(SAMPLE, emptyList()).first { it.photo.id == "f5" }.takeIf { i == 1 }
+            Candidate(file(i), day, null, chosen = same == null, same = same)
+        }
+        screen.runOnUiThread { app.photoImport.show(ImportState("g1", photos)) }
+        await("Możliwe duplikaty: 1 zdjęcie")
+        await("Zaznaczone: 3 zdjęcia")
+        await("Bez daty")
+        screen.onNodeWithText("Najpierw podaj brakujące daty").assertIsNotEnabled()
+        picture("import")
+        tap("Podaj datę: 1 zdjęcie")
+        await("Ustaw")
+        tap("Ustaw")
+        await("Zapisz: 3 zdjęcia")
+        tapIcon("Powiększ")
+        await("Pomiń to zdjęcie")
+        tap("Pomiń to zdjęcie")
+        await("Zapisz: 2 zdjęcia")
+        tap("Bez pracy z kalendarza")
+        await("Do której pracy należą?")
+        picture("import-task", "Do której pracy należą?")
+        tap("Nawożenie")
+        // The work is about the apple tree.
+        await("🍎 Jabłoń")
+        picture("import-chosen")
+    }
+
+    @Test
+    fun `photos from the phone are read, compared and sent`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val taken = LocalDate.now().minusDays(9)
+        // The same picture as the garden's photo of that day, another one of that day, and no picture at all.
+        val files = listOf(4, 0).map { i ->
+            File(app.cacheDir, "read$i.jpg").apply {
+                writeBytes(FakeServer.pictures[i])
+                ExifInterface(this).run { setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "${taken.toString().replace('-', ':')} 12:00:00"); saveAttributes() }
+            }
+        } + File(app.cacheDir, "broken.jpg").apply { writeText("?") }
+        app.photoImport.add("g1", files.map(Uri::fromFile))
+        screen.waitUntil(20_000) { app.photoImport.state.value?.reading == 0 }
+        val state = app.photoImport.state.value!!
+        assertEquals(listOf(taken, taken), state.photos.map { it.takenOn })
+        assertEquals(listOf("f5", null), state.photos.map { it.same?.photo?.id })
+        assertEquals(listOf(false, true), state.photos.map { it.chosen })
+        assertEquals(1, state.unreadable)
+        app.photoImport.saveChosen(Subject("apple-s", "apple"), "t4")
+        screen.waitUntil(20_000) { app.photoImport.state.value?.let { it.saving == null && it.photos.size == 1 } == true && app.uploads.pending.value.isEmpty() }
+        assertEquals(1, FakeServer.requests.count { it == "POST /v1/gardens/g1/photos" })
+    }
+
+    @Test
+    fun `all photos by month`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Zdjęcia ogrodu")
+        await("Importuj zdjęcia z telefonu")
+        await("Lawenda")
+        picture("photos")
+        tap("Ogród, bez roślin")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
+        tapIcon("Zdjęcie: ")
+        await("Nawożenie")
     }
 
     @Test

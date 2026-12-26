@@ -65,8 +65,8 @@ import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.speciesRows
 
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) = OutlinedTextField(
-    value, onChange, modifier.fillMaxWidth(), placeholder = { Text("Szukaj rośliny") }, singleLine = true,
+fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "Szukaj rośliny") = OutlinedTextField(
+    value, onChange, modifier.fillMaxWidth(), placeholder = { Text(hint) }, singleLine = true,
     leadingIcon = { Icon(Icons.Rounded.Search, null) },
     trailingIcon = { if (value.isNotEmpty()) IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Wyczyść") } },
     shape = MaterialTheme.shapes.large,

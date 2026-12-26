@@ -95,6 +95,11 @@ in the web app. Wide areas are shown upright, and a plant is placed by moving th
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 
+*Importuj zdjęcia z telefonu* in the menu brings many at once, picked one by one (which needs no permission) or as a whole
+album. They are looked through first, and saved in groups, each of one plant, of work in the calendar or of the garden in
+general. A photo that looks like one of the garden's from the same day is marked as a possible duplicate and left out unless
+chosen (`data/Import.kt`; the pictures are compared on the phone). *Zdjęcia ogrodu* shows all photos by year and month.
+
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,
 which are in its *Galeria*.

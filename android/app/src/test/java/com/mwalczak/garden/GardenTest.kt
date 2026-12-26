@@ -7,6 +7,7 @@ import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.HealthRecord
 import com.mwalczak.garden.data.HistoryFilter
+import com.mwalczak.garden.data.Look
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Pictures
@@ -250,6 +251,25 @@ class GardenTest {
         assertEquals("🍎 Jabłoń, w archiwum", garden.plantName(Subject("apple-s", "p")))
         assertEquals(listOf("Róża"), archiveRows(SAMPLE, emptyList(), "roz").map { it.species.name })
         assertFalse(speciesRows(SAMPLE, emptyList(), null, "").any { it.species.name == "Róża" })
+    }
+
+    @Test
+    fun `the same picture in another size`() {
+        // Hills of light that depend on the seed; `noise` stands for what compression changes.
+        fun picture(width: Int, height: Int, seed: Int, noise: Int = 0) = Look.of(
+            IntArray(width * height) { i ->
+                val (x, y) = (i % width) / width.toDouble() to (i / width) / height.toDouble()
+                val light = 128 + 60 * kotlin.math.sin(x * (7 + seed) + seed) + 50 * kotlin.math.cos(y * (5 + 2 * seed) + x * 4)
+                val grey = (light + (i * 31 % 7 - 3) * noise).toInt().coerceIn(0, 255)
+                grey shl 16 or (grey shl 8) or grey
+            },
+            width, height,
+        )
+        val original = picture(320, 240, 1)
+        assertTrue(original like picture(256, 192, 1, noise = 2))
+        assertFalse(original like picture(320, 240, 2))
+        // A part cut out of it has another shape.
+        assertFalse(original like picture(240, 240, 1))
     }
 
     @Test
