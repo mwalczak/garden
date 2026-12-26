@@ -73,6 +73,7 @@ async fn serve() -> Result<()> {
         },
         pmo,
         places: Arc::new(garden_api::places::Places::new(garden_api::places::OPEN_METEO)?),
+        weather: Arc::new(garden_api::weather::Weather::new(garden_api::weather::OPEN_METEO)?),
         photos: Arc::new(garden_api::photos::PhotoStore::new(&config.photos_dir)?),
     };
     if state.google.is_none() {

@@ -177,6 +177,14 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .places button { width: 100%; text-align: left; }
 .places small { display: block; }
 .sky-settings { display: grid; gap: 0.9rem; width: 100%; }
+.weather { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; align-items: baseline; }
+.years { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.875rem; }
+.years th, .years td { padding: 0.35rem 0.3rem 0.35rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+@media (max-width: 30rem) {
+  .years { font-size: 0.75rem; }
+  .years th, .years td { padding-right: 0.15rem; }
+}
+.years small { display: block; font-weight: 400; color: var(--muted); }
 .sky .saint { display: flex; gap: 0.7rem; }
 .sky .saint small { display: block; }
 .entries { display: grid; }

@@ -12,6 +12,7 @@ pub mod ratelimit;
 pub mod routes;
 pub mod sealed;
 pub mod seed;
+pub mod weather;
 
 use std::sync::Arc;
 
@@ -38,6 +39,8 @@ pub struct AppState {
     pub pmo: Option<Arc<pmo::Pmo>>,
     /// Finds places by name, to say where a garden is.
     pub places: Arc<places::Places>,
+    /// What the weather was where a garden is.
+    pub weather: Arc<weather::Weather>,
     /// The files of plants' photos (`PHOTOS_DIR`).
     pub photos: Arc<photos::PhotoStore>,
 }

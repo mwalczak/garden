@@ -40,6 +40,12 @@ to scale and keep track of what was planted and what needs doing.
   moon) are rest days. When the garden has a `location`, picked by the name of a town, there are also the times of
   sunrise, sunset, moonrise and moonset. The apps work it all out themselves (`frontend/src/sky.ts`, Android
   `data/Sky.kt`); it is never stored and makes no tasks. Towns are looked up in [Open-Meteo](https://open-meteo.com/).
+- **Weather**: with a `location`, past days in the calendar show their temperatures, rain and snow, and a day, week or month can
+  be compared with the same one in up to 9 years before. It comes from the archive of [Open-Meteo](https://open-meteo.com/)
+  (CC BY 4.0, free for non-commercial use), which is worked out by weather models, not measured in the garden. The API
+  (`backend/src/weather.rs`) sends it only the position rounded to about 1 km, and keeps the answers in the table `weather`,
+  shared by gardens of the same place. The last week is asked for again, since it is still being corrected. A value that isn't
+  known is `null`, never 0. The public link doesn't show the weather.
 - **Photo**: a picture of one plant, or of a species in general, with the day it was taken, so growth can be followed over
   the years. The API turns it upright, scales it down to 2560 px, adds a thumbnail and drops the metadata (such as the
   location). When its plant is removed, the photo stays with the species. A photo of neither shows the garden in general. It
@@ -106,7 +112,8 @@ stored in the file. They are saved on the phone first and sent when there is a c
 *Importuj zdjęcia z telefonu* in the menu brings many at once, picked one by one (which needs no permission) or as a whole
 album. They are looked through first, and saved in groups, each of one plant, of work in the calendar or of the garden in
 general. A photo that looks like one of the garden's from the same day is marked as a possible duplicate and left out unless
-chosen (`data/Import.kt`; the pictures are compared on the phone). *Zdjęcia ogrodu* shows all photos by year and month, and a month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`).
+chosen (`data/Import.kt`; the pictures are compared on the phone). *Zdjęcia ogrodu* shows all photos by year and month, and a
+month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`).
 
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,

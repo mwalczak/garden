@@ -19,6 +19,7 @@ mod sightings;
 mod species;
 mod tasks;
 mod treatments;
+mod weather;
 
 use axum::{
     Router,
@@ -103,6 +104,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(gardens::list, gardens::create))
         .routes(routes!(gardens::get, gardens::update, gardens::delete))
         .routes(routes!(places::find))
+        .routes(routes!(weather::get))
+        .routes(routes!(weather::years))
         .routes(routes!(areas::create))
         .routes(routes!(areas::update, areas::delete))
         .routes(routes!(areas::paint))

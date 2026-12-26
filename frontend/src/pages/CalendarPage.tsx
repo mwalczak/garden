@@ -12,6 +12,7 @@ import { Photos, useSendPhotos } from '../Photos'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
 import { TaskForm } from '../TaskForm'
+import { DayWeather } from '../Weather'
 import { ConfirmButton, Dialog, Failed, Loading, useAction } from '../ui'
 
 const WEEKDAYS = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.']
@@ -337,8 +338,9 @@ function DaySky({ day }: { day: string }) {
           {!readOnly && <button className="quiet" onClick={() => setChoosing(true)}>{location.place}</button>}
         </p>
       )}
+      {location && !readOnly && day < today() && <DayWeather day={day} />}
       {!location && !readOnly && (
-        <p><button className="quiet" onClick={() => setChoosing(true)}>Wybierz miejscowość, żeby widzieć wschody i zachody</button></p>
+        <p><button className="quiet" onClick={() => setChoosing(true)}>Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę</button></p>
       )}
       {saint && (
         <p className="saint">

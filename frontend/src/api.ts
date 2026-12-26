@@ -79,6 +79,28 @@ export interface NewEvent {
   plant_id: string | null
 }
 export interface GardenEvent extends NewEvent { id: string }
+/** The weather of a past day; null is not known, which is not 0. */
+export interface WeatherDay {
+  day: string
+  temp_min: number | null
+  temp_max: number | null
+  precipitation: number | null
+  /** In cm. */
+  snow_depth: number | null
+}
+
+/** The weather of the same dates in one year. */
+export interface WeatherPeriod {
+  from: string
+  to: string
+  temp_min: number | null
+  temp_max: number | null
+  temp_mean: number | null
+  precipitation: number | null
+  frost_days: number | null
+  snow_days: number | null
+}
+
 export interface Calendar {
   plantings: { date: string; species_id: string; plant_ids: string[] }[]
   tasks: Task[]
@@ -432,6 +454,9 @@ export const api = {
       picture: async (id: string, size: 'small' | 'full') =>
         (await request('GET', `${base}/photos/${id}/image?size=${size}`)).blob(),
       photos: () => call<Photo[]>('GET', `${base}/photos?all=true`),
+      weather: (from: string, to: string) => call<{ source: string; days: WeatherDay[] }>('GET', `${base}/weather?from=${from}&to=${to}`),
+      weatherYears: (from: string, to: string, years: number) =>
+        call<{ source: string; periods: WeatherPeriod[] }>('GET', `${base}/weather/years?from=${from}&to=${to}&years=${years}`),
       photosOfTask: (id: string) => call<Photo[]>('GET', `${base}/photos?task_id=${id}`),
       updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id' | 'event_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
       deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),

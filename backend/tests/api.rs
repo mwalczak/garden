@@ -7,7 +7,8 @@ use axum::{
     http::{Method, Request, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use garden_api::{AppState, auth, google::GoogleAuth, places::Places, pmo::Pmo};
+use chrono::NaiveDate;
+use garden_api::{AppState, auth, google::GoogleAuth, places::Places, pmo::Pmo, weather::Weather};
 use http_body_util::BodyExt;
 use jsonwebtoken::{
     Algorithm, EncodingKey, Header, encode,
@@ -51,6 +52,7 @@ impl TestApp {
             sealer: garden_api::sealed::Sealer::new([7; 32]),
             pmo: pmo.map(Arc::new),
             places: Arc::new(Places::new(places_url).unwrap()),
+            weather: Arc::new(Weather::new(places_url).unwrap()),
             photos: Arc::new(garden_api::photos::PhotoStore::new(photos.path()).unwrap()),
         });
         Self { router, db, photos }
@@ -1700,4 +1702,85 @@ async fn archive(db: PgPool) {
     app.post(&at("plants"), &ola, plant).await;
     let kept = app.get(&at("species"), &ola).await;
     assert!(kept.as_array().unwrap().iter().all(|s| s["archived_at"].is_null()), "{kept}");
+}
+
+#[sqlx::test]
+async fn weather_of_past_days(db: PgPool) {
+    // Stands in for the weather service: frost only on the first day of a month, and it doesn't know about snow.
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let log = asked.clone();
+    let service = Router::new().route(
+        "/v1/archive",
+        axum::routing::get(
+            move |axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>| async move {
+                assert_eq!((q["latitude"].as_str(), q["timezone"].as_str()), ("52.08", "Europe/Warsaw"));
+                log.lock().unwrap().push(format!("{} {}", q["start_date"], q["end_date"]));
+                let (from, to): (NaiveDate, NaiveDate) =
+                    (q["start_date"].parse().unwrap(), q["end_date"].parse().unwrap());
+                let days: Vec<NaiveDate> = from.iter_days().take_while(|d| *d <= to).collect();
+                let low = |d: &NaiveDate| if d.to_string().ends_with("-01") { -2.5 } else { 1.0 };
+                Json(json!({ "daily": {
+                    "time": days,
+                    "temperature_2m_min": days.iter().map(low).collect::<Vec<_>>(),
+                    "temperature_2m_max": vec![6.0; days.len()],
+                    "precipitation_sum": vec![0.0; days.len()],
+                    "snow_depth_max": vec![Value::Null; days.len()],
+                } }))
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let app = TestApp::with(db.clone(), None, &url);
+    let token = app.user("ola@example.com").await;
+    let (garden, ..) = app.garden(&token).await;
+    let weather = format!("{garden}/weather?from=2025-01-01&to=2025-01-03");
+
+    // Nobody said where the garden is.
+    assert_eq!(app.get(&weather, &token).await["days"], json!([]));
+    let place =
+        json!({ "place": "Piaseczno", "latitude": 52.0814, "longitude": 21.02397, "time_zone": "Europe/Warsaw" });
+    app.call(Method::PATCH, &garden, &token, json!({ "location": place })).await;
+    let found = app.get(&weather, &token).await;
+    assert_eq!(found["days"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        found["days"][0],
+        json!({ "day": "2025-01-01", "temp_min": -2.5, "temp_max": 6.0, "precipitation": 0.0, "snow_depth": null })
+    );
+    // What is known isn't asked for again, also when the service is down.
+    app.get(&format!("{garden}/weather?from=2025-01-02&to=2025-01-05"), &token).await;
+    assert_eq!(*asked.lock().unwrap(), ["2025-01-01 2025-01-03", "2025-01-04 2025-01-05"]);
+    let offline = TestApp::new(db);
+    assert_eq!(offline.get(&weather, &token).await, found);
+    let unknown = format!("{garden}/weather?from=2024-01-01&to=2024-01-03");
+    assert_eq!(offline.call(Method::GET, &unknown, &token, Value::Null).await.0, StatusCode::SERVICE_UNAVAILABLE);
+
+    let years = app.get(&format!("{garden}/weather/years?from=2025-01-01&to=2025-01-31&years=3"), &token).await;
+    let periods = years["periods"].as_array().unwrap();
+    assert_eq!(
+        periods.iter().map(|p| p["from"].as_str().unwrap()).collect::<Vec<_>>(),
+        ["2025-01-01", "2024-01-01", "2023-01-01"]
+    );
+    assert_eq!(
+        (&periods[1]["frost_days"], &periods[1]["snow_days"], &periods[1]["days"]),
+        (&json!(1), &Value::Null, &json!(31))
+    );
+    // Days to come have no weather yet.
+    let ahead = app.get(&format!("{garden}/weather?from=2999-01-01&to=2999-01-03"), &token).await;
+    assert_eq!(ahead["days"], json!([]));
+
+    for wrong in [
+        "weather?from=2025-01-03&to=2025-01-01",
+        "weather/years?from=2025-01-01&to=2025-06-01",
+        "weather/years?from=2025-01-01&to=2025-01-02&years=99",
+    ] {
+        assert_eq!(
+            app.call(Method::GET, &format!("{garden}/{wrong}"), &token, Value::Null).await.0,
+            StatusCode::BAD_REQUEST,
+            "{wrong}"
+        );
+    }
+    let jan = app.user("jan@example.com").await;
+    assert_eq!(app.call(Method::GET, &weather, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
 }
