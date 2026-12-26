@@ -198,7 +198,7 @@ export function CalendarPage() {
                     {e.name}
                     {e.species_id && <small>{plantOrSpecies(garden, e)}</small>}
                     {e.notes && <small className="note">{e.notes}</small>}
-                    <Photos photos={photos.filter((p) => p.event_id === e.id)} busy={busy} act={act} caption={(p) => p.notes ?? ''} />
+                    <Photos photos={photos.filter((p) => p.event_id === e.id)} busy={busy} act={act} caption={(p) => (p.notes !== e.notes && p.notes) || ''} />
                   </span>
                   <button className="quiet" onClick={() => setEvent(e)}>Zmień</button>
                 </li>
@@ -265,7 +265,7 @@ export function CalendarPage() {
       )}
       {event && (
         <Dialog title="Wydarzenie" onClose={() => setEvent(null)}>
-          <Photos photos={photos.filter((p) => p.event_id === event.id)} busy={busy} act={act} caption={(p) => p.notes ?? ''} />
+          <Photos photos={photos.filter((p) => p.event_id === event.id)} busy={busy} act={act} caption={(p) => (p.notes !== event.notes && p.notes) || ''} />
           <EventForm event={event} busy={busy} onSubmit={submitEvent} />
           <div className="dialog-foot">
             <ConfirmButton confirm="Na pewno usunąć? Zdjęcia zostaną." disabled={busy} onConfirm={async () => (await act(() => calls.deleteEvent(event.id))) && setEvent(null)}>

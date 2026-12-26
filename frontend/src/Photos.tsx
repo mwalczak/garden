@@ -32,8 +32,8 @@ export function usePicture(id: string, size: 'small' | 'full'): string | null {
 export function useSendPhotos() {
   const { calls } = useGarden()
   const toast = useToast()
-  return async (files: File[], day: string, shows: PhotoLinks) => {
-    const sent = await Promise.allSettled(files.map((f) => calls.addPhoto(f, day, shows)))
+  return async (files: File[], day: string, shows: PhotoLinks, notes: string | null = null) => {
+    const sent = await Promise.allSettled(files.map((f) => calls.addPhoto(f, day, shows, notes)))
     const failed = sent.filter((s) => s.status === 'rejected').length
     if (failed > 0) toast(`Zapisano, ale nie wysłano: ${count(failed, 'zdjęcie', 'zdjęcia', 'zdjęć')}. Dodaj je ponownie.`)
   }
@@ -55,7 +55,7 @@ export function SubjectField({ label, value, onChange }: { label: string; value:
   return (
     <Field label={label}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Ogród, bez wskazywania rośliny</option>
+        <option value="">Cały ogród</option>
         {garden.species.filter((s) => !s.archived_at || speciesId === s.id).map((s) => (
           <SpeciesOptions key={s.id} garden={garden} id={s.id} name={`${s.emoji} ${s.name}`} chosen={value} />
         ))}
@@ -97,9 +97,9 @@ export function Photos({ photos, busy, act, caption }: PhotosProps) {
         {photos.map((p) => <li key={p.id}><Thumbnail photo={p} onOpen={() => setOpen(p)} />{caption && <small>{caption(p)}</small>}</li>)}
       </ul>
       {open && (
-        <Dialog title={`Zdjęcie, ${fullDay(open.taken_on)}`} onClose={close}>
+        <Dialog title="Edytuj zdjęcie" onClose={close}>
           <Picture photo={open} />
-          <PhotoForm photo={open} busy={busy} onSubmit={async (body, event) => (await act(async () => calls.updatePhoto(open.id, { ...body, ...(event !== undefined && await saveChoice(calls, event, linksOf(subjectOf({ ...open, ...body })), body.taken_on ?? open.taken_on)) }))) && close()} />
+          <PhotoForm photo={open} busy={busy} onSubmit={async (body, event) => (await act(async () => calls.updatePhoto(open.id, { ...body, ...(event !== undefined && await saveChoice(calls, event, linksOf(subjectOf({ ...open, ...body })), body.taken_on ?? open.taken_on, body.notes ?? null)) }))) && close()} />
           <div className="dialog-foot">
             <ConfirmButton confirm="Na pewno usunąć?" disabled={busy} onConfirm={async () => (await act(() => calls.deletePhoto(open.id))) && close()}>
               Usuń zdjęcie
@@ -124,13 +124,13 @@ function PhotoForm({ photo, busy, onSubmit }: { photo: Photo; busy: boolean; onS
   }
   return (
     <form onSubmit={submit}>
-      {free && <SubjectField label="Co jest na zdjęciu" value={subject} onChange={setSubject} />}
+      {free && <SubjectField label="Przypisz do rośliny" value={subject} onChange={setSubject} />}
       <div className="row">
-        <Field label="Kiedy zrobione"><input type="date" required value={day} onChange={(e) => setDay(e.target.value)} /></Field>
-        <Field label="Notatka"><input maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <Field label="Data wykonania zdjęcia"><input type="date" required value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+        <Field label="Opis zdjęcia"><input maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </div>
       {!photo.product_id && !photo.task_id && <EventFields value={event} day={day} onChange={setEvent} />}
-      <button disabled={busy}>Zapisz</button>
+      <button className="primary" disabled={busy}>Zapisz zmiany</button>
     </form>
   )
 }

@@ -207,7 +207,7 @@ fun SubjectPicker(
             if (chosen == null) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 SearchField(search, { search = it })
-                if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text("Ogród, bez wskazywania rośliny") }
+                if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text(WHOLE_GARDEN) }
                 LazyColumn(Modifier.weight(1f).imePadding()) {
                     val recent = recent.filter { snapshot.species[it.speciesId]?.archivedAt == null && snapshot.plants[it.plantId]?.archivedAt == null }
                     if (search.isBlank() && recent.isNotEmpty()) {

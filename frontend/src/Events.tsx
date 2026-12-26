@@ -7,14 +7,14 @@ import { Field } from './ui'
 
 export const EVENT_ICON = '📌'
 
-/** The entry of the calendar photos are to be in; a new one has its texts, and an id at once, so that it is never made twice. */
-export type EventChoice = { id: string; made?: { name: string; /** Null: that of the photos. */ day: string | null; notes: string } } | null
+/** The entry of the calendar photos are to be in; a new one has its name, and an id at once, so that it is never made twice. */
+export type EventChoice = { id: string; name?: string } | null
 
-/** Makes the chosen event when it is new. Gives what to set in the photos. */
-export async function saveChoice(calls: ReturnType<typeof useGarden>['calls'], choice: EventChoice, shows: PhotoLinks, day: string): Promise<Pick<PhotoLinks, 'event_id'>> {
-  if (choice?.made) {
+/** Makes the chosen event when it is new, with the day and the notes of its photos. Gives what to set in them. */
+export async function saveChoice(calls: ReturnType<typeof useGarden>['calls'], choice: EventChoice, shows: PhotoLinks, day: string, notes: string | null): Promise<Pick<PhotoLinks, 'event_id'>> {
+  if (choice?.name !== undefined) {
     const { species_id = null, plant_id = null } = shows
-    await calls.createEvent({ id: choice.id, ...choice.made, day: choice.made.day ?? day, notes: choice.made.notes.trim() || null, species_id, plant_id })
+    await calls.createEvent({ id: choice!.id, name: choice!.name, day, notes, species_id, plant_id })
   }
   return { event_id: choice?.id ?? null }
 }
@@ -25,31 +25,26 @@ export function EventFields({ value, day, onChange }: { value: EventChoice; day:
   const [events, setEvents] = useState<GardenEvent[]>([])
   // Without the list a new one can still be made.
   useEffect(() => void calls.events().then((all) => setEvents(all.toReversed()), () => {}), [calls])
-  const made = value?.made
-  const fresh = () => ({ id: crypto.randomUUID(), made: { name: '', day: null, notes: '' } })
-  const set = (change: Partial<NonNullable<typeof made>>) => onChange({ id: value!.id, made: { ...made!, ...change } })
+  const sameDay = events.filter((e) => e.day === day)
+  const others = events.filter((e) => e.day !== day)
+  const fresh = () => ({ id: crypto.randomUUID(), name: '' })
   return (
     <>
       <label className="check">
-        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? fresh() : null)} />
-        Pokaż w kalendarzu jako wydarzenie
+        <input type="checkbox" checked={value !== null} onChange={(e) => onChange(e.target.checked ? (sameDay[0] ? { id: sameDay[0].id } : fresh()) : null)} />
+        Dodaj do kalendarza
       </label>
       {value && events.length > 0 && (
         <Field label="Wydarzenie">
-          <select value={made ? '' : value.id} onChange={(e) => onChange(e.target.value ? { id: e.target.value } : fresh())}>
+          <select value={value.name === undefined ? value.id : ''} onChange={(e) => onChange(e.target.value ? { id: e.target.value } : fresh())}>
             <option value="">Nowe wydarzenie</option>
-            {events.map((e) => <option key={e.id} value={e.id}>{fullDay(e.day)}: {e.name}</option>)}
+            {sameDay.length > 0 && <optgroup label="Z tego dnia">{sameDay.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</optgroup>}
+            {others.length > 0 && <optgroup label="Z innych dni">{others.map((e) => <option key={e.id} value={e.id}>{fullDay(e.day)}: {e.name}</option>)}</optgroup>}
           </select>
         </Field>
       )}
-      {made && (
-        <>
-          <div className="row">
-            <Field label="Nazwa wydarzenia"><input required maxLength={200} value={made.name} onChange={(e) => set({ name: e.target.value })} /></Field>
-            <Field label="Dzień wydarzenia"><input type="date" required value={made.day ?? day} onChange={(e) => set({ day: e.target.value })} /></Field>
-          </div>
-          <Field label="Notatka do wydarzenia"><textarea rows={2} maxLength={4000} value={made.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
-        </>
+      {value?.name !== undefined && (
+        <Field label="Nazwa wydarzenia"><input required maxLength={200} value={value.name} onChange={(e) => onChange({ id: value.id, name: e.target.value })} /></Field>
       )}
     </>
   )

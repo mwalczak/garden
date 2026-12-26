@@ -81,7 +81,7 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
         <textarea rows={2} maxLength={4000} value={task.notes ?? ''} onChange={(e) => set({ notes: e.target.value || null })} />
       </Field>
       <PhotoPicker label="Zdjęcia" files={photos} onChange={setPhotos} />
-      {photos.length > 0 && <SubjectField label="Co jest na zdjęciach" value={subject} onChange={setChosen} />}
+      {photos.length > 0 && <SubjectField label="Przypisz do rośliny" value={subject} onChange={setChosen} />}
       {!editing && (
         <label className="check">
           <input type="checkbox" checked={task.done_on !== null} onChange={(e) => set({ done_on: e.target.checked ? task.due_on : null })} />

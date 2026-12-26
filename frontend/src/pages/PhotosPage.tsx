@@ -52,8 +52,8 @@ export function PhotosPage() {
     .toReversed()
   const shown = species ? about.filter((p) => !ofHealth(p)) : about
   const symptoms = about.length - shown.length
-  const add = async (files: File[], day: string, shows: PhotoLinks, event: EventChoice) => {
-    if (await act(async () => sendPhotos(files, day, { ...shows, ...await saveChoice(calls, event, shows, day) }))) setAdding(false)
+  const add = async (files: File[], day: string, shows: PhotoLinks, event: EventChoice, notes: string | null) => {
+    if (await act(async () => sendPhotos(files, day, { ...shows, ...await saveChoice(calls, event, shows, day, notes) }, notes))) setAdding(false)
   }
   const title = plant ? plantName(garden, plant.id) : species ? speciesName(garden, species.id) : 'Zdjęcia'
   const pictured = new Set(photos.map((p) => p.species_id))
@@ -76,7 +76,7 @@ export function PhotosPage() {
         <Field label="Pokaż">
           <select value={general ? 'ogrod' : ''} onChange={(e) => setParams(e.target.value ? { gatunek: e.target.value } : {})}>
             <option value="">Wszystkie zdjęcia</option>
-            <option value="ogrod">Ogród, bez wskazanej rośliny</option>
+            <option value="ogrod">Cały ogród, bez wskazanej rośliny</option>
             {garden.species.filter((s) => pictured.has(s.id)).map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}
           </select>
         </Field>
@@ -109,20 +109,24 @@ function groups(photos: Photo[], by: (photo: Photo) => string): [string, Photo[]
   return [...found]
 }
 
-function AddPhotos({ subject: first, busy, onSubmit }: { subject: string; busy: boolean; onSubmit: (files: File[], day: string, shows: PhotoLinks, event: EventChoice) => void }) {
+function AddPhotos({ subject: first, busy, onSubmit }: { subject: string; busy: boolean; onSubmit: (files: File[], day: string, shows: PhotoLinks, event: EventChoice, notes: string | null) => void }) {
   const [files, setFiles] = useState<File[]>([])
   const [day, setDay] = useState(today())
   const [subject, setSubject] = useState(first)
+  const [notes, setNotes] = useState('')
   const [event, setEvent] = useState<EventChoice>(null)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSubmit(files, day, linksOf(subject), event)
+    onSubmit(files, day, linksOf(subject), event, notes.trim() || null)
   }
   return (
     <form onSubmit={submit}>
       <PhotoPicker label="Zdjęcia" files={files} onChange={setFiles} />
-      <SubjectField label="Co jest na zdjęciach" value={subject} onChange={setSubject} />
-      <Field label="Kiedy zrobione"><input type="date" required max={today()} value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+      <SubjectField label="Przypisz do rośliny" value={subject} onChange={setSubject} />
+      <div className="row">
+        <Field label="Data wykonania zdjęć"><input type="date" required max={today()} value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+        <Field label="Opis zdjęć"><input maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+      </div>
       <EventFields value={event} day={day} onChange={setEvent} />
       <button className="primary" disabled={busy || files.length === 0}>Zapisz</button>
     </form>

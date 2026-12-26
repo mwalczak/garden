@@ -421,10 +421,11 @@ export const api = {
       deleteSightingPhoto: (id: string) => call<Sighting>('DELETE', `${base}/sightings/${id}/photo`),
       deleteSighting: (id: string) => call<void>('DELETE', `${base}/sightings/${id}`),
       /** `shows` says what is in the photo, e.g. `{ check_id }`. */
-      addPhoto: (file: File, takenOn: string, shows: PhotoLinks) => {
+      addPhoto: (file: File, takenOn: string, shows: PhotoLinks, notes: string | null = null) => {
         const form = new FormData()
         for (const [name, id] of Object.entries(shows)) if (id) form.append(name, id)
         form.append('taken_on', takenOn)
+        if (notes) form.append('notes', notes)
         form.append('file', file, file.name)
         return call<Photo>('POST', `${base}/photos`, form)
       },

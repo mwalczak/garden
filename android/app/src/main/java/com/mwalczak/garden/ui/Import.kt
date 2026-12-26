@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -69,7 +70,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -285,7 +285,7 @@ private fun Closer(snapshot: Snapshot, photo: Candidate, onClose: () -> Unit) {
                 Text("Po prawej zdjęcie z tego dnia, które już jest w ogrodzie$of.", color = Clay)
             }
             if (photo.repeated) Text("Takie samo zdjęcie jest już wśród wybranych.", color = Clay)
-            DayButton(photo.takenOn, "Kiedy zrobione?", pastOnly = true) { if (it != null) import.date(setOf(photo.uri), it) }
+            DayButton(photo.takenOn, "Podaj datę", pastOnly = true) { if (it != null) import.date(setOf(photo.uri), it) }
             Button({ import.choose(setOf(photo.uri), !photo.chosen); onClose() }, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text(if (photo.chosen) "Pomiń to zdjęcie" else "Zaznacz do zapisania")
             }
@@ -310,7 +310,7 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
     val chosen = state.photos.filter { it.chosen }
     val undated = chosen.filter { it.takenOn == null }
     Surface(color = Card, shadowElevation = 8.dp) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(16.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
             val saving = state.saving
             if (saving != null) {
                 Text("Zapisuję: ${saving.first} z ${saving.second}. Możesz wyjść z tego ekranu.")
@@ -318,21 +318,19 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
                 return@Column
             }
             Text(if (chosen.isEmpty()) "Zaznacz zdjęcia do zapisania." else "Zaznaczone: ${photoCount(chosen.size)}. Możesz zapisywać je partiami, każdą do innej rośliny.", style = MaterialTheme.typography.bodyMedium)
-            SubjectButton(snapshot, subject) { choosing = true }
-            OutlinedButton({ linking = true }, Modifier.fillMaxWidth()) {
-                Text(task?.let { "${snapshot.name(it)}, ${(it.doneOn ?: it.dueOn).full()}" } ?: "Bez pracy z kalendarza", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (task == null) EventButton(snapshot, event, chosen.mapNotNull { it.takenOn }.minOrNull()) { event = it }
+            SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+            ChoiceField("Praca z kalendarza", task?.let { "${snapshot.name(it)}, ${(it.doneOn ?: it.dueOn).full()}" } ?: "Bez pracy", Icons.Rounded.ArrowDropDown) { linking = true }
+            if (task == null) EventFields(snapshot, event, chosen.mapNotNull { it.takenOn }.minOrNull()) { event = it }
             if (undated.isNotEmpty()) {
                 DayButton(null, "Podaj datę: ${photoCount(undated.size)}", Modifier.fillMaxWidth(), pastOnly = true) { if (it != null) import.date(undated.mapTo(HashSet()) { p -> p.uri }, it) }
             }
-            Button({ import.saveChosen(subject, task?.id, event?.id, event?.takeIf { e -> snapshot.events.none { it.id == e.id } }?.about(subject)) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && state.reading == 0) {
+            Button({ import.saveChosen(subject, task?.id, event?.id, snapshot.filled(event, chosen.mapNotNull { it.takenOn }.minOrNull(), null, subject)) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && event.ready && state.reading == 0) {
                 Text(if (undated.isEmpty()) "Zapisz: ${photoCount(chosen.size)}" else "Najpierw podaj brakujące daty")
             }
         }
     }
     val recent = remember(allPhotos) { allPhotos.asReversed().filter { it.photo.ofPlant }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4) }
-    if (choosing) SubjectPicker(snapshot, "Co jest na zdjęciach?", { choosing = false }, recent, none = true) { set(it); choosing = false }
+    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, recent, none = true) { set(it); choosing = false }
     if (linking) TaskPicker(snapshot, chosen.firstNotNullOfOrNull { it.takenOn } ?: LocalDate.now(), { linking = false }) {
         taskId = it?.id
         // Photos are in one entry of the calendar at most.

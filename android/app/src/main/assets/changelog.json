@@ -200,5 +200,15 @@
       "Do całego miesiąca wrócisz, dotykając wybranego dnia jeszcze raz",
       "Nazwa miesiąca w zdjęciach ogrodu otwiera ten miesiąc w kalendarzu"
     ]
+  },
+  {
+    "id": 22,
+    "date": "2026-12-26",
+    "title": "Jeden formularz zdjęcia",
+    "items": [
+      "Roślina, data, opis i wydarzenie w kalendarzu są teraz w jednym formularzu, przy dodawaniu i przy edycji zdjęcia",
+      "Po zaznaczeniu „Dodaj do kalendarza” wystarczy nazwa: datę i opis wydarzenie bierze ze zdjęcia. Jeśli tego dnia jest już wydarzenie, możesz dołączyć do niego zdjęcie",
+      "Nowe zdjęcie dotyczy od razu całego ogrodu, a roślinę wybierzesz w polu „Przypisz do rośliny”"
+    ]
   }
 ]

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -44,8 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -161,6 +164,29 @@ fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, 
     },
     dismissButton = { TextButton(onDismiss) { Text("Anuluj") } },
 )
+
+/** A field of a form that opens something to choose from. */
+@Composable
+fun ChoiceField(label: String, value: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) = Row(
+    modifier.fillMaxWidth().heightIn(min = 52.dp).clip(FIELD).border(1.dp, MaterialTheme.colorScheme.outline, FIELD)
+        .clickable(role = Role.Button, onClick = onClick).padding(16.dp, 6.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Icon(icon, null, tint = Muted)
+}
+
+private val FIELD = RoundedCornerShape(4.dp)
+
+@Composable
+fun DayField(label: String, day: LocalDate?, modifier: Modifier = Modifier, pastOnly: Boolean = false, onPick: (LocalDate) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    ChoiceField(label, day?.full() ?: "Podaj datę", Icons.Rounded.Event, modifier) { picking = true }
+    if (picking) DayPicker(day, false, pastOnly, { picking = false }) { picking = false; if (it != null) onPick(it) }
+}
 
 /** A button with a day that opens a calendar. */
 @Composable
