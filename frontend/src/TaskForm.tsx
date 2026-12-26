@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import type { Garden, NewTask, PhotoLinks, TaskKind } from './api'
 import { today } from './dates'
+import { findPlant } from './health'
 import { keys, repeatChoices, repeatLabel, TASK_KINDS } from './labels'
 import { linksOf, PhotoPicker, SubjectField, subjectOf } from './Photos'
 import { Field } from './ui'
@@ -33,7 +34,7 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
     })
   }
   const planted = new Set(garden.plants.map((p) => p.species_id))
-  const plant = garden.plants.find((p) => p.id === initial.plant_id)
+  const plant = findPlant(garden, initial.plant_id)
   const plantName = garden.species.find((s) => s.id === plant?.species_id)?.name
   const submit = (e: FormEvent) => {
     e.preventDefault()

@@ -122,9 +122,12 @@ pub struct Garden {
     /// Days of these phases of the moon are for rest: the calendar advises against sowing and planting.
     pub rest_phases: Vec<MoonPhase>,
     pub areas: Vec<Area>,
-    /// By name.
+    /// By name, also those in the archive.
     pub species: Vec<Species>,
+    /// Those on the plan.
     pub plants: Vec<Plant>,
+    /// Those in the archive, off the plan. Empty through the public link.
+    pub archived_plants: Vec<Plant>,
 }
 
 /// List the gardens you own or manage with their owner.
@@ -136,7 +139,7 @@ pub async fn list(State(state): State<AppState>, user: Principal) -> ApiResult<J
     let gardens = sqlx::query_as(
         "SELECT g.id, g.name, g.created_at, o.name AS owner_name,
            CASE WHEN g.owner_id = $1 THEN 'owner' ELSE 'member' END AS role, (SELECT count(*) FROM areas a WHERE a.garden_id = g.id) AS areas,
-           (SELECT count(*) FROM plants p WHERE p.garden_id = g.id) AS plants
+           (SELECT count(*) FROM plants p WHERE p.garden_id = g.id AND p.archived_at IS NULL) AS plants
          FROM gardens g JOIN users o ON o.id = g.owner_id
          WHERE g.owner_id = $1 OR EXISTS (SELECT 1 FROM garden_members m WHERE m.garden_id = g.id AND m.email_key = $2)
          ORDER BY g.owner_id <> $1, g.created_at, g.id",
@@ -232,7 +235,9 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
     };
     let areas = areas::load_all(&mut *db, id).await?;
     let species = species::load_all(&mut *db, id).await?;
-    let plants = sqlx::query_as("SELECT * FROM plants WHERE garden_id = $1 ORDER BY id").bind(id).fetch_all(db).await?;
+    let plants: Vec<Plant> =
+        sqlx::query_as("SELECT * FROM plants WHERE garden_id = $1 ORDER BY id").bind(id).fetch_all(db).await?;
+    let (archived_plants, plants) = plants.into_iter().partition(|p| p.archived_at.is_some());
     Ok(Garden {
         id,
         name: row.name,
@@ -243,6 +248,7 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
         areas,
         species,
         plants,
+        archived_plants,
     })
 }
 

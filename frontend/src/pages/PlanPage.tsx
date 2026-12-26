@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import type { CellPosition, NewSpecies, NewTask, PhotoLinks, Plant, Species, Zone } from '../api'
 import { fullDay, today } from '../dates'
 import { useGarden } from '../garden'
+import { checkArchive } from '../health'
 import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
 import { paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
@@ -17,6 +18,7 @@ const MAX_SCALE = 90
 export function PlanPage() {
   const { garden, change, reload, calls, readOnly } = useGarden()
   const { run } = useAction()
+  const toast = useToast()
   const [params, setParams] = useSearchParams()
   const highlighted = params.get('gatunek')
   const [areaId, setAreaId] = useState(
@@ -32,6 +34,7 @@ export function PlanPage() {
   const area = garden.areas.find((a) => a.id === areaId) ?? garden.areas[0]
   const plants = useMemo(() => garden.plants.filter((p) => p.area_id === area?.id), [garden.plants, area?.id])
   const species = useMemo(() => new Map(garden.species.map((s) => [s.id, s])), [garden.species])
+  const growing = garden.species.filter((s) => !s.archived_at)
   const plant = plants.find((p) => p.id === selected)
 
   useLayoutEffect(() => {
@@ -67,6 +70,14 @@ export function PlanPage() {
   const updatePlant = (id: string, body: Partial<Plant>) => {
     change((g) => ({ ...g, plants: g.plants.map((p) => (p.id === id ? { ...p, ...body } : p)) }))
     void save(() => calls.updatePlant(id, body))
+  }
+  const archivePlant = (plant: Plant) => {
+    const archived = { ...plant, archived_at: new Date().toISOString() }
+    change((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== plant.id), archived_plants: [...g.archived_plants, archived] }))
+    void save(async () => {
+      await calls.archivePlants([plant.id], true)
+      toast('Przeniesiono do archiwum. Znajdziesz ją w zakładce Rośliny.')
+    })
   }
   const removePlant = (id: string) => {
     change((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== id) }))
@@ -156,10 +167,10 @@ export function PlanPage() {
           <button aria-pressed={tool.type === 'select'} onClick={() => setTool({ type: 'select' })}>Wybierz</button>
           <button
             aria-pressed={tool.type === 'plant'}
-            disabled={garden.species.length === 0}
+            disabled={growing.length === 0}
             onClick={() => {
               setSelected(null)
-              setTool({ type: 'plant', species: garden.species[0]!, spread: 1 })
+              setTool({ type: 'plant', species: growing[0]!, spread: 1 })
             }}
           >
             Sadź
@@ -187,7 +198,13 @@ export function PlanPage() {
           (plant && readOnly ? (
             <PlantFacts plant={plant} species={species.get(plant.species_id)} />
           ) : plant ? (
-            <PlantDetails key={plant.id} plant={plant} onUpdate={(b) => updatePlant(plant.id, b)} onRemove={() => removePlant(plant.id)} />
+            <PlantDetails
+              key={plant.id}
+              plant={plant}
+              onUpdate={(b) => updatePlant(plant.id, b)}
+              onArchive={() => archivePlant(plant)}
+              onRemove={() => removePlant(plant.id)}
+            />
           ) : (
             <Inventory
               plants={plants}
@@ -236,10 +253,11 @@ function PlantPalette({ tool, plantedOn, onPlantedOn, onChange }: {
   const { busy, run } = useAction()
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState(false)
-  const found = garden.species.filter((s) => s.name.toLocaleLowerCase('pl').includes(search.trim().toLocaleLowerCase('pl')))
+  const found = garden.species.filter((s) => !s.archived_at && s.name.toLocaleLowerCase('pl').includes(search.trim().toLocaleLowerCase('pl')))
 
   const add = (body: NewSpecies) =>
     run(async () => {
+      checkArchive(garden, body.name)
       const created = await calls.createSpecies(body)
       change((g) => ({ ...g, species: [...g.species, created].sort((a, b) => a.name.localeCompare(b.name, 'pl')) }))
       onChange({ species: created })
@@ -277,9 +295,10 @@ function PlantPalette({ tool, plantedOn, onPlantedOn, onChange }: {
   )
 }
 
-function PlantDetails({ plant, onUpdate, onRemove }: {
+function PlantDetails({ plant, onUpdate, onArchive, onRemove }: {
   plant: Plant
   onUpdate: (body: Partial<Plant>) => void
+  onArchive: () => void
   onRemove: () => void
 }) {
   const { garden, calls } = useGarden()
@@ -305,7 +324,7 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
       {species?.notes && <p className="care">{species.notes}</p>}
       <Field label="Gatunek">
         <select value={plant.species_id} onChange={(e) => onUpdate({ species_id: e.target.value })}>
-          {garden.species.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}
+          {garden.species.filter((s) => !s.archived_at || s.id === plant.species_id).map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}
         </select>
       </Field>
       <div className="row">
@@ -332,8 +351,10 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
         <Link className="button" to={`zdjecia?roslina=${plant.id}`}>Galeria</Link>
         <Link className="button" to={`zdrowie?nowe=${plant.id}`}>Dodaj szkodnika lub chorobę</Link>
         <Link className="button" to={`zdrowie?roslina=${plant.id}`}>Historia zdrowia</Link>
-        <ConfirmButton confirm="Na pewno usunąć?" onConfirm={onRemove}>Usuń z planu</ConfirmButton>
+        <button onClick={onArchive}>Przenieś do archiwum</button>
+        <ConfirmButton confirm="Usunąć na zawsze?" onConfirm={onRemove}>Usuń z planu</ConfirmButton>
       </div>
+      <p className="hint">Archiwum zachowuje zdjęcia i całą historię, a roślinę można z niego przywrócić.</p>
       {planning && (
         <Dialog title="Zaplanuj pracę" onClose={() => setPlanning(false)}>
           <TaskForm garden={garden} initial={{ plant_id: plant.id }} busy={busy} onSubmit={plan} />

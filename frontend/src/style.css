@@ -227,6 +227,19 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .species-list button { width: 100%; text-align: left; }
 .species-list small { display: block; }
 
+.plant-list { width: 100%; display: grid; gap: 0.5rem; }
+.plant-list > li { border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.plant-list summary { padding: 0.7rem 1rem; cursor: pointer; }
+.plant-list details[open] { display: grid; gap: 0.75rem; padding-bottom: 0.75rem; }
+.plant-list details > :not(summary) { margin-inline: 1rem; }
+.plant-list summary small { color: var(--muted); margin-left: 0.4rem; }
+.plant-list .entries { margin-top: 0.75rem; }
+.plant-entry { flex-wrap: wrap; }
+.plant-entry > :first-child { flex: 1 1 14rem; }
+.plant-entry > .buttons { flex: 0 1 auto; }
+.unplanted { width: 100%; }
+.unplanted summary { cursor: pointer; padding: 0.4rem 0; }
+
 .prompt { width: 100%; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: 0.875rem/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .examples { display: grid; gap: 0.35rem; padding-left: 1.1rem; list-style: disc; }
 

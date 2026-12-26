@@ -18,7 +18,7 @@ use crate::{
     auth::EditableGarden,
     error::{ApiResult, ErrorBody},
     extract::Json,
-    models::{CheckResult, Diagnosis},
+    models::{CheckResult, Diagnosis, not_archived},
 };
 
 /// Everything about the health of the garden's plants.
@@ -51,10 +51,12 @@ pub async fn get(State(state): State<AppState>, EditableGarden(garden_id): Edita
         occurrences: occurrences::load(&mut db, garden_id, OccurrenceFilter::default()).await?,
         preventive_checks: checks::load_preventive(&mut db, garden_id, CheckFilter::default()).await?,
         forecasts: forecasts::load(&mut db, garden_id, Utc::now().date_naive()).await?,
-        reminders: sqlx::query_as(
-            "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL AND (occurrence_id IS NOT NULL
-               OR problem_id IS NOT NULL) ORDER BY due_on, id",
-        )
+        reminders: sqlx::query_as(concat!(
+            "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL
+                   AND (occurrence_id IS NOT NULL OR problem_id IS NOT NULL) AND ",
+            not_archived!(),
+            " ORDER BY due_on, id"
+        ))
         .bind(garden_id)
         .fetch_all(&mut *db)
         .await?,

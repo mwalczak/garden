@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Garden, Photo, PhotoLinks } from './api'
 import { dayAndMonth, fullDay } from './dates'
 import { useGarden } from './garden'
-import { plantName } from './health'
+import { findPlant, plantName } from './health'
 import { count } from './labels'
 import { ConfirmButton, Dialog, Field, useToast } from './ui'
 
@@ -48,22 +48,29 @@ export function linksOf(subject: string): Pick<PhotoLinks, 'plant_id' | 'species
 /** Chooses one plant, a whole species, or none. */
 export function SubjectField({ label, value, onChange }: { label: string; value: string; onChange: (subject: string) => void }) {
   const { garden } = useGarden()
+  const { plant_id, species_id } = linksOf(value)
+  // What is in the archive is offered only when already chosen.
+  const speciesId = species_id ?? findPlant(garden, plant_id)?.species_id
   return (
     <Field label={label}>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Ogród, bez wskazywania rośliny</option>
-        {garden.species.map((s) => <SpeciesOptions key={s.id} garden={garden} id={s.id} name={`${s.emoji} ${s.name}`} />)}
+        {garden.species.filter((s) => !s.archived_at || speciesId === s.id).map((s) => (
+          <SpeciesOptions key={s.id} garden={garden} id={s.id} name={`${s.emoji} ${s.name}`} chosen={value} />
+        ))}
       </select>
     </Field>
   )
 }
 
-function SpeciesOptions({ garden, id, name }: { garden: Garden; id: string; name: string }) {
+function SpeciesOptions({ garden, id, name, chosen }: { garden: Garden; id: string; name: string; chosen: string }) {
   const plants = garden.plants.filter((p) => p.species_id === id)
+  const archived = garden.archived_plants.find((p) => p.species_id === id && chosen === `plant:${p.id}`)
   return (
     <optgroup label={name}>
       <option value={`species:${id}`}>{name}{plants.length > 0 && ', cały gatunek'}</option>
       {plants.map((p) => <option key={p.id} value={`plant:${p.id}`}>{plants.length === 1 ? `${name}, ta na planie` : plantName(garden, p.id)}</option>)}
+      {archived && <option value={chosen}>{plantName(garden, archived.id)}</option>}
     </optgroup>
   )
 }

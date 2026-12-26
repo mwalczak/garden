@@ -20,6 +20,10 @@ to scale and keep track of what was planted and what needs doing.
   (grass, foil, flowerbed, water…).
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.
 - **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres.
+- **Archive**: a plant no longer in the garden can be archived instead of deleted. It leaves the plan, and keeps its photos,
+  the work done, its health history and its planting in the calendar; its open tasks are hidden. It can be brought back to
+  where it was. A species can be archived once none of its plants are on the plan; planting or bringing back a plant brings
+  back its species. The public link shows nothing of the archive.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats.

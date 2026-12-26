@@ -14,6 +14,7 @@ use crate::{
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{Json, Query},
+    models::not_archived,
 };
 
 const MAX_DAYS: i64 = 400;
@@ -84,18 +85,21 @@ pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range)
     .bind(to)
     .fetch_all(db)
     .await?;
-    let tasks: Vec<Task> = sqlx::query_as(
-        "SELECT * FROM tasks WHERE garden_id = $1 AND COALESCE(done_on, due_on) BETWEEN $2 AND $3
-         ORDER BY COALESCE(done_on, due_on), id",
-    )
+    let tasks: Vec<Task> = sqlx::query_as(concat!(
+        "SELECT * FROM tasks WHERE garden_id = $1 AND COALESCE(done_on, due_on) BETWEEN $2 AND $3 AND ",
+        not_archived!(),
+        " ORDER BY COALESCE(done_on, due_on), id"
+    ))
     .bind(garden_id)
     .bind(from)
     .bind(to)
     .fetch_all(db)
     .await?;
-    let overdue: Vec<Task> = sqlx::query_as(
-        "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL AND due_on < $2 ORDER BY due_on, id",
-    )
+    let overdue: Vec<Task> = sqlx::query_as(concat!(
+        "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL AND due_on < $2 AND ",
+        not_archived!(),
+        " ORDER BY due_on, id"
+    ))
     .bind(garden_id)
     .bind(from)
     .fetch_all(db)

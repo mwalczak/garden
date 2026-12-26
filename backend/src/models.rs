@@ -207,3 +207,13 @@ pub async fn delete_from(
     }
     Ok(())
 }
+
+/// The condition that leaves out work still to do on what is in the archive: a plant, or a whole species.
+macro_rules! not_archived {
+    () => {
+        "(done_on IS NOT NULL OR NOT (
+            EXISTS (SELECT 1 FROM plants p WHERE p.id = tasks.plant_id AND p.archived_at IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM species s WHERE s.id = tasks.species_id AND s.archived_at IS NOT NULL)))"
+    };
+}
+pub(crate) use not_archived;

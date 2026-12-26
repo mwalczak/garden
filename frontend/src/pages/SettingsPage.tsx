@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Area, type NewArea, type NewSpecies, type Species } from '../api'
 import { useGarden } from '../garden'
+import { checkArchive } from '../health'
 import { PLANT_KINDS, plantCount } from '../labels'
 import { SkySettings } from '../SkySettings'
 import { SpeciesForm } from '../SpeciesForm'
@@ -138,6 +139,8 @@ function SpeciesList() {
   const { busy, run } = useAction()
   const [editing, setEditing] = useState<Species | 'new' | null>(null)
   const used = new Map<string, number>()
+  // Those in the archive keep it on the list too.
+  const kept = new Set(garden.archived_plants.map((p) => p.species_id))
   for (const p of garden.plants) used.set(p.species_id, (used.get(p.species_id) ?? 0) + 1)
 
   const put = (species: Species) =>
@@ -147,6 +150,7 @@ function SpeciesList() {
     }))
   const save = (body: NewSpecies) =>
     run(async () => {
+      if (editing === 'new') checkArchive(garden, body.name)
       put(editing === 'new' ? await calls.createSpecies(body) : await calls.updateSpecies((editing as Species).id, body))
       setEditing(null)
     })
@@ -159,9 +163,9 @@ function SpeciesList() {
   return (
     <section>
       <h2>Lista roślin</h2>
-      <p className="hint">Z tej listy wybierasz, sadząc na planie. Zmiana nazwy lub ikony zmienia wszystkie sztuki na planie.</p>
+      <p className="hint">Z tej listy wybierasz, sadząc na planie. Zmiana nazwy lub ikony zmienia wszystkie sztuki na planie. Rośliny, których już nie masz, przeniesiesz do archiwum w zakładce <Link to="../rosliny" relative="path">Rośliny</Link>.</p>
       <ul className="species-list">
-        {garden.species.map((s) => (
+        {garden.species.filter((s) => !s.archived_at).map((s) => (
           <li key={s.id}>
             <button onClick={() => setEditing(s)}>
               <span>{s.emoji}</span> {s.name}
@@ -174,7 +178,7 @@ function SpeciesList() {
       {editing && (
         <Dialog title={editing === 'new' ? 'Nowa roślina' : editing.name} onClose={() => setEditing(null)}>
           <SpeciesForm initial={editing === 'new' ? undefined : editing} submitLabel="Zapisz" busy={busy} onSubmit={save} />
-          {editing !== 'new' && !used.has(editing.id) && (
+          {editing !== 'new' && !used.has(editing.id) && !kept.has(editing.id) && (
             <div className="dialog-foot">
               <ConfirmButton confirm="Na pewno usunąć?" disabled={busy} onConfirm={() => remove(editing.id)}>Usuń z listy</ConfirmButton>
             </div>

@@ -34,6 +34,7 @@ another language.
 | **Area** | A rectangle in metres, e.g. the front yard. Its square metres can be painted with zones (lawn, flowerbed, path…). |
 | **Species** | The garden's own list of plants to choose from: `name`, `emoji`, `kind`, `notes` (how to care for it). A name can be used once per garden, whatever the letter case. |
 | **Plant** | One specimen on the plan: a species at (`x`, `y`) on an area, `spread` (diameter), `planted_on`, `notes`. |
+| **Archive** | Plants and species no longer in the garden, with `archived_at`. They keep their photos and history, and can be brought back. |
 | **Photo** | A plant on a given day (`taken_on`), to see it grow over the years. Without `plant_id` it shows the species in general; photos stay with the species when their plant is removed. |
 | **Task** | Care work: `kind`, `due_on`, `done_on`, `repeat_days`, `notes`, and what it concerns: `area_id`, `species_id` or `plant_id`; none of them means the whole garden. |
 | **Problem** | A pest or disease in the garden's own list: `name`, `kind` (`pest`, `disease`, `other`), `notes`. |
@@ -53,7 +54,7 @@ With `G` = `/v1/gardens/{garden_id}`:
 
 - `GET G`: the whole plan: areas with zones, species, plants. It can be long; the lists below are shorter.
 - `GET G/species`
-- `GET G/plants?species_id=…&area_id=…` (both optional)
+- `GET G/plants?species_id=…&area_id=…&archived=true` (all optional; without `archived` only those on the plan)
 - `GET G/tasks?open=true&from=…&to=…&kind=…&species_id=…&area_id=…&plant_id=…` (all optional)
 - `GET G/photos?plant_id=…&species_id=…&from=…&to=…` (all optional), and the picture at `GET G/photos/{id}/image`
   (`?size=small` for a thumbnail).
@@ -143,6 +144,11 @@ when nothing was found: `POST G/checks {"plant_id": "…", "problem_id": "…", 
 `areas`, `products`, `problems`, `occurrences`, `treatments` and `checks`. A species with plants on the plan, photos or a
 history of pests and diseases can't be deleted, nor can a problem or a product that is in the history: set the product's
 `used_up_on` instead. Also:
+
+- When a plant died or was given away, archive it rather than delete it: `PATCH G/plants/{id} {"archived": true}`. Its photos,
+  health history and the work done stay with it, and its open tasks are hidden. `{"archived": false}` puts it back on the plan.
+  The same works for many in `plants/batch`, and for a species (`PATCH G/species/{id}`) once none of its plants are on the plan.
+  Plants and species in the archive aren't in the garden: leave them out when you count or plan work.
 
 - `POST G/tasks/{id}/complete {"done_on": "…"}`, `POST G/tasks/{id}/reopen`
 - `PUT G/areas/{id}/zones {"zone": "grass", "rects": [{"row": 0, "col": 0, "rows": 4, "cols": 10}]}` paints square

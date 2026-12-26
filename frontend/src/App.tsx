@@ -8,6 +8,7 @@ import { GardensPage } from './pages/GardensPage'
 import { HealthPage } from './pages/HealthPage'
 import { PhotosPage } from './pages/PhotosPage'
 import { PlanPage } from './pages/PlanPage'
+import { PlantsPage } from './pages/PlantsPage'
 import { ReportPage } from './pages/ReportPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SharingPage } from './pages/SharingPage'
@@ -71,6 +72,7 @@ function SignedInApp() {
         <Route path="/ogrod/:gardenId" element={<GardenLayout />}>
           <Route index element={<PlanPage />} />
           <Route path="kalendarz" element={<CalendarPage />} />
+          <Route path="rosliny" element={<PlantsPage />} />
           <Route path="zdjecia" element={<PhotosPage />} />
           <Route path="zdrowie" element={<HealthPage />} />
           <Route path="zwierzeta" element={<SightingsPage />} />

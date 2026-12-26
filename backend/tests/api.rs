@@ -1517,3 +1517,86 @@ async fn problems_expected_back(db: PgPool) {
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(app.get(&at("forecasts"), &ola).await, json!([]));
 }
+
+#[sqlx::test]
+async fn archive(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let count = |v: &Value| v.as_array().unwrap().len();
+    let patch = async |path: String, body: Value| app.call(Method::PATCH, &path, &ola, body).await;
+    let plant = json!({ "area_id": area, "species_id": species, "x": 9, "y": 4, "planted_on": "2026-04-01" });
+    let rose = id(&app.post(&at("plants"), &ola, plant.clone()).await);
+    let other = id(&app.post(&at("plants"), &ola, plant.clone()).await);
+    let (rose_path, other_path) = (at(&format!("plants/{rose}")), at(&format!("plants/{other}")));
+    let species_path = at(&format!("species/{species}"));
+    for body in [
+        json!({ "kind": "pruning", "plant_id": rose, "due_on": "2026-03-01", "done_on": "2026-03-02" }),
+        json!({ "kind": "pruning", "plant_id": rose, "due_on": "2027-03-01" }),
+        json!({ "kind": "watering", "species_id": species, "due_on": "2027-03-01" }),
+    ] {
+        app.post(&at("tasks"), &ola, body).await;
+    }
+    let seen =
+        json!({ "plant_id": rose, "noticed_on": "2026-06-01", "symptoms": "plamy", "diagnosis": "undetermined" });
+    app.post(&at("occurrences"), &ola, seen).await;
+
+    // One plant leaves the plan, with its history; the other one stays.
+    let (status, archived) = patch(rose_path.clone(), json!({ "archived": true })).await;
+    assert!(status == StatusCode::OK && archived["archived_at"].is_string(), "{archived}");
+    let (_, again) = patch(rose_path.clone(), json!({ "archived": true, "notes": "przemarzła" })).await;
+    assert_eq!((&again["archived_at"], &again["notes"]), (&archived["archived_at"], &json!("przemarzła")));
+    let plan = app.get(&garden, &ola).await;
+    assert_eq!((count(&plan["plants"]), &plan["archived_plants"][0]["id"]), (1, &json!(rose)));
+    assert_eq!(app.get("/v1/gardens", &ola).await[0]["plants"], json!(1));
+    assert_eq!(app.get(&at("plants"), &ola).await[0]["id"], json!(other));
+    assert_eq!(app.get(&at("plants?archived=true"), &ola).await[0]["id"], json!(rose));
+    assert_eq!(count(&app.get(&at(&format!("tasks?plant_id={rose}")), &ola).await), 1, "only the work done");
+    assert_eq!(count(&app.get(&at("tasks?open=true"), &ola).await), 1);
+    assert_eq!(count(&app.get(&at(&format!("occurrences?plant_id={rose}")), &ola).await), 1);
+    let days = app.get(&at("calendar?from=2026-03-01&to=2026-04-30"), &ola).await;
+    assert_eq!((count(&days["tasks"]), count(&days["plantings"][0]["plant_ids"])), (1, 2));
+
+    // The species follows once none of its plants are on the plan.
+    assert_eq!(patch(species_path.clone(), json!({ "archived": true })).await.0, StatusCode::CONFLICT);
+    let update = json!({ "update": [{ "id": other, "archived": true }] });
+    let (status, body) = app.call(Method::POST, &at("plants/batch"), &ola, update).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, kept) = patch(species_path.clone(), json!({ "archived": true })).await;
+    assert!(status == StatusCode::OK && kept["archived_at"].is_string(), "{kept}");
+    assert_eq!(app.get(&at("tasks?open=true"), &ola).await, json!([]));
+    assert_eq!(app.call(Method::DELETE, &species_path, &ola, Value::Null).await.0, StatusCode::CONFLICT);
+
+    // The public link shows nothing of the archive.
+    let (_, link) = app.call(Method::PUT, &at("public-link"), &ola, Value::Null).await;
+    let public = format!("/v1/public/{}", link["public_token"].as_str().unwrap());
+    let shown = app.get(&public, "").await;
+    assert!(!shown.to_string().contains(&species) && !shown.to_string().contains(&rose), "{shown}");
+    let days = app.get(&format!("{public}/calendar?from=2026-03-01&to=2026-04-30"), "").await;
+    assert!(!days.to_string().contains(&species) && !days.to_string().contains(&rose), "{days}");
+
+    // The area can get smaller, but not go with the archived plants' place. A plant comes back inside it.
+    let area_path = at(&format!("areas/{area}"));
+    let (status, _) = patch(area_path.clone(), json!({ "width": 5, "height": 3 })).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(app.call(Method::DELETE, &area_path, &ola, Value::Null).await.0, StatusCode::CONFLICT);
+    let (status, back) = patch(rose_path.clone(), json!({ "archived": false })).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!((&back["x"], &back["y"], &back["archived_at"]), (&json!(5.0), &json!(3.0), &Value::Null));
+    let plan = app.get(&garden, &ola).await;
+    let back = plan["species"].as_array().unwrap().iter().find(|s| s["id"] == json!(species)).unwrap();
+    assert_eq!((&back["archived_at"], count(&plan["archived_plants"])), (&Value::Null, 1));
+    assert_eq!(count(&app.get(&at("tasks?open=true"), &ola).await), 2);
+
+    // An archived plant can be deleted for good; a new plant brings its species back.
+    assert_eq!(app.call(Method::DELETE, &other_path, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    patch(rose_path, json!({ "archived": true })).await;
+    patch(species_path, json!({ "archived": true })).await;
+    let mut plant = plant;
+    (plant["x"], plant["y"]) = (json!(1), json!(1));
+    app.post(&at("plants"), &ola, plant).await;
+    let kept = app.get(&at("species"), &ola).await;
+    assert!(kept.as_array().unwrap().iter().all(|s| s["archived_at"].is_null()), "{kept}");
+}

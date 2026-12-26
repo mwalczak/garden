@@ -29,6 +29,7 @@ export function HealthPage() {
   const { calls, garden } = useGarden()
   const { busy, run } = useAction()
   const [params, setParams] = useSearchParams()
+  const send = useSendPhotos()
   const [health, setHealth] = useState<Health | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState<Partial<NewOccurrence> | null>(null)
@@ -48,7 +49,6 @@ export function HealthPage() {
     await reload()
     return done
   }
-  const send = useSendPhotos()
   const shared: Shared = { health, busy, act, send }
   const go = (next: Record<string, string>) => setParams(next)
   const tab = params.get('widok') ?? ''

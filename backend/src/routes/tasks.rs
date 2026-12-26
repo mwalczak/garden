@@ -10,7 +10,7 @@ use crate::{
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json, Query},
-    models::{TaskKind, check_batch, double_option, lock_for_batch, notes},
+    models::{TaskKind, check_batch, double_option, lock_for_batch, not_archived, notes},
 };
 
 /// Care work: planned for `due_on`, done on `done_on`. It may concern an area, every plant of a species, or one
@@ -66,14 +66,15 @@ pub async fn list(
     EditableGarden(garden_id): EditableGarden,
     Query(filter): Query<TaskFilter>,
 ) -> ApiResult<Json<Vec<Task>>> {
-    let tasks = sqlx::query_as(
+    let tasks = sqlx::query_as(concat!(
         "SELECT * FROM tasks WHERE garden_id = $1 AND ($2::bool IS NULL OR (done_on IS NULL) = $2)
-           AND ($3::date IS NULL OR COALESCE(done_on, due_on) >= $3)
-           AND ($4::date IS NULL OR COALESCE(done_on, due_on) <= $4)
-           AND ($5::text IS NULL OR kind = $5) AND ($6::uuid IS NULL OR area_id = $6)
-           AND ($7::uuid IS NULL OR species_id = $7) AND ($8::uuid IS NULL OR plant_id = $8)
-         ORDER BY COALESCE(done_on, due_on), id",
-    )
+               AND ($3::date IS NULL OR COALESCE(done_on, due_on) >= $3)
+               AND ($4::date IS NULL OR COALESCE(done_on, due_on) <= $4)
+               AND ($5::text IS NULL OR kind = $5) AND ($6::uuid IS NULL OR area_id = $6)
+               AND ($7::uuid IS NULL OR species_id = $7) AND ($8::uuid IS NULL OR plant_id = $8) AND ",
+        not_archived!(),
+        " ORDER BY COALESCE(done_on, due_on), id"
+    ))
     .bind(garden_id)
     .bind(filter.open)
     .bind(filter.from)

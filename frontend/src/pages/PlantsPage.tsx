@@ -1,0 +1,217 @@
+import { type ReactNode, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import type { Garden, Plant, Species, Task } from '../api'
+import { fullDay, toDay } from '../dates'
+import { useGarden } from '../garden'
+import { kindOf, placeOf, plantName, speciesName } from '../health'
+import { count, PLANT_KINDS } from '../labels'
+import { ConfirmButton, Dialog, Loading, useAction, useToast } from '../ui'
+
+const specimens = (n: number) => count(n, 'sztuka', 'sztuki', 'sztuk')
+const dayOf = (moment: string) => toDay(new Date(moment))
+
+/** What a history is about: one plant, or a species in the archive. */
+type Subject = { plant: Plant; species?: undefined } | { species: Species; plant?: undefined }
+
+/** Plants of the garden, and the archive of those no longer in it. */
+export function PlantsPage() {
+  const { garden, reload, calls } = useGarden()
+  const { busy, run } = useAction()
+  const toast = useToast()
+  const [params, setParams] = useSearchParams()
+  const [history, setHistory] = useState<Subject | null>(null)
+  const inArchive = params.get('widok') === 'archiwum'
+
+  const of = (plants: Plant[], species: Species) => plants.filter((p) => p.species_id === species.id)
+  const planted = garden.species.filter((s) => of(garden.plants, s).length > 0)
+  const unplanted = garden.species.filter((s) => !s.archived_at && !planted.includes(s))
+  const archived = garden.species.filter((s) => s.archived_at || of(garden.archived_plants, s).length > 0)
+
+  const act = async (action: () => Promise<unknown>, done: string) => {
+    if (await run(action)) toast(done)
+    // Also after a failure: a part of it may have been saved.
+    await reload()
+  }
+  const archiveSpecies = (species: Species) =>
+    act(async () => {
+      await calls.archivePlants(of(garden.plants, species).map((p) => p.id), true)
+      await calls.archiveSpecies(species.id, true)
+    }, `Przeniesiono do archiwum: ${species.name}.`)
+  const restoreSpecies = (species: Species) =>
+    act(async () => {
+      await calls.archiveSpecies(species.id, false)
+      await calls.archivePlants(of(garden.archived_plants, species).map((p) => p.id), false)
+    }, `Przywrócono: ${species.name}.`)
+
+  return (
+    <main className="page">
+      <h2>Rośliny</h2>
+      <div className="buttons" role="group" aria-label="Lista">
+        <button aria-pressed={!inArchive} onClick={() => setParams({})}>Moje rośliny</button>
+        <button aria-pressed={inArchive} onClick={() => setParams({ widok: 'archiwum' })}>Archiwum roślin</button>
+      </div>
+      {inArchive ? (
+        <>
+          <p className="hint">
+            Rośliny, których już nie ma w ogrodzie. Nie widać ich na planie, a ich zdjęcia, zabiegi i choroby zostają tutaj i w kalendarzu.
+          </p>
+          {archived.length === 0 && <p>Archiwum jest puste. Roślinę przeniesiesz do niego z listy „Moje rośliny” albo z planu.</p>}
+          <ul className="plant-list">
+            {archived.map((s) => {
+              const plants = of(garden.archived_plants, s)
+              return (
+                <Row key={s.id} species={s} about={[plants.length > 0 && `${specimens(plants.length)} w archiwum`, !s.archived_at && 'gatunek jest na liście'].filter(Boolean).join(', ')}>
+                  <div className="buttons">
+                    <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
+                    <button onClick={() => setHistory({ species: s })}>Historia gatunku</button>
+                    {(s.archived_at || plants.length > 1) && (
+                      <button disabled={busy} onClick={() => restoreSpecies(s)}>{plants.length > 0 ? 'Przywróć ze wszystkimi sztukami' : 'Przywróć'}</button>
+                    )}
+                    {plants.length === 0 && (
+                      <ConfirmButton confirm="Usunąć na zawsze?" disabled={busy} onConfirm={() => act(() => calls.deleteSpecies(s.id), `Usunięto: ${s.name}.`)}>Usuń</ConfirmButton>
+                    )}
+                  </div>
+                  <ul className="entries">
+                    {plants.map((p) => (
+                      <PlantRow key={p.id} garden={garden} plant={p} onHistory={() => setHistory({ plant: p })}>
+                        <button disabled={busy} onClick={() => act(() => calls.archivePlants([p.id], false), 'Roślina wróciła na plan.')}>Przywróć</button>
+                        <ConfirmButton confirm="Usunąć na zawsze?" disabled={busy} onConfirm={() => act(() => calls.deletePlant(p.id), 'Usunięto. Zdjęcia zostały przy gatunku.')}>Usuń</ConfirmButton>
+                      </PlantRow>
+                    ))}
+                  </ul>
+                </Row>
+              )
+            })}
+          </ul>
+        </>
+      ) : (
+        <>
+          {planted.length === 0 && <p className="hint">Na planie jeszcze nic nie rośnie.</p>}
+          <ul className="plant-list">
+            {planted.map((s) => {
+              const plants = of(garden.plants, s)
+              return (
+                <Row key={s.id} species={s} about={`${specimens(plants.length)} na planie`}>
+                  <div className="buttons">
+                    <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
+                    <Link className="button" to={`..?gatunek=${s.id}`} relative="path">Pokaż na planie</Link>
+                    <ConfirmButton confirm={`Przenieść: ${specimens(plants.length)}?`} disabled={busy} onConfirm={() => archiveSpecies(s)}>Przenieś do archiwum cały gatunek</ConfirmButton>
+                  </div>
+                  <ul className="entries">
+                    {plants.map((p) => (
+                      <PlantRow key={p.id} garden={garden} plant={p} onHistory={() => setHistory({ plant: p })}>
+                        <button disabled={busy} onClick={() => act(() => calls.archivePlants([p.id], true), 'Przeniesiono do archiwum.')}>Przenieś do archiwum</button>
+                      </PlantRow>
+                    ))}
+                  </ul>
+                </Row>
+              )
+            })}
+          </ul>
+          {unplanted.length > 0 && (
+            <details className="unplanted">
+              <summary>Na liście, ale nie na planie ({unplanted.length})</summary>
+              <ul className="entries">
+                {unplanted.map((s) => (
+                  <li key={s.id} className="entry">
+                    <span className="entry-icon">{s.emoji}</span>
+                    <span>{s.name}</span>
+                    <button disabled={busy} onClick={() => archiveSpecies(s)}>Przenieś do archiwum</button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+      {history && (
+        <Dialog title={history.plant ? plantName(garden, history.plant.id) : speciesName(garden, history.species.id)} onClose={() => setHistory(null)}>
+          <History {...history} />
+        </Dialog>
+      )}
+    </main>
+  )
+}
+
+function Row({ species, about, children }: { species: Species; about: string; children: ReactNode }) {
+  return (
+    <li>
+      <details>
+        <summary>
+          <span>{species.emoji}</span> {species.name}{' '}
+          <small>{[PLANT_KINDS[species.kind].label, about].filter(Boolean).join(', ')}</small>
+        </summary>
+        {children}
+      </details>
+    </li>
+  )
+}
+
+function PlantRow({ garden, plant, onHistory, children }: { garden: Garden; plant: Plant; onHistory: () => void; children: ReactNode }) {
+  const area = garden.areas.find((a) => a.id === plant.area_id)?.name
+  return (
+    <li className="entry plant-entry">
+      <span>
+        {area}
+        <small>{placeOf(plant)}</small>
+        <small>{lifeOf(plant)}</small>
+        {plant.notes && <small className="note">{plant.notes}</small>}
+      </span>
+      <div className="buttons">
+        <Link className="button" to={`../zdjecia?roslina=${plant.id}`} relative="path">Galeria</Link>
+        <button onClick={onHistory}>Historia</button>
+        {children}
+      </div>
+    </li>
+  )
+}
+
+/** E.g. "posadzona 3 kwietnia 2024, w archiwum od 5 maja 2026". */
+const lifeOf = (plant: Plant) => [
+  plant.planted_on ? `posadzona ${fullDay(plant.planted_on)}` : 'data posadzenia nieznana',
+  plant.archived_at && `w archiwum od ${fullDay(dayOf(plant.archived_at))}`,
+].filter(Boolean).join(', ')
+
+/** Planting and the work done, latest first, with links to the photos and the health. */
+function History({ plant, species }: Subject) {
+  const { garden, calls } = useGarden()
+  const [tasks, setTasks] = useState<Task[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const speciesId = plant?.species_id ?? species!.id
+  useEffect(() => {
+    const plants = plant ? [plant] : garden.archived_plants.filter((p) => p.species_id === speciesId)
+    // Most work is written down for all plants of a species, so a plant had its share while it grew.
+    const shared = (t: Task) =>
+      !plant || ((!plant.planted_on || t.done_on! >= plant.planted_on) && (!plant.archived_at || t.done_on! <= dayOf(plant.archived_at)))
+    Promise.all([calls.done({ species_id: speciesId }).then((all) => all.filter(shared)), ...plants.map((p) => calls.done({ plant_id: p.id }))]).then(
+      (all) => setTasks(all.flat().sort((a, b) => b.done_on!.localeCompare(a.done_on!))),
+      (e: Error) => setError(e.message),
+    )
+  }, [calls, garden.archived_plants, plant, speciesId])
+  return (
+    <div className="details">
+      <p>{plant ? lifeOf(plant) : species!.archived_at ? `W archiwum od ${fullDay(dayOf(species!.archived_at))}` : 'Gatunek jest na liście'}</p>
+      {plant?.notes && <p className="care">{plant.notes}</p>}
+      <p className="links">
+        <Link to={plant ? `../zdjecia?roslina=${plant.id}` : `../zdjecia?gatunek=${speciesId}`} relative="path">Galeria</Link>
+        {plant && <Link to={`../zdrowie?roslina=${plant.id}`} relative="path">Choroby, szkodniki i zabiegi</Link>}
+      </p>
+      <h3>Wykonane prace</h3>
+      {error ? <p>{error}</p> : !tasks ? <Loading /> : tasks.length === 0 ? <p className="hint">Nie zapisano żadnych prac.</p> : (
+        <ul className="entries">
+          {tasks.map((t) => (
+            <li key={t.id} className="entry">
+              <span className="entry-icon">{kindOf(t).icon}</span>
+              <span>
+                {kindOf(t).label}
+                <small>{fullDay(t.done_on!)}{plant && t.species_id && ', wszystkie rośliny gatunku'}</small>
+                {t.notes && <small className="note">{t.notes}</small>}
+              </span>
+              <Link to={`../kalendarz?dzien=${t.done_on}`} relative="path">W kalendarzu</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

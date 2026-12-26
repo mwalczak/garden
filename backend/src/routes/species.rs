@@ -1,4 +1,5 @@
 use axum::{extract::State, http::StatusCode};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -25,9 +26,11 @@ pub struct Species {
     pub kind: PlantKind,
     /// How to care for it.
     pub notes: Option<String>,
+    /// When it was put in the archive; `null` for a species in use.
+    pub archived_at: Option<DateTime<Utc>>,
 }
 
-/// List the garden's species, by name.
+/// List the garden's species, by name, also those in the archive.
 #[utoipa::path(
     get, operation_id = "listSpecies", path = "/v1/gardens/{garden_id}/species", tag = "species",
     params(("garden_id" = Uuid, Path)),
@@ -105,14 +108,17 @@ pub struct UpdateSpecies {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
+    /// `true` moves the species to the archive, with its history; refused while plants of it are on the plan. `false`
+    /// brings it back, without its archived plants.
+    pub archived: Option<bool>,
 }
 
-/// Change a species. All its plants on the plan change with it.
+/// Change a species, archive it or bring it back. All its plants change with it.
 #[utoipa::path(
     patch, operation_id = "updateSpecies", path = "/v1/gardens/{garden_id}/species/{id}", tag = "species",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdateSpecies,
     responses((status = 200, body = Species), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "Name taken"))
+              (status = 409, body = ErrorBody, description = "Name taken, or archived with plants on the plan"))
 )]
 pub async fn update(
     State(state): State<AppState>,
@@ -120,13 +126,27 @@ pub async fn update(
     ItemId(id): ItemId,
     Json(body): Json<UpdateSpecies>,
 ) -> ApiResult<Json<Species>> {
-    Ok(Json(change(&mut *state.db.acquire().await?, garden_id, id, body).await?))
+    let mut tx = state.db.begin().await?;
+    let species = change(&mut tx, garden_id, id, body).await?;
+    tx.commit().await?;
+    Ok(Json(species))
 }
 
 async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSpecies) -> ApiResult<Species> {
-    sqlx::query_as(
+    let archived = body.archived;
+    if archived == Some(true) {
+        // No plant of it can be added or brought back meanwhile.
+        sqlx::query("SELECT 1 FROM species WHERE garden_id = $1 AND id = $2 FOR UPDATE")
+            .bind(garden_id)
+            .bind(id)
+            .execute(&mut *db)
+            .await?;
+    }
+    let species: Species = sqlx::query_as(
         "UPDATE species SET name = COALESCE($3, name), emoji = COALESCE($4, emoji), kind = COALESCE($5, kind),
-           notes = CASE WHEN $6 THEN $7 ELSE notes END, updated_at = now()
+           notes = CASE WHEN $6 THEN $7 ELSE notes END,
+           archived_at = CASE WHEN $8 THEN COALESCE(archived_at, now()) WHEN NOT $8 THEN NULL ELSE archived_at END,
+           updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -136,12 +156,26 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
     .bind(body.kind)
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
-    .fetch_optional(db)
+    .bind(archived)
+    .fetch_optional(&mut *db)
     .await?
-    .ok_or_else(|| ApiError::not_found("species"))
+    .ok_or_else(|| ApiError::not_found("species"))?;
+    if archived == Some(true) {
+        let planted: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM plants WHERE garden_id = $1 AND species_id = $2 AND archived_at IS NULL)",
+        )
+        .bind(garden_id)
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+        if planted {
+            return Err(ApiError::conflict("archive the plants on the plan first"));
+        }
+    }
+    Ok(species)
 }
 
-/// Remove a species from the list. Refused while plants of it are on the plan, or it has photos or a history of
+/// Remove a species from the list. Refused while plants of it are on the plan or in the archive, or it has photos or a history of
 /// pests and diseases.
 #[utoipa::path(
     delete, operation_id = "deleteSpecies", path = "/v1/gardens/{garden_id}/species/{id}", tag = "species",
@@ -174,7 +208,7 @@ async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<(
                 ApiError::conflict("this species has a history of pests or diseases")
             }
             sqlx::Error::Database(db) if db.is_foreign_key_violation() => {
-                ApiError::conflict("plants of this species are on the plan")
+                ApiError::conflict("plants of this species are on the plan or in the archive")
             }
             _ => e.into(),
         })?;

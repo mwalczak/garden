@@ -44,7 +44,8 @@ export function OccurrenceForm({ garden, health, initial, editing, busy, onSubmi
   const [symptoms, setSymptoms] = useState(initial.symptoms ?? '')
   const [severity, setSeverity] = useState(initial.severity ?? null)
   const [photos, setPhotos] = useState<File[]>([])
-  const plants = garden.plants.map((p): [string, string] => [p.id, plantName(garden, p.id)]).sort(byName)
+  // One in the archive only when the form is already about it.
+  const plants = [...garden.plants, ...garden.archived_plants.filter((p) => p.id === initial.plant_id)].map((p): [string, string] => [p.id, plantName(garden, p.id)]).sort(byName)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()

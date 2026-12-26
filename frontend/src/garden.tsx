@@ -51,6 +51,7 @@ export function GardenLayout() {
       <nav className="tabs" aria-label="Ogród">
         <h1>{garden.name}</h1>
         <NavLink to="." end>Plan</NavLink>
+        <NavLink to="rosliny">Rośliny</NavLink>
         <NavLink to="kalendarz">Kalendarz</NavLink>
         <NavLink to="zdjecia">Zdjęcia</NavLink>
         <NavLink to="zdrowie">Zdrowie</NavLink>

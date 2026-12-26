@@ -19,7 +19,8 @@ export interface Cell extends CellPosition { zone: Zone }
 export interface NewArea { name: string; width: number; height: number }
 export interface Area extends NewArea { id: string; zones: Cell[] }
 export interface NewSpecies { name: string; emoji: string; kind: PlantKind; notes: string | null }
-export interface Species extends NewSpecies { id: string }
+/** `archived_at`: when it was put in the archive, if it was. */
+export interface Species extends NewSpecies { id: string; archived_at: string | null }
 /** Position and spread are in metres from the area's top left corner. */
 export interface NewPlant {
   area_id: string
@@ -30,7 +31,7 @@ export interface NewPlant {
   planted_on: string | null
   notes: string | null
 }
-export interface Plant extends NewPlant { id: string }
+export interface Plant extends NewPlant { id: string; archived_at: string | null }
 /** Where the garden is, for sunrise and the like. */
 export interface Location { place: string; latitude: number; longitude: number; time_zone: string }
 /** A town or village found by its name. */
@@ -44,8 +45,11 @@ export interface Garden {
   /** The phases on whose days the garden rests. */
   rest_phases: MoonPhase[]
   areas: Area[]
+  /** Also those in the archive. */
   species: Species[]
+  /** Those on the plan. */
   plants: Plant[]
+  archived_plants: Plant[]
 }
 export interface NewTask {
   kind: TaskKind
@@ -254,7 +258,9 @@ const CONFLICTS: [string, string][] = [
   ['already exists', 'To już jest na liście.'],
   ["garden's owner", 'To adres właściciela ogrodu.'],
   ['outside the new size', 'Część roślin znalazłaby się poza nowym wymiarem. Najpierw je przesuń.'],
-  ['plants of this species', 'Ta roślina jest na planie, więc nie można jej usunąć z listy.'],
+  ['plants of this species', 'Ta roślina jest na planie lub w archiwum, więc nie można jej usunąć z listy.'],
+  ['archive the plants', 'Ta roślina jest na planie. Najpierw przenieś do archiwum wszystkie jej sztuki.'],
+  ['plants from this area', 'W archiwum są rośliny z tej części ogrodu. Najpierw je przywróć albo usuń na zawsze.'],
   ['photos of this species', 'Ta roślina ma zdjęcia, więc nie można jej usunąć z listy.'],
   ['history of pests', 'Ta roślina ma historię szkodników lub chorób, więc nie można jej usunąć z listy.'],
   ['used in a treatment', 'Ten środek jest w historii zabiegów. Zamiast usuwać, oznacz go jako zużyty.'],
@@ -335,6 +341,13 @@ export const api = {
       deleteSpecies: (id: string) => call<void>('DELETE', `${base}/species/${id}`),
       createPlant: (body: NewPlant) => call<Plant>('POST', `${base}/plants`, body),
       updatePlant: (id: string, body: Partial<NewPlant>) => call<Plant>('PATCH', `${base}/plants/${id}`, body),
+      /** Puts plants in the archive, or back on the plan. */
+      archivePlants: async (ids: string[], archived: boolean) => {
+        for (let i = 0; i < ids.length; i += 1000) {
+          await call<unknown>('POST', `${base}/plants/batch`, { update: ids.slice(i, i + 1000).map((id) => ({ id, archived })) })
+        }
+      },
+      archiveSpecies: (id: string, archived: boolean) => call<Species>('PATCH', `${base}/species/${id}`, { archived }),
       deletePlant: (id: string) => call<void>('DELETE', `${base}/plants/${id}`),
       sharing: () => call<Sharing>('GET', `${base}/sharing`),
       openLink: () => call<unknown>('PUT', `${base}/public-link`),
@@ -343,6 +356,9 @@ export const api = {
       removeMember: (id: string) => call<void>('DELETE', `${base}/members/${id}`),
       leave: () => call<void>('POST', `${base}/leave`),
       calendar: (from: string, to: string) => call<Calendar>('GET', `${base}/calendar?from=${from}&to=${to}`),
+      /** The work done about one plant, or about all plants of a species. */
+      done: (about: { plant_id: string } | { species_id: string }) =>
+        call<Task[]>('GET', `${base}/tasks?open=false&${new URLSearchParams(about)}`),
       createTask: (body: NewTask) => call<Task>('POST', `${base}/tasks`, body),
       updateTask: (id: string, body: Partial<Pick<Task, 'kind' | 'due_on' | 'notes' | 'repeat_days'>>) =>
         call<Task>('PATCH', `${base}/tasks/${id}`, body),

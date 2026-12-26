@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import type { Photo, PhotoLinks } from '../api'
 import { monthOf, monthTitle, today } from '../dates'
 import { useGarden } from '../garden'
-import { plantName, speciesName } from '../health'
+import { findPlant, plantName, speciesName } from '../health'
 import { count } from '../labels'
 import { linksOf, PhotoPicker, Photos, SubjectField, subjectOf, useSendPhotos } from '../Photos'
 import { Dialog, Failed, Field, Loading, useAction } from '../ui'
@@ -35,7 +35,7 @@ export function PhotosPage() {
     await reload()
     return done
   }
-  const plant = garden.plants.find((p) => p.id === params.get('roslina'))
+  const plant = findPlant(garden, params.get('roslina'))
   const species = garden.species.find((s) => s.id === (plant?.species_id ?? params.get('gatunek')))
   const general = params.get('gatunek') === 'ogrod'
   const about = photos
@@ -57,7 +57,9 @@ export function PhotosPage() {
       {species ? (
         <p className="links">
           {plant && <Link to={`?gatunek=${species.id}`}>Zdjęcia całego gatunku</Link>}
-          <Link to={`..?gatunek=${species.id}`} relative="path">Na planie</Link>
+          {garden.plants.some((p) => p.species_id === species.id)
+            ? <Link to={`..?gatunek=${species.id}`} relative="path">Na planie</Link>
+            : <Link to={species.archived_at || plant ? '../rosliny?widok=archiwum' : '../rosliny'} relative="path">Na liście roślin</Link>}
           {symptoms > 0 && <Link to={`../zdrowie${plant ? `?roslina=${plant.id}` : ''}`} relative="path">Zdjęcia objawów ({symptoms})</Link>}
           <Link to="?">Wszystkie zdjęcia</Link>
         </p>

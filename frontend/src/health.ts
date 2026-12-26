@@ -1,6 +1,6 @@
-import type { Check, CheckResult, Diagnosis, Garden, Health, HealthEvent, Occurrence, ProblemKind, Product, Severity, Treatment } from './api'
+import type { Check, CheckResult, Diagnosis, Garden, Health, HealthEvent, Occurrence, Plant, ProblemKind, Product, Severity, Species, Task, Treatment } from './api'
 import { addDays } from './dates'
-import { count } from './labels'
+import { count, TASK_KINDS } from './labels'
 
 export const PROBLEM_KINDS: Record<ProblemKind, string> = { pest: 'Szkodnik', disease: 'Choroba', other: 'Inny problem' }
 export const DIAGNOSES: Record<Diagnosis, string> = { undetermined: 'Nieustalone', suspected: 'Podejrzenie', confirmed: 'Potwierdzone' }
@@ -21,6 +21,9 @@ export const UNKNOWN_PROBLEM = 'Nieustalony problem'
 export const CHECK_ICON = '🔎'
 export const EVENT_ICONS: Record<HealthEvent['kind'], string> = { noticed: '🐛', treatment: '🧴', check: CHECK_ICON }
 
+/** What a task is called; one about a problem is a check of it. */
+export const kindOf = (task: Task) => (task.occurrence_id || task.problem_id ? { label: 'Kontrola', icon: CHECK_ICON } : TASK_KINDS[task.kind])
+
 export const isExpired = (p: Product, now: string) => p.expires_on !== null && p.expires_on < now
 export const isAvailable = (p: Product, now: string) => p.used_up_on === null && !isExpired(p, now)
 export const amountOf = (p: Product) =>
@@ -31,18 +34,34 @@ export function speciesName(garden: Garden, id: string | null | undefined): stri
   return species ? `${species.emoji} ${species.name}` : 'Roślina'
 }
 
+/** Refuses a new species of the same name as one in the archive, where it wouldn't be seen on the list. */
+export function checkArchive(garden: Garden, name: string) {
+  const same = (s: Species) => s.archived_at && s.name.toLocaleLowerCase('pl') === name.trim().toLocaleLowerCase('pl')
+  if (garden.species.some(same)) throw new Error('Ta roślina jest w archiwum. Przywróć ją w zakładce Rośliny.')
+}
+
+/** A plant on the plan or in the archive. */
+export const findPlant = (garden: Garden, id: string | null | undefined) =>
+  garden.plants.find((p) => p.id === id) ?? garden.archived_plants.find((p) => p.id === id)
+
 /** Tells a plant from others of its species by where it stands, e.g. "🌹 Róża, Przód (2,5 m od lewej, 1 m od góry)". */
 export function plantName(garden: Garden, id: string | null, speciesId?: string): string {
-  const plant = garden.plants.find((p) => p.id === id)
+  const plant = findPlant(garden, id)
   if (!plant) return `${speciesName(garden, speciesId)}, już nie na planie`
+  return plant.archived_at ? `${placedName(garden, plant, garden.archived_plants)}, w archiwum` : placedName(garden, plant, garden.plants)
+}
+
+function placedName(garden: Garden, plant: Plant, among: Plant[]): string {
   const name = speciesName(garden, plant.species_id)
-  const same = garden.plants.filter((p) => p.species_id === plant.species_id)
+  const same = among.filter((p) => p.species_id === plant.species_id)
   if (same.length === 1) return name
   const area = garden.areas.find((a) => a.id === plant.area_id)?.name ?? ''
   if (same.filter((p) => p.area_id === plant.area_id).length === 1) return `${name}, ${area}`
-  const metres = (n: number) => n.toLocaleString('pl', { maximumFractionDigits: 1 })
-  return `${name}, ${area} (${metres(plant.x)} m od lewej, ${metres(plant.y)} m od góry)`
+  return `${name}, ${area} (${placeOf(plant)})`
 }
+
+const metres = (n: number) => n.toLocaleString('pl', { maximumFractionDigits: 1 })
+export const placeOf = (plant: Plant) => `${metres(plant.x)} m od lewej, ${metres(plant.y)} m od góry`
 
 export const problemName = (health: Health, id: string | null) =>
   health.problems.find((p) => p.id === id)?.name ?? UNKNOWN_PROBLEM

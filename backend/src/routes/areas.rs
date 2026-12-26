@@ -181,12 +181,14 @@ pub async fn update(
     let (width, height) = lock_size(&mut tx, garden_id, id).await?;
     let width = side("width", body.width.unwrap_or(width))?;
     let height = side("height", body.height.unwrap_or(height))?;
-    let outside: i64 = sqlx::query_scalar("SELECT count(*) FROM plants WHERE area_id = $1 AND (x > $2 OR y > $3)")
-        .bind(id)
-        .bind(f64::from(width))
-        .bind(f64::from(height))
-        .fetch_one(&mut *tx)
-        .await?;
+    let outside: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM plants WHERE area_id = $1 AND archived_at IS NULL AND (x > $2 OR y > $3)",
+    )
+    .bind(id)
+    .bind(f64::from(width))
+    .bind(f64::from(height))
+    .fetch_one(&mut *tx)
+    .await?;
     if outside > 0 {
         return Err(ApiError::conflict(format!("{outside} plants stand outside the new size; move them first")));
     }
@@ -209,22 +211,34 @@ pub async fn update(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Delete an area with its plants.
+/// Delete an area with its plants. Refused while plants from it are in the archive.
 #[utoipa::path(
     delete, operation_id = "deleteArea", path = "/v1/gardens/{garden_id}/areas/{id}", tag = "areas",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
-    responses((status = 204), (status = 404, body = ErrorBody))
+    responses((status = 204), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "Plants from the area are in the archive"))
 )]
 pub async fn delete(
     State(state): State<AppState>,
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
+    let mut tx = state.db.begin().await?;
+    lock_size(&mut tx, garden_id, id).await?;
+    let archived: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM plants WHERE area_id = $1 AND archived_at IS NOT NULL)")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if archived {
+        return Err(ApiError::conflict("plants from this area are in the archive"));
+    }
     let deleted = sqlx::query("DELETE FROM areas WHERE garden_id = $1 AND id = $2")
         .bind(garden_id)
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::not_found("area"));
     }

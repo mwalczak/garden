@@ -1,5 +1,5 @@
 use axum::{extract::State, http::StatusCode};
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
@@ -28,6 +28,8 @@ pub struct Plant {
     pub spread: f64,
     pub planted_on: Option<NaiveDate>,
     pub notes: Option<String>,
+    /// When it was put in the archive; `null` while it is on the plan.
+    pub archived_at: Option<DateTime<Utc>>,
 }
 
 fn check_place(x: f64, y: f64, spread: f64, (width, height): (i32, i32)) -> ApiResult<()> {
@@ -47,9 +49,11 @@ pub struct PlantFilter {
     pub area_id: Option<Uuid>,
     /// Only plants of this species.
     pub species_id: Option<Uuid>,
+    /// `true`: the plants in the archive instead of those on the plan.
+    pub archived: Option<bool>,
 }
 
-/// List the plants on the plan.
+/// List the plants on the plan, or those in the archive.
 #[utoipa::path(
     get, operation_id = "listPlants", path = "/v1/gardens/{garden_id}/plants", tag = "plants",
     params(("garden_id" = Uuid, Path), PlantFilter),
@@ -62,11 +66,12 @@ pub async fn list(
 ) -> ApiResult<Json<Vec<Plant>>> {
     let plants = sqlx::query_as(
         "SELECT * FROM plants WHERE garden_id = $1 AND ($2::uuid IS NULL OR area_id = $2)
-           AND ($3::uuid IS NULL OR species_id = $3) ORDER BY id",
+           AND ($3::uuid IS NULL OR species_id = $3) AND (archived_at IS NOT NULL) = $4 ORDER BY id",
     )
     .bind(garden_id)
     .bind(filter.area_id)
     .bind(filter.species_id)
+    .bind(filter.archived.unwrap_or_default())
     .fetch_all(&state.db)
     .await?;
     Ok(Json(plants))
@@ -113,11 +118,30 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(plant)))
 }
 
+/// What is on the plan is not in the archive, so neither is its species.
+async fn restore_species(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<()> {
+    // Waits for the species being archived just now.
+    sqlx::query("SELECT 1 FROM species WHERE garden_id = $1 AND id = $2 FOR KEY SHARE")
+        .bind(garden_id)
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "UPDATE species SET archived_at = NULL, updated_at = now()
+         WHERE garden_id = $1 AND id = $2 AND archived_at IS NOT NULL",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Run it in a transaction, which keeps the area's size locked.
 async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> ApiResult<Plant> {
     let spread = body.spread.unwrap_or(1.0);
     check_place(body.x, body.y, spread, lock_size(&mut *db, garden_id, body.area_id).await?)?;
-    let plant = sqlx::query_as(
+    let plant: Plant = sqlx::query_as(
         "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
     )
@@ -130,8 +154,9 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> Ap
     .bind(spread)
     .bind(body.planted_on)
     .bind(notes(body.notes)?)
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await?;
+    restore_species(db, garden_id, plant.species_id).await?;
     Ok(plant)
 }
 
@@ -149,9 +174,12 @@ pub struct UpdatePlant {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
+    /// `true` moves the plant to the archive: it leaves the plan, and keeps its photos, tasks and health history. Its open
+    /// tasks are left out of the lists meanwhile. `false` puts it back where it was, and its species with it.
+    pub archived: Option<bool>,
 }
 
-/// Move or change a plant.
+/// Move or change a plant, archive it or bring it back.
 #[utoipa::path(
     patch, operation_id = "updatePlant", path = "/v1/gardens/{garden_id}/plants/{id}", tag = "plants",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdatePlant,
@@ -180,7 +208,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     let area_id = body.area_id.unwrap_or(old_area_id);
     let size = lock_size(&mut *db, garden_id, area_id).await?;
     let plant: Plant = sqlx::query_as(
-        "UPDATE plants SET species_id = COALESCE($3, species_id), x = COALESCE($4, x), y = COALESCE($5, y),
+        "UPDATE plants SET species_id = COALESCE($3, species_id),
+           x = CASE WHEN $13 = false THEN LEAST(COALESCE($4, x), $14) ELSE COALESCE($4, x) END,
+           y = CASE WHEN $13 = false THEN LEAST(COALESCE($5, y), $15) ELSE COALESCE($5, y) END,
+           archived_at = CASE WHEN $13 THEN COALESCE(archived_at, now()) WHEN NOT $13 THEN NULL ELSE archived_at END,
            spread = COALESCE($6, spread), planted_on = CASE WHEN $7 THEN $8 ELSE planted_on END,
            notes = CASE WHEN $9 THEN $10 ELSE notes END, area_id = $11, updated_at = now()
          WHERE garden_id = $1 AND id = $2 AND area_id = $12 RETURNING *",
@@ -197,6 +228,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     .bind(notes(body.notes.flatten())?)
     .bind(area_id)
     .bind(old_area_id)
+    .bind(body.archived)
+    // The area may have shrunk in the meantime.
+    .bind(f64::from(size.0))
+    .bind(f64::from(size.1))
     .fetch_optional(&mut *db)
     .await?
     .ok_or_else(|| ApiError::not_found("plant"))?;
@@ -209,12 +244,17 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
             sqlx::query(query).bind(garden_id).bind(id).bind(plant.species_id).execute(&mut *db).await?;
         }
     }
-    check_place(plant.x, plant.y, plant.spread, size)?;
+    if plant.archived_at.is_none() {
+        check_place(plant.x, plant.y, plant.spread, size)?;
+    }
+    if plant.archived_at.is_none() && (body.archived.is_some() || body.species_id.is_some()) {
+        restore_species(db, garden_id, plant.species_id).await?;
+    }
     Ok(plant)
 }
 
-/// Take a plant off the plan. Tasks about it stay in the calendar, and its photos and health history
-/// stay with its species.
+/// Remove a plant for good, from the plan or the archive. Tasks about it stay in the calendar, and its photos and health
+/// history stay with its species. To keep them with the plant, archive it instead.
 #[utoipa::path(
     delete, operation_id = "deletePlant", path = "/v1/gardens/{garden_id}/plants/{id}", tag = "plants",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),

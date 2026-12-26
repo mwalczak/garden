@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use axum::{extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -213,6 +215,8 @@ pub async fn public_garden(State(state): State<AppState>, Path(token): Path<Stri
     let mut garden = gardens::load(&mut *state.db.acquire().await?, id, GardenRole::Viewer).await?;
     // Where the garden is may be private too.
     garden.location = None;
+    garden.archived_plants.clear();
+    garden.species.retain(|s| s.archived_at.is_none());
     garden.plants.iter_mut().for_each(|p| p.notes = None);
     garden.species.iter_mut().for_each(|s| s.notes = None);
     Ok(Json(garden))
@@ -239,5 +243,18 @@ pub async fn public_calendar(
     });
     calendar.health.clear();
     calendar.photos.clear();
+    // The link doesn't show the archive.
+    let archived: HashSet<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM plants WHERE garden_id = $1 AND archived_at IS NOT NULL
+         UNION ALL SELECT id FROM species WHERE garden_id = $1 AND archived_at IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?
+    .into_iter()
+    .collect();
+    calendar.plantings.iter_mut().for_each(|p| p.plant_ids.retain(|id| !archived.contains(id)));
+    calendar.plantings.retain(|p| !p.plant_ids.is_empty());
+    calendar.tasks.retain(|t| [t.plant_id, t.species_id].into_iter().flatten().all(|id| !archived.contains(&id)));
     Ok(Json(calendar))
 }

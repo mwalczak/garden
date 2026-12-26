@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { Calendar, Garden, HealthEvent, NewTask, PhotoLinks, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
-import { CHECK_ICON, DIAGNOSES, EVENT_ICONS, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
+import { DIAGNOSES, EVENT_ICONS, findPlant, kindOf, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
 import { MonthWorks } from '../MonthWorks'
 import { Photos, useSendPhotos } from '../Photos'
@@ -27,8 +27,6 @@ interface Day {
 }
 
 /** A reminder of a check is named by that, whatever its kind. */
-const kindOf = (task: Task) => (task.occurrence_id || task.problem_id ? { label: 'Kontrola', icon: CHECK_ICON } : TASK_KINDS[task.kind])
-
 /** E.g. "Mszyce: zabieg, Szare mydło". */
 function eventName(e: HealthEvent): string {
   const what = e.kind === 'noticed' ? 'zauważono' : e.kind === 'treatment' ? `zabieg, ${e.treatment}` : `kontrola, ${RESULTS[e.result!].toLocaleLowerCase('pl')}`
@@ -40,8 +38,10 @@ export function CalendarPage() {
   const { busy, run } = useAction()
   const sendPhotos = useSendPhotos()
   const now = today()
-  const [month, setMonth] = useState(monthOf(now))
-  const [day, setDay] = useState(now)
+  const [params] = useSearchParams()
+  const first = params.get('dzien') ?? now
+  const [month, setMonth] = useState(monthOf(first))
+  const [day, setDay] = useState(first)
   const [calendar, setCalendar] = useState<Calendar | null>(null)
   const [todo, setTodo] = useState<Calendar | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -219,7 +219,7 @@ function about(task: Task, garden: Garden): string {
     const species = garden.species.find((s) => s.id === id)
     return species ? `${species.emoji} ${species.name}` : ''
   }
-  if (task.plant_id) return name(garden.plants.find((p) => p.id === task.plant_id)?.species_id)
+  if (task.plant_id) return name(findPlant(garden, task.plant_id)?.species_id)
   if (task.species_id) return `${name(task.species_id)}, wszystkie`
   if (task.area_id) return garden.areas.find((a) => a.id === task.area_id)?.name ?? ''
   return 'Cały ogród'
