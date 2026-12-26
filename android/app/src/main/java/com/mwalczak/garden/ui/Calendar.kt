@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,15 +121,16 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (
     val swipe = if (day == null) Modifier else Modifier.onDaySwipe { show(day.plusDays(it)) }
     LazyColumn(Modifier.fillMaxSize().then(swipe), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("month") {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ picking = true }) {
-                    Text(month.title(), style = MaterialTheme.typography.titleLarge, color = Ink)
-                    Icon(Icons.Rounded.ArrowDropDown, "Wybierz dzień", tint = Ink)
-                }
-                Spacer(Modifier.weight(1f))
-                if (day == null && month != YearMonth.from(today)) TextButton({ onDay(null); turn(YearMonth.from(today)) }) { Text("Dzisiaj") }
+            // The arrows stay in one place in every month: "Dzisiaj" keeps its room when it isn't needed.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                MonthTitle(month, Modifier.weight(1f)) { picking = true }
                 IconButton({ turn(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni miesiąc") }
                 IconButton({ turn(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny miesiąc") }
+                val away = day == null && month != YearMonth.from(today)
+                TextButton(
+                    { onDay(null); turn(YearMonth.from(today)) }, if (away) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}, enabled = away,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                ) { Text("Dzisiaj", maxLines = 1, softWrap = false) }
             }
         }
         item("works") { MonthWorks(snapshot, month) }
@@ -175,6 +178,23 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (
     if (picking) DayPicker(day ?: maxOf(today, month.atDay(1)).takeIf { YearMonth.from(it) == month } ?: month.atDay(1), false, false, { picking = false }) {
         picking = false
         if (it != null) show(it)
+    }
+}
+
+/** The month, in letters small enough for the longest name to fit, so that they are the same in every month. */
+@Composable
+private fun MonthTitle(month: YearMonth, modifier: Modifier, onClick: () -> Unit) = BoxWithConstraints(modifier) {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleLarge
+    val room = constraints.maxWidth - with(LocalDensity.current) { (8.dp + 24.dp).roundToPx() }
+    val fitting = remember(room, style, month.year) {
+        val names = (1..12).map { YearMonth.of(month.year, it).title() }
+        (style.fontSize.value.toInt() downTo 12).map { style.copy(fontSize = it.sp) }
+            .firstOrNull { fits -> names.all { measurer.measure(it, fits, maxLines = 1, softWrap = false).size.width <= room } } ?: style.copy(fontSize = 12.sp)
+    }
+    TextButton(onClick, contentPadding = PaddingValues(start = 8.dp)) {
+        Text(month.title(), color = Ink, maxLines = 1, softWrap = false, style = fitting)
+        Icon(Icons.Rounded.ArrowDropDown, "Wybierz dzień", Modifier.size(24.dp), tint = Ink)
     }
 }
 

@@ -162,7 +162,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             }
             val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
             for (task in open) wide("task ${task.id}") {
-                TaskRow(snapshot, task, showPlace = false) { editingTask = TaskEdit(task, null) }
+                TaskRow(snapshot, task, showPlace = false, stays = false) { editingTask = TaskEdit(task, null) }
             }
             wide("done") {
                 Column {

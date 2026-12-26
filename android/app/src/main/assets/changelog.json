@@ -170,5 +170,14 @@
       "Pod pracami dnia widać, co było zrobione, zauważone i posadzone tego samego dnia rok wcześniej, razem ze zdjęciami",
       "Dotknięcie wspomnienia otwiera pracę, roślinę albo historię choroby"
     ]
+  },
+  {
+    "id": 19,
+    "date": "2026-12-26",
+    "title": "Wygodniejszy kalendarz",
+    "items": [
+      "Po odhaczeniu pracy nic już nie zasłania listy; ponowne dotknięcie kółka cofa wykonanie",
+      "Strzałki zmiany miesiąca są zawsze w tym samym miejscu, a „Dzisiaj” jest po ich prawej stronie"
+    ]
   }
 ]

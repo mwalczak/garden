@@ -275,6 +275,7 @@ dialog::backdrop { background: #1a2a1c88; }
 @media (max-width: 40rem) {
   .plan-page, .calendar-page { padding: 0.75rem; }
   .tabs, .top { padding-inline: 0.75rem; }
+  .month h2 { flex: 1 0 100%; }
   .top .who { display: none; }
   .top { gap: 0.6rem; }
   .top .top-link { font-size: 0.85rem; }

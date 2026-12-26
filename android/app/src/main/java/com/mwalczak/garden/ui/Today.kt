@@ -168,9 +168,12 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
 private fun androidx.compose.foundation.lazy.LazyListScope.tasks(snapshot: Snapshot, tasks: List<Task>, photos: Map<String?, List<ShownPhoto>>, onEdit: (Task) -> Unit) =
     items(tasks, { it.id }) { TaskRow(snapshot, it, Modifier.animateItem(), photos = photos[it.id].orEmpty().size) { onEdit(it) } }
 
-/** Work: the circle marks it done or takes that back, the rest opens it. What is done stays where it was, crossed out. */
+/**
+ * Work: the circle marks it done or takes that back, the rest opens it. What is done stays where it was, crossed out; where it
+ * doesn't, a message offers to take it back.
+ */
 @Composable
-fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, photos: Int = 0, onEdit: () -> Unit) {
+fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, photos: Int = 0, stays: Boolean = true, onEdit: () -> Unit) {
     val ui = LocalUi.current
     val today = LocalDate.now()
     val check = remember(snapshot, task) { snapshot.checkOf(task) }
@@ -181,7 +184,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
             {
                 // A check is done once it is known what was seen.
                 if (done != null) ui.act { ui.app.gardens.reopen(task) } else if (check != null) ui.form = check else ui.act({
-                    ui.say("Zrobione: ${task.kind.label.lowercase()}", "Cofnij") { ui.act { ui.app.gardens.reopen(task) } }
+                    if (!stays) ui.say("Zrobione: ${task.kind.label.lowercase()}", "Cofnij") { ui.act { ui.app.gardens.reopen(task) } }
                 }) { ui.app.gardens.complete(task) }
             },
             enabled = !ui.busy,

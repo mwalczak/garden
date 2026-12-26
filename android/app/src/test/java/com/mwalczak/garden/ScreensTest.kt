@@ -34,6 +34,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -86,6 +87,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayOutputStream
@@ -283,7 +285,9 @@ class ScreensTest {
         picture("today-sky")
         tapIcon(moon.name)
         tapIcon("Oznacz jako zrobione: Przycinanie")
-        await("Zrobione: przycinanie")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Cofnij wykonanie: Przycinanie").fetchSemanticsNodes().isNotEmpty() }
+        // It stays in its place, so no message covers the list.
+        assertEquals(0, screen.onAllNodesWithText("Cofnij").fetchSemanticsNodes().size)
         assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
         screen.onAllNodesWithContentDescription("Oznacz jako zrobione: Przycinanie").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         tap("Praca")
@@ -345,6 +349,23 @@ class ScreensTest {
         assertTrue("\"notes\":\"Kompost\"" in FakeServer.changes.single())
         tapIcon("Wstecz")
         await("Kalendarz")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h720dp-420dpi")
+    fun `arrows of months stay in place`() {
+        await("Podlewanie")
+        tap("Kalendarz")
+        await(YearMonth.now().title())
+        fun arrow(name: String) = screen.onNodeWithContentDescription("$name miesiąc").fetchSemanticsNode().boundsInRoot
+        val places = List(12) {
+            (arrow("Poprzedni") to arrow("Następny")).also { tapIcon("Następny miesiąc"); screen.waitForIdle() }
+        }
+        assertEquals(1, places.toSet().size)
+        assertEquals(places[0].first.size, places[0].second.size)
+        // The longest name.
+        repeat((10 + 12 - YearMonth.now().monthValue) % 12) { tapIcon("Następny miesiąc"); screen.waitForIdle() }
+        picture("calendar-narrow")
     }
 
     @Test

@@ -116,7 +116,7 @@ class GardenTest {
     fun `agenda keeps the work done today in its place`() {
         fun task(due: String, done: String? = null) = Task(due, TaskKind.Watering, dueOn = day(due), doneOn = done?.let(::day))
         val plan = agenda(listOf(task("2025-07-01"), task("2025-05-01"), task("2025-06-12"), task("2025-06-20"), task("2025-06-11", "2025-06-11"), task("2025-06-10", "2025-06-12"), task("2025-06-13", "2025-06-12"), task("2025-07-02", "2025-06-12")), day("2025-06-12"))
-        assertEquals(listOf("2025-05-01", "2025-06-10", "2025-06-12", "2025-06-13", "2025-06-20", "2025-07-01"), (plan.overdue + plan.today + plan.soon + plan.later).map { it.id })
+        assertEquals(listOf("2025-05-01", "2025-06-10", "2025-06-12", "2025-06-13", "2025-06-20", "2025-07-01", "2025-07-02"), (plan.overdue + plan.today + plan.soon + plan.later).map { it.id })
         assertEquals(2, plan.soon.size)
         assertTrue(Task("t", TaskKind.Pruning, speciesId = "s1", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
         assertFalse(Task("t", TaskKind.Pruning, plantId = "p2", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))

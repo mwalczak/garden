@@ -108,7 +108,7 @@ fun ageAt(plantedOn: LocalDate?, day: LocalDate): String? {
 
 data class Agenda(val overdue: List<Task>, val today: List<Task>, val soon: List<Task>, val later: List<Task>)
 
-/** Tasks by when they are due; `soon` is the next two weeks. What is done stays in its place, but for the `later` ones. */
+/** Tasks by when they are due; `soon` is the next two weeks. What is done stays in its place, at least until the next day. */
 fun agenda(tasks: List<Task>, today: LocalDate): Agenda {
     val all = tasks.inOrder()
     val twoWeeks = today.plusDays(14)
@@ -116,7 +116,7 @@ fun agenda(tasks: List<Task>, today: LocalDate): Agenda {
         overdue = all.overdue(today, today),
         today = all.filter { it.dueOn == today },
         soon = all.filter { it.dueOn > today && it.dueOn <= twoWeeks },
-        later = all.filter { it.doneOn == null && it.dueOn > twoWeeks },
+        later = all.filter { it.dueOn > twoWeeks && (it.doneOn == null || it.doneOn == today) },
     )
 }
 
