@@ -1,7 +1,7 @@
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Bed, Calendar, Garden, GardenEvent, HealthEvent, NewTask, Photo, PhotoLinks, SeasonNote, Task } from '../api'
-import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore } from '../dates'
+import type { Bed, Calendar, Garden, GardenEvent, HealthEvent, NewTask, NewYearlyDate, Photo, PhotoLinks, SeasonNote, Task, YearlyDate } from '../api'
+import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore, yearlyOn } from '../dates'
 import { EVENT_ICON, EventDialog, newEvent, SIGN_ICON } from '../Events'
 import { useGarden } from '../garden'
 import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, plantName, plantOrSpecies } from '../health'
@@ -10,11 +10,12 @@ import { LastYear, loadMemories, type Memories } from '../LastYear'
 import { MonthWorks } from '../MonthWorks'
 import { Photos, useSendPhotos } from '../Photos'
 import { NOTE_ICON } from '../SeasonNotes'
-import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
+import { drawable, moonTimes, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
 import { CropOf, useBeds } from '../Beds'
 import { TaskForm } from '../TaskForm'
 import { DayWeather } from '../Weather'
+import { newYearlyDate, YearlyDateDialog } from '../YearlyDates'
 import { ConfirmButton, Dialog, Failed, Loading, useAction } from '../ui'
 
 const WEEKDAYS = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.']
@@ -58,6 +59,7 @@ export function CalendarPage() {
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<{ task?: Task } | null>(null)
   const [event, setEvent] = useState<{ event: GardenEvent; stored: boolean } | null>(null)
+  const [yearly, setYearly] = useState<NewYearlyDate | null>(null)
   const days = useMemo(() => monthGrid(month), [month])
 
   const [beds] = useBeds()
@@ -120,7 +122,7 @@ export function CalendarPage() {
     setForm(null)
     if (form?.task?.due_on !== due_on) show(due_on)
   }
-  const { quarter } = skyOf(day, garden.location, garden.rest_phases)
+  const { quarter } = skyOf(day, garden)
   const show = (next: string) => {
     setDay(next)
     if (!days.includes(next) || monthOf(next) !== month) setMonth(monthOf(next))
@@ -229,7 +231,7 @@ export function CalendarPage() {
               })}
             </ul>
           )}
-          {!readOnly && <p><button className="quiet add-event" onClick={() => setEvent({ event: newEvent(day), stored: false })}>Dodaj wydarzenie</button></p>}
+          {!readOnly && <p><button className="quiet add-event" onClick={() => setEvent({ event: newEvent(day), stored: false })}>Dodaj wydarzenie</button> <button className="quiet add-event" onClick={() => setYearly(newYearlyDate(day))}>Dodaj coroczną datę</button></p>}
           {pictures.length > 0 && (
             <div>
               <h3>Zdjęcia</h3>
@@ -265,6 +267,7 @@ export function CalendarPage() {
           )}
         </Dialog>
       )}
+      {yearly && <YearlyDateDialog date={yearly} onClose={() => setYearly(null)} />}
       {event && (
         <EventDialog
           {...event}
@@ -326,12 +329,13 @@ function group(calendar: Calendar): Map<string, Day> {
 function DaySky({ day }: { day: string }) {
   const { garden, readOnly } = useGarden()
   const [choosing, setChoosing] = useState(false)
-  const { location, rest_phases } = garden
-  const { phase, rest, saint } = skyOf(day, location, rest_phases)
+  const [yearly, setYearly] = useState<YearlyDate | null>(null)
+  const { location } = garden
+  const { phase, rest } = skyOf(day, garden)
   return (
     <div className="sky">
       <p>{phase.main?.icon} {phase.name}{phase.main?.time && `, ${phase.main.time}`}</p>
-      {rest && <p className="rest">{REST_DAY}</p>}
+      {rest && <p className="rest">{garden.moon_advice.rest_day}</p>}
       {location && (
         <p className="times">
           <RiseSet icon="☀️" name="Słońce" times={sunTimes(day, location)} />
@@ -343,12 +347,14 @@ function DaySky({ day }: { day: string }) {
       {!location && !readOnly && (
         <p><button className="quiet" onClick={() => setChoosing(true)}>Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę</button></p>
       )}
-      {saint && (
-        <p className="saint">
-          <span className="entry-icon" aria-hidden="true">{saint.icon}</span>
-          <span><strong>{saint.name}</strong><small>{saint.about}</small></span>
-        </p>
-      )}
+      {yearlyOn(garden.yearly_dates, day).map((d) => (
+        <div key={d.id} className="yearly">
+          <span className="entry-icon" aria-hidden="true">{d.icon}</span>
+          <span><strong>{d.name}</strong>{d.notes && <small>{d.notes}</small>}</span>
+          {!readOnly && <button className="quiet" onClick={() => setYearly(d)}>Zmień</button>}
+        </div>
+      ))}
+      {yearly && <YearlyDateDialog date={yearly} onClose={() => setYearly(null)} />}
       {choosing && (
         <Dialog title="Słońce i Księżyc" onClose={() => setChoosing(false)}>
           <SkySettings />
@@ -392,22 +398,24 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
   for (const e of content?.events ?? []) items.push({ key: e.id, className: 'event', icon: e.first_sign ? SIGN_ICON : EVENT_ICON, text: e.name })
   const pictured = (content?.pictures.length ?? 0) > 0
   const hidden = items.length - SHOWN_PER_DAY
-  const { phase, rest, quarter, saint } = useMemo(() => skyOf(day, garden.location, garden.rest_phases), [day, garden.location, garden.rest_phases])
+  const { location, rest_phases, moon_advice } = garden
+  const { phase, rest, quarter } = useMemo(() => skyOf(day, { location, rest_phases, moon_advice }), [day, location, rest_phases, moon_advice])
+  const yearly = yearlyOn(garden.yearly_dates, day)
   const classes = ['day', outside && 'outside', day === now && 'today', pictured && 'pictured']
   return (
     <button
       className={classes.filter(Boolean).join(' ')}
       aria-pressed={chosen}
-      aria-label={[longDay(day), quarter.name, saint?.name, phase.name, rest && 'dzień odpoczynku', count(items.length, 'wpis', 'wpisy', 'wpisów'), pictured && 'są zdjęcia'].filter(Boolean).join(', ')}
+      aria-label={[longDay(day), quarter.name, ...yearly.map((d) => d.name), phase.name, rest && 'dzień odpoczynku', count(items.length, 'wpis', 'wpisy', 'wpisów'), pictured && 'są zdjęcia'].filter(Boolean).join(', ')}
       onClick={onChoose}
     >
       <span className="date">
         <span className="number">{Number(day.slice(8))}</span>
         <span className="sign" title={quarter.name}>{drawable(quarter.icon)}</span>
-        {saint && <span className="sign" title={saint.name}>{saint.icon}</span>}
+        {yearly.map((d) => <span key={d.id} className="sign" title={d.name}>{d.icon}</span>)}
       </span>
       {phase.main && (
-        <span className={rest ? 'phase rest' : 'phase'} title={rest ? REST_DAY : phase.name}>
+        <span className={rest ? 'phase rest' : 'phase'} title={rest ? moon_advice.rest_day : phase.name}>
           {phase.main.icon} <span className="phase-name">{phase.main.short}</span> {phase.main.time}
         </span>
       )}

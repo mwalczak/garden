@@ -37,6 +37,11 @@ export interface Location { place: string; latitude: number; longitude: number; 
 /** A town or village found by its name. */
 export interface Place { name: string; region: string | null; country: string | null; latitude: number; longitude: number; time_zone: string }
 export type MoonPhase = 'new_moon' | 'first_quarter' | 'full_moon' | 'last_quarter'
+/** What tradition advises in the quarters of the moon, from the new moon on, and on the days of rest. */
+export interface MoonAdvice { quarters: { icon: string; name: string; period: string; advice: string }[]; rest_day: string }
+/** What the calendar reminds of on a day of every year; `month` is 1 to 12. */
+export interface NewYearlyDate { month: number; day: number; name: string; icon: string; notes: string | null }
+export interface YearlyDate extends NewYearlyDate { id: string }
 export interface Garden {
   id: string
   name: string
@@ -44,6 +49,11 @@ export interface Garden {
   location: Location | null
   /** The phases on whose days the garden rests. */
   rest_phases: MoonPhase[]
+  moon_advice: MoonAdvice
+  /** From January. */
+  yearly_dates: YearlyDate[]
+  /** In how many years before a crop the same species in the bed is pointed out; 0 for never. */
+  crop_rest_years: number
   areas: Area[]
   /** Also those in the archive. */
   species: Species[]
@@ -381,7 +391,7 @@ export const api = {
   gardens: () => call<GardenSummary[]>('GET', '/v1/gardens'),
   createGarden: (body: { name: string; areas: NewArea[] }) => call<Garden>('POST', '/v1/gardens', body),
   garden: (id: string) => call<Garden>('GET', `/v1/gardens/${id}`),
-  updateGarden: (id: string, body: Partial<Pick<Garden, 'name' | 'location' | 'rest_phases'>>) =>
+  updateGarden: (id: string, body: Partial<Pick<Garden, 'name' | 'location' | 'rest_phases' | 'crop_rest_years'>>) =>
     call<void>('PATCH', `/v1/gardens/${id}`, body),
   places: (q: string) => call<Place[]>('GET', `/v1/places?q=${encodeURIComponent(q)}`),
   deleteGarden: (id: string) => call<void>('DELETE', `/v1/gardens/${id}`),
@@ -442,6 +452,9 @@ export const api = {
       createEvent: (body: NewEvent) => call<GardenEvent>('POST', `${base}/events`, body),
       updateEvent: (id: string, body: NewEvent) => call<GardenEvent>('PATCH', `${base}/events/${id}`, body),
       deleteEvent: (id: string) => call<void>('DELETE', `${base}/events/${id}`),
+      createYearlyDate: (body: NewYearlyDate) => call<YearlyDate>('POST', `${base}/yearly-dates`, body),
+      updateYearlyDate: (id: string, body: NewYearlyDate) => call<YearlyDate>('PATCH', `${base}/yearly-dates/${id}`, body),
+      deleteYearlyDate: (id: string) => call<void>('DELETE', `${base}/yearly-dates/${id}`),
       beds: () => call<Bed[]>('GET', `${base}/beds`),
       createBed: (body: NewBed & { id: string }) => call<Bed>('POST', `${base}/beds`, body),
       updateBed: (id: string, body: Partial<NewBed>) => call<Bed>('PATCH', `${base}/beds/${id}`, body),

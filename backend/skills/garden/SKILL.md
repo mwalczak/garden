@@ -164,6 +164,9 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Something to remember, but not work (the first snow, a storm, a visit): an event of the calendar. `GET G/events`, `POST G/events
   {"name": "Pierwszy śnieg", "day": "2026-12-02", "notes": …, "plant_id": …}` (or `species_id`, or neither), `PATCH` and `DELETE
   G/events/{id}`. Its photos have its `event_id`: set it in `POST G/photos` or `PATCH G/photos/{id}`. Never make one unasked.
+- A date to be reminded of every year, but not work (the "ice saints" of May, a name day): `GET G/yearly-dates`, `POST
+  G/yearly-dates {"month": 5, "day": 12, "name": "Pankracy", "icon": "❄️", "notes": …}`, `PATCH` and `DELETE G/yearly-dates/{id}`.
+  Work repeated every year is a task with `"repeat_days": 365`.
 - The first of its kind in a season (the first crocus, bee, ripe tomato, frost) is an event with `"first_sign": true`. Name it
   exactly as in other years, see `GET G/events`, because those of the same name are compared.
 - Conclusions for the next season: `GET G/season-notes`, `POST G/season-notes {"year": 2026, "text": "Posadzić pomidory w większych
@@ -174,6 +177,7 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
   `PATCH` and `DELETE G/beds/{id}`, which deletes the history too. `POST G/beds/{id}/crops {"species_id": …, "year": 2026, "stage":
   "main", "grown_from": "2026-05-10", "grown_to": null, "task_ids": […], "event_ids": […]}`, `PATCH` and `DELETE G/crops/{id}`.
   `stage` is `before`, `main` or `after` the main crop. Look at the past crops before planning, and don't guess days.
+  The same species shouldn't come back within the garden's `crop_rest_years` (`GET G`, changed with `PATCH G`).
 - A photo with no plant and no task shows the garden in general. `GET G/photos?all=true` lists these too. `PATCH G/photos/{id}`
   changes the links later: `plant_id`, `species_id` (`null`: no plant) and `task_id` (`null`: out of the calendar).
 - Animals seen in the garden: `GET G/sightings`; `POST G/sightings` as a form with a `name`, a photo as `file`, or both, and

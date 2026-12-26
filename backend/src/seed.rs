@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::{
     auth::ensure_user,
     models::{PlantKind, TaskKind, Zone},
-    routes::set_zone,
+    routes::{insert_default_dates, set_zone},
 };
 
 const VEGGIE_PALACE: &str = include_str!("../seed/veggie-palace.json");
@@ -81,6 +81,8 @@ pub async fn veggie_palace(db: &PgPool, email: &str) -> Result<bool> {
         .bind(&seed.garden)
         .execute(&mut *tx)
         .await?;
+
+    insert_default_dates(&mut tx, garden).await?;
 
     let mut areas = Vec::new();
     for (position, area) in (0i32..).zip(&seed.areas) {

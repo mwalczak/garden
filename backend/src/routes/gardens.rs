@@ -9,6 +9,7 @@ use super::{
     areas::{self, Area, NewArea},
     plants::Plant,
     species::{self, Species},
+    yearly_dates::{self, YearlyDate},
 };
 use crate::{
     AppState,
@@ -16,9 +17,11 @@ use crate::{
     error::{ApiError, ApiResult, ErrorBody},
     extract::Json,
     models::{MoonPhase, PlantKind, double_option, text},
+    moon::{self, MoonAdvice},
 };
 
 const MAX_GARDENS: i64 = 20;
+const MAX_REST_YEARS: i32 = 10;
 
 /// The plants a new garden's list starts with.
 const DEFAULT_SPECIES: [(&str, &str, PlantKind); 24] = [
@@ -121,6 +124,13 @@ pub struct Garden {
     pub location: Option<Location>,
     /// Days of these phases of the moon are for rest: the calendar advises against sowing and planting.
     pub rest_phases: Vec<MoonPhase>,
+    /// The same for all gardens.
+    pub moon_advice: MoonAdvice,
+    /// What the calendar reminds of every year, from January. Empty through the public link.
+    pub yearly_dates: Vec<YearlyDate>,
+    /// Crop rotation: the same species is pointed out when it grew in the bed in so many years before; 0 for never.
+    #[schema(example = 3)]
+    pub crop_rest_years: i32,
     pub areas: Vec<Area>,
     /// By name, also those in the archive.
     pub species: Vec<Species>,
@@ -162,7 +172,7 @@ pub struct CreateGarden {
 
 /// Create a garden.
 ///
-/// It starts with a default list of species.
+/// It starts with a default list of species, and the "ice saints" of May in its calendar.
 #[utoipa::path(
     post, operation_id = "createGarden", path = "/v1/gardens", tag = "gardens", request_body = CreateGarden,
     responses((status = 201, body = Garden), (status = 400, body = ErrorBody),
@@ -192,6 +202,7 @@ pub async fn create(
         .execute(&mut *tx)
         .await?;
     insert_default_species(&mut tx, id).await?;
+    yearly_dates::insert_default(&mut tx, id).await?;
     for area in body.areas {
         areas::insert(&mut tx, id, area).await?;
     }
@@ -219,6 +230,7 @@ struct GardenRow {
     longitude: Option<f64>,
     time_zone: Option<String>,
     rest_phases: Vec<MoonPhase>,
+    crop_rest_years: i32,
 }
 
 pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResult<Garden> {
@@ -235,6 +247,7 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
     };
     let areas = areas::load_all(&mut *db, id).await?;
     let species = species::load_all(&mut *db, id).await?;
+    let yearly_dates = yearly_dates::load_all(&mut *db, id).await?;
     let plants: Vec<Plant> =
         sqlx::query_as("SELECT * FROM plants WHERE garden_id = $1 ORDER BY id").bind(id).fetch_all(db).await?;
     let (archived_plants, plants) = plants.into_iter().partition(|p| p.archived_at.is_some());
@@ -245,6 +258,9 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
         created_at: row.created_at,
         location,
         rest_phases: row.rest_phases,
+        moon_advice: moon::ADVICE,
+        yearly_dates,
+        crop_rest_years: row.crop_rest_years,
         areas,
         species,
         plants,
@@ -261,9 +277,11 @@ pub struct UpdateGarden {
     pub location: Option<Option<Location>>,
     /// The whole new list; empty for no rest days.
     pub rest_phases: Option<Vec<MoonPhase>>,
+    /// 0 to 10.
+    pub crop_rest_years: Option<i32>,
 }
 
-/// Rename a garden, say where it is, or choose its rest days.
+/// Rename a garden, say where it is, or choose its rest days and how long crops rest.
 #[utoipa::path(
     patch, operation_id = "updateGarden", path = "/v1/gardens/{garden_id}", tag = "gardens",
     params(("garden_id" = Uuid, Path)), request_body = UpdateGarden,
@@ -276,6 +294,9 @@ pub async fn update(
 ) -> ApiResult<StatusCode> {
     let moved = body.location.is_some();
     let location = body.location.flatten().map(Location::checked).transpose()?;
+    if body.crop_rest_years.is_some_and(|years| !(0..=MAX_REST_YEARS).contains(&years)) {
+        return Err(ApiError::bad_request(format!("crop_rest_years must be from 0 to {MAX_REST_YEARS}")));
+    }
     let rest_phases = body.rest_phases.map(|mut phases| {
         phases.sort_by_key(|p| *p as u8);
         phases.dedup();
@@ -285,7 +306,8 @@ pub async fn update(
         "UPDATE gardens SET name = COALESCE($2, name), rest_phases = COALESCE($3, rest_phases),
            place = CASE WHEN $4 THEN $5 ELSE place END, latitude = CASE WHEN $4 THEN $6 ELSE latitude END,
            longitude = CASE WHEN $4 THEN $7 ELSE longitude END,
-           time_zone = CASE WHEN $4 THEN $8 ELSE time_zone END, updated_at = now()
+           time_zone = CASE WHEN $4 THEN $8 ELSE time_zone END,
+           crop_rest_years = COALESCE($9, crop_rest_years), updated_at = now()
          WHERE id = $1",
     )
     .bind(id)
@@ -296,6 +318,7 @@ pub async fn update(
     .bind(location.as_ref().map(|l| l.latitude))
     .bind(location.as_ref().map(|l| l.longitude))
     .bind(location.as_ref().map(|l| &l.time_zone))
+    .bind(body.crop_rest_years)
     .execute(&state.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)

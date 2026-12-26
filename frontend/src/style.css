@@ -186,8 +186,9 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
   .years th, .years td { padding-right: 0.15rem; }
 }
 .years small { display: block; font-weight: 400; color: var(--muted); }
-.sky .saint { display: flex; gap: 0.7rem; }
-.sky .saint small { display: block; }
+.sky .yearly { display: flex; gap: 0.7rem; align-items: flex-start; }
+.sky .yearly > :nth-child(2) { flex: 1; min-width: 0; }
+.sky .yearly small { display: block; white-space: pre-line; }
 .entries { display: grid; }
 .entry { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.6rem 0; border-top: 1px solid var(--line); }
 .entry > :nth-child(2) { flex: 1; min-width: 0; }

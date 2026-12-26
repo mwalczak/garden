@@ -10,10 +10,11 @@ const bed: Bed = {
   crops: [crop('1', 'tomato', 2026), crop('2', 'tomato', 2025), crop('3', 'pea', 2025), crop('4', 'tomato', 2022)],
 }
 
-test('the same species in the last three years is pointed out', () => {
-  expect(repeated(bed, { species_id: 'tomato', year: 2027 })).toEqual([2026, 2025])
-  expect(repeated(bed, { id: '1', species_id: 'tomato', year: 2026 })).toEqual([2025])
-  expect(repeated(bed, { species_id: 'pea', year: 2025 })).toEqual([])
+test('the same species in the years of rest is pointed out', () => {
+  expect(repeated(bed, { species_id: 'tomato', year: 2027 }, 3)).toEqual([2026, 2025])
+  expect(repeated(bed, { id: '1', species_id: 'tomato', year: 2026 }, 3)).toEqual([2025])
+  expect(repeated(bed, { species_id: 'pea', year: 2025 }, 3)).toEqual([])
+  expect([1, 5, 0].map((rest) => repeated(bed, { species_id: 'tomato', year: 2027 }, rest))).toEqual([[2026], [2026, 2025, 2022], []])
 })
 
 test('seasons and state of a crop', () => {

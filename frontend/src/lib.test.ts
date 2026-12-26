@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addDays, addMonths, monthGrid, relativeDay, yearBefore } from './dates'
+import { addDays, addMonths, monthGrid, relativeDay, yearBefore, yearlyOn } from './dates'
 import { plantCount } from './labels'
 import { paintCells, rectangle, snap, strips } from './plan'
 import { MAIN_PHASES, moonTimes, skyOf, sunTimes } from './sky'
@@ -52,8 +52,11 @@ const apart = (a: string | null, b: string | null) => {
   return Math.abs(minutes(a) - minutes(b))
 }
 
+/** As the API gives it: the quarters from the new moon on. */
+const moon_advice = { quarters: [0, 1, 2, 3].map((n) => ({ icon: '', name: `${n}`, period: `Kiedy ${n}.`, advice: `Co ${n}.` })), rest_day: 'Odpoczynek' }
+
 test.each(almanac)('the sky of $day in $location.place', ({ day, location, sun, moon, phase }) => {
-  const [sunNow, moonNow, sky] = [sunTimes(day, location), moonTimes(day, location), skyOf(day, location, [])]
+  const [sunNow, moonNow, sky] = [sunTimes(day, location), moonTimes(day, location), skyOf(day, { location, rest_phases: [], moon_advice })]
   expect(apart(sunNow.rise, sun.rise), 'sunrise').toBeLessThan(3)
   expect(apart(sunNow.set, sun.set), 'sunset').toBeLessThan(3)
   expect(apart(moonNow.rise, moon.rise), 'moonrise').toBeLessThan(3)
@@ -64,16 +67,19 @@ test.each(almanac)('the sky of $day in $location.place', ({ day, location, sun, 
 
 test('quarters last from the day of their phase to the day before the next', () => {
   const warsaw = { place: 'Piaseczno', latitude: 52.08, longitude: 21.02, time_zone: 'Europe/Warsaw' }
-  const days = ['2026-12-23', '2026-12-24', '2026-12-29', '2026-12-30', '2027-01-06', '2027-01-07'].map((d) => skyOf(d, warsaw, ['full_moon']))
-  expect(days.map((d) => d.quarter.name)).toEqual(['Owoc', 'Korzeń', 'Korzeń', 'Uprawa', 'Uprawa', 'Liść'])
+  const days = ['2026-12-23', '2026-12-24', '2026-12-29', '2026-12-30', '2027-01-06', '2027-01-07'].map((d) => skyOf(d, { location: warsaw, rest_phases: ['full_moon'], moon_advice }))
+  expect(days.map((d) => d.quarter.name)).toEqual(['1', '2', '2', '3', '3', '0'])
   expect(days.map((d) => d.phase.main?.icon)).toEqual([undefined, '🌕', undefined, '🌗', undefined, '🌑'])
   expect(days[0]!.phase.name).toBe('Przybywający garbaty')
   // A rest day gives no advice on sowing.
   expect(days.map((d) => d.rest)).toEqual([false, true, false, false, false, false])
-  expect(days[1]!.quarter.about).toBe('Od pełni do ostatniej kwadry.')
+  expect(days.slice(1, 3).map((d) => d.quarter.about)).toEqual(['Kiedy 2.', 'Kiedy 2. Co 2.'])
 })
 
-test('ice saints come every May', () => {
-  expect(['2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2027-05-15', '2026-05-16'].map((d) => skyOf(d, null, []).saint?.name)).toEqual(
-    [undefined, 'Pankracy', 'Serwacy', 'Bonifacy', 'Zimna Zośka', undefined])
+test('dates of every year', () => {
+  const dates = [{ month: 5, day: 12, name: 'Pankracy' }, { month: 2, day: 29, name: 'Rocznica' }, { month: 5, day: 12, name: 'Imieniny' }]
+  const names = (day: string) => yearlyOn(dates, day).map((d) => d.name)
+  expect(['2026-05-12', '2027-05-12'].map(names)).toEqual([['Pankracy', 'Imieniny'], ['Pankracy', 'Imieniny']])
+  expect(['2026-05-11', '2026-06-12', '2026-02-27', '2028-02-28', '2026-03-01'].flatMap(names)).toEqual([])
+  expect(['2026-02-28', '2028-02-29'].map(names)).toEqual([['Rocznica'], ['Rocznica']])
 })

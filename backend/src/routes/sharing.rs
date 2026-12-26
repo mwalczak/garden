@@ -204,7 +204,7 @@ async fn shared_garden(state: &AppState, token: &str) -> ApiResult<Uuid> {
 
 /// View a garden through its public link. No session needed.
 ///
-/// `location` and all `notes` are `null`: they may be private.
+/// `location` and all `notes` are `null` and `yearly_dates` is empty: they may be private.
 #[utoipa::path(
     get, operation_id = "getPublicGarden", path = "/v1/public/{token}", tag = "sharing", security(()),
     params(("token" = String, Path)),
@@ -215,6 +215,7 @@ pub async fn public_garden(State(state): State<AppState>, Path(token): Path<Stri
     let mut garden = gardens::load(&mut *state.db.acquire().await?, id, GardenRole::Viewer).await?;
     // Where the garden is may be private too.
     garden.location = None;
+    garden.yearly_dates.clear();
     garden.archived_plants.clear();
     garden.species.retain(|s| s.archived_at.is_none());
     garden.plants.iter_mut().for_each(|p| p.notes = None);

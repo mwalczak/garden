@@ -117,7 +117,7 @@ export function CropDialog({ bed, crop, stored, entries, onClose, onChanged }: {
   const set = (change: Partial<NewCrop>) => setBody((b) => ({ ...b, ...change }))
   const before = [...new Set(bed.crops.filter((c) => c.id !== id && c.year < body.year).map((c) => c.year))].slice(0, 4)
   const beside = bed.crops.filter((c) => c.id !== id && c.year === body.year)
-  const again = body.species_id ? repeated(bed, { ...body, id }) : []
+  const again = body.species_id ? repeated(bed, { ...body, id }, garden.crop_rest_years) : []
   const near = (day: string) => Math.abs(Date.parse(day) - Date.parse(body.grown_from ?? `${body.year}-06-15`))
   const offered = [
     ...entries.tasks.filter((t) => !body.task_ids.includes(t.id)).map((t) => ({ value: `task:${t.id}`, text: taskText(t), day: t.done_on ?? t.due_on })),

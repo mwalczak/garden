@@ -22,6 +22,7 @@ mod species;
 mod tasks;
 mod treatments;
 mod weather;
+mod yearly_dates;
 
 use axum::{
     Router,
@@ -45,6 +46,7 @@ use utoipa_axum::{
 };
 
 pub use areas::set_zone;
+pub use yearly_dates::insert_default as insert_default_dates;
 
 use crate::AppState;
 
@@ -61,7 +63,7 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted, the tasks and the user's own **events** in a range of dates. **Season notes** are conclusions for the next season. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. **Occurrences** \
+what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. **Occurrences** \
 of pests and diseases (**problems**) on plants have their **treatments**, with the user's own **products**, and **checks**. **Sightings** are animals seen in the garden.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
@@ -153,6 +155,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(calendar::get))
         .routes(routes!(events::list, events::create))
         .routes(routes!(events::update, events::delete))
+        .routes(routes!(yearly_dates::list, yearly_dates::create))
+        .routes(routes!(yearly_dates::update, yearly_dates::delete))
         .routes(routes!(season_notes::list, season_notes::create))
         .routes(routes!(season_notes::update, season_notes::delete))
         .routes(routes!(months::list))

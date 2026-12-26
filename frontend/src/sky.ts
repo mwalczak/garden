@@ -1,10 +1,10 @@
-// What the sky and folk tradition say about a day in the garden: the moon's phase and quarter, rest days, the "ice
-// saints" of May, and when the sun and the moon rise and set. Only shown, never stored. The Android app has the same in
+// What the sky says about a day in the garden: the moon's phase and quarter, rest days, and when the sun and the moon rise
+// and set. Only shown, never stored; what tradition advises then comes from the API. The Android app has the same in
 // `data/Sky.kt`; both are tested against `sky.test.json`.
 //
 // The positions follow Jean Meeus, "Astronomical Algorithms", chapters 12, 13, 25 and 47. Phases come out right to
 // a minute, and rising and setting to a minute or two (they depend on the weather and the horizon anyway).
-import type { Location, MoonPhase } from './api'
+import type { Garden, Location, MoonPhase } from './api'
 
 export interface Sign {
   icon: string
@@ -20,36 +20,8 @@ export interface Sky {
   rest: boolean
   /** The gardening quarter. */
   quarter: Sign
-  saint: Sign | null
 }
 
-/** Which kind of plant a quarter favours, from the new moon on. */
-const QUARTERS = [
-  {
-    icon: '🍃',
-    name: 'Liść',
-    when: 'Od nowiu do pierwszej kwadry.',
-    advice: 'Tradycyjnie czas na siew i sadzenie roślin liściowych: sałaty, szpinaku, kapusty i ziół.',
-  },
-  {
-    icon: '🍎',
-    name: 'Owoc',
-    when: 'Od pierwszej kwadry do pełni.',
-    advice: 'Tradycyjnie czas na siew i sadzenie roślin owocujących: pomidorów, ogórków, papryki, fasoli i grochu.',
-  },
-  {
-    icon: '🥕',
-    name: 'Korzeń',
-    when: 'Od pełni do ostatniej kwadry.',
-    advice: 'Tradycyjnie czas na rośliny korzeniowe i cebulowe oraz sadzenie bylin, krzewów i drzew.',
-  },
-  {
-    icon: '🪏',
-    name: 'Uprawa',
-    when: 'Od ostatniej kwadry do nowiu.',
-    advice: 'Tradycyjnie bez siewu i sadzenia: czas na pielenie, spulchnianie ziemi, kompost i przycinanie.',
-  },
-]
 /** The main phases, each of which begins a quarter, and the ones between them. */
 export const MAIN_PHASES: { id: MoonPhase; icon: string; name: string; short: string }[] = [
   { id: 'new_moon', icon: '🌑', name: 'Nów', short: 'Nów' },
@@ -58,33 +30,23 @@ export const MAIN_PHASES: { id: MoonPhase; icon: string; name: string; short: st
   { id: 'last_quarter', icon: '🌗', name: 'Ostatnia kwadra', short: 'Ost. kwadra' },
 ]
 const BETWEEN = ['Przybywający sierp', 'Przybywający garbaty', 'Ubywający garbaty', 'Ubywający sierp']
-export const REST_DAY = 'Dzień odpoczynku według kalendarza księżycowego – odłóż siew i sadzenie'
-
-const COLD_DAYS = 'Zimny ogrodnik. Według tradycji w tych dniach wracają przymrozki, więc wrażliwe rośliny lepiej osłonić.'
-const ICE_SAINTS: Record<string, Sign> = {
-  '05-12': { icon: '❄️', name: 'Pankracy', about: COLD_DAYS },
-  '05-13': { icon: '❄️', name: 'Serwacy', about: COLD_DAYS },
-  '05-14': { icon: '❄️', name: 'Bonifacy', about: COLD_DAYS },
-  '05-15': { icon: '❄️', name: 'Zimna Zośka', about: 'Dzień po zimnych ogrodnikach. Według tradycji po nim mijają wiosenne przymrozki.' },
-}
 
 /** A day (`YYYY-MM-DD`) in the garden's time zone, or the device's when nobody said where the garden is. */
-export function skyOf(day: string, location: Location | null, restPhases: MoonPhase[]): Sky {
+export function skyOf(day: string, { location, rest_phases, moon_advice }: Pick<Garden, 'location' | 'rest_phases' | 'moon_advice'>): Sky {
   const [start, end] = bounds(day, location)
   const before = Math.floor(elongation(start) / 90)
   // The day on which a quarter begins already belongs to it.
   const now = Math.floor(elongation(end) / 90)
   const main = now === before ? null : MAIN_PHASES[now]!
-  const rest = main !== null && restPhases.includes(main.id)
-  const { icon, name, when, advice } = QUARTERS[now]!
+  const rest = main !== null && rest_phases.includes(main.id)
+  const { icon, name, period, advice } = moon_advice.quarters[now]!
   const change = main && crossing(start, end, (time) => ((elongation(time) - now * 90 + 540) % 360) - 180)
   return {
     phase: main
       ? { name: main.name, main: { icon: main.icon, short: main.short, time: change === null ? null : clock(change, end, location) } }
       : { name: BETWEEN[now]!, main: null },
     rest,
-    quarter: { icon, name, about: rest ? when : `${when} ${advice}` },
-    saint: ICE_SAINTS[day.slice(5)] ?? null,
+    quarter: { icon, name, about: rest ? period : `${period} ${advice}` },
   }
 }
 

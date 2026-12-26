@@ -15,6 +15,13 @@ export function addDays(day: string, days: number): string {
   return toDay(date)
 }
 
+/** Those of every year that fall on a day. 29 February comes on the 28th in years without it. */
+export function yearlyOn<D extends { month: number; day: number }>(dates: D[], day: string): D[] {
+  const [month, number] = [Number(day.slice(5, 7)), Number(day.slice(8))]
+  const last = addDays(day, 1).endsWith('-03-01')
+  return dates.filter((d) => d.month === month && (d.day === number || (last && d.day > number)))
+}
+
 /** The same day of the year before; for 29 February, the last one of that month. */
 export function yearBefore(day: string): string {
   const before = `${Number(day.slice(0, 4)) - 1}${day.slice(4)}`

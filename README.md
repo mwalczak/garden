@@ -41,15 +41,19 @@ to scale and keep track of what was planted and what needs doing.
 - **Bed**: a named place where crops change, such as a raised bed or a part of the greenhouse, with its rectangle once it is
   marked on the plan. Its **crops** say what grew there in which season, as the main crop, before or after it, many at once,
   with days when they are known; those of a later day or year are plans. They can be linked with tasks and events of the
-  calendar. Planning one shows what grew there before, and the same species in the last three years is pointed out. A species
-  with crops can't be deleted, nor an area whose beds have any. The public link doesn't show beds.
+  calendar. Planning one shows what grew there before, and the same species in the garden's `crop_rest_years` (3 at first, set
+  under the beds in the web app) is pointed out. A species with crops can't be deleted, nor an area whose beds have any. The
+  public link doesn't show beds.
+- **Yearly dates**: what the calendar reminds of on a day of every year, with an icon and notes: never something to do. Each
+  garden has its own list, which starts with the "ice saints" of 12–15 May; people change it in the calendar. The public link
+  doesn't show them.
 - **Month's works**: short hints for a month of every year, shown under its name in the calendar. They have no day, so they
   make no tasks and are never overdue. They are ticked off each year anew. The public link doesn't show them.
 - **Sky**: the calendar shows the four main moon phases on their days, the kind of plants its quarter traditionally favours (leaf, fruit,
-  root, or no sowing), and on 12–15 May the "ice saints". Days of the phases in `rest_phases` (by default new and full
-  moon) are rest days. When the garden has a `location`, picked by the name of a town, there are also the times of
-  sunrise, sunset, moonrise and moonset. The apps work it all out themselves (`frontend/src/sky.ts`, Android
-  `data/Sky.kt`); it is never stored and makes no tasks. Towns are looked up in [Open-Meteo](https://open-meteo.com/).
+  root, or no sowing). Days of the phases in `rest_phases` (by default new and full moon) are rest days. What is advised then
+  comes with the garden as `moon_advice` (`backend/src/moon.rs`), the same for all gardens. When the garden has a `location`,
+  picked by the name of a town, there are also the times of sunrise, sunset, moonrise and moonset. The apps work out the times themselves (`frontend/src/sky.ts`, Android
+  `data/Sky.kt`); they are never stored and make no tasks. Towns are looked up in [Open-Meteo](https://open-meteo.com/).
 - **Weather**: with a `location`, past days in the calendar show their temperatures, rain and snow, and a day, week or month can
   be compared with the same one in up to 9 years before. It comes from the archive of [Open-Meteo](https://open-meteo.com/)
   (CC BY 4.0, free for non-commercial use), which is worked out by weather models, not measured in the garden. The API

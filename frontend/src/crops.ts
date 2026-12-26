@@ -3,8 +3,6 @@ import { toDay } from './dates'
 
 export const BED_ICON = '🪴'
 export const STAGES: Record<Stage, string> = { before: 'Przedplon', main: 'Plon główny', after: 'Poplon' }
-/** For how many years before a crop the same species is pointed out. */
-const REST_YEARS = 3
 const SEASONS = ['zima', 'wiosna', 'lato', 'jesień']
 
 const seasonOf = (day: string) => SEASONS[Math.floor((Number(day.slice(5, 7)) % 12) / 3)]!
@@ -24,9 +22,9 @@ export function stateOf(crop: Pick<Crop, 'grown_from' | 'grown_to' | 'year'>, no
   return crop.year === Number(now.slice(0, 4)) ? 'growing' : null
 }
 
-/** The latest years before `year` in which the species grew in the bed, which crop rotation avoids. */
-export function repeated(bed: Bed, crop: { id?: string; species_id: string; year: number }): number[] {
-  const years = bed.crops.filter((c) => c.id !== crop.id && c.species_id === crop.species_id && c.year < crop.year && c.year >= crop.year - REST_YEARS).map((c) => c.year)
+/** The latest of the `rest` years before `year` in which the species grew in the bed, which crop rotation avoids. */
+export function repeated(bed: Bed, crop: { id?: string; species_id: string; year: number }, rest: number): number[] {
+  const years = bed.crops.filter((c) => c.id !== crop.id && c.species_id === crop.species_id && c.year < crop.year && c.year >= crop.year - rest).map((c) => c.year)
   return [...new Set(years)].sort((a, b) => b - a)
 }
 

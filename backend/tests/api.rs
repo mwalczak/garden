@@ -394,6 +394,7 @@ async fn veggie_palace_seed(db: PgPool) {
     );
     let garden = app.get(&format!("/v1/gardens/{}", gardens[0]["id"].as_str().unwrap()), token).await;
     assert_eq!(garden["areas"][0]["zones"].as_array().unwrap().len(), 35 * 20);
+    assert_eq!(garden["yearly_dates"].as_array().unwrap().len(), 4);
 
     // Loaded once only, even after the garden is deleted.
     let path = format!("/v1/gardens/{}", gardens[0]["id"].as_str().unwrap());
@@ -1355,10 +1356,82 @@ async fn events(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn dates_of_every_year(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, ..) = app.garden(&ola).await;
+    let path = format!("{garden}/yearly-dates");
+    let names = |garden: &Value| -> Vec<String> {
+        let dates = garden["yearly_dates"].as_array().unwrap().iter();
+        dates.map(|d| format!("{}.{} {}", d["day"], d["month"], d["name"].as_str().unwrap())).collect()
+    };
+    let saints = ["12.5 Pankracy", "13.5 Serwacy", "14.5 Bonifacy", "15.5 Zimna Zośka"];
+    let new = app.get(&garden, &ola).await;
+    assert_eq!(names(&new), saints);
+    assert_eq!(app.get(&path, &ola).await, new["yearly_dates"]);
+
+    let leap = json!({ "month": 2, "day": 29, "name": " Rocznica ", "icon": "🎂", "notes": " " });
+    let added = app.post(&path, &ola, leap).await;
+    assert_eq!((&added["name"], &added["notes"]), (&json!("Rocznica"), &Value::Null));
+    let one = format!("{path}/{}", added["id"].as_str().unwrap());
+    let change = async |body: Value| app.call(Method::PATCH, &one, &ola, body).await;
+    // The day has to be in the month it ends up in.
+    assert_eq!(change(json!({ "month": 6, "day": 31 })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(change(json!({ "month": 0 })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(change(json!({ "icon": "" })).await.0, StatusCode::BAD_REQUEST);
+    let (status, changed) = change(json!({ "month": 6, "notes": "Ogród ma urodziny" })).await;
+    assert_eq!((status, &changed["day"], &changed["icon"]), (StatusCode::OK, &json!(29), &json!("🎂")));
+    assert_eq!(names(&app.get(&garden, &ola).await).last().unwrap(), "29.6 Rocznica");
+
+    // Neither for strangers nor through the public link.
+    assert_eq!(app.call(Method::GET, &path, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    let (jans, ..) = app.garden(&jan).await;
+    let through = one.replace(&garden, &jans);
+    assert_eq!(app.call(Method::DELETE, &through, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    let link = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1;
+    let public = app.get(&format!("/v1/public/{}", link["public_token"].as_str().unwrap()), "").await;
+    assert_eq!((&public["yearly_dates"], &public["moon_advice"]), (&json!([]), &new["moon_advice"]));
+
+    assert_eq!(app.call(Method::DELETE, &one, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(change(json!({ "name": "x" })).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(names(&app.get(&garden, &ola).await), saints);
+}
+
+#[sqlx::test(migrations = false)]
+async fn older_gardens_get_the_dates_the_apps_had_built_in(db: PgPool) {
+    let before = |m: &&sqlx::migrate::Migration| m.version < 18;
+    for migration in garden_api::MIGRATOR.iter().filter(before) {
+        sqlx::raw_sql(migration.sql.clone()).execute(&db).await.unwrap();
+    }
+    let owner = auth::ensure_user(&mut db.acquire().await.unwrap(), "ola@example.com").await.unwrap();
+    let id = uuid::Uuid::now_v7();
+    let insert = "INSERT INTO gardens (id, owner_id, name) VALUES ($1, $2, 'Ogród')";
+    sqlx::query(insert).bind(id).bind(owner).execute(&db).await.unwrap();
+    let new = garden_api::MIGRATOR.iter().find(|m| m.version == 18).unwrap();
+    sqlx::raw_sql(new.sql.clone()).execute(&db).await.unwrap();
+
+    let app = TestApp::new(db);
+    let token = app.user("ola@example.com").await;
+    let dates = |garden: Value| {
+        let mut dates = garden["yearly_dates"].clone();
+        dates.as_array_mut().unwrap().iter_mut().for_each(|d| d["id"] = Value::Null);
+        dates
+    };
+    // The same as a new garden has.
+    let (new, ..) = app.garden(&token).await;
+    let old = dates(app.get(&format!("/v1/gardens/{id}"), &token).await);
+    assert_eq!((old.as_array().unwrap().len(), &old), (4, &dates(app.get(&new, &token).await)));
+}
+
+#[sqlx::test]
 async fn what_grew_in_a_bed(db: PgPool) {
     let app = TestApp::new(db);
     let ola = app.user("ola@example.com").await;
     let (garden, area, species) = app.garden(&ola).await;
+    assert_eq!(app.get(&garden, &ola).await["crop_rest_years"], 3);
+    let rest = async |years: i32| app.call(Method::PATCH, &garden, &ola, json!({ "crop_rest_years": years })).await.0;
+    assert_eq!((rest(11).await, rest(4).await), (StatusCode::BAD_REQUEST, StatusCode::NO_CONTENT));
+    assert_eq!(app.get(&garden, &ola).await["crop_rest_years"], 4);
     let beds = format!("{garden}/beds");
     let place = json!({ "x": 0.5, "y": 0.5, "width": 1.2, "height": 0.8 });
     let bed = app.post(&beds, &ola, json!({ "area_id": area, "name": " Skrzynia ", "place": place })).await;

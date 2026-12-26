@@ -5,6 +5,7 @@ pub mod extract;
 pub mod google;
 mod http;
 pub mod models;
+pub mod moon;
 pub mod photos;
 pub mod places;
 pub mod pmo;

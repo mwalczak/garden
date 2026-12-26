@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Bed, Crop } from '../api'
+import { api, type Bed, type Crop } from '../api'
 import { BedDialog, CropDialog, CropLine, daysOf, type Entries, linked, RemoveBed, sizeOf } from '../Beds'
 import { BED_ICON, plantsWithoutCrop, seasonsOf, STAGES, stateOf } from '../crops'
 import { today } from '../dates'
@@ -55,6 +55,7 @@ export function Rotation() {
             <p><button onClick={() => show(b.id)}>Historia i plany</button></p>
           </section>
         ))}
+        <RestYears />
         {dialogs}
       </>
     )
@@ -116,5 +117,24 @@ export function Rotation() {
       ))}
       {dialogs}
     </>
+  )
+}
+
+/** For how long the garden avoids the same crop in one place; saved at once. */
+function RestYears() {
+  const { garden, change } = useGarden()
+  const { busy, run } = useAction()
+  const save = (crop_rest_years: number) =>
+    run(async () => {
+      await api.updateGarden(garden.id, { crop_rest_years })
+      change((g) => ({ ...g, crop_rest_years }))
+    })
+  return (
+    <Field label="Ostrzegaj, gdy ta sama uprawa rosła w tym samym miejscu">
+      <select value={garden.crop_rest_years} disabled={busy} onChange={(e) => void save(Number(e.target.value))}>
+        <option value={0}>nigdy</option>
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? 'w poprzednim roku' : `w poprzednich ${n} latach`}</option>)}
+      </select>
+    </Field>
   )
 }
