@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +111,7 @@ private inline fun <reified T> saver() = Saver<T, String>({ json.encodeToString(
 fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
     val ui = LocalUi.current
     val old = remember { snapshot.sightings.firstOrNull { it.id == screen.id } }
-    val first = remember { if (old == null) LocalDate.now().let { When.of(it, it) } else When.of(old.seenFrom, old.seenTo) }
+    val first = remember { if (old == null) LocalDate.now().let { When.of(it, it) } else When.of(old.seenFrom, old.seenTo, old.seasons) }
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
     var seen by rememberSaveable(stateSaver = saver<When>()) { mutableStateOf(first) }
     var taken by rememberSaveable(stateSaver = saver<Draft?>()) { mutableStateOf(null) }
@@ -124,11 +127,10 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
     val picture = old?.picture?.takeIf { !removed && taken == null }
     val close = { if (ui.nav.current == screen) ui.nav.back() }
     fun save() = ui.act(close) {
-        val days = seen.days()
         val gardens = ui.app.gardens
         val called = name.trim().ifEmpty { null }
-        if (old == null) gardens.addSighting(called, days, taken?.file)
-        else gardens.updateSighting(old.id, called, days, periodChanged = seen != first, photo = taken?.file, withoutPhoto = removed && old.photoId != null)
+        if (old == null) gardens.addSighting(called, seen, taken?.file)
+        else gardens.updateSighting(old.id, called, seen.takeIf { it != first }, photo = taken?.file, withoutPhoto = removed && old.photoId != null)
     }
     Scaffold(
         containerColor = Paper,
@@ -159,15 +161,27 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
             when (seen.kind) {
                 When.Kind.Day -> DayButton(seen.day, "Kiedy", pastOnly = true) { if (it != null) seen = seen.copy(day = it) }
                 When.Kind.Period -> PeriodFields(seen) { seen = it }
+                When.Kind.Seasons -> SeasonChips(seen) { seen = it }
                 When.Kind.Unknown -> Unit
             }
-            Button(::save, Modifier.fillMaxWidth(), enabled = !ui.busy && (name.isNotBlank() || taken != null || picture != null)) { Text("Zapisz", Modifier.padding(6.dp)) }
+            Button(::save, Modifier.fillMaxWidth(), enabled = !ui.busy && seen.complete && (name.isNotBlank() || taken != null || picture != null)) { Text("Zapisz", Modifier.padding(6.dp)) }
         }
     }
     if (deleting && old != null) {
         Confirm("Usunąć wpis?", "Razem ze zdjęciem. Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
             ui.act(close) { ui.app.gardens.deleteSighting(old.id) }
         }
+    }
+}
+
+/** Seasons of any year, one or more. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SeasonChips(seen: When, onChange: (When) -> Unit) = Column {
+    Text("Jedna lub kilka, bez podawania roku", color = Muted, style = MaterialTheme.typography.labelLarge)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(seen.wholeYear, { onChange(seen.toggleYear()) }, { Text("cały rok") })
+        for (season in Season.entries) FilterChip(season in seen.seasons, { onChange(seen.toggle(season)) }, { Text(season.label) })
     }
 }
 

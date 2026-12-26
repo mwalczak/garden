@@ -86,5 +86,13 @@
       "Wystarczy nazwa albo samo zdjęcie, więc nie musisz znać gatunku",
       "Podaj dokładny dzień, porę roku albo miesiące, np. „lato 2026”; możesz też nie podawać daty"
     ]
+  },
+  {
+    "id": 10,
+    "date": "2026-12-26",
+    "title": "Zwierzęta o każdej porze roku",
+    "items": [
+      "W „Mieszkańcach i gościach” możesz zaznaczyć jedną lub kilka pór roku albo „cały rok”, bez podawania daty"
+    ]
   }
 ]

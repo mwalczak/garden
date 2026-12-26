@@ -150,15 +150,17 @@ class GardenStore(private val dir: File, private val api: Api) {
     }
 
     /** Adds an animal seen in the garden. */
-    suspend fun addSighting(name: String?, days: Pair<LocalDate, LocalDate>?, photo: File?) {
-        api.createSighting(gardenId(), name, days, photo)
+    suspend fun addSighting(name: String?, seen: When, photo: File?) {
+        api.createSighting(gardenId(), name, seen, photo)
         refresh()
     }
 
-    /** `photo` takes the place of the one it had. */
-    suspend fun updateSighting(id: String, name: String?, days: Pair<LocalDate, LocalDate>?, periodChanged: Boolean, photo: File?, withoutPhoto: Boolean) {
+    /** `seen` is null when it did not change; `photo` takes the place of the one it had. */
+    suspend fun updateSighting(id: String, name: String?, seen: When?, photo: File?, withoutPhoto: Boolean) {
         val garden = gardenId()
-        val period = if (periodChanged) arrayOf("seen_from" to days?.first, "seen_to" to days?.second) else emptyArray()
+        val days = seen?.days()
+        val seasons = seen?.seasons?.takeIf { seen.kind == When.Kind.Seasons }.orEmpty()
+        val period = if (seen == null) emptyArray() else arrayOf("seen_from" to days?.first, "seen_to" to days?.second, "seasons" to json.encodeToJsonElement(seasons))
         // In this order there is always a name or a photo.
         if (photo != null) api.setSightingPhoto(garden, id, photo)
         api.updateSighting(garden, id, body("name" to name, *period))

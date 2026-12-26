@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
@@ -82,6 +83,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 object FakeServer : Dispatcher() {
     val requests = CopyOnWriteArrayList<String>()
     val bodies = CopyOnWriteArrayList<String>()
+    /** What PATCH requests asked for. */
+    val changes = CopyOnWriteArrayList<String>()
     var photos = SAMPLE.photos
     @Volatile var latestBuild = 1
     val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
@@ -98,6 +101,7 @@ object FakeServer : Dispatcher() {
         }
         requests += "${request.method} $path"
         if (request.method == "POST" && !path.endsWith("/photos")) bodies += request.body?.utf8().orEmpty()
+        if (request.method == "PATCH") changes += request.body?.utf8().orEmpty()
         assertEquals("Bearer t", request.headers["Authorization"])
         return when {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
@@ -169,6 +173,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.latestBuild = 1
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
+        FakeServer.changes.clear()
         super.onCreate()
         session.start("t", User("u1", "ola@example.com", "Ola"))
         session.gardenId = "g1"
@@ -447,7 +452,7 @@ class ScreensTest {
         await("Nowe zwierzę")
         screen.onNodeWithText("Zapisz").assertIsNotEnabled()
         screen.onNode(hasSetTextAction()).performTextInput("Ropucha")
-        tap("Mniej więcej")
+        tap("Okres")
         tap("zima")
         val year = LocalDate.now().year
         await("Zapisze się jako: zima $year/${year + 1}")
@@ -473,6 +478,14 @@ class ScreensTest {
         tap("Usuń zdjęcie")
         screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         await("lato 2025")
+        tap("Wróbel")
+        await("Jedna lub kilka")
+        tap("zima")
+        picture("sighting-seasons")
+        assertTrue(screen.onNodeWithText("cały rok").fetchSemanticsNode().config[SemanticsProperties.Selected].not())
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("lato 2025")
+        assertTrue("""{"name":"Wróbel","seen_from":null,"seen_to":null,"seasons":["spring","summer","autumn"]}""" in FakeServer.changes)
         assertEquals(listOf("PATCH /v1/gardens/g1/sightings/s3", "DELETE /v1/gardens/g1/sightings/s3/photo"), FakeServer.requests.filter { "/sightings/s3" in it })
     }
 

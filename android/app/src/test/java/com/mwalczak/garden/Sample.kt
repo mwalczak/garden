@@ -15,6 +15,7 @@ import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
 import com.mwalczak.garden.data.Product
+import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.Severity
 import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
@@ -93,5 +94,6 @@ val SAMPLE = Snapshot(
         Sighting("s1", null, today.minusDays(3), today.minusDays(3), "f2"),
         Sighting("s2", "Jeż", LocalDate.of(2025, 6, 1), LocalDate.of(2025, 8, 31)),
         Sighting("s3", "Sójka", photoId = "f4"),
+        Sighting("s4", "Wróbel", seasons = Season.entries),
     ),
 )

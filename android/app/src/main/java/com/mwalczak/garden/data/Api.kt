@@ -158,11 +158,11 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun deletePhoto(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/photos/$id")
 
-    /** `days` are the first and the last one it was seen. */
-    suspend fun createSighting(garden: String, name: String?, days: Pair<LocalDate, LocalDate>?, photo: File?): Sighting {
+    suspend fun createSighting(garden: String, name: String?, seen: When, photo: File?): Sighting {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
         name?.let { form.addFormDataPart("name", it) }
-        days?.let { (from, to) -> form.addFormDataPart("seen_from", "$from").addFormDataPart("seen_to", "$to") }
+        seen.days()?.let { (from, to) -> form.addFormDataPart("seen_from", "$from").addFormDataPart("seen_to", "$to") }
+        if (seen.kind == When.Kind.Seasons) form.addFormDataPart("seasons", seen.seasons.joinToString(",") { it.name.lowercase() })
         photo?.let { form.addPhoto(it) }
         return decode(request("POST", "/v1/gardens/$garden/sightings", form.build()))
     }

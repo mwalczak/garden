@@ -1,5 +1,6 @@
 package com.mwalczak.garden.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.Month
@@ -8,36 +9,49 @@ import java.time.format.DateTimeFormatter
 
 // Animals seen in the garden. Periods are named as on the web (frontend/src/sightings.ts).
 
-/** An animal with a name, a photo or both. When it was seen is a day, a period, or not known (both days null). */
+/** An animal with a name, a photo or both. When it was seen is a day, a period, `seasons` of any year, or not known. */
 @Serializable
-data class Sighting(val id: String, val name: String? = null, val seenFrom: Day? = null, val seenTo: Day? = null, val photoId: String? = null) {
+data class Sighting(
+    val id: String, val name: String? = null, val seenFrom: Day? = null, val seenTo: Day? = null, val photoId: String? = null, val seasons: List<Season> = emptyList(),
+) {
     val title get() = name ?: "Nieznane zwierzę"
     val picture get() = photoId?.let { ShownPhoto(Photo(it, takenOn = seenFrom ?: LocalDate.EPOCH)) }
 }
 
+@Serializable
 enum class Season(val label: String, val first: Int) {
-    Spring("wiosna", 3), Summer("lato", 6), Autumn("jesień", 9), Winter("zima", 12);
+    @SerialName("spring") Spring("wiosna", 3),
+    @SerialName("summer") Summer("lato", 6),
+    @SerialName("autumn") Autumn("jesień", 9),
+    @SerialName("winter") Winter("zima", 12);
 
     val last get() = Month.of(first).plus(2).value
 }
 
 /** How the form asks when an animal was seen. A last month before the first one is in the next year. */
 @Serializable
-data class When(val kind: Kind, val day: Day, val first: Int, val last: Int, val year: Int) {
-    enum class Kind(val label: String) { Day("Konkretny dzień"), Period("Mniej więcej"), Unknown("Nie pamiętam") }
+data class When(val kind: Kind, val day: Day, val first: Int, val last: Int, val year: Int, val seasons: List<Season> = emptyList()) {
+    enum class Kind(val label: String) { Day("Dzień"), Period("Okres"), Seasons("Pory roku"), Unknown("Nie pamiętam") }
 
-    /** The first and the last day. */
+    val complete get() = kind != Kind.Seasons || seasons.isNotEmpty()
+    val wholeYear get() = seasons.size == Season.entries.size
+
+    fun toggle(season: Season) = copy(seasons = Season.entries.filter { (it == season) != (it in seasons) })
+    fun toggleYear() = copy(seasons = if (wholeYear) emptyList() else Season.entries)
+
+    /** The first and the last day; null for seasons of any year. */
     fun days(): Pair<LocalDate, LocalDate>? = when (kind) {
         Kind.Day -> day to day
         Kind.Period -> YearMonth.of(year, first).atDay(1) to YearMonth.of(if (last < first) year + 1 else year, last).atEndOfMonth()
-        Kind.Unknown -> null
+        Kind.Seasons, Kind.Unknown -> null
     }
 
     companion object {
-        fun of(from: LocalDate?, to: LocalDate?, today: LocalDate = LocalDate.now()): When {
+        fun of(from: LocalDate?, to: LocalDate?, seasons: List<Season> = emptyList(), today: LocalDate = LocalDate.now()): When {
             val start = from ?: today
             val end = to ?: today
-            return When(if (from == null) Kind.Unknown else if (start == end) Kind.Day else Kind.Period, end, start.monthValue, end.monthValue, start.year)
+            val kind = if (seasons.isNotEmpty()) Kind.Seasons else if (from == null) Kind.Unknown else if (start == end) Kind.Day else Kind.Period
+            return When(kind, end, start.monthValue, end.monthValue, start.year, seasons)
         }
     }
 }
@@ -64,4 +78,7 @@ fun periodName(from: LocalDate?, to: LocalDate?): String {
     }
 }
 
-fun Sighting.period() = periodName(seenFrom, seenTo)
+/** E.g. "wiosna, lato" or "cały rok". */
+fun seasonNames(seasons: List<Season>) = if (seasons.size == Season.entries.size) "cały rok" else seasons.joinToString { it.label }
+
+fun Sighting.period() = if (seasons.isEmpty()) periodName(seenFrom, seenTo) else seasonNames(seasons)

@@ -12,6 +12,7 @@ import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Strip
@@ -39,6 +40,7 @@ import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.problemOf
 import com.mwalczak.garden.data.quantity
+import com.mwalczak.garden.data.seasonNames
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.speciesRows
@@ -288,5 +290,9 @@ class GardenTest {
             assertEquals(days, When.of(days.first, days.second).days())
         }
         assertNull(When.of(null, null).days())
+        val year = When.of(null, null).toggleYear()
+        assertEquals("cały rok", seasonNames(year.seasons))
+        assertEquals("wiosna, lato, jesień", seasonNames(year.toggle(Season.Winter).seasons))
+        assertEquals(year, year.toggle(Season.Winter).toggle(Season.Winter))
     }
 }
