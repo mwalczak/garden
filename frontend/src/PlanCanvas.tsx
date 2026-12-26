@@ -1,14 +1,15 @@
 import { type MouseEvent, type PointerEvent, useMemo, useRef, useState } from 'react'
-import type { Area, Bed, CellPosition, Plant, Rect, Species, Zone } from './api'
+import type { Area, Bed, CellPosition, Plant, Rect, Section, Species, Zone } from './api'
 import { PLANT_KINDS, ZONES } from './labels'
 import { rectangle, rectBetween, snap, strips } from './plan'
+import { cellsOn, firstCell, outline, sectionAt, sectionColor, sectionName } from './sections'
 
 /** Room for the ruler, in pixels. */
 const MARGIN = 22
 /** How far the pointer may wander during a click, in pixels. */
 const CLICK_SLOP = 5
 
-export type Tool = { type: 'select' } | { type: 'plant'; species: Species; spread: number } | { type: 'zone'; zone: Zone | null } | { type: 'bed' }
+export type Tool = { type: 'select' } | { type: 'plant'; species: Species; spread: number } | { type: 'zone'; zone: Zone | null } | { type: 'bed' } | { type: 'section'; section: string | null }
 
 type Point = { x: number; y: number }
 type Drag =
@@ -17,7 +18,7 @@ type Drag =
   /** The corners in metres. */
   | { type: 'bed'; from: Point; to: Point }
 
-export function PlanCanvas({ area, plants, species, tool, scale, selected, highlighted, readOnly, beds, selectedBed, onSelect, onSelectBed, onDrawBed, onMove, onPlace, onPaint }: {
+export function PlanCanvas({ area, plants, species, tool, scale, selected, highlighted, readOnly, beds, selectedBed, sections, selectedSection, onSelect, onSelectBed, onSelectSection, onDrawBed, onMove, onPlace, onPaint }: {
   area: Area
   plants: Plant[]
   species: Map<string, Species>
@@ -31,8 +32,12 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   readOnly: boolean
   beds: Bed[]
   selectedBed: string | null
+  /** Those to show. */
+  sections: Section[]
+  selectedSection: string | null
   onSelect: (id: string | null) => void
   onSelectBed: (id: string | null) => void
+  onSelectSection: (id: string | null) => void
   onDrawBed: (place: Rect) => void
   onMove: (plant: Plant, x: number, y: number) => void
   onPlace: (x: number, y: number) => void
@@ -44,6 +49,11 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   const [drag, setDrag] = useState<Drag | null>(null)
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
   const zoneStrips = useMemo(() => strips(area.zones), [area.zones])
+  const marked = useMemo(
+    () => sections.map((s) => ({ section: s, color: sectionColor(s), cells: cellsOn(s, area.id) })).filter((s) => s.cells.length > 0)
+      .map((s) => ({ ...s, border: outline(s.cells, scale), first: firstCell(s.cells)! })),
+    [sections, area.id, scale],
+  )
   // Small plants on top, so a tree never hides what grows under it.
   const ordered = useMemo(() => [...plants].sort((a, b) => b.spread - a.spread), [plants])
 
@@ -66,7 +76,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   const down = (e: PointerEvent) => {
     if (e.button !== 0) return
     grabbed.current = tool.type === 'select' && (e.target as Element).closest('.plant') !== null
-    if (tool.type === 'zone' && isInside(at(e))) {
+    if ((tool.type === 'zone' || tool.type === 'section') && isInside(at(e))) {
       svg.current!.setPointerCapture(e.pointerId)
       setDrag({ type: 'paint', from: cellAt(e), to: cellAt(e) })
     }
@@ -125,6 +135,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
     } else if (tool.type === 'select' && !grabbed.current) {
       onSelect(null)
       onSelectBed(bedAt(at(e)))
+      onSelectSection(sectionAt(sections, area.id, at(e))?.id ?? null)
     }
   }
 
@@ -133,6 +144,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
   const ruler = (count: number) => Array.from({ length: count }, (_, i) => i + 1).filter((n) => scale >= 22 || n % 5 === 0 || n === 1)
   const drawn = drag?.type === 'bed' ? rectBetween(drag.from, drag.to, area) : null
   const brush = drag?.type === 'paint' ? drag : null
+  const brushSection = tool.type === 'section' && sections.find((s) => s.id === tool.section)
 
   return (
     <svg
@@ -173,6 +185,12 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
           d={lines(area.width).map((x) => `M${x * scale} 0V${height}`).join('') + lines(area.height).map((y) => `M0 ${y * scale}H${width}`).join('')}
         />
         <rect width={width} height={height} className="edge" />
+        {marked.map(({ section, color, cells, border }) => (
+          <g key={section.id} className={`section${section.id === selectedSection ? ' selected' : ''}`}>
+            <path fill={color} d={cells.map((c) => `M${c.col * scale} ${c.row * scale}h${scale}v${scale}h${-scale}z`).join('')} />
+            <path className="border" stroke={color} d={border} />
+          </g>
+        ))}
         {brush && (
           <rect
             className="brush"
@@ -180,7 +198,7 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
             y={Math.min(brush.from.row, brush.to.row) * scale}
             width={(Math.abs(brush.from.col - brush.to.col) + 1) * scale}
             height={(Math.abs(brush.from.row - brush.to.row) + 1) * scale}
-            fill={tool.type === 'zone' && tool.zone ? ZONES[tool.zone].color : '#fff'}
+            fill={tool.type === 'zone' && tool.zone ? ZONES[tool.zone].color : brushSection ? sectionColor(brushSection) : '#fff'}
           />
         )}
         {beds.map((b) => b.place && (
@@ -207,6 +225,9 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
           )
         })}
         {beds.map((b) => b.place && <text key={b.id} className="bed-name" x={(b.place.x + b.place.width / 2) * scale} y={b.place.y * scale - 3}>{b.name}</text>)}
+        {marked.map(({ section, color, first }) => (
+          <text key={section.id} className="section-name" fill={color} x={first.col * scale + 4} y={first.row * scale + 13}>{sectionName(section)}</text>
+        ))}
         {tool.type === 'plant' && ghost && (
           <g className="ghost" transform={`translate(${ghost.x * scale} ${ghost.y * scale})`}>
             <PlantMark species={tool.species} size={tool.spread * scale} />

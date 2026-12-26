@@ -1,10 +1,12 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { Garden, Photo, PhotoLinks } from './api'
+import type { Garden, Photo, PhotoLinks, Plant } from './api'
 import { fullDay } from './dates'
 import { type EventChoice, EventFields, saveChoice } from './Events'
 import { useGarden } from './garden'
 import { findPlant, plantName } from './health'
 import { count } from './labels'
+import { SectionField } from './Sections'
+import { sectionName, sectionOf, suggestedSection } from './sections'
 import { ConfirmButton, Dialog, Field, useToast } from './ui'
 
 /** The API needs the session for a picture, so an `<img>` can't load it by itself. */
@@ -66,11 +68,13 @@ export function SubjectField({ label, value, onChange }: { label: string; value:
 
 function SpeciesOptions({ garden, id, name, chosen }: { garden: Garden; id: string; name: string; chosen: string }) {
   const plants = garden.plants.filter((p) => p.species_id === id)
+  // Which of several is meant is easier to tell with where it stands.
+  const placed = (p: Plant) => [plantName(garden, p.id), ...[sectionOf(garden, p)].flatMap((s) => (s ? [sectionName(s)] : []))].join(', ')
   const archived = garden.archived_plants.find((p) => p.species_id === id && chosen === `plant:${p.id}`)
   return (
     <optgroup label={name}>
       <option value={`species:${id}`}>{name}{plants.length > 0 && ', cały gatunek'}</option>
-      {plants.map((p) => <option key={p.id} value={`plant:${p.id}`}>{plants.length === 1 ? `${name}, ta na planie` : plantName(garden, p.id)}</option>)}
+      {plants.map((p) => <option key={p.id} value={`plant:${p.id}`}>{plants.length === 1 ? `${name}, ta na planie` : placed(p)}</option>)}
       {archived && <option value={chosen}>{plantName(garden, archived.id)}</option>}
     </optgroup>
   )
@@ -116,17 +120,23 @@ export function Photos({ photos, busy, act, caption, choice }: PhotosProps) {
 function PhotoForm({ photo, busy, onSubmit }: { photo: Photo; busy: boolean; onSubmit: (body: Partial<Photo>, event?: EventChoice) => void }) {
   const [day, setDay] = useState(photo.taken_on)
   const [notes, setNotes] = useState(photo.notes ?? '')
+  const { garden } = useGarden()
   const [subject, setSubject] = useState(subjectOf(photo))
+  const [section, setSection] = useState(photo.section_id)
   const [event, setEvent] = useState<EventChoice>(photo.event_id ? { id: photo.event_id } : null)
   // What a label or symptoms are of is known already.
   const free = !photo.product_id && !photo.occurrence_id && !photo.check_id
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSubmit({ taken_on: day, notes: notes.trim() || null, ...(subject !== subjectOf(photo) && linksOf(subject)) }, event?.id === (photo.event_id ?? undefined) ? undefined : event)
+    onSubmit({ taken_on: day, notes: notes.trim() || null, ...(subject !== subjectOf(photo) && linksOf(subject)), ...(section !== photo.section_id && { section_id: section }) }, event?.id === (photo.event_id ?? undefined) ? undefined : event)
   }
   return (
     <form onSubmit={submit}>
-      {free && <SubjectField label="Przypisz do rośliny" value={subject} onChange={setSubject} />}
+      {free && <SubjectField label="Przypisz do rośliny" value={subject} onChange={(next) => {
+        setSection(suggestedSection(garden, section, linksOf(subject).plant_id, linksOf(next).plant_id))
+        setSubject(next)
+      }} />}
+      {!photo.product_id && <SectionField value={section} onChange={setSection} />}
       <div className="row">
         <Field label="Data wykonania zdjęcia"><input type="date" required value={day} onChange={(e) => setDay(e.target.value)} /></Field>
         <Field label="Opis zdjęcia"><input maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>

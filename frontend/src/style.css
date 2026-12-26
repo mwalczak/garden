@@ -368,6 +368,16 @@ dialog::backdrop { background: #1a2a1c88; }
 .plan .bed rect { fill: #8a5a2b; fill-opacity: 0.12; stroke: #8a5a2b; stroke-width: 2; stroke-dasharray: 6 3; }
 .plan .bed.selected rect { stroke: var(--clay); stroke-width: 3; stroke-dasharray: none; }
 .plan .bed-name { font-size: 11px; font-weight: 600; fill: #5e3a12; paint-order: stroke; stroke: #fffdf6; stroke-width: 3; }
+.plan .section path { fill-opacity: 0.16; }
+.plan .section.selected path { fill-opacity: 0.32; }
+.plan .section .border { fill: none; stroke-width: 2.5; }
+.plan .section-name { text-anchor: start; font-size: 12px; font-weight: 700; paint-order: stroke; stroke: #fffdf6; stroke-width: 3; }
+.plan.tool-section { cursor: crosshair; touch-action: none; }
+.plan.tool-section .plant { pointer-events: none; opacity: 0.45; }
+.marking { display: grid; gap: 0.6rem; padding: 0.8rem; border-radius: 12px; background: var(--green-soft); position: sticky; top: 0; z-index: 1; }
+.marking p { margin: 0; }
+.sections { grid-template-columns: 1fr; }
+.board-bar .check { margin-left: auto; }
 .plan.tool-bed { cursor: crosshair; touch-action: none; }
 .plan.tool-bed .plant { pointer-events: none; opacity: 0.45; }
 .before { display: grid; gap: 0.2rem; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--green-soft); font-size: 0.9rem; }

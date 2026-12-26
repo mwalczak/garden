@@ -18,6 +18,9 @@ to scale and keep track of what was planted and what needs doing.
   the plan and calendar to anyone, without notes. Turning it off makes that link useless for good.
 - **Area**: a rectangle of ground in metres, e.g. the front yard. Each square metre can be painted with a **zone**
   (grass, foil, flowerbed, water…).
+- **Section**: a numbered part of the garden with an optional name, such as "1. Warzywnik": any square metres of its areas,
+  each in one section at most, whatever covers them. A plant is in the section its centre is on, so nothing has to be kept in
+  step when it is moved. The public link doesn't show sections.
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.
 - **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres.
 - **Archive**: a plant no longer in the garden can be archived instead of deleted. It leaves the plan, and keeps its photos,
@@ -64,7 +67,8 @@ to scale and keep track of what was planted and what needs doing.
   the years. The API turns it upright, scales it down to 2560 px, adds a thumbnail and drops the metadata (such as the
   location). When its plant is removed, the photo stays with the species. A photo of neither shows the garden in general. It
   can also be added to a task in the calendar, planned or done, and is then seen in both places. When the task is deleted,
-  its photos of plants stay and the others go. The public link shows no photos.
+  its photos of plants stay and the others go. It can be put in a section too, on its own or next to what it shows; the apps
+  suggest the section of a chosen plant, never of a species, which may grow in several. The public link shows no photos.
 - **Plant health**: the garden has its own list of **problems** (pests and diseases) and of the user's **products**. An
   **occurrence** is a problem seen on one plant, with how sure the diagnosis is (undetermined, suspected, confirmed). It
   has the **treatments** really done and the **checks** of how it went; the last check can say it is resolved. All of it is

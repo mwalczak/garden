@@ -10,12 +10,16 @@ import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
 import { paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
 import { useSendPhotos } from '../Photos'
+import { SectionDetails, SectionPalette } from '../Sections'
+import { markCells, sectionName, sectionOf } from '../sections'
 import { SpeciesForm } from '../SpeciesForm'
 import { TaskForm } from '../TaskForm'
 import { ConfirmButton, Dialog, Field, useAction, useToast } from '../ui'
 
 const MIN_SCALE = 14
 const MAX_SCALE = 90
+/** Whether this browser hides the sections on the plan. */
+const HIDDEN_KEY = 'garden.sections-hidden'
 
 export function PlanPage() {
   const { garden, change, reload, calls, readOnly } = useGarden()
@@ -29,6 +33,8 @@ export function PlanPage() {
   const [tool, setTool] = useState<Tool>({ type: params.get('narzedzie') === 'grzadki' && !readOnly ? 'bed' : 'select' })
   const [allBeds, setBeds] = useBeds()
   const [selectedBed, setSelectedBed] = useState<string | null>(null)
+  const [selectedSection, setSelectedSection] = useState<string | null>(null)
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) !== null)
   const [changingBed, setChangingBed] = useState<(Partial<Bed> & { area_id: string }) | null>(null)
   const [plantedOn, setPlantedOn] = useState<string>(today())
   const [selected, setSelected] = useState<string | null>(null)
@@ -43,6 +49,8 @@ export function PlanPage() {
   const plant = plants.find((p) => p.id === selected)
   const beds = allBeds.filter((b) => b.area_id === area?.id)
   const bed = beds.find((b) => b.id === selectedBed)
+  const shownSections = hidden && tool.type !== 'section' ? [] : garden.sections
+  const section = garden.sections.find((s) => s.id === selectedSection)
 
   useLayoutEffect(() => {
     const element = board.current
@@ -57,6 +65,7 @@ export function PlanPage() {
       setTool({ type: 'select' })
       setSelected(null)
       setSelectedBed(null)
+      setSelectedSection(null)
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
@@ -101,7 +110,19 @@ export function PlanPage() {
       change((g) => ({ ...g, plants: [...g.plants, created] }))
     })
   }
+  const toggleSections = () => {
+    if (hidden) localStorage.removeItem(HIDDEN_KEY)
+    else localStorage.setItem(HIDDEN_KEY, '1')
+    setHidden(!hidden)
+    setSelectedSection(null)
+  }
   const paint = (cells: CellPosition[]) => {
+    if (tool.type === 'section') {
+      const id = tool.section
+      if (id === null && garden.sections.length === 0) return toast('Najpierw dodaj strefę.')
+      change((g) => ({ ...g, sections: markCells(g.sections, area.id, cells, id) }))
+      void save(() => calls.markSection(area.id, id, cells))
+    }
     if (tool.type !== 'zone') return
     const { zone } = tool
     change((g) => ({
@@ -136,6 +157,9 @@ export function PlanPage() {
               </button>
             ))}
           </div>
+          {garden.sections.length > 0 && (
+            <label className="check"><input type="checkbox" checked={!hidden} onChange={toggleSections} /> Pokaż strefy</label>
+          )}
           <div className="zoom" role="group" aria-label="Powiększenie">
             <button aria-label="Pomniejsz" onClick={() => zoomBy(1 / 1.25)}>−</button>
             <button onClick={() => setZoom(null)}>Dopasuj</button>
@@ -162,10 +186,14 @@ export function PlanPage() {
               readOnly={readOnly}
               beds={beds}
               selectedBed={selectedBed}
+              sections={shownSections}
+              selectedSection={selectedSection}
               onSelect={(id) => {
                 setSelected(id)
                 setSelectedBed(null)
+                setSelectedSection(null)
               }}
+              onSelectSection={setSelectedSection}
               onSelectBed={setSelectedBed}
               onDrawBed={(place) => setChangingBed({ area_id: area.id, place })}
               onMove={(p, x, y) => updatePlant(p.id, { x, y })}
@@ -208,8 +236,18 @@ export function PlanPage() {
           >
             Grządki
           </button>
+          <button
+            aria-pressed={tool.type === 'section'}
+            onClick={() => {
+              setSelected(null)
+              setTool({ type: 'section', section: section?.id ?? garden.sections[0]?.id ?? null })
+            }}
+          >
+            Strefy
+          </button>
         </div>}
         {tool.type === 'zone' && <ZonePalette zone={tool.zone} onPick={(zone) => setTool({ type: 'zone', zone })} />}
+        {tool.type === 'section' && <SectionPalette section={tool.section} onPick={(id) => setTool({ type: 'section', section: id })} />}
         {tool.type === 'plant' && (
           <PlantPalette
             tool={tool}
@@ -232,7 +270,17 @@ export function PlanPage() {
             })}
           />
         )}
-        {tool.type === 'select' && !(bed && !plant) &&
+        {section && !plant && tool.type === 'select' && (
+          <SectionDetails
+            section={section}
+            onMark={() => setTool({ type: 'section', section: section.id })}
+            onPick={(p) => {
+              setAreaId(p.area_id)
+              setSelected(p.id)
+            }}
+          />
+        )}
+        {tool.type === 'select' && !((bed || section) && !plant) &&
           (plant && readOnly ? (
             <PlantFacts plant={plant} species={species.get(plant.species_id)} />
           ) : plant ? (
@@ -242,6 +290,10 @@ export function PlanPage() {
               onUpdate={(b) => updatePlant(plant.id, b)}
               onArchive={() => archivePlant(plant)}
               onRemove={() => removePlant(plant.id)}
+              onSection={(id) => {
+                setSelected(null)
+                setSelectedSection(id)
+              }}
             />
           ) : (
             <Inventory
@@ -269,6 +321,7 @@ export function PlanPage() {
 
 function hint(tool: Tool, plants: number): string {
   if (tool.type === 'bed') return 'Przeciągnij prostokąt w miejscu skrzyni lub grządki i nadaj jej nazwę. Kliknij istniejącą, żeby ją zmienić.'
+  if (tool.type === 'section') return 'Kliknij pole albo przeciągnij, żeby dodać prostokąt do strefy. Z kilku prostokątów ułożysz dowolny kształt. Teren i rośliny się nie zmienią.'
   if (tool.type === 'zone') return 'Kliknij pole albo przeciągnij, żeby zamalować prostokąt. Jedno pole to 1 × 1 m.'
   if (tool.type === 'plant') return 'Kliknij miejsce na planie, żeby posadzić. Esc kończy sadzenie.'
   return plants > 0 ? 'Kliknij roślinę, żeby zobaczyć szczegóły. Przeciągnij, żeby ją przesunąć.' : 'Zacznij od „Maluj teren”, a potem wybierz „Sadź”.'
@@ -361,11 +414,12 @@ function PlantPalette({ tool, plantedOn, onPlantedOn, onChange }: {
   )
 }
 
-function PlantDetails({ plant, onUpdate, onArchive, onRemove }: {
+function PlantDetails({ plant, onUpdate, onArchive, onRemove, onSection }: {
   plant: Plant
   onUpdate: (body: Partial<Plant>) => void
   onArchive: () => void
   onRemove: () => void
+  onSection: (id: string) => void
 }) {
   const { garden, calls } = useGarden()
   const { busy, run } = useAction()
@@ -374,6 +428,7 @@ function PlantDetails({ plant, onUpdate, onArchive, onRemove }: {
   const sendPhotos = useSendPhotos()
   const [planning, setPlanning] = useState(false)
   const species = garden.species.find((s) => s.id === plant.species_id)
+  const section = sectionOf(garden, plant)
   const spreads = SPREADS.some(([m]) => m === plant.spread) ? SPREADS : [...SPREADS, [plant.spread, `${plant.spread} m`] as const]
 
   const plan = (task: NewTask, photos: File[], shows: PhotoLinks) =>
@@ -387,6 +442,7 @@ function PlantDetails({ plant, onUpdate, onArchive, onRemove }: {
     <div className="details">
       <h2>{species?.emoji} {species?.name}</h2>
       {species && <p className="kind">{PLANT_KINDS[species.kind].label}</p>}
+      {section && <p>W strefie <button className="quiet" onClick={() => onSection(section.id)}>{sectionName(section)}</button></p>}
       {species?.notes && <p className="care">{species.notes}</p>}
       <Field label="Gatunek">
         <select value={plant.species_id} onChange={(e) => onUpdate({ species_id: e.target.value })}>

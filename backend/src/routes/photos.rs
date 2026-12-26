@@ -9,6 +9,7 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::sections;
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -41,6 +42,8 @@ pub struct Photo {
     pub task_id: Option<Uuid>,
     /// The event of the calendar it is in.
     pub event_id: Option<Uuid>,
+    /// The section of the garden it was taken in. `null`: the whole garden, or nobody said.
+    pub section_id: Option<Uuid>,
     /// The day it was taken.
     pub taken_on: NaiveDate,
     pub notes: Option<String>,
@@ -63,6 +66,8 @@ pub struct PhotoFilter {
     pub task_id: Option<Uuid>,
     /// Photos of this event.
     pub event_id: Option<Uuid>,
+    /// Photos put in this section. Those of plants that only stand in it are not among them.
+    pub section_id: Option<Uuid>,
     /// `true`: photos of all tasks.
     pub of_tasks: Option<bool>,
     /// `true`: all photos of the garden, but labels.
@@ -76,7 +81,7 @@ pub struct PhotoFilter {
 /// List photos, oldest first.
 ///
 /// With `plant_id`, `species_id` or `occurrence_id`, those added to tasks too. Without any of these, or `product_id`,
-/// `task_id`, `event_id`, `of_tasks` or `all`, only photos of plants and species that are in no task.
+/// `task_id`, `event_id`, `section_id`, `of_tasks` or `all`, only photos of plants and species that are in no task.
 #[utoipa::path(
     get, operation_id = "listPhotos", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
     params(("garden_id" = Uuid, Path), PhotoFilter),
@@ -92,9 +97,9 @@ pub async fn list(
            AND ($3::uuid IS NULL OR species_id = $3) AND ($4::date IS NULL OR taken_on >= $4)
            AND ($5::date IS NULL OR taken_on <= $5) AND ($6::uuid IS NULL OR occurrence_id = $6)
            AND ($8::uuid IS NULL OR task_id = $8) AND (NOT $9 OR task_id IS NOT NULL)
-           AND ($11::uuid IS NULL OR event_id = $11)
+           AND ($11::uuid IS NULL OR event_id = $11) AND ($12::uuid IS NULL OR section_id = $12)
            AND product_id IS NOT DISTINCT FROM $7
-           AND ($10 OR $9 OR num_nonnulls($2, $3, $6, $7, $8, $11) > 0 OR (task_id IS NULL AND species_id IS NOT NULL))
+           AND ($10 OR $9 OR num_nonnulls($2, $3, $6, $7, $8, $11, $12) > 0 OR (task_id IS NULL AND species_id IS NOT NULL))
          ORDER BY taken_on, created_at, id",
     )
     .bind(garden_id)
@@ -108,6 +113,7 @@ pub async fn list(
     .bind(filter.of_tasks.unwrap_or_default())
     .bind(filter.all.unwrap_or_default())
     .bind(filter.event_id)
+    .bind(filter.section_id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(photos))
@@ -135,6 +141,8 @@ pub struct PhotoForm {
     task_id: Option<Uuid>,
     /// The event of the calendar the photo is added to, instead of a task.
     event_id: Option<Uuid>,
+    /// The section of the garden it was taken in, on its own or next to a plant or anything else but a product.
+    section_id: Option<Uuid>,
     /// The day the photo was taken, in the user's time zone.
     taken_on: NaiveDate,
     notes: Option<String>,
@@ -147,6 +155,7 @@ pub struct PhotoForm {
 struct Fields {
     id: Option<Uuid>,
     shows: Shows,
+    section_id: Option<Uuid>,
     taken_on: Option<NaiveDate>,
     notes: Option<String>,
     file: Option<Vec<u8>>,
@@ -174,6 +183,7 @@ impl Fields {
                 "product_id" => fields.shows.product_id = Some(id()?),
                 "task_id" => fields.shows.task_id = Some(id()?),
                 "event_id" => fields.shows.event_id = Some(id()?),
+                "section_id" => fields.section_id = Some(id()?),
                 "taken_on" => fields.taken_on = Some(value.parse().map_err(|_| wrong())?),
                 "notes" => fields.notes = notes(Some(value))?,
                 _ => {}
@@ -262,6 +272,19 @@ impl Shows {
     }
 }
 
+async fn check_section(
+    db: &mut PgConnection,
+    garden_id: Uuid,
+    section: Option<Uuid>,
+    product: Option<Uuid>,
+) -> ApiResult<()> {
+    let Some(id) = section else { return Ok(()) };
+    if product.is_some() {
+        return Err(ApiError::bad_request("a photo of a product's label is in no section"));
+    }
+    sections::check(db, garden_id, id).await
+}
+
 async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Photo>> {
     sqlx::query_as("SELECT * FROM photos WHERE garden_id = $1 AND id = $2")
         .bind(garden_id)
@@ -298,6 +321,7 @@ pub async fn create(
             return Ok((StatusCode::OK, Json(photo)));
         }
         fields.shows.complete(&mut db, garden_id).await?;
+        check_section(&mut db, garden_id, fields.section_id, fields.shows.product_id).await?;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM photos WHERE garden_id = $1")
             .bind(garden_id)
             .fetch_one(&mut *db)
@@ -313,8 +337,8 @@ pub async fn create(
         let shows = fields.shows.complete(&mut db, garden_id).await?;
         Ok(sqlx::query_as(
             "INSERT INTO photos (id, garden_id, species_id, plant_id, occurrence_id, check_id, product_id, task_id, taken_on,
-               notes, width, height, event_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (id) DO NOTHING RETURNING *",
+               notes, width, height, event_id, section_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (id) DO NOTHING RETURNING *",
         )
         .bind(id)
         .bind(garden_id)
@@ -329,6 +353,7 @@ pub async fn create(
         .bind(width as i32)
         .bind(height as i32)
         .bind(shows.event_id)
+        .bind(fields.section_id)
         .fetch_optional(&mut *db)
         .await?)
     }
@@ -428,6 +453,11 @@ pub struct UpdatePhoto {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub check_id: Option<Option<Uuid>>,
+    /// Puts the photo in a section of the garden, whatever else it shows. `null`: the whole garden. Moving the photo to
+    /// another plant doesn't change it.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub section_id: Option<Option<Uuid>>,
 }
 
 /// Change a photo's day, notes, or what it shows.
@@ -462,6 +492,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     if old.product_id.is_some() && links.iter().any(|field| field.is_some()) {
         return Err(ApiError::bad_request("a photo of a product's label can't show anything else"));
     }
+    check_section(&mut *db, garden_id, body.section_id.flatten(), old.product_id).await?;
     if new.plant_id.is_some() && new.species_id.is_some() {
         return Err(ApiError::bad_request("give plant_id or species_id, not both"));
     }
@@ -489,6 +520,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     sqlx::query_as(
         "UPDATE photos SET taken_on = COALESCE($3, taken_on), notes = CASE WHEN $4 THEN $5 ELSE notes END,
            plant_id = $6, species_id = $7, occurrence_id = $8, check_id = $9, task_id = $10, event_id = $11,
+           section_id = CASE WHEN $12 THEN $13 ELSE section_id END,
            updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
@@ -503,6 +535,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     .bind(shows.check_id)
     .bind(shows.task_id)
     .bind(shows.event_id)
+    .bind(body.section_id.is_some())
+    .bind(body.section_id.flatten())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("photo"))

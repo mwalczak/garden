@@ -202,12 +202,12 @@ pub async fn update(
     if beds > 0 {
         return Err(ApiError::conflict(format!("{beds} beds reach outside the new size; move them first")));
     }
-    sqlx::query(r#"DELETE FROM area_zones WHERE area_id = $1 AND (col >= $2 OR "row" >= $3)"#)
-        .bind(id)
-        .bind(width)
-        .bind(height)
-        .execute(&mut *tx)
-        .await?;
+    for cut in [
+        r#"DELETE FROM area_zones WHERE area_id = $1 AND (col >= $2 OR "row" >= $3)"#,
+        r#"DELETE FROM section_cells WHERE area_id = $1 AND (col >= $2 OR "row" >= $3)"#,
+    ] {
+        sqlx::query(cut).bind(id).bind(width).bind(height).execute(&mut *tx).await?;
+    }
     sqlx::query(
         "UPDATE areas SET name = COALESCE($2, name), width = $3, height = $4, updated_at = now() WHERE id = $1",
     )
@@ -274,7 +274,8 @@ pub struct Paint {
     pub zone: Option<Zone>,
 }
 
-#[derive(Deserialize, ToSchema)]
+/// A square metre, counted from 0 at the top left corner.
+#[derive(Serialize, Deserialize, ToSchema)]
 pub struct CellPosition {
     pub row: i32,
     pub col: i32,
@@ -302,13 +303,25 @@ pub async fn paint(
     Json(body): Json<Paint>,
 ) -> ApiResult<StatusCode> {
     let mut tx = state.db.begin().await?;
-    let (width, height) = lock_size(&mut tx, garden_id, id).await?;
-    if body.rects.len() > MAX_RECTS {
+    let size = lock_size(&mut tx, garden_id, id).await?;
+    let (rows, cols) = covered(body.cells, body.rects, size)?;
+    set_zone(&mut tx, id, &rows, &cols, body.zone).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The rows and columns of all these cells, each once, on an area of this width and height.
+pub fn covered(
+    cells: Vec<CellPosition>,
+    rects: Vec<CellRect>,
+    (width, height): (i32, i32),
+) -> ApiResult<(Vec<i32>, Vec<i32>)> {
+    if rects.len() > MAX_RECTS {
         return Err(ApiError::bad_request(format!("at most {MAX_RECTS} rects at once")));
     }
-    let singles = body.cells.into_iter().map(|CellPosition { row, col }| CellRect { row, col, rows: 1, cols: 1 });
+    let singles = cells.into_iter().map(|CellPosition { row, col }| CellRect { row, col, rows: 1, cols: 1 });
     let mut painted = vec![false; (width * height) as usize];
-    for CellRect { row, col, rows, cols } in singles.chain(body.rects) {
+    for CellRect { row, col, rows, cols } in singles.chain(rects) {
         // No overflow: the sizes are checked against the area before they are added.
         let fits = (1..=height).contains(&rows)
             && (1..=width).contains(&cols)
@@ -321,11 +334,7 @@ pub async fn paint(
             painted[(r * width + col) as usize..(r * width + col + cols) as usize].fill(true);
         }
     }
-    let (rows, cols): (Vec<i32>, Vec<i32>) =
-        (0..width * height).filter(|i| painted[*i as usize]).map(|i| (i / width, i % width)).unzip();
-    set_zone(&mut tx, id, &rows, &cols, body.zone).await?;
-    tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok((0..width * height).filter(|i| painted[*i as usize]).map(|i| (i / width, i % width)).unzip())
 }
 
 /// Sets the zone of the cells `(rows[i], cols[i])`.

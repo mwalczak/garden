@@ -6,6 +6,7 @@ const plant = (id: string, species_id: string, area_id: string, x = 1) => ({ id,
 const garden: Garden = {
   id: 'g', name: 'Ogród', role: 'owner', location: null, rest_phases: [], moon_advice: { quarters: [], rest_day: '' }, yearly_dates: [], crop_rest_years: 3,
   areas: [{ id: 'front', name: 'Przód', width: 9, height: 9, zones: [] }, { id: 'back', name: 'Tył', width: 9, height: 9, zones: [] }],
+  sections: [],
   species: [{ id: 'rose', name: 'Róża', emoji: '🌹', kind: 'flower', notes: null, archived_at: null }, { id: 'oak', name: 'Dąb', emoji: '🌳', kind: 'tree', notes: null, archived_at: null }],
   plants: [plant('r1', 'rose', 'front'), plant('r2', 'rose', 'front', 3), plant('r3', 'rose', 'back'), plant('o1', 'oak', 'back')],
   archived_plants: [{ ...plant('r4', 'rose', 'back'), archived_at: '2026-05-05T10:00:00Z' }],

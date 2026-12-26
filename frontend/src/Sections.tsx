@@ -1,0 +1,134 @@
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import type { Garden, Photo, Plant, Section } from './api'
+import { useGarden } from './garden'
+import { speciesName } from './health'
+import { plantCount } from './labels'
+import { Photos } from './Photos'
+import { sectionColor, sectionName, sectionOf } from './sections'
+import { ConfirmButton, Dialog, Field, useAction } from './ui'
+
+/** Photos shown next to the plan; the gallery has the rest. */
+const PHOTOS_SHOWN = 6
+
+const byNumber = (sections: Section[]) => [...sections].sort((a, b) => a.number - b.number)
+
+/** Adds a section, or renames and renumbers one. */
+export function SectionDialog({ section, onClose, onSaved }: { section?: Section; onClose: () => void; onSaved: (id: string) => void }) {
+  const { garden, change, calls } = useGarden()
+  const { busy, run } = useAction()
+  const [id] = useState(() => section?.id ?? crypto.randomUUID())
+  const [name, setName] = useState(section?.name ?? '')
+  const [number, setNumber] = useState(() => {
+    let free = 1
+    while (garden.sections.some((s) => s.number === free)) free++
+    return section?.number ?? free
+  })
+  const taken = garden.sections.some((s) => s.number === number && s.id !== section?.id)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    void run(async () => {
+      const body = { number, name: name.trim() || null }
+      const saved = await (section ? calls.updateSection(id, body) : calls.createSection({ id, ...body }))
+      change((g) => ({ ...g, sections: byNumber([...g.sections.filter((s) => s.id !== id), saved]) }))
+      onSaved(id)
+    })
+  }
+  return (
+    <Dialog title={section ? 'Zmień strefę' : 'Nowa strefa'} onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="row">
+          <Field label="Numer"><input type="number" required min={1} max={999} value={number || ''} onChange={(e) => setNumber(e.target.valueAsNumber || 0)} /></Field>
+          <Field label="Nazwa (opcjonalnie)"><input maxLength={100} value={name} placeholder="np. Warzywnik" onChange={(e) => setName(e.target.value)} /></Field>
+        </div>
+        {taken && <p className="warning">Strefa z tym numerem już jest.</p>}
+        <button className="primary" disabled={busy || taken}>Zapisz</button>
+      </form>
+    </Dialog>
+  )
+}
+
+/** Chooses the section to mark on the plan, or the eraser (null). */
+export function SectionPalette({ section, onPick }: { section: string | null; onPick: (id: string | null) => void }) {
+  const { garden } = useGarden()
+  const [adding, setAdding] = useState(false)
+  return (
+    <>
+      <h2>Strefy</h2>
+      {garden.sections.length === 0 ? <p className="hint">Dodaj pierwszą strefę, np. „Warzywnik”, a potem zaznacz jej pola na planie.</p> : (
+        <div className="zones sections" role="group" aria-label="Strefa">
+          {garden.sections.map((s) => (
+            <button key={s.id} aria-pressed={s.id === section} onClick={() => onPick(s.id)}><i style={{ background: sectionColor(s) }} /> {sectionName(s)}</button>
+          ))}
+          <button aria-pressed={section === null} onClick={() => onPick(null)}><i className="none" /> Gumka</button>
+        </div>
+      )}
+      <button onClick={() => setAdding(true)}>Nowa strefa</button>
+      {adding && <SectionDialog onClose={() => setAdding(false)} onSaved={(id) => { setAdding(false); onPick(id) }} />}
+    </>
+  )
+}
+
+/** What grows in a section and its photos. */
+export function SectionDetails({ section, onMark, onPick }: { section: Section; onMark: () => void; onPick: (plant: Plant) => void }) {
+  const { garden, change, calls } = useGarden()
+  const { busy, run } = useAction()
+  const [renaming, setRenaming] = useState(false)
+  const [photos, setPhotos] = useState<Photo[]>([])
+  const load = useCallback(async () => setPhotos((await calls.photosOfSection(section.id)).reverse()), [calls, section.id])
+  useEffect(() => {
+    setPhotos([])
+    load().catch(() => {})
+  }, [load])
+  const plants = plantsIn(garden, section)
+  return (
+    <div className="details">
+      <h2>{sectionName(section)}</h2>
+      {plants.length === 0 ? <p className="hint">W tej strefie jeszcze nic nie rośnie.</p> : (
+        <>
+          <p className="kind">{plantCount(plants.length)}</p>
+          <div className="species" role="group" aria-label="Rośliny w strefie">
+            {bySpecies(plants).map((same) => (
+              <button key={same[0]!.id} onClick={() => onPick(same[0]!)}>{speciesName(garden, same[0]!.species_id)} {same.length > 1 && <small>{same.length}</small>}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {photos.length === 0 && <p className="hint">Nie ma jeszcze zdjęć tej strefy.</p>}
+      <Photos photos={photos.slice(0, PHOTOS_SHOWN)} busy={busy} act={(action) => run(async () => { await action(); await load() })} />
+      <div className="buttons">
+        <Link className="button" to={`zdjecia?strefa=${section.id}`}>{photos.length > PHOTOS_SHOWN ? `Wszystkie zdjęcia (${photos.length})` : 'Galeria strefy'}</Link>
+        <button onClick={() => setRenaming(true)}>Zmień nazwę lub numer</button>
+        <button onClick={onMark}>Zmień granice</button>
+        <ConfirmButton confirm="Usunąć strefę? Rośliny i zdjęcia zostaną." disabled={busy} onConfirm={() => run(async () => {
+          await calls.deleteSection(section.id)
+          change((g) => ({ ...g, sections: g.sections.filter((s) => s.id !== section.id) }))
+        })}>Usuń strefę</ConfirmButton>
+      </div>
+      {renaming && <SectionDialog section={section} onClose={() => setRenaming(false)} onSaved={() => setRenaming(false)} />}
+    </div>
+  )
+}
+
+const plantsIn = (garden: Garden, section: Section) => garden.plants.filter((p) => sectionOf(garden, p)?.id === section.id)
+
+/** The plants of each species together, the most numerous first. */
+function bySpecies(plants: Plant[]): Plant[][] {
+  const groups = new Map<string, Plant[]>()
+  for (const p of plants) groups.set(p.species_id, [...(groups.get(p.species_id) ?? []), p])
+  return [...groups.values()].sort((a, b) => b.length - a.length)
+}
+
+/** Where a photo was taken; nothing to choose in a garden without sections. */
+export function SectionField({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
+  const { garden } = useGarden()
+  if (garden.sections.length === 0) return null
+  return (
+    <Field label="Strefa">
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">Cały ogród</option>
+        {garden.sections.map((s) => <option key={s.id} value={s.id}>{sectionName(s)}</option>)}
+      </select>
+    </Field>
+  )
+}

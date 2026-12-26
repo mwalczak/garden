@@ -8,6 +8,7 @@ use uuid::Uuid;
 use super::{
     areas::{self, Area, NewArea},
     plants::Plant,
+    sections::{self, Section},
     species::{self, Species},
     yearly_dates::{self, YearlyDate},
 };
@@ -132,6 +133,8 @@ pub struct Garden {
     #[schema(example = 3)]
     pub crop_rest_years: i32,
     pub areas: Vec<Area>,
+    /// By number. Empty through the public link.
+    pub sections: Vec<Section>,
     /// By name, also those in the archive.
     pub species: Vec<Species>,
     /// Those on the plan.
@@ -246,6 +249,7 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
         _ => None,
     };
     let areas = areas::load_all(&mut *db, id).await?;
+    let sections = sections::load(&mut *db, id, None).await?;
     let species = species::load_all(&mut *db, id).await?;
     let yearly_dates = yearly_dates::load_all(&mut *db, id).await?;
     let plants: Vec<Plant> =
@@ -262,6 +266,7 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
         yearly_dates,
         crop_rest_years: row.crop_rest_years,
         areas,
+        sections,
         species,
         plants,
         archived_plants,

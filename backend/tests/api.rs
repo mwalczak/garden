@@ -1407,8 +1407,9 @@ async fn older_gardens_get_the_dates_the_apps_had_built_in(db: PgPool) {
     let id = uuid::Uuid::now_v7();
     let insert = "INSERT INTO gardens (id, owner_id, name) VALUES ($1, $2, 'Ogród')";
     sqlx::query(insert).bind(id).bind(owner).execute(&db).await.unwrap();
-    let new = garden_api::MIGRATOR.iter().find(|m| m.version == 18).unwrap();
-    sqlx::raw_sql(new.sql.clone()).execute(&db).await.unwrap();
+    for migration in garden_api::MIGRATOR.iter().skip_while(before) {
+        sqlx::raw_sql(migration.sql.clone()).execute(&db).await.unwrap();
+    }
 
     let app = TestApp::new(db);
     let token = app.user("ola@example.com").await;
@@ -1484,6 +1485,96 @@ async fn what_grew_in_a_bed(db: PgPool) {
     assert_eq!((&unmarked["place"], &unmarked["name"]), (&Value::Null, &json!("Skrzynia")));
     assert_eq!(status(Method::DELETE, &one, Value::Null).await, StatusCode::NO_CONTENT);
     assert_eq!(app.get(&beds, &ola).await, json!([]));
+}
+
+#[sqlx::test]
+async fn numbered_sections_and_their_photos(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let sections = format!("{garden}/sections");
+    let status = async |method: Method, path: &str, body: Value| app.call(method, path, &ola, body).await.0;
+    let id = "0197f3a4-0000-7000-8000-000000000003";
+    let sent = json!({ "id": id, "name": " Warzywnik " });
+    let first = app.post(&sections, &ola, sent.clone()).await;
+    assert_eq!(first, json!({ "id": id, "number": 1, "name": "Warzywnik", "places": [] }));
+    assert_eq!(app.call(Method::POST, &sections, &ola, sent).await, (StatusCode::OK, first.clone()));
+    let third = app.post(&sections, &ola, json!({ "number": 3, "name": " " })).await;
+    let second = app.post(&sections, &ola, json!({})).await;
+    assert_eq!((&second["number"], &third["name"]), (&json!(2), &Value::Null));
+    for (number, expected) in [(3, StatusCode::CONFLICT), (0, StatusCode::BAD_REQUEST), (1000, StatusCode::BAD_REQUEST)]
+    {
+        assert_eq!(status(Method::POST, &sections, json!({ "number": number })).await, expected);
+    }
+    let one = format!("{sections}/{id}");
+    assert_eq!(status(Method::PATCH, &one, json!({ "number": 2 })).await, StatusCode::CONFLICT);
+    let (_, renamed) = app.call(Method::PATCH, &one, &ola, json!({ "number": 4, "name": null })).await;
+    assert_eq!((&renamed["number"], &renamed["name"]), (&json!(4), &Value::Null));
+    let (_, renamed) = app.call(Method::PATCH, &one, &ola, json!({ "number": 1 })).await;
+    assert_eq!((&renamed["number"], &renamed["name"]), (&json!(1), &Value::Null));
+
+    // Any shape; a square metre is in one section at most, and what covers it stays.
+    let marks = format!("{garden}/areas/{area}/sections");
+    let zones = async || app.get(&garden, &ola).await["areas"][0]["zones"].clone();
+    let covered = zones().await;
+    let mark = json!({ "section_id": id, "rects": [{ "row": 0, "col": 0, "rows": 1, "cols": 2 }], "cells": [{ "row": 1, "col": 1 }, { "row": 0, "col": 0 }] });
+    assert_eq!(status(Method::PUT, &marks, mark).await, StatusCode::NO_CONTENT);
+    let take = json!({ "section_id": second["id"], "cells": [{ "row": 0, "col": 1 }] });
+    assert_eq!(status(Method::PUT, &marks, take).await, StatusCode::NO_CONTENT);
+    let places = |cells: Value| json!([{ "area_id": area, "cells": cells }]);
+    let listed = app.get(&sections, &ola).await;
+    assert_eq!(listed[0]["places"], places(json!([{ "row": 0, "col": 0 }, { "row": 1, "col": 1 }])));
+    assert_eq!(listed[1]["places"], places(json!([{ "row": 0, "col": 1 }])));
+    assert_eq!(app.get(&garden, &ola).await["sections"], listed);
+    assert_eq!(zones().await, covered);
+    assert_eq!(status(Method::PUT, &marks, json!({ "cells": [{ "row": 0, "col": 1 }] })).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&sections, &ola).await[1]["places"], json!([]));
+    let out = json!({ "section_id": id, "cells": [{ "row": 0, "col": 999 }] });
+    assert_eq!(status(Method::PUT, &marks, out).await, StatusCode::BAD_REQUEST);
+    let unknown = json!({ "section_id": area, "cells": [{ "row": 0, "col": 0 }] });
+    assert_eq!(status(Method::PUT, &marks, unknown).await, StatusCode::NOT_FOUND);
+    let link = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1;
+    let public = app.get(&format!("/v1/public/{}", link["public_token"].as_str().unwrap()), "").await;
+    assert_eq!(public["sections"], json!([]));
+
+    // Another garden's section is out of reach.
+    let jan = app.user("jan@example.com").await;
+    let (jans, ..) = app.garden(&jan).await;
+    let jans = app.post(&format!("{jans}/sections"), &jan, json!({})).await["id"].clone();
+    assert_eq!(status(Method::PUT, &marks, json!({ "section_id": jans, "cells": [] })).await, StatusCode::NOT_FOUND);
+
+    // A photo is in a section on its own, or next to its plant; many are put there at once.
+    let photos = format!("{garden}/photos");
+    let send = async |fields: &[(&str, &str)]| app.send_photo(&garden, &ola, fields, Some(&turned_jpeg(40, 30))).await;
+    let (created, general) = send(&[("taken_on", "2025-06-01"), ("section_id", id)]).await;
+    assert_eq!(
+        (created, &general["section_id"], &general["species_id"]),
+        (StatusCode::CREATED, &json!(id), &Value::Null)
+    );
+    let (_, plain) = send(&[("taken_on", "2025-06-02"), ("species_id", &species)]).await;
+    assert_eq!(plain["section_id"], Value::Null);
+    let filtered = async || app.get(&format!("{photos}?section_id={id}"), &ola).await.as_array().unwrap().len();
+    assert_eq!(filtered().await, 1);
+    let batch = |section: Value| json!({ "update": [{ "id": general["id"], "section_id": section }, { "id": plain["id"], "section_id": section }] });
+    let (_, changed) = app.call(Method::POST, &format!("{photos}/batch"), &ola, batch(json!(id))).await;
+    assert_eq!(
+        (&changed["updated"][1]["section_id"], &changed["updated"][1]["species_id"]),
+        (&json!(id), &json!(species))
+    );
+    assert_eq!(filtered().await, 2);
+    assert_eq!(status(Method::POST, &format!("{photos}/batch"), batch(jans)).await, StatusCode::NOT_FOUND);
+    let photo = format!("{photos}/{}", plain["id"].as_str().unwrap());
+    let (_, noted) = app.call(Method::PATCH, &photo, &ola, json!({ "notes": "x" })).await;
+    assert_eq!(noted["section_id"], json!(id));
+
+    // Smaller, the area loses what is outside; without its section, a photo stays.
+    assert_eq!(
+        status(Method::PATCH, &format!("{garden}/areas/{area}"), json!({ "height": 1 })).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(app.get(&sections, &ola).await[0]["places"], places(json!([{ "row": 0, "col": 0 }])));
+    assert_eq!(status(Method::DELETE, &one, Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&photos, &ola).await[0]["section_id"], Value::Null);
 }
 
 #[sqlx::test]

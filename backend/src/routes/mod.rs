@@ -16,6 +16,7 @@ mod problems;
 mod products;
 mod reports;
 mod season_notes;
+mod sections;
 mod sharing;
 mod sightings;
 mod species;
@@ -63,7 +64,7 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. **Occurrences** \
+what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Sections** are its numbered parts, of any shape, such as a vegetable garden. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. **Occurrences** \
 of pests and diseases (**problems**) on plants have their **treatments**, with the user's own **products**, and **checks**. **Sightings** are animals seen in the garden.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
@@ -75,6 +76,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "auth", description = "Signing in and out, and the key for AI agents"),
         (name = "gardens", description = "The caller's gardens"),
         (name = "areas", description = "Rectangles of ground and what covers them"),
+        (name = "sections", description = "Numbered parts of the garden, of any shape, for its plants and photos"),
         (name = "species", description = "The garden's list of plants to choose from"),
         (name = "plants", description = "Plants placed on the plan"),
         (name = "beds", description = "Places where crops change from year to year, and what grew there"),
@@ -114,6 +116,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(areas::create))
         .routes(routes!(areas::update, areas::delete))
         .routes(routes!(areas::paint))
+        .routes(routes!(sections::mark))
+        .routes(routes!(sections::list, sections::create))
+        .routes(routes!(sections::update, sections::delete))
         .routes(routes!(species::list, species::create))
         .routes(routes!(species::batch))
         .routes(routes!(species::update, species::delete))

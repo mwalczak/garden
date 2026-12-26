@@ -18,6 +18,9 @@ export interface CellPosition { row: number; col: number }
 export interface Cell extends CellPosition { zone: Zone }
 export interface NewArea { name: string; width: number; height: number }
 export interface Area extends NewArea { id: string; zones: Cell[] }
+export interface NewSection { number: number; name: string | null }
+/** A numbered part of the garden: any square metres of its areas, whatever covers them. */
+export interface Section extends NewSection { id: string; places: { area_id: string; cells: CellPosition[] }[] }
 export interface NewSpecies { name: string; emoji: string; kind: PlantKind; notes: string | null }
 /** `archived_at`: when it was put in the archive, if it was. */
 export interface Species extends NewSpecies { id: string; archived_at: string | null }
@@ -55,6 +58,8 @@ export interface Garden {
   /** In how many years before a crop the same species in the bed is pointed out; 0 for never. */
   crop_rest_years: number
   areas: Area[]
+  /** By number. */
+  sections: Section[]
   /** Also those in the archive. */
   species: Species[]
   /** Those on the plan. */
@@ -242,13 +247,15 @@ export interface Photo {
   task_id: string | null
   /** The event it is in, instead of a task. */
   event_id: string | null
+  /** Where it was taken; null for the whole garden. */
+  section_id: string | null
   taken_on: string
   notes: string | null
   width: number
   height: number
 }
 /** What is in a photo; nothing for one of the garden in general. */
-export type PhotoLinks = Partial<Pick<Photo, 'species_id' | 'plant_id' | 'occurrence_id' | 'check_id' | 'product_id' | 'task_id' | 'event_id'>>
+export type PhotoLinks = Partial<Pick<Photo, 'species_id' | 'plant_id' | 'occurrence_id' | 'check_id' | 'product_id' | 'task_id' | 'event_id' | 'section_id'>>
 export interface Health {
   products: Product[]
   problems: Problem[]
@@ -270,6 +277,9 @@ export interface HealthEvent {
   treatment: string | null
   result: CheckResult | null
 }
+
+/** The most items the API takes in one batch. */
+const MAX_BATCH = 1000
 
 export const API_URL: string = import.meta.env.VITE_API_URL
 
@@ -423,6 +433,12 @@ export const api = {
       deleteArea: (id: string) => call<void>('DELETE', `${base}/areas/${id}`),
       paint: (id: string, zone: Zone | null, cells: CellPosition[]) =>
         call<void>('PUT', `${base}/areas/${id}/zones`, { zone, cells }),
+      createSection: (body: NewSection & { id: string }) => call<Section>('POST', `${base}/sections`, body),
+      updateSection: (id: string, body: NewSection) => call<Section>('PATCH', `${base}/sections/${id}`, body),
+      deleteSection: (id: string) => call<void>('DELETE', `${base}/sections/${id}`),
+      /** Puts square metres of an area in a section, or takes them out (null). */
+      markSection: (area: string, section_id: string | null, cells: CellPosition[]) =>
+        call<void>('PUT', `${base}/areas/${area}/sections`, { section_id, cells }),
       createSpecies: (body: NewSpecies) => call<Species>('POST', `${base}/species`, body),
       updateSpecies: (id: string, body: Partial<NewSpecies>) => call<Species>('PATCH', `${base}/species/${id}`, body),
       deleteSpecies: (id: string) => call<void>('DELETE', `${base}/species/${id}`),
@@ -526,8 +542,13 @@ export const api = {
       weatherYears: (from: string, to: string, years: number) =>
         call<{ source: string; periods: WeatherPeriod[] }>('GET', `${base}/weather/years?from=${from}&to=${to}&years=${years}`),
       photosOfTask: (id: string) => call<Photo[]>('GET', `${base}/photos?task_id=${id}`),
+      photosOfSection: (id: string) => call<Photo[]>('GET', `${base}/photos?section_id=${id}`),
       photosOfEvent: (id: string) => call<Photo[]>('GET', `${base}/photos?event_id=${id}`),
-      updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id' | 'event_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
+      updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id' | 'event_id' | 'section_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
+      putPhotosInSection: async (ids: string[], section_id: string | null) => {
+        for (let i = 0; i < ids.length; i += MAX_BATCH)
+          await call<unknown>('POST', `${base}/photos/batch`, { update: ids.slice(i, i + MAX_BATCH).map((id) => ({ id, section_id })) })
+      },
       deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),
     }
   },
