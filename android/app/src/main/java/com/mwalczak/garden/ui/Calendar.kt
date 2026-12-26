@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,8 +72,11 @@ import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.icon
+import com.mwalczak.garden.data.inOrder
+import com.mwalczak.garden.data.isWork
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.open
+import com.mwalczak.garden.data.overdue
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
@@ -96,11 +98,10 @@ private const val SHOWN_PER_DAY = 2
 
 /** Work month by month: the month's list, or one day's after touching it. `onDay` tells which day new work is for. */
 @Composable
-fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay: (LocalDate?) -> Unit, onEdit: (Task) -> Unit) {
+fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (LocalDate?) -> Unit, onEdit: (Task) -> Unit) {
     val scope = rememberCoroutineScope()
-    val pager = rememberPagerState(pageOf(YearMonth.from(chosen ?: today))) { pageOf(YearMonth.of(today.year + 11, 1)) }
+    val pager = rememberPagerState(pageOf(YearMonth.from(day ?: today))) { pageOf(YearMonth.of(today.year + 11, 1)) }
     val month = monthAt(pager.currentPage)
-    val day = chosen?.takeIf { YearMonth.from(it) == month }
     var picking by remember { mutableStateOf(false) }
     fun turn(to: YearMonth) {
         scope.launch { pager.animateScrollToPage(pageOf(to).coerceIn(0, pager.pageCount - 1)) }
@@ -109,13 +110,14 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
         onDay(next)
         turn(YearMonth.from(next))
     }
-    // A day left behind in another month is no longer chosen.
-    LaunchedEffect(pager.settledPage) { if (chosen != null && YearMonth.from(chosen) != monthAt(pager.settledPage)) onDay(null) }
+    // A day left behind in another month is no longer chosen. Until the month has turned, it still is.
+    LaunchedEffect(pager.settledPage) { if (day != null && YearMonth.from(day) != monthAt(pager.settledPage)) onDay(null) }
 
     val listed = remember(snapshot, month, day, today) { if (day == null) ofMonth(snapshot, month, today) else ofDay(snapshot, day, today) }
     val ofTasks = photosOfTasks(snapshot)
     fun photos(entry: Entry) = (entry as? Entry.Work)?.let { ofTasks[it.task.id]?.size } ?: 0
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val swipe = if (day == null) Modifier else Modifier.onDaySwipe { show(day.plusDays(it)) }
+    LazyColumn(Modifier.fillMaxSize().then(swipe), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("month") {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton({ picking = true }) {
@@ -123,12 +125,12 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
                     Icon(Icons.Rounded.ArrowDropDown, "Wybierz dzień", tint = Ink)
                 }
                 Spacer(Modifier.weight(1f))
-                if (month != YearMonth.from(today)) TextButton({ onDay(null); turn(YearMonth.from(today)) }) { Text("Dzisiaj") }
+                if (day == null && month != YearMonth.from(today)) TextButton({ onDay(null); turn(YearMonth.from(today)) }) { Text("Dzisiaj") }
                 IconButton({ turn(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni miesiąc") }
                 IconButton({ turn(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny miesiąc") }
             }
         }
-        item("works") { MonthWorks(snapshot, month.monthValue) }
+        item("works") { MonthWorks(snapshot, month) }
         item("days") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clearAndSetSemantics {}) {
                 for (name in WEEKDAYS) {
@@ -143,9 +145,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
         }
         if (day != null) {
             item("chosen") {
-                Section(day.long().replaceFirstChar { it.uppercase() }, Modifier.padding(horizontal = 16.dp)) {
-                    TextButton({ onDay(null) }) { Text("Cały miesiąc") }
-                }
+                DayHeader(day, today, ::show, Modifier.padding(horizontal = 4.dp)) { TextButton({ onDay(null) }) { Text("Cały miesiąc") } }
                 DaySky(snapshot.garden, day, Modifier.padding(horizontal = 16.dp))
             }
         }
@@ -177,29 +177,29 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
     }
 }
 
-private class Listed(val todo: List<Entry>, val past: List<Entry>)
+/** `todo` also has work that is done; `past` is what else happened. */
+class Listed(val todo: List<Entry>, val past: List<Entry>)
 
-/** A task that is done moves from one list to the other, so its key stays. */
-private val Entry.key get() = when (this) {
+val Entry.key get() = when (this) {
     is Entry.Work -> task.id
     is Entry.Repeat -> "repeat ${task.id}"
     is Entry.Planting -> "planted $day ${species.id}"
     is Entry.Event -> "event $id"
 }
 
-private fun late(snapshot: Snapshot, before: LocalDate) =
-    snapshot.tasks.filter { it.doneOn == null && it.dueOn < before }.sortedBy { it.dueOn }.map { Entry.Work(it.dueOn, it) }
+private fun late(snapshot: Snapshot, before: LocalDate, today: LocalDate) =
+    snapshot.tasks.overdue(before, today).inOrder().map { Entry.Work(it.dueOn, it) }
 
 /** Work left from earlier belongs to today. */
-private fun ofDay(snapshot: Snapshot, day: LocalDate, today: LocalDate): Listed {
-    val (todo, past) = snapshot.entries(day, day, today).partition { it.open }
-    return Listed(if (day == today) late(snapshot, today) + todo else todo, past)
+fun ofDay(snapshot: Snapshot, day: LocalDate, today: LocalDate): Listed {
+    val (todo, past) = snapshot.entries(day, day, today).partition { it.isWork }
+    return Listed(if (day == today) late(snapshot, today, today) + todo else todo, past)
 }
 
 /** Work repeated many times in a month is listed once. */
 private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Listed {
-    val (todo, past) = snapshot.entries(month.atDay(1), month.atEndOfMonth(), today).partition { it.open }
-    val left = if (month == YearMonth.from(today)) late(snapshot, month.atDay(1)) else emptyList()
+    val (todo, past) = snapshot.entries(month.atDay(1), month.atEndOfMonth(), today).partition { it.isWork }
+    val left = if (month == YearMonth.from(today)) late(snapshot, month.atDay(1), today) else emptyList()
     val once = (left + todo).distinctBy { if (it is Entry.Repeat) it.task.id else (it as Entry.Work).task.id }
     return Listed(once, past.sortedByDescending { it.day })
 }
@@ -303,14 +303,10 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
 }
 
 @Composable
-private fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modifier: Modifier, onEdit: (Task) -> Unit) {
+fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modifier: Modifier, onEdit: (Task) -> Unit) {
     val ui = LocalUi.current
     when (entry) {
-        is Entry.Work -> if (entry.open) {
-            TaskRow(snapshot, entry.task, modifier, noteLines = if (whole) Int.MAX_VALUE else 2, photos = photos) { onEdit(entry.task) }
-        } else {
-            Fact({ Icon(Icons.Rounded.Check, null, tint = Muted) }, snapshot.name(entry.task), "zrobione ${entry.day.relative()}", modifier, entry.task.heading().second, whole, photos) { onEdit(entry.task) }
-        }
+        is Entry.Work -> TaskRow(snapshot, entry.task, modifier, noteLines = if (whole) Int.MAX_VALUE else 2, photos = photos) { onEdit(entry.task) }
         is Entry.Repeat -> Fact(
             { Icon(Icons.Rounded.Repeat, null, tint = Muted) }, snapshot.name(entry.task),
             "${entry.day.relative()} · powtórzy się ${repeatLabel(entry.task.repeatDays!!)}", modifier, entry.task.heading().second, whole,
@@ -332,7 +328,7 @@ fun Snapshot.name(task: Task, showPlace: Boolean = true): String =
 /** Something in the calendar that can't be ticked off. */
 @Composable
 private fun Fact(
-    icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, photos: Int = 0, onClick: (() -> Unit)? = null,
+    icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, onClick: (() -> Unit)? = null,
 ) = Row(
     modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -340,10 +336,7 @@ private fun Fact(
     Box(Modifier.size(48.dp), Alignment.Center) { icon() }
     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(details, Modifier.weight(1f, fill = false), color = Muted, style = MaterialTheme.typography.bodyMedium)
-            PhotoCount(photos)
-        }
+        Text(details, color = Muted, style = MaterialTheme.typography.bodyMedium)
         if (notes != null) Text(notes, color = Muted, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }
 }

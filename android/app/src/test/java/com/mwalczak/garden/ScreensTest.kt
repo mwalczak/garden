@@ -26,6 +26,9 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -42,6 +45,7 @@ import androidx.work.Configuration
 import coil3.imageDecoderEnabled
 import coil3.request.crossfade
 import com.mwalczak.garden.data.Candidate
+import com.mwalczak.garden.data.DoneWork
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.Subject
@@ -65,6 +69,10 @@ import com.mwalczak.garden.ui.SaveScreen
 import com.mwalczak.garden.ui.Screen
 import com.mwalczak.garden.ui.Ui
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -124,10 +132,16 @@ object FakeServer : Dispatcher() {
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
+            path.endsWith("/months/${SAMPLE.months.single().month}/done") -> {
+                val tick = json.parseToJsonElement(request.body!!.utf8()).jsonObject
+                val done = DoneWork(tick["year"]!!.jsonPrimitive.int, tick["work"]!!.jsonPrimitive.content)
+                answer(json.encodeToString(SAMPLE.months.single().copy(done = listOf(done).filter { tick["done"]!!.jsonPrimitive.boolean })))
+            }
             "/months/" in path -> answer(request.body!!.utf8().replaceFirst("{", """{"month":${path.substringAfterLast("/")},"""))
             path.endsWith("/months") -> answer(json.encodeToString(SAMPLE.months))
             path.endsWith("/sightings") -> answer(json.encodeToString(SAMPLE.sightings))
             path.endsWith("/forecasts/accept") -> answer(json.encodeToString(SAMPLE.tasks.first()), 201)
+            path.endsWith("/reopen") -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }))
             path.endsWith("/complete") -> {
                 val task = SAMPLE.tasks.first { it.id in path }.copy(doneOn = LocalDate.now())
                 answer("""{"task":${json.encodeToString(task)},"next":null}""")
@@ -290,6 +304,10 @@ class ScreensTest {
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("zrobione dzisiaj")
         assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
+        picture("calendar-done")
+        tapIcon("Cofnij wykonanie: Przycinanie")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Oznacz jako zrobione: Przycinanie").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("POST /v1/gardens/g1/tasks/t2/reopen" in FakeServer.requests)
         list.performScrollToNode(hasContentDescription("Następny miesiąc"))
         tapIcon("Następny miesiąc")
         await(YearMonth.now().plusMonths(1).title())
@@ -307,9 +325,9 @@ class ScreensTest {
         app.uploads.add(PendingPhoto("p1", "g1", "", null, done.doneOn!!, null, problem = "nie", taskId = "t4"), File(app.cacheDir, "p1.jpg").apply { writeBytes(FakeServer.pictures[1]) })
         tap("Kalendarz")
         await("Więcej")
-        repeat(ChronoUnit.MONTHS.between(YearMonth.from(done.doneOn), YearMonth.now()).toInt()) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
-        await(YearMonth.from(done.doneOn).title())
-        tapIcon(done.doneOn.long())
+        repeat(ChronoUnit.MONTHS.between(YearMonth.from(done.dueOn), YearMonth.now()).toInt()) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
+        await(YearMonth.from(done.dueOn).title())
+        tapIcon(done.dueOn.long())
         await("Cały miesiąc")
         val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
         list.performScrollToNode(hasContentDescription("2 zdjęcia"))
@@ -328,13 +346,56 @@ class ScreensTest {
     }
 
     @Test
+    fun `day after day`() {
+        await("Podlewanie")
+        val today = LocalDate.now()
+        fun heading(day: LocalDate) = day.long().replaceFirstChar { it.uppercase() }
+        tapIcon("Następny dzień")
+        await(heading(today.plusDays(1)))
+        await("Podlewanie")
+        tapIcon("Następny dzień")
+        await(heading(today.plusDays(2)))
+        await("Brak prac na ten dzień.")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Dzisiaj")))
+        repeat(4) { list.performTouchInput { swipeLeft() }; screen.waitForIdle() }
+        await(heading(today.plusDays(6)))
+        await("Pielenie")
+        picture("other-day")
+        list.performTouchInput { swipeRight() }
+        await(heading(today.plusDays(5)))
+        tap("Dzisiaj")
+        await(heading(today))
+        await("O tej porze")
+        tap("Kalendarz")
+        tapIcon(today.long())
+        await("Cały miesiąc")
+        // Into the next month, still with a day chosen.
+        val next = YearMonth.from(today).plusMonths(1).atDay(1)
+        repeat(ChronoUnit.DAYS.between(today, next).toInt()) { tapIcon("Następny dzień"); screen.waitForIdle() }
+        await(heading(next))
+        await(YearMonth.from(next).title())
+        await("Cały miesiąc")
+        picture("calendar-next-month")
+        tapIcon("Poprzedni dzień")
+        await(heading(next.minusDays(1)))
+        await(YearMonth.from(today).title())
+    }
+
+    @Test
     fun `short works of a month`() {
         await("Podlewanie")
         tap("Kalendarz")
         await("Więcej")
         picture("month-works")
         tap("Więcej")
-        await("· Naostrz sekator")
+        await("Naostrz sekator")
+        tap("Naostrz sekator")
+        await("1/3")
+        picture("month-works-done")
+        assertEquals("""{"year":${YearMonth.now().year},"work":"Naostrz sekator","done":true}""", FakeServer.changes.single())
+        tap("Naostrz sekator")
+        await("0/3")
+        FakeServer.changes.clear()
         val next = YearMonth.now().plusMonths(1)
         tapIcon("Następny miesiąc")
         await(next.title())
@@ -343,7 +404,8 @@ class ScreensTest {
         screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni\n\nPrzegląd narzędzi")
         picture("month-works-edit", "Każda praca w osobnym wierszu")
         tap("Zapisz")
-        await("Bielenie pni · Przegląd narzędzi")
+        await("0/2")
+        screen.onNodeWithText("Bielenie pni").assertIsDisplayed()
         assertTrue("PUT /v1/gardens/g1/months/${next.monthValue}" in FakeServer.requests)
         assertEquals("""{"works":["Bielenie pni","Przegląd narzędzi"]}""", FakeServer.changes.single())
     }

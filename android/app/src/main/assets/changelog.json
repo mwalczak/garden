@@ -151,5 +151,15 @@
       "Zdjęcia przypiszesz do rośliny, do pracy z kalendarza albo zostawisz jako ogólne zdjęcia ogrodu",
       "„Zdjęcia ogrodu” w menu pokazują wszystkie zdjęcia według lat i miesięcy"
     ]
+  },
+  {
+    "id": 17,
+    "date": "2026-12-26",
+    "title": "Odhaczanie prac i dzień po dniu",
+    "items": [
+      "Zrobiona praca zostaje na swoim miejscu, przekreślona; ponowne dotknięcie kółka cofa jej wykonanie",
+      "Prace na miesiąc też można odhaczać, a licznik pokazuje, ile z nich jest zrobionych; co roku zaczynają się od nowa",
+      "Dzień na liście zmienisz strzałkami przy dacie albo przesunięciem palca, a „Dzisiaj” wraca do bieżącego dnia"
+    ]
   }
 ]

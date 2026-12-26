@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import java.io.File
 import java.time.LocalDate
+import java.time.YearMonth
 
 data class GardenState(
     val id: String? = null,
@@ -109,10 +110,11 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }, photos = s.photos.mapNotNull { if (it.taskId != id) it else it.copy(taskId = null).takeIf { p -> p.speciesId.isNotEmpty() } }) }
     }
 
-    suspend fun setMonth(month: Int, works: List<String>) {
-        val saved = api.setMonth(gardenId(), month, works)
-        edit { s -> s.copy(months = s.months.filter { it.month != month } + saved) }
-    }
+    suspend fun setMonth(month: Int, works: List<String>) = keep(api.setMonth(gardenId(), month, works))
+
+    suspend fun tickWork(month: YearMonth, work: String, done: Boolean) = keep(api.tickWork(gardenId(), month, work, done))
+
+    private suspend fun keep(saved: MonthWorks) = edit { s -> s.copy(months = s.months.filter { it.month != saved.month } + saved) }
 
     suspend fun createSpecies(name: String, emoji: String, kind: PlantKind): Species {
         // Its name is taken, though it isn't on the list.

@@ -108,17 +108,23 @@ fun ageAt(plantedOn: LocalDate?, day: LocalDate): String? {
 
 data class Agenda(val overdue: List<Task>, val today: List<Task>, val soon: List<Task>, val later: List<Task>)
 
-/** Open tasks by when they are due; `soon` is the next two weeks. */
+/** Tasks by when they are due; `soon` is the next two weeks. What is done stays in its place, but for the `later` ones. */
 fun agenda(tasks: List<Task>, today: LocalDate): Agenda {
-    val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
+    val all = tasks.inOrder()
     val twoWeeks = today.plusDays(14)
     return Agenda(
-        overdue = open.filter { it.dueOn < today },
-        today = open.filter { it.dueOn == today },
-        soon = open.filter { it.dueOn > today && it.dueOn <= twoWeeks },
-        later = open.filter { it.dueOn > twoWeeks },
+        overdue = all.overdue(today, today),
+        today = all.filter { it.dueOn == today },
+        soon = all.filter { it.dueOn > today && it.dueOn <= twoWeeks },
+        later = all.filter { it.doneOn == null && it.dueOn > twoWeeks },
     )
 }
+
+/** Ticking a task off doesn't move it. */
+fun List<Task>.inOrder(): List<Task> = sortedWith(compareBy({ it.dueOn }, { it.id }))
+
+/** What was due before a day and is still open, or was until today. */
+fun List<Task>.overdue(before: LocalDate, today: LocalDate): List<Task> = filter { it.dueOn < before && (it.doneOn == null || it.doneOn == today) }
 
 /** The plant or species a task is about; null for an area and the whole garden. */
 fun Snapshot.subject(task: Task): Subject? = subjectOf(task)?.let { Subject(it.id, task.plantId) }

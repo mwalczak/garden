@@ -20,7 +20,7 @@ fun YearMonth.grid(): List<LocalDate> {
 sealed interface Entry {
     val day: LocalDate
 
-    /** A task on the day it was done, or is due. */
+    /** A task on the day it is or was due, also once it is done. */
     data class Work(override val day: LocalDate, val task: Task) : Entry
     /** A later repeat of an open task, if each is done on its day. */
     data class Repeat(override val day: LocalDate, val task: Task) : Entry
@@ -32,18 +32,19 @@ sealed interface Entry {
     ) : Entry
 }
 
+/** Something to do, or a task that was. */
+val Entry.isWork get() = this is Entry.Work || this is Entry.Repeat
 val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn == null
 
-/** What happens in a range of dates, day by day: on each day first what is to be done. */
+/** What happens in a range of dates, day by day: on each day first the work, done or not. */
 fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
-    val work = tasks.map { Entry.Work(it.doneOn ?: it.dueOn, it) }.filter { it.day in from..to }
+    val work = tasks.filter { it.dueOn in from..to }.inOrder().map { Entry.Work(it.dueOn, it) }
     val repeats = tasks.filter { it.doneOn == null }.flatMap { task -> task.repeats(maxOf(from, today), to).map { Entry.Repeat(it, task) } }
     val plantings = plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
         .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
         .sortedWith { a, b -> byName.compare(a.species, b.species) }
-    val (open, done) = work.partition { it.open }
-    return (open + repeats + events().filter { it.day in from..to } + plantings + done).sortedBy { it.day }
+    return (work + repeats + events().filter { it.day in from..to } + plantings).sortedBy { it.day }
 }
 
 /** The history of plants' health, for the calendar. It is never something to do. */

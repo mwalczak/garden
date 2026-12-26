@@ -107,11 +107,11 @@ class GardenTest {
     }
 
     @Test
-    fun `agenda leaves out done work`() {
+    fun `agenda keeps the work done today in its place`() {
         fun task(due: String, done: String? = null) = Task(due, TaskKind.Watering, dueOn = day(due), doneOn = done?.let(::day))
-        val plan = agenda(listOf(task("2025-07-01"), task("2025-05-01"), task("2025-06-12"), task("2025-06-20"), task("2025-06-11", "2025-06-11")), day("2025-06-12"))
-        assertEquals(listOf("2025-05-01", "2025-06-12", "2025-06-20", "2025-07-01"), (plan.overdue + plan.today + plan.soon + plan.later).map { it.id })
-        assertEquals(1, plan.soon.size)
+        val plan = agenda(listOf(task("2025-07-01"), task("2025-05-01"), task("2025-06-12"), task("2025-06-20"), task("2025-06-11", "2025-06-11"), task("2025-06-10", "2025-06-12"), task("2025-06-13", "2025-06-12"), task("2025-07-02", "2025-06-12")), day("2025-06-12"))
+        assertEquals(listOf("2025-05-01", "2025-06-10", "2025-06-12", "2025-06-13", "2025-06-20", "2025-07-01"), (plan.overdue + plan.today + plan.soon + plan.later).map { it.id })
+        assertEquals(2, plan.soon.size)
         assertTrue(Task("t", TaskKind.Pruning, speciesId = "s1", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
         assertFalse(Task("t", TaskKind.Pruning, plantId = "p2", dueOn = day("2025-07-01")).concerns(Subject("s1", "p1")))
     }
@@ -129,15 +129,15 @@ class GardenTest {
             garden,
             listOf(
                 Task("late", TaskKind.Watering, dueOn = day("2027-04-29"), repeatDays = 3),
-                Task("done", TaskKind.Pruning, dueOn = day("2027-04-01"), doneOn = day("2027-05-05")),
+                Task("done", TaskKind.Pruning, dueOn = day("2027-05-05"), doneOn = day("2027-05-06")),
                 Task("once", TaskKind.Weeding, dueOn = day("2027-05-05")),
             ),
             emptyList(),
         )
         val entries = snapshot.entries(day("2027-05-01"), day("2027-05-12"), today = day("2027-05-04"))
-        // On each day what is to be done comes first. The repeat on 2 May is left out: that day has passed.
+        // On each day the work comes first, and what is done stays on its day. The repeat on 2 May is left out: that day has passed.
         assertEquals(
-            listOf("4 planted 2", "5 once", "5 repeat late", "5 done", "8 repeat late", "11 repeat late"),
+            listOf("4 planted 2", "5 done", "5 once", "5 repeat late", "8 repeat late", "11 repeat late"),
             entries.map {
                 "${it.day.dayOfMonth} " + when (it) {
                     is Entry.Work -> it.task.id

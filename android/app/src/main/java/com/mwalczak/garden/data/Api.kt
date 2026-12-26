@@ -20,6 +20,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** The API refused something. `message` is for the user, `detail` is what the server said. */
 class ApiException(val status: Int, message: String, val detail: String = "") : Exception(message)
@@ -145,6 +146,9 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     /** Replaces all works of the month. */
     suspend fun setMonth(garden: String, month: Int, works: List<String>): MonthWorks =
         send("PUT", "/v1/gardens/$garden/months/$month", body("works" to json.encodeToJsonElement(works)))
+
+    suspend fun tickWork(garden: String, month: YearMonth, work: String, done: Boolean): MonthWorks =
+        send("PUT", "/v1/gardens/$garden/months/${month.monthValue}/done", body("year" to month.year, "work" to work, "done" to done))
 
     @Serializable
     data class Completed(val task: Task, val next: Task? = null)

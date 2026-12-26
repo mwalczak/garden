@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,11 +33,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -43,7 +48,6 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.REST_DAY
 import com.mwalczak.garden.data.agenda
 import com.mwalczak.garden.data.heading
-import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.repeatLabel
@@ -70,7 +74,7 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
                     ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            TextButton({ editing = TaskEdit(null, null, day.takeIf { calendar }) }) {
+            TextButton({ editing = TaskEdit(null, null, day) }) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
                 Text("Praca", Modifier.padding(start = 4.dp), softWrap = false)
             }
@@ -78,37 +82,51 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
         if (calendar) {
             CalendarView(snapshot, today, day, { day = it }) { editing = TaskEdit(it, null) }
         } else {
-            AgendaList(snapshot, photos, today) { editing = TaskEdit(it, null) }
+            AgendaList(snapshot, photos, today, day ?: today, { day = it.takeIf { it != today } }) { editing = TaskEdit(it, null) }
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
 }
 
+/** Today with what is ahead, or just another `day`. */
 @Composable
-private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, onEdit: (Task) -> Unit) {
+private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, day: LocalDate, onDay: (LocalDate) -> Unit, onEdit: (Task) -> Unit) {
     val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
+    val listed = remember(snapshot, day, today) { ofDay(snapshot, day, today) }
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
     val ofTasks = photosOfTasks(snapshot)
     val garden = snapshot.garden
-    val sky = remember(today, garden.location, garden.restPhases) { skyOf(today, garden.location, garden.restPhases) }
+    val sky = remember(day, garden.location, garden.restPhases) { skyOf(day, garden.location, garden.restPhases) }
     val signs = listOfNotNull(sky.quarter, sky.saint)
     var showSky by rememberSaveable { mutableStateOf(false) }
     var showLater by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
-        item {
-            Section(today.long().replaceFirstChar { it.uppercase() }) {
+    LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
+        item("day") {
+            DayHeader(day, today, onDay) {
                 TextButton({ showSky = !showSky }, Modifier.semantics { contentDescription = (signs.map { it.name } + sky.phase.name).joinToString() }) {
-                    Text((signs.map { it.drawable } + listOfNotNull(sky.phase.icon)).joinToString(" "), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+                    Text((signs.map { "${it.drawable} ${it.name}" } + listOfNotNull(sky.phase.icon)).joinToString("  "), Modifier.clearAndSetSemantics {})
                 }
             }
             if (showSky) {
-                DaySky(garden, today)
-                DaySigns(garden, today)
+                DaySky(garden, day)
+                DaySigns(garden, day)
             } else if (sky.rest) {
                 Text("${sky.phase.name}: $REST_DAY", color = OnRestColor)
             }
+        }
+        if (day != today) {
+            if (listed.todo.isEmpty()) item("nothing") { Text("Brak prac na ten dzień.", Modifier.padding(vertical = 8.dp), color = Muted) }
+            val row: @Composable LazyItemScope.(Entry) -> Unit = {
+                EntryRow(snapshot, it, (it as? Entry.Work)?.let { work -> ofTasks[work.task.id]?.size } ?: 0, true, Modifier.animateItem(), onEdit)
+            }
+            items(listed.todo, { it.key }, itemContent = row)
+            if (listed.past.isNotEmpty()) {
+                item("past") { Section("Co się działo") }
+                items(listed.past, { it.key }, itemContent = row)
+            }
+            return@LazyColumn
         }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
             item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }
@@ -148,34 +166,39 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
 private fun androidx.compose.foundation.lazy.LazyListScope.tasks(snapshot: Snapshot, tasks: List<Task>, photos: Map<String?, List<ShownPhoto>>, onEdit: (Task) -> Unit) =
     items(tasks, { it.id }) { TaskRow(snapshot, it, Modifier.animateItem(), photos = photos[it.id].orEmpty().size) { onEdit(it) } }
 
-/** Open work: the circle marks it done, the rest opens it. */
+/** Work: the circle marks it done or takes that back, the rest opens it. What is done stays where it was, crossed out. */
 @Composable
 fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, photos: Int = 0, onEdit: () -> Unit) {
     val ui = LocalUi.current
     val today = LocalDate.now()
     val check = remember(snapshot, task) { snapshot.checkOf(task) }
+    val done = task.doneOn
+    val crossed = if (done != null) TextDecoration.LineThrough else null
     Row(modifier.fillMaxWidth().clickable(onClick = onEdit).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(
             {
                 // A check is done once it is known what was seen.
-                if (check != null) ui.form = check else ui.act({
+                if (done != null) ui.act { ui.app.gardens.reopen(task) } else if (check != null) ui.form = check else ui.act({
                     ui.say("Zrobione: ${task.kind.label.lowercase()}", "Cofnij") { ui.act { ui.app.gardens.reopen(task) } }
                 }) { ui.app.gardens.complete(task) }
             },
             enabled = !ui.busy,
-        ) { Icon(Icons.Rounded.RadioButtonUnchecked, if (check != null) "Zapisz wynik: ${task.heading().first}" else "Oznacz jako zrobione: ${task.kind.label}", Modifier.size(28.dp), tint = Green) }
+        ) {
+            val action = if (done != null) "Cofnij wykonanie: ${task.kind.label}" else if (check != null) "Zapisz wynik: ${task.heading().first}" else "Oznacz jako zrobione: ${task.kind.label}"
+            Icon(if (done != null) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, action, Modifier.size(28.dp), tint = Green)
+        }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Text(snapshot.name(task, showPlace), style = MaterialTheme.typography.titleMedium)
+            Text(snapshot.name(task, showPlace), color = if (done != null) Muted else Color.Unspecified, textDecoration = crossed, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val late = task.dueOn < today
+                val late = done == null && task.dueOn < today
                 Text(
-                    if (late) "zaległe, ${task.dueOn.relative()}" else task.dueOn.relative(),
+                    if (done != null) "zrobione ${done.relative()}" else if (late) "zaległe, ${task.dueOn.relative()}" else task.dueOn.relative(),
                     color = if (late) Clay else Muted, style = MaterialTheme.typography.bodyMedium,
                 )
                 task.repeatDays?.let { Text("· ${repeatLabel(it)}", color = Muted, style = MaterialTheme.typography.bodyMedium) }
                 PhotoCount(photos)
             }
-            task.heading().second?.let { Text(it, color = Muted, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
+            task.heading().second?.let { Text(it, color = Muted, textDecoration = crossed, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

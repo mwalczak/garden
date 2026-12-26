@@ -201,7 +201,11 @@ data class Photo(
 
 /** Short hints on what to do in a month (1 to 12) of every year. They have no day, so they are never overdue. */
 @Serializable
-data class MonthWorks(val month: Int, val works: List<String>)
+data class MonthWorks(val month: Int, val works: List<String>, val done: List<DoneWork> = emptyList())
+
+/** A month's work ticked off, which counts for one year. */
+@Serializable
+data class DoneWork(val year: Int, val work: String)
 
 /** Everything about a garden the app shows; kept on the phone, so it can be read without a signal. */
 @Serializable
@@ -221,7 +225,7 @@ data class Snapshot(
     @kotlinx.serialization.Transient
     val plants: Map<String, Plant> = (garden.plants + garden.archivedPlants).associateBy { it.id }
 
-    fun worksOf(month: Int): List<String> = months.firstOrNull { it.month == month }?.works.orEmpty()
+    fun worksOf(month: Int): MonthWorks = months.firstOrNull { it.month == month } ?: MonthWorks(month, emptyList())
 
     fun area(id: String?): Area? = garden.areas.firstOrNull { it.id == id }
 }
