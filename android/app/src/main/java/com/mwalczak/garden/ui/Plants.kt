@@ -257,7 +257,7 @@ fun SpeciesOnPlan(snapshot: Snapshot, speciesId: String, modifier: Modifier = Mo
         PlanCanvas(
             camera, snapshot.garden.plants.filter { it.areaId == area.id }, snapshot.species, Modifier.weight(1f),
             highlighted = plants.mapTo(HashSet()) { it.id },
-        ) { if (it != null) onPick(it) }
+        ) { plant, _ -> if (plant != null) onPick(plant) }
     }
 }
 

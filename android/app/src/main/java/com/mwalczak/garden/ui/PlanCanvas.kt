@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Species
@@ -113,7 +115,10 @@ fun PlanCanvas(
     selected: String? = null,
     /** Plants to point out; the others fade. */
     highlighted: Set<String>? = null,
-    onTap: (Plant?) -> Unit,
+    beds: List<Bed> = emptyList(),
+    selectedBed: String? = null,
+    /** `Bed`: the smallest one around the point, when no plant is there. */
+    onTap: (Plant?, Bed?) -> Unit,
 ) {
     val area = camera.view.area
     val ground = remember(area) { strips(area.zones) }
@@ -124,11 +129,14 @@ fun PlanCanvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
             .pointerInput(camera) { detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) } }
-            .pointerInput(camera, plants, highlighted) {
+            .pointerInput(camera, plants, highlighted, beds) {
                 detectTapGestures { point ->
                     val (x, y) = camera.at(point)
                     val candidates = if (highlighted == null) plants else plants.filter { it.id in highlighted }
-                    onTap(plantAt(candidates, x, y, 20.dp.toPx() / camera.scale.toDouble()))
+                    val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
+                    // Within a bed the space between plants belongs to it.
+                    val plant = plantAt(candidates, x, y, if (bed == null) 20.dp.toPx() / camera.scale.toDouble() else 0.0)
+                    onTap(plant, bed.takeIf { plant == null })
                 }
             },
     ) {
@@ -160,6 +168,12 @@ fun PlanCanvas(
         }
         drawRect(Ink.copy(alpha = 0.5f), corner, whole, style = Stroke(1.dp.toPx()))
 
+        for (bed in beds) {
+            val place = bed.place ?: continue
+            val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
+            val from = Offset(min(a.x, b.x), min(a.y, b.y))
+            bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor)
+        }
         for (plant in ordered) {
             val kind = species[plant.speciesId] ?: continue
             val at = corner(plant.x, plant.y)
@@ -170,7 +184,23 @@ fun PlanCanvas(
                 drawCircle(Clay, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
             }
         }
+        // Over the plants, so that they can be read.
+        for (bed in beds) {
+            val place = bed.place ?: continue
+            val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
+            paint.textSize = 11.sp.toPx()
+            paint.alpha = 255
+            drawContext.canvas.nativeCanvas.drawText(bed.name, (a.x + b.x) / 2, min(a.y, b.y) - 3.dp.toPx(), paint)
+        }
     }
+}
+
+val BedColor = Color(0xFF8A5A2B)
+
+/** The outline of a bed, through which the ground shows. */
+fun DrawScope.bedAt(from: Offset, size: Size, color: Color) {
+    drawRect(BedColor, from, size, alpha = 0.12f)
+    drawRect(color, from, size, style = Stroke(2.dp.toPx()))
 }
 
 fun DrawScope.mark(at: Offset, size: Float, species: Species, paint: Paint, alpha: Float = 1f) {

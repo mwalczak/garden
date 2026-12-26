@@ -74,6 +74,7 @@ import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.quantity

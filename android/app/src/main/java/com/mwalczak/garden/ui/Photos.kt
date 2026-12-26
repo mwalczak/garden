@@ -75,6 +75,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.gardenPhotos
+import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.plantName
@@ -243,10 +244,6 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, content: @Co
 }
 
 fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: species[subject.speciesId]?.name.orEmpty()
-
-/** A plant, a species, or nothing for the garden in general. */
-fun Snapshot.nameOf(subject: Subject): String? =
-    if (subject.plantId != null) plantName(subject) else species[subject.speciesId]?.let { "${it.emoji} ${it.name}" }
 
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {

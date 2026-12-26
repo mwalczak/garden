@@ -114,6 +114,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .plan .plant.selected circle { stroke: var(--clay); stroke-width: 3; fill-opacity: 1; }
 
 .tools { display: grid; gap: 0.9rem; position: sticky; top: 1rem; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; }
 .modes button { flex: 1; white-space: nowrap; padding-inline: 0.5rem; }
 .zones { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }
 .zones button { display: flex; align-items: center; gap: 0.5rem; text-align: left; padding: 0.4rem 0.5rem; }

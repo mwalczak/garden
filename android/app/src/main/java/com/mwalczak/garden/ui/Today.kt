@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Entry
+import com.mwalczak.garden.data.cropsOf
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -229,6 +230,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
                 PhotoCount(photos)
             }
             task.heading().second?.let { Text(it, color = Muted, textDecoration = crossed, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
+            for (crop in snapshot.cropsOf(task.id)) Text(crop, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

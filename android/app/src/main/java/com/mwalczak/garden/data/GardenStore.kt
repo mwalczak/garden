@@ -128,6 +128,46 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(events = s.events.filter { it.id != id }, photos = s.photos.map { if (it.eventId == id) it.copy(eventId = null) else it }, seasonNotes = s.seasonNotes.map { if (it.eventId == id) it.copy(eventId = null) else it }) }
     }
 
+    suspend fun saveBed(bed: Bed, new: Boolean) {
+        val saved = if (new) api.createBed(gardenId(), bed) else api.updateBed(gardenId(), bed)
+        edit { s -> s.copy(beds = (s.beds.filter { it.id != saved.id } + saved).sortedBy { it.name.lowercase(POLISH) }) }
+    }
+
+    suspend fun deleteBed(id: String) {
+        api.deleteBed(gardenId(), id)
+        edit { s -> s.copy(beds = s.beds.filter { it.id != id }) }
+    }
+
+    private suspend fun editCrops(bed: String, update: (List<Crop>) -> List<Crop>) =
+        edit { s -> s.copy(beds = s.beds.map { if (it.id == bed) it.copy(crops = update(it.crops)) else it }) }
+
+    /** Adds a crop, or changes the one with its id. */
+    suspend fun saveCrop(crop: Crop) {
+        val snapshot = _state.value.snapshot
+        val new = snapshot?.beds.orEmpty().none { bed -> bed.crops.any { it.id == crop.id } }
+        // What was deleted from the calendar can't be linked.
+        val linked = crop.copy(
+            taskIds = crop.taskIds.filter { id -> snapshot?.tasks.orEmpty().any { it.id == id } },
+            eventIds = crop.eventIds.filter { id -> snapshot?.events.orEmpty().any { it.id == id } },
+        )
+        val saved = if (new) api.createCrop(gardenId(), linked) else api.updateCrop(gardenId(), linked)
+        editCrops(saved.bedId) { crops ->
+            (crops.filter { it.id != saved.id } + saved).sortedWith(compareByDescending<Crop> { it.year }.thenBy { it.stage }.thenBy(nullsLast()) { it.grownFrom })
+        }
+    }
+
+    suspend fun deleteCrop(crop: Crop) {
+        api.deleteCrop(gardenId(), crop.id)
+        editCrops(crop.bedId) { crops -> crops.filter { it.id != crop.id } }
+    }
+
+    /** Sowing or planting a crop on its first day; done, unless that is still to come. */
+    suspend fun workOfCrop(bed: Bed, crop: Crop, kind: TaskKind): Task {
+        val from = checkNotNull(crop.grownFrom)
+        val fields = body("kind" to kind.name.lowercase(), "notes" to bed.name, "species_id" to crop.speciesId, "due_on" to from, "done_on" to from.takeIf { it <= LocalDate.now() })
+        return saveTask(null, fields)
+    }
+
     suspend fun saveNote(note: SeasonNote, new: Boolean) {
         val about = if (note.eventId != null) emptyArray() else arrayOf(if (note.plantId != null) "plant_id" to note.plantId else "species_id" to note.speciesId)
         val saved = if (new) api.createNote(gardenId(), note) else api.updateNote(gardenId(), note.id, body("year" to note.year, "text" to note.text, *about))

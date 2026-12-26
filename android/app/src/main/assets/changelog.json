@@ -238,5 +238,15 @@
       "Przy roślinie i wydarzeniu zapiszesz wniosek na przyszły sezon; wszystkie zbierają się w „Sezonach”",
       "Wydarzenie dodasz do wybranego dnia kalendarza także bez zdjęcia"
     ]
+  },
+  {
+    "id": 26,
+    "date": "2026-12-26",
+    "title": "Płodozmian",
+    "items": [
+      "Nazwij skrzynię, grządkę albo część szklarni i zaznacz ją na planie; dodasz ją w menu „Sezony”, w zakładce „Płodozmian”",
+      "Każde miejsce ma historię upraw według lat, z przedplonem, plonem głównym i poplonem",
+      "Planując uprawę, widzisz, co rosło tu wcześniej, i możesz połączyć ją z wpisami kalendarza"
+    ]
   }
 ]

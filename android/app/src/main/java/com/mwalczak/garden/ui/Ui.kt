@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.Bed
+import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.Day
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
@@ -48,13 +50,17 @@ sealed interface Screen {
     @Serializable data class Occurrence(val id: String) : Screen
     /** The history of a plant, a problem or a product. */
     @Serializable data class History(val filter: HistoryFilter) : Screen
-    /** First signs compared between years, or with `notes` the conclusions for the next season. */
-    @Serializable data class Seasons(val notes: Boolean = false) : Screen
+    @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Signs) : Screen
+    /** What grew in a bed by year. */
+    @Serializable data class BedHistory(val id: String) : Screen
     /** Animals seen in the garden. */
     @Serializable data object Sightings : Screen
     /** Adds an animal, or changes the one with `id`. `opening` keeps what was typed in one form out of the next. */
     @Serializable data class SightingForm(val id: String?, val opening: String = UUID.randomUUID().toString()) : Screen
 }
+
+/** First signs compared between years, conclusions for the next season, and what grew in the beds. */
+enum class SeasonsPart(val label: String, val add: String) { Signs("Oznaki", "Dodaj oznakę"), Notes("Wnioski", "Dodaj wniosek"), Crops("Płodozmian", "Dodaj miejsce") }
 
 enum class Tab(val label: String) { Today("Dziś"), Plants("Rośliny"), Plan("Plan"), Health("Zdrowie") }
 
@@ -64,6 +70,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
     var tab by mutableStateOf(tab)
     /** The plant to show on the plan when it opens. */
     var pointed by mutableStateOf<Subject?>(null)
+    /** The bed that is to get its place when the plan opens. */
+    var bedToPlace by mutableStateOf<String?>(null)
     val current get() = stack.last()
 
     fun open(screen: Screen) {
@@ -83,6 +91,11 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
         stack.clear()
         stack += Screen.Home
         this.tab = tab
+    }
+
+    fun placeBed(id: String) {
+        bedToPlace = id
+        home(Tab.Plan)
     }
 
     fun showOnPlan(subject: Subject) {
@@ -110,6 +123,10 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var event by mutableStateOf<GardenEvent?>(null)
     /** The conclusion for the next season that is open, over any screen. */
     var note by mutableStateOf<SeasonNote?>(null)
+    /** The bed whose name is being given or changed, over any screen. */
+    var bed by mutableStateOf<Bed?>(null)
+    /** The crop that is open, over any screen. */
+    var crop by mutableStateOf<Crop?>(null)
     /** The photo just taken for the form of an animal, until the form takes it. */
     var taken by mutableStateOf<Draft?>(null)
     /** A change is being saved. */

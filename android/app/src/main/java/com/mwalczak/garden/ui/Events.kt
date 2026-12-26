@@ -49,8 +49,10 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.caption
+import com.mwalczak.garden.data.cropsOf
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.matches
+import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.picturesOf
 import com.mwalczak.garden.data.firstSigns
 import java.time.LocalDate
@@ -224,6 +226,7 @@ fun EventRow(snapshot: Snapshot, event: GardenEvent, modifier: Modifier) {
         Fact(
             { Text(event.icon) }, event.name, listOfNotNull(event.day.full(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
         ) { ui.event = event }
+        for (crop in snapshot.cropsOf(event.id)) Text(crop, Modifier.padding(start = 52.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
         for (note in snapshot.seasonNotes) if (note.eventId == event.id) {
             Text("$NOTE_ICON Na przyszły sezon: ${note.text}", Modifier.padding(start = 52.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium)
         }

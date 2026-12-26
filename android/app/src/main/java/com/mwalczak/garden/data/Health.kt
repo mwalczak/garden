@@ -159,6 +159,10 @@ fun Snapshot.problemOf(task: Task) = health.problemName(task.problemId ?: health
 data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null, val eventId: String? = null)
 
 /** Tells a plant from others of its species by where it stands, in the same words as the web app. */
+/** A plant, a species, or nothing for the garden in general. */
+fun Snapshot.nameOf(subject: Subject): String? =
+    if (subject.plantId != null) plantName(subject) else species[subject.speciesId]?.let { "${it.emoji} ${it.name}" }
+
 fun Snapshot.plantName(subject: Subject): String {
     val species = species[subject.speciesId]
     val name = species?.let { "${it.emoji} ${it.name}" } ?: "Roślina"

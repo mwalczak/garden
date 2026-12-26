@@ -91,7 +91,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         Snapshot(
             get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
-            get("/v1/gardens/$garden/season-notes"),
+            get("/v1/gardens/$garden/season-notes"), get("/v1/gardens/$garden/beds"),
         )
 
     /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
@@ -178,6 +178,26 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun updateNote(garden: String, id: String, change: JsonObject): SeasonNote = send("PATCH", "/v1/gardens/$garden/season-notes/$id", change)
 
     suspend fun deleteNote(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/season-notes/$id")
+
+    /** Sending the same bed or crop again gives back the one already there, thanks to its `id`. */
+    suspend fun createBed(garden: String, bed: Bed): Bed =
+        send("POST", "/v1/gardens/$garden/beds", body("id" to bed.id, "area_id" to bed.areaId, "name" to bed.name, "place" to bed.place?.let { json.encodeToJsonElement(it) }))
+
+    suspend fun updateBed(garden: String, bed: Bed): Bed =
+        send("PATCH", "/v1/gardens/$garden/beds/${bed.id}", body("area_id" to bed.areaId, "name" to bed.name, "place" to bed.place?.let { json.encodeToJsonElement(it) }))
+
+    suspend fun deleteBed(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/beds/$id")
+
+    private fun fields(crop: Crop) = arrayOf(
+        "species_id" to crop.speciesId, "year" to crop.year, "stage" to crop.stage.id, "grown_from" to crop.grownFrom, "grown_to" to crop.grownTo, "notes" to crop.notes,
+        "task_ids" to json.encodeToJsonElement(crop.taskIds), "event_ids" to json.encodeToJsonElement(crop.eventIds),
+    )
+
+    suspend fun createCrop(garden: String, crop: Crop): Crop = send("POST", "/v1/gardens/$garden/beds/${crop.bedId}/crops", body("id" to crop.id, *fields(crop)))
+
+    suspend fun updateCrop(garden: String, crop: Crop): Crop = send("PATCH", "/v1/gardens/$garden/crops/${crop.id}", body(*fields(crop)))
+
+    suspend fun deleteCrop(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/crops/$id")
 
     suspend fun completeTask(garden: String, id: String, day: LocalDate): Completed =
         send("POST", "/v1/gardens/$garden/tasks/$id/complete", body("done_on" to day))
@@ -281,6 +301,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     private companion object {
         val CONFLICTS = listOf(
             "already exists" to "To już jest na liście.",
+            "history of crops" to "Ta roślina jest w historii upraw, więc nie można jej usunąć.",
             "plants of this species" to "Ta roślina jest na planie lub w archiwum, więc nie można jej usunąć.",
             "photos of this species" to "Ta roślina ma zdjęcia, więc nie można jej usunąć.",
             "history of pests" to "Ta roślina ma historię szkodników lub chorób, więc nie można jej usunąć.",

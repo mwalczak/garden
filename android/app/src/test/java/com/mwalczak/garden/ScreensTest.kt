@@ -45,6 +45,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.drawToBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.work.Configuration
@@ -56,6 +57,7 @@ import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.GardenSummary
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
@@ -124,7 +126,7 @@ object FakeServer : Dispatcher() {
             return answer("""{"tag_name":"build-$latestBuild","assets":[{"name":"garden.apk","browser_download_url":"$url/garden.apk","size":9}]}""")
         }
         requests += "${request.method} $path"
-        if (request.method == "POST" && !path.endsWith("/photos")) bodies += request.body?.utf8().orEmpty()
+        if ((request.method == "POST" || "/beds/" in path) && !path.endsWith("/photos")) bodies += request.body?.utf8().orEmpty()
         if (request.method in setOf("PATCH", "PUT")) changes += request.body?.utf8().orEmpty()
         assertEquals("Bearer t", request.headers["Authorization"])
         return when {
@@ -137,6 +139,10 @@ object FakeServer : Dispatcher() {
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/events") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.events))
             "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.first().copy(name = "Przymrozek")))
+            path.endsWith("/beds") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.beds))
+            path.endsWith("/crops") -> answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","""), 201)
+            "/beds/" in path -> answer(json.encodeToString(SAMPLE.beds[1].copy(place = Bed.Place(4.0, 3.0, 1.2, 2.0))))
+            "/crops/" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","id":"${path.substringAfterLast('/')}","""))
             path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
             "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
             path.endsWith("/weather") -> {
@@ -595,6 +601,50 @@ class ScreensTest {
         await("Wniosek na przyszły sezon")
         tap("Usuń")
         screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/season-notes/n1" in FakeServer.requests }
+    }
+
+    @Test
+    fun `what grew in a bed, and what will`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Sezony")
+        await("Płodozmian")
+        tap("Płodozmian")
+        await("Skrzynia przy tarasie")
+        picture("beds")
+        tap("Skrzynia przy tarasie")
+        await("Dwa krzaki obok siebie")
+        picture("bed")
+        val next = LocalDate.now().year + 1
+        tap("Zaplanuj na $next")
+        await("Co rosło tu wcześniej")
+        tap("Co rośnie")
+        await("Co sadzisz?")
+        screen.onAllNodesWithText("Pomidor").onLast().performClick()
+        await("Ta sama uprawa była tu w ${next - 1}, ${next - 2}.")
+        tap("Połącz z wpisem z kalendarza")
+        await("Wybierz pracę albo wydarzenie")
+        screen.onAllNodesWithText("Pierwszy przymrozek", substring = true).onLast().performScrollTo().performClick()
+        awaitIcon("Odłącz")
+        picture("crop", "Co rosło tu wcześniej")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("planowane")
+        assertTrue("POST /v1/gardens/g1/beds/b1/crops" in FakeServer.requests)
+        assertTrue("\"event_ids\":[\"e1\"]" in FakeServer.bodies.last() && "\"year\":$next" in FakeServer.bodies.last())
+
+        // A bed that isn't on the plan gets its place there.
+        tapIcon("Wstecz")
+        await("Szklarnia, lewa strona")
+        tap("Szklarnia, lewa strona")
+        await("Zaznacz na planie")
+        tap("Zaznacz na planie")
+        await("Zaznacz tutaj")
+        screen.onNode(hasSetTextAction() and hasText("Szerokość, m")).performTextReplacement("1,5")
+        picture("bed-placing")
+        tap("Zaznacz tutaj")
+        await("Historia upraw")
+        assertTrue("PATCH /v1/gardens/g1/beds/b2" in FakeServer.requests && "\"width\":1.5" in FakeServer.bodies.last())
+        picture("bed-on-plan")
     }
 
     @Test

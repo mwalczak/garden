@@ -1,0 +1,130 @@
+package com.mwalczak.garden.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+const val BED_ICON = "🪴"
+
+/** For how many years before a crop the same species is pointed out. The web's `crops.ts` counts all of this the same way. */
+private const val REST_YEARS = 3
+
+/** A place where crops change from year to year, such as a raised bed. */
+@Serializable
+data class Bed(
+    val id: String,
+    val areaId: String,
+    val name: String,
+    /** Null: not marked on the plan yet. */
+    val place: Place? = null,
+    /** The latest year first, in a year in the order of the stages. */
+    val crops: List<Crop> = emptyList(),
+) {
+    /** On its area, in metres from the top left corner. */
+    @Serializable
+    data class Place(val x: Double, val y: Double, val width: Double, val height: Double) {
+        fun has(x: Double, y: Double) = x in this.x..this.x + width && y in this.y..this.y + height
+        val size get() = "${decimal(width.toFloat())} × ${decimal(height.toFloat())} m"
+    }
+}
+
+@Serializable
+enum class Stage(val id: String, val label: String) {
+    @SerialName("before") Before("before", "Przedplon"),
+    @SerialName("main") Main("main", "Plon główny"),
+    @SerialName("after") After("after", "Poplon"),
+}
+
+/** What grew in a bed in the season of `year`, or is planned there. */
+@Serializable
+data class Crop(
+    val id: String,
+    val bedId: String,
+    val speciesId: String,
+    val year: Int,
+    val stage: Stage = Stage.Main,
+    val grownFrom: Day? = null,
+    val grownTo: Day? = null,
+    val notes: String? = null,
+    /** Entries of the calendar it is linked with. */
+    val taskIds: List<String> = emptyList(),
+    val eventIds: List<String> = emptyList(),
+) {
+    /** The seasons it was in the bed, e.g. "wiosna–lato"; null when no day is known. */
+    val seasons: String?
+        get() {
+            val (first, last) = (grownFrom ?: grownTo ?: return null) to (grownTo ?: grownFrom!!)
+            return listOf(seasonOf(first), seasonOf(last)).distinct().joinToString("–")
+        }
+
+    /** E.g. "10 marca – 5 maja 2026", or what is known of it. */
+    val days: String?
+        get() = when {
+            grownFrom != null && grownTo != null -> "${if (grownFrom.year == grownTo.year) grownFrom.dayAndMonth() else grownFrom.full()} – ${grownTo.full()}"
+            grownFrom != null -> "od ${grownFrom.full()}"
+            grownTo != null -> "do ${grownTo.full()}"
+            else -> null
+        }
+
+    fun isPlanned(today: LocalDate) = if (grownFrom != null) grownFrom > today else year > today.year
+}
+
+private fun seasonOf(day: LocalDate) = listOf("zima", "wiosna", "lato", "jesień")[day.monthValue % 12 / 3]
+
+/** The latest years before that of `crop` in which its species grew in the bed, which crop rotation avoids. */
+fun Bed.repeated(crop: Crop): List<Int> =
+    crops.filter { it.id != crop.id && it.speciesId == crop.speciesId && it.year in crop.year - REST_YEARS until crop.year }.map { it.year }.distinct().sortedDescending()
+
+/** Plants of the plan and the archive that stand in the bed and aren't in its history, by species and the day of planting. */
+fun Snapshot.plantsWithoutCrop(bed: Bed): List<Pair<Crop, Int>> {
+    val place = bed.place ?: return emptyList()
+    return plants.values.filter { p ->
+        p.areaId == bed.areaId && place.has(p.x, p.y) &&
+            bed.crops.none { it.speciesId == p.speciesId && (p.plantedOn == null || it.year == p.plantedOn.year || it.grownFrom == p.plantedOn) }
+    }.groupingBy { p -> Triple(p.speciesId, p.plantedOn, p.archivedAt?.takeIf { p.plantedOn == null || it >= p.plantedOn }) }.eachCount()
+        .map { (group, count) ->
+            val (species, from, to) = group
+            Crop("", bed.id, species, from?.year ?: LocalDate.now().year, grownFrom = from, grownTo = to) to count
+        }.sortedByDescending { it.first.grownFrom }
+}
+
+/** Crops side by side, e.g. "🥬 Szpinak (przedplon), 🍅 Pomidor". */
+fun Snapshot.line(crops: List<Crop>): String =
+    crops.joinToString { (nameOf(Subject(it.speciesId)) ?: "Roślina") + if (it.stage == Stage.Main) "" else " (${it.stage.label.lowercase(POLISH)})" }
+
+/** An entry of the calendar a crop can be linked with. */
+data class CropEntry(val id: String, val isTask: Boolean, val day: LocalDate, val text: String)
+
+fun Snapshot.cropEntries(): List<CropEntry> = tasks.map { task ->
+    val (name, notes) = task.heading()
+    val day = task.doneOn ?: task.dueOn
+    CropEntry(task.id, true, day, listOfNotNull("${task.icon} $name, ${day.full()}", nameOf(Subject(task.speciesId.orEmpty(), task.plantId)), notes?.take(60)).joinToString(" · "))
+} + events.map { CropEntry(it.id, false, it.day, "${it.icon} ${it.name}, ${it.day.full()}") }
+
+/** The entries of `crop`; one deleted in the meantime is left out. */
+fun List<CropEntry>.of(crop: Crop) = filter { it.id in if (it.isTask) crop.taskIds else crop.eventIds }
+
+/** Those not linked with `crop`, the closest to it in time first. */
+fun List<CropEntry>.offeredTo(crop: Crop): List<CropEntry> {
+    val near = crop.grownFrom ?: LocalDate.of(crop.year, 6, 15)
+    return (this - of(crop).toSet()).sortedBy { abs(ChronoUnit.DAYS.between(it.day, near)) }
+}
+
+/** Which crops a task or an event is linked with, e.g. "🪴 Skrzynia: 🍅 Pomidor, 2026". */
+fun Snapshot.cropsOf(entry: String): List<String> = beds.flatMap { bed ->
+    bed.crops.filter { entry in it.taskIds || entry in it.eventIds }.map { "$BED_ICON ${bed.name}: ${line(listOf(it))}, ${it.year}" }
+}
+
+/** Where a bed of this size lands when its middle is put at a point: by tenths of a metre, within the area. */
+fun placeAround(x: Double, y: Double, width: Double, height: Double, area: Area): Bed.Place {
+    fun side(middle: Double, side: Double, max: Int): Pair<Double, Double> {
+        val fits = side.coerceIn(0.2, max.toDouble())
+        return (((middle - fits / 2) * 10).roundToInt() / 10.0).coerceIn(0.0, max - fits) to fits
+    }
+    val (left, w) = side(x, width, area.width)
+    val (top, h) = side(y, height, area.height)
+    return Bed.Place(left, top, w, h)
+}

@@ -1,6 +1,7 @@
 package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.NOTE_ICON
 import com.mwalczak.garden.data.SeasonNote
@@ -51,6 +53,7 @@ import com.mwalczak.garden.data.compared
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.firstSigns
+import com.mwalczak.garden.data.nameOf
 import java.time.LocalDate
 import java.util.UUID
 
@@ -59,11 +62,18 @@ private const val SIGNS_HINT = "Zapisuj, kiedy coś zdarzyło się po raz pierws
 private const val NOTES_HINT = "Uwagi, do których warto zajrzeć, planując kolejny sezon. Dodasz je tutaj, przy roślinie albo w wydarzeniu kalendarza. " +
     "Nie mają terminu, więc nigdy nie są zaległe."
 
-/** What is learnt from one season for the next: when nature started, and what to do otherwise. */
+private const val CROPS_HINT = "Nazwij skrzynię, grządkę albo część szklarni i zapisuj, co w niej rosło. Przy planowaniu kolejnych nasadzeń zobaczysz wcześniejsze uprawy."
+private val SeasonsPart.hint get() = when (this) {
+    SeasonsPart.Signs -> SIGNS_HINT
+    SeasonsPart.Notes -> NOTES_HINT
+    SeasonsPart.Crops -> CROPS_HINT
+}
+
+/** What is learnt from one season for the next: when nature started, what to do otherwise, and what grew where. */
 @Composable
 fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
     val ui = LocalUi.current
-    var notes by rememberSaveable { mutableStateOf(screen.notes) }
+    var part by rememberSaveable { mutableStateOf(screen.part) }
     var marking by remember { mutableStateOf(false) }
     val found = remember(snapshot.events) { firstSigns(snapshot.events) }
     val others = remember(snapshot.events) { snapshot.events.filter { !it.firstSign } }
@@ -73,10 +83,19 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
         topBar = { PageBar("Sezony", ui.nav::back) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                { if (notes) ui.note = newNote() else ui.event = newEvent(LocalDate.now(), firstSign = true) }, containerColor = Green, contentColor = Card,
+                {
+                    when (part) {
+                        SeasonsPart.Signs -> ui.event = newEvent(LocalDate.now(), firstSign = true)
+                        SeasonsPart.Notes -> ui.note = newNote()
+                        SeasonsPart.Crops -> {
+                            val area = snapshot.garden.areas.firstOrNull()
+                            if (area == null) ui.say("Najpierw dodaj część ogrodu w przeglądarce.") else ui.bed = Bed(UUID.randomUUID().toString(), area.id, "")
+                        }
+                    }
+                }, containerColor = Green, contentColor = Card,
             ) {
                 Icon(Icons.Rounded.Add, null)
-                Text(if (notes) "Dodaj wniosek" else "Dodaj oznakę", Modifier.padding(start = 8.dp))
+                Text(part.add, Modifier.padding(start = 8.dp))
             }
         },
     ) { inside ->
@@ -84,16 +103,18 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
             item("tabs") {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    for ((i, label) in listOf("Pierwsze oznaki", "Wnioski").withIndex()) {
+                    for ((i, one) in SeasonsPart.entries.withIndex()) {
                         SegmentedButton(
-                            notes == (i == 1), { notes = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
+                            part == one, { part = one }, SegmentedButtonDefaults.itemShape(i, SeasonsPart.entries.size),
                             colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                        ) { Text(label, maxLines = 1) }
+                        ) { Text(one.label, maxLines = 1) }
                     }
                 }
             }
-            item("hint") { Text(if (notes) NOTES_HINT else SIGNS_HINT, Modifier.padding(vertical = 8.dp), color = Muted, style = MaterialTheme.typography.bodyMedium) }
-            if (notes) {
+            item("hint") { Text(part.hint, Modifier.padding(vertical = 8.dp), color = Muted, style = MaterialTheme.typography.bodyMedium) }
+            if (part == SeasonsPart.Crops) {
+                items(snapshot.beds, { it.id }) { Box(Modifier.padding(vertical = 4.dp)) { BedCard(snapshot, it) } }
+            } else if (part == SeasonsPart.Notes) {
                 for ((year, ofYear) in snapshot.seasonNotes.groupBy { it.year }.toSortedMap(reverseOrder())) {
                     item("year $year") { Section("Z sezonu $year") }
                     items(ofYear, { it.id }) { NoteRow(snapshot, it, linked = true) }

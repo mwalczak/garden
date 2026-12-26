@@ -7,6 +7,11 @@ import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.Health
+import com.mwalczak.garden.data.Bed
+import com.mwalczak.garden.data.Crop
+import com.mwalczak.garden.data.placeAround
+import com.mwalczak.garden.data.plantsWithoutCrop
+import com.mwalczak.garden.data.repeated
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.compared
 import com.mwalczak.garden.data.firstSigns
@@ -425,5 +430,29 @@ class GardenTest {
         // The shorter way round the New Year.
         assertEquals(3, shiftBetween(day("2024-12-30"), day("2026-01-02")))
         assertEquals("6 dni wcześniej niż w 2024", compared(-6, 2024))
+    }
+
+    @Test
+    fun `crops of a bed`() {
+        fun crop(id: String, species: String, year: Int, from: String? = null, to: String? = null) = Crop(id, "b", species, year, grownFrom = from?.let(::day), grownTo = to?.let(::day))
+        val bed = Bed("b", "front", "Skrzynia", Bed.Place(1.0, 1.0, 1.2, 0.8), listOf(crop("1", "tomato", 2026), crop("2", "tomato", 2025), crop("3", "pea", 2025), crop("4", "tomato", 2022)))
+        assertEquals(listOf(2026, 2025), bed.repeated(crop("", "tomato", 2027)))
+        assertEquals(listOf(2025), bed.repeated(bed.crops[0]))
+        assertEquals("wiosna–lato", crop("", "", 2026, "2026-03-10", "2026-07-01").seasons)
+        assertEquals("10 marca – 1 lipca 2026", crop("", "", 2026, "2026-03-10", "2026-07-01").days)
+        assertEquals(listOf(true, true, false), listOf(crop("", "", 2027), crop("", "", 2026, "2026-07-01"), crop("", "", 2026)).map { it.isPlanned(day("2026-06-01")) })
+
+        val area = Area("front", "Przód", 5, 4)
+        assertEquals(Bed.Place(1.4, 1.0, 1.2, 2.0), placeAround(2.0, 2.0, 1.2, 2.0, area))
+        assertEquals(Bed.Place(3.8, 0.0, 1.2, 4.0), placeAround(5.0, 0.0, 1.2, 9.0, area))
+    }
+
+    @Test
+    fun `plants standing in a bed can be added to its history`() {
+        fun plant(id: String, species: String, x: Double, on: String) = Plant(id, "front", species, x, 1.5, 0.5, day(on))
+        val bed = Bed("b", "front", "Skrzynia", Bed.Place(1.0, 1.0, 1.2, 0.8), listOf(Crop("1", "b", "tomato", 2026)))
+        val garden = SAMPLE.garden.copy(plants = listOf(plant("p", "basil", 1.5, "2026-05-10"), plant("q", "basil", 2.0, "2026-05-10"), plant("r", "basil", 3.0, "2026-05-10"), plant("s", "tomato", 1.2, "2026-05-01")), archivedPlants = emptyList())
+        val (crop, count) = SAMPLE.copy(garden = garden).plantsWithoutCrop(bed).single()
+        assertEquals(listOf("basil", 2026, day("2026-05-10"), 2), listOf(crop.speciesId, crop.year, crop.grownFrom, count))
     }
 }

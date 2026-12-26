@@ -21,6 +21,7 @@ import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.yearBefore

@@ -2,7 +2,9 @@ package com.mwalczak.garden
 
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CheckResult
+import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
@@ -23,6 +25,7 @@ import com.mwalczak.garden.data.Severity
 import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.Treatment
@@ -109,6 +112,17 @@ val SAMPLE = Snapshot(
     events = listOf(
         GardenEvent("e1", "Pierwszy przymrozek", today.minusDays(70), "Minus 3 stopnie nad ranem."),
         GardenEvent("e2", "Pierwszy krokus", LocalDate.of(2019, 3, 2), firstSign = true), GardenEvent("e3", "Pierwszy krokus", LocalDate.of(2021, 2, 24), firstSign = true),
+    ),
+    beds = listOf(
+        Bed(
+            "b1", "front", "Skrzynia przy tarasie", Bed.Place(1.0, 1.0, 3.0, 2.0),
+            listOf(
+                Crop("k1", "b1", "tomato-s", today.year, Stage.Main, notes = "Dwa krzaki obok siebie", eventIds = listOf("e1")),
+                Crop("k2", "b1", "tomato-s", today.year - 1, Stage.Main, LocalDate.of(today.year - 1, 5, 10), LocalDate.of(today.year - 1, 9, 20)),
+                Crop("k3", "b1", "lavender-s", today.year - 1, Stage.After, LocalDate.of(today.year - 1, 9, 25)),
+            ),
+        ),
+        Bed("b2", "front", "Szklarnia, lewa strona"),
     ),
     seasonNotes = listOf(
         SeasonNote("n1", 2025, "Większe odstępy między krzakami", "tomato-s", "tomato"),
