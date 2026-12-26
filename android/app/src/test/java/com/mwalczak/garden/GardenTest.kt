@@ -3,16 +3,20 @@ package com.mwalczak.garden
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.CheckResult
+import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.HealthRecord
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Look
+import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.PlantCheck
 import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
@@ -33,6 +37,7 @@ import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.of
@@ -51,6 +56,7 @@ import com.mwalczak.garden.data.summary
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.workOn
+import com.mwalczak.garden.data.yearBefore
 import com.mwalczak.garden.data.yearsAgo
 import com.mwalczak.garden.ui.plantAt
 import com.mwalczak.garden.update.Release
@@ -147,6 +153,40 @@ class GardenTest {
                 }
             },
         )
+    }
+
+    @Test
+    fun `a year ago`() {
+        val occurrence = Occurrence(
+            "o", "lavender-s", "a", null, Diagnosis.Suspected, day("2027-05-04"),
+            checks = listOf(PlantCheck("c", "o", checkedOn = day("2027-05-06"), result = CheckResult.Improved)),
+        )
+        val snapshot = Snapshot(
+            SAMPLE.garden.copy(plants = listOf(Plant("a", "front", "lavender-s", 1.0, 1.0, 1.0, day("2027-05-04")))),
+            listOf(
+                Task("then", TaskKind.Pruning, dueOn = day("2027-04-01"), doneOn = day("2027-05-04")),
+                Task("other", TaskKind.Pruning, dueOn = day("2027-05-04"), doneOn = day("2027-05-05")),
+                Task("open", TaskKind.Watering, dueOn = day("2027-05-04"), repeatDays = 1),
+            ),
+            emptyList(), Health(occurrences = listOf(occurrence)),
+        )
+        val then = snapshot.yearBefore(day("2028-05-04"))
+        assertEquals(listOf("then", "o", "lavender-s"), then.map {
+            when (it) {
+                is Entry.Work -> it.task.id
+                is Entry.Event -> it.id
+                is Entry.Planting -> it.species.id
+                is Entry.Repeat -> "repeat"
+            }
+        })
+        assertTrue(snapshot.yearBefore(day("2029-05-04")).isEmpty())
+        val (work, event, planting) = then
+        assertTrue(Photo("p", takenOn = day("2027-05-09"), taskId = "then").isOf(work))
+        val symptoms = Photo("p", "lavender-s", "a", day("2027-05-04"), occurrenceId = "o")
+        assertTrue(symptoms.isOf(event))
+        assertFalse(symptoms.isOf(planting))
+        assertFalse(symptoms.copy(takenOn = day("2027-05-06")).isOf(event))
+        assertTrue(symptoms.copy(occurrenceId = null).isOf(planting))
     }
 
     @Test

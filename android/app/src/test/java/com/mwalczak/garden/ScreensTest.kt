@@ -261,8 +261,10 @@ class ScreensTest {
     @Test
     fun `work for today is ticked off`() {
         await("Podlewanie")
-        screen.onNodeWithText("O tej porze").assertIsDisplayed()
         picture("today")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Podlewanie", substring = true)))
+        list.performScrollToNode(hasText("O tej porze"))
+        list.performScrollToNode(hasContentDescription("Następny dzień"))
         val moon = skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).quarter
         tapIcon(moon.name)
         await(moon.about)
@@ -314,7 +316,7 @@ class ScreensTest {
         // The choice is remembered.
         assertTrue((screen.activity.application as GardenApp).session.calendar)
         tap("Lista")
-        await("O tej porze")
+        await("Warto sprawdzić wcześniej")
     }
 
     @Test
@@ -350,12 +352,23 @@ class ScreensTest {
         await("Podlewanie")
         val today = LocalDate.now()
         fun heading(day: LocalDate) = day.long().replaceFirstChar { it.uppercase() }
+        fun scroll(to: String) = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText(heading(today), substring = true) or hasText("Rok temu w ogrodzie"))).performScrollToNode(hasText(to, substring = true))
+        scroll("Pokaż więcej")
+        picture("last-year")
+        tap("Pokaż więcej (1)")
+        await("Naprawa płotu")
+        tap("Pień owinięty")
+        await("Zmień pracę")
+        picture("last-year-task", "Zmień pracę")
+        screen.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        scroll(heading(today))
         tapIcon("Następny dzień")
         await(heading(today.plusDays(1)))
         await("Podlewanie")
         tapIcon("Następny dzień")
         await(heading(today.plusDays(2)))
         await("Brak prac na ten dzień.")
+        assertEquals(0, screen.onAllNodesWithText("Rok temu w ogrodzie").fetchSemanticsNodes().size)
         val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Dzisiaj")))
         repeat(4) { list.performTouchInput { swipeLeft() }; screen.waitForIdle() }
         await(heading(today.plusDays(6)))
@@ -365,7 +378,7 @@ class ScreensTest {
         await(heading(today.plusDays(5)))
         tap("Dzisiaj")
         await(heading(today))
-        await("O tej porze")
+        scroll("O tej porze")
         tap("Kalendarz")
         tapIcon(today.long())
         await("Cały miesiąc")

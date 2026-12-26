@@ -20,7 +20,7 @@ fun YearMonth.grid(): List<LocalDate> {
 sealed interface Entry {
     val day: LocalDate
 
-    /** A task on the day it is or was due, also once it is done. */
+    /** A task on the day it is or was due, also once it is done; among memories, on the day it was done. */
     data class Work(override val day: LocalDate, val task: Task) : Entry
     /** A later repeat of an open task, if each is done on its day. */
     data class Repeat(override val day: LocalDate, val task: Task) : Entry
@@ -40,12 +40,29 @@ val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn
 fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
     val work = tasks.filter { it.dueOn in from..to }.inOrder().map { Entry.Work(it.dueOn, it) }
     val repeats = tasks.filter { it.doneOn == null }.flatMap { task -> task.repeats(maxOf(from, today), to).map { Entry.Repeat(it, task) } }
-    val plantings = plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
+    return (work + repeats + past(from, to)).sortedBy { it.day }
+}
+
+/** What was done and happened on the same day a year before. Work counts on the day it was really done. */
+fun Snapshot.yearBefore(day: LocalDate): List<Entry> {
+    val then = day.minusYears(1)
+    return tasks.filter { it.doneOn == then }.inOrder().map { Entry.Work(then, it) } + past(then, then)
+}
+
+/** Whether a photo shows what an entry is about, on its day. Work has photos of its own. */
+fun Photo.isOf(entry: Entry): Boolean = when (entry) {
+    is Entry.Work -> taskId == entry.task.id
+    is Entry.Event -> checkId == entry.id || occurrenceId != null && occurrenceId == entry.occurrenceId && takenOn == entry.day
+    is Entry.Planting -> ofPlant && takenOn == entry.day && speciesId == entry.species.id && (plantId == null || entry.plants.any { it.id == plantId })
+    is Entry.Repeat -> false
+}
+
+/** Plant health and plantings. */
+private fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events().filter { it.day in from..to } +
+    plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
         .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
         .sortedWith { a, b -> byName.compare(a.species, b.species) }
-    return (work + repeats + events().filter { it.day in from..to } + plantings).sortedBy { it.day }
-}
 
 /** The history of plants' health, for the calendar. It is never something to do. */
 private fun Snapshot.events(): List<Entry.Event> {

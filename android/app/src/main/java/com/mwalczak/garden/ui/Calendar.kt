@@ -170,6 +170,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (
             item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         }
+        if (day != null) item("last year") { LastYear(snapshot, day, Modifier.padding(horizontal = 16.dp), onEdit) }
     }
     if (picking) DayPicker(day ?: maxOf(today, month.atDay(1)).takeIf { YearMonth.from(it) == month } ?: month.atDay(1), false, false, { picking = false }) {
         picking = false
@@ -314,12 +315,16 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
         is Entry.Planting -> Fact(
             { Text(entry.species.emoji, fontSize = 22.sp) }, "Posadzono: ${entry.species.name}",
             "${entry.day.relative()} · ${count(entry.plants.size, "sztuka", "sztuki", "sztuk")}", modifier,
-        ) { ui.nav.open(Screen.Page(Subject(entry.species.id, entry.plants.singleOrNull()?.id))) }
+        ) { ui.nav.open(entry.screen) }
         is Entry.Event -> Fact(
             { Text(entry.icon, fontSize = 22.sp) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${snapshot.plantName(entry.subject)}", modifier,
-        ) { ui.nav.open(entry.occurrenceId?.let { Screen.Occurrence(it) } ?: Screen.History(HistoryFilter(entry.subject))) }
+        ) { ui.nav.open(entry.screen) }
     }
 }
+
+/** Where to read more. */
+val Entry.Planting.screen get() = Screen.Page(Subject(species.id, plants.singleOrNull()?.id))
+val Entry.Event.screen get() = occurrenceId?.let { Screen.Occurrence(it) } ?: Screen.History(HistoryFilter(subject))
 
 /** What a task is called in a list, e.g. "💧 Podlewanie · 🍅 Pomidor". */
 fun Snapshot.name(task: Task, showPlace: Boolean = true): String =
@@ -327,7 +332,7 @@ fun Snapshot.name(task: Task, showPlace: Boolean = true): String =
 
 /** Something in the calendar that can't be ticked off. */
 @Composable
-private fun Fact(
+fun Fact(
     icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, onClick: (() -> Unit)? = null,
 ) = Row(
     modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),

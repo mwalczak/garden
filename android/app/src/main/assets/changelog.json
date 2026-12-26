@@ -161,5 +161,14 @@
       "Prace na miesiąc też można odhaczać, a licznik pokazuje, ile z nich jest zrobionych; co roku zaczynają się od nowa",
       "Dzień na liście zmienisz strzałkami przy dacie albo przesunięciem palca, a „Dzisiaj” wraca do bieżącego dnia"
     ]
+  },
+  {
+    "id": 18,
+    "date": "2026-12-26",
+    "title": "Rok temu w ogrodzie",
+    "items": [
+      "Pod pracami dnia widać, co było zrobione, zauważone i posadzone tego samego dnia rok wcześniej, razem ze zdjęciami",
+      "Dotknięcie wspomnienia otwiera pracę, roślinę albo historię choroby"
+    ]
   }
 ]

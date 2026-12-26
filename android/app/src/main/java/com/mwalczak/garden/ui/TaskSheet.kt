@@ -57,8 +57,15 @@ import java.time.LocalDate
 /** Photos of each task by its id, also those still waiting on the phone. */
 @Composable
 fun photosOfTasks(snapshot: Snapshot): Map<String?, List<ShownPhoto>> {
+    val all = allPhotos(snapshot)
+    return remember(all) { all.groupBy { it.photo.taskId } - null }
+}
+
+/** Those of plants, work and health, also not sent yet. */
+@Composable
+fun allPhotos(snapshot: Snapshot): List<ShownPhoto> {
     val pending by LocalUi.current.app.uploads.pending.collectAsStateWithLifecycle()
-    return remember(snapshot, pending) { shownPhotos(snapshot, pending).groupBy { it.photo.taskId } - null }
+    return remember(snapshot, pending) { shownPhotos(snapshot, pending) }
 }
 
 /** How many photos work in the calendar has. */

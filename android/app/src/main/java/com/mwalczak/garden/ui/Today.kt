@@ -126,6 +126,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
                 item("past") { Section("Co się działo") }
                 items(listed.past, { it.key }, itemContent = row)
             }
+            item("last year") { LastYear(snapshot, day, onEdit = onEdit) }
             return@LazyColumn
         }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
@@ -133,6 +134,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
         }
         tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
         forecasts(snapshot, snapshot.health.forecasts)
+        item("last year") { LastYear(snapshot, day, onEdit = onEdit) }
         if (earlier.isNotEmpty()) {
             item {
                 Section("O tej porze")

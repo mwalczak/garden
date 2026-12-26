@@ -61,6 +61,10 @@ val SAMPLE = Snapshot(
         Task("t3", TaskKind.Weeding, areaId = "front", dueOn = today.plusDays(6), repeatDays = 14),
         Task("t5", TaskKind.Other, "Kontrola (Mszyce).", plantId = "tomato", dueOn = today, occurrenceId = "o2"),
         Task("t4", TaskKind.Fertilizing, speciesId = "apple-s", dueOn = today.minusDays(40), doneOn = today.minusDays(39)),
+        Task("y1", TaskKind.Protecting, "Pień owinięty agrowłókniną.", speciesId = "apple-s", dueOn = today.minusYears(1).minusDays(6), doneOn = today.minusYears(1)),
+        Task("y2", TaskKind.Weeding, areaId = "front", dueOn = today.minusYears(1), doneOn = today.minusYears(1)),
+        Task("y3", TaskKind.Watering, plantId = "tomato", dueOn = today.minusYears(1), doneOn = today.minusYears(1)),
+        Task("y4", TaskKind.Other, "Naprawa płotu.", dueOn = today.minusYears(1), doneOn = today.minusYears(1)),
     ),
     photos = listOf(
         Photo("f1", "apple-s", "apple", today.minusYears(3).plusDays(3), "Świeżo posadzona"),
@@ -72,6 +76,7 @@ val SAMPLE = Snapshot(
         Photo("h1", "tomato-s", "tomato", today.minusDays(12), occurrenceId = "o2"),
         Photo("h2", "tomato-s", "tomato", today.minusDays(5), occurrenceId = "o2", checkId = "c1"),
         Photo("w1", takenOn = today.minusDays(39), taskId = "t4"),
+        Photo("w2", takenOn = today.minusYears(1), taskId = "y1"),
     ),
     health = Health(
         products = listOf(
