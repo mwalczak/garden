@@ -126,6 +126,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
                 IconButton({ turn(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny miesiąc") }
             }
         }
+        item("works") { MonthWorks(snapshot, month.monthValue) }
         item("days") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clearAndSetSemantics {}) {
                 for (name in WEEKDAYS) {

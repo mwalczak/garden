@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -83,7 +84,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 object FakeServer : Dispatcher() {
     val requests = CopyOnWriteArrayList<String>()
     val bodies = CopyOnWriteArrayList<String>()
-    /** What PATCH requests asked for. */
+    /** What PATCH and PUT requests asked for. */
     val changes = CopyOnWriteArrayList<String>()
     var photos = SAMPLE.photos
     @Volatile var latestBuild = 1
@@ -101,7 +102,7 @@ object FakeServer : Dispatcher() {
         }
         requests += "${request.method} $path"
         if (request.method == "POST" && !path.endsWith("/photos")) bodies += request.body?.utf8().orEmpty()
-        if (request.method == "PATCH") changes += request.body?.utf8().orEmpty()
+        if (request.method in setOf("PATCH", "PUT")) changes += request.body?.utf8().orEmpty()
         assertEquals("Bearer t", request.headers["Authorization"])
         return when {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
@@ -112,6 +113,8 @@ object FakeServer : Dispatcher() {
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
+            "/months/" in path -> answer(request.body!!.utf8().replaceFirst("{", """{"month":${path.substringAfterLast("/")},"""))
+            path.endsWith("/months") -> answer(json.encodeToString(SAMPLE.months))
             path.endsWith("/sightings") -> answer(json.encodeToString(SAMPLE.sightings))
             path.endsWith("/forecasts/accept") -> answer(json.encodeToString(SAMPLE.tasks.first()), 201)
             path.endsWith("/complete") -> {
@@ -268,18 +271,42 @@ class ScreensTest {
         await(YearMonth.now().title())
         tapIcon(LocalDate.now().long())
         await("Cały miesiąc")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
+        list.performScrollToNode(hasText("Przycinanie", substring = true))
         screen.onNodeWithText("Przycinanie", substring = true).assertIsDisplayed()
         screen.onNodeWithText(skyOf(LocalDate.now(), null, SAMPLE.garden.restPhases).phase.name, substring = true).assertIsDisplayed()
         picture("calendar")
         tapIcon("Oznacz jako zrobione: Przycinanie")
         await("zrobione dzisiaj")
         assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
+        list.performScrollToNode(hasContentDescription("Następny miesiąc"))
         tapIcon("Następny miesiąc")
         await(YearMonth.now().plusMonths(1).title())
         // The choice is remembered.
         assertTrue((screen.activity.application as GardenApp).session.calendar)
         tap("Lista")
         await("O tej porze")
+    }
+
+    @Test
+    fun `short works of a month`() {
+        await("Podlewanie")
+        tap("Kalendarz")
+        await("Więcej")
+        picture("month-works")
+        tap("Więcej")
+        await("· Naostrz sekator")
+        val next = YearMonth.now().plusMonths(1)
+        tapIcon("Następny miesiąc")
+        await(next.title())
+        tap("Prace na ten miesiąc")
+        await("Każda praca")
+        screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni\n\nPrzegląd narzędzi")
+        picture("month-works-edit", "Każda praca w osobnym wierszu")
+        tap("Zapisz")
+        await("Bielenie pni · Przegląd narzędzi")
+        assertTrue("PUT /v1/gardens/g1/months/${next.monthValue}" in FakeServer.requests)
+        assertEquals("""{"works":["Bielenie pni","Przegląd narzędzi"]}""", FakeServer.changes.single())
     }
 
     @Test

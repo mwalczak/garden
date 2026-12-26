@@ -7,6 +7,7 @@ import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Health
+import com.mwalczak.garden.data.MonthWorks
 import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Plant
@@ -90,6 +91,7 @@ val SAMPLE = Snapshot(
             Forecast("apple", "scab", today.year + 1, today.plusDays(25), today.plusDays(15), listOf(Forecast.Past("o1", today.minusYears(1).plusDays(20)))),
         ),
     ),
+    months = listOf(MonthWorks(today.monthValue, listOf("Usuń z drzew zaschnięte owoce (mumie)", "Sprawdź, czy potrzebny jest pierwszy oprysk drzew owocowych", "Naostrz sekator"))),
     sightings = listOf(
         Sighting("s1", null, today.minusDays(3), today.minusDays(3), "f2"),
         Sighting("s2", "Jeż", LocalDate.of(2025, 6, 1), LocalDate.of(2025, 8, 31)),

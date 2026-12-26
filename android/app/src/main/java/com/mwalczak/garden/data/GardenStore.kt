@@ -108,6 +108,11 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }) }
     }
 
+    suspend fun setMonth(month: Int, works: List<String>) {
+        val saved = api.setMonth(gardenId(), month, works)
+        edit { s -> s.copy(months = s.months.filter { it.month != month } + saved) }
+    }
+
     suspend fun createSpecies(name: String, emoji: String, kind: PlantKind): Species {
         val species = api.createSpecies(gardenId(), name, emoji, kind)
         edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species + species)) }

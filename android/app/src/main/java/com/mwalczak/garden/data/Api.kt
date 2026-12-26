@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -85,7 +86,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         get("$url/v1/places".toHttpUrl().newBuilder().addQueryParameter("q", name).build().run { "$encodedPath?$encodedQuery" })
 
     suspend fun snapshot(garden: String): Snapshot =
-        Snapshot(get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"), get("/v1/gardens/$garden/health"), get("/v1/gardens/$garden/sightings"))
+        Snapshot(
+            get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos"), get("/v1/gardens/$garden/health"),
+            get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"),
+        )
 
     /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
     suspend fun createRecord(garden: String, list: String, record: JsonObject): String =
@@ -124,6 +128,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         send("PATCH", "/v1/gardens/$garden/tasks/$id", change)
 
     suspend fun deleteTask(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/tasks/$id")
+
+    /** Replaces all works of the month. */
+    suspend fun setMonth(garden: String, month: Int, works: List<String>): MonthWorks =
+        send("PUT", "/v1/gardens/$garden/months/$month", body("works" to json.encodeToJsonElement(works)))
 
     @Serializable
     data class Completed(val task: Task, val next: Task? = null)

@@ -94,5 +94,13 @@
     "items": [
       "W „Mieszkańcach i gościach” możesz zaznaczyć jedną lub kilka pór roku albo „cały rok”, bez podawania daty"
     ]
+  },
+  {
+    "id": 11,
+    "date": "2026-12-26",
+    "title": "Prace na miesiąc",
+    "items": [
+      "W kalendarzu pod nazwą miesiąca możesz zapisać krótkie prace na ten miesiąc, bez wskazywania dnia; wracają co roku i nigdy nie są zaległe"
+    ]
   }
 ]
