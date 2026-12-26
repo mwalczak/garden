@@ -125,7 +125,7 @@ fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Work -> brief(entry.task)
     is Entry.Repeat -> brief(entry.task)
     is Entry.Event -> "${entry.icon} ${entry.problem}"
-    is Entry.Occasion -> "$EVENT_ICON ${entry.event.name}"
+    is Entry.Occasion -> "${entry.event.icon} ${entry.event.name}"
 }
 
 private fun Snapshot.brief(task: Task): String {

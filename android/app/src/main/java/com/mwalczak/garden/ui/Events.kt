@@ -42,8 +42,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
-import com.mwalczak.garden.data.EVENT_ICON
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.NOTE_ICON
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -52,6 +52,7 @@ import com.mwalczak.garden.data.caption
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.picturesOf
+import com.mwalczak.garden.data.firstSigns
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -70,7 +71,7 @@ fun EventFields(snapshot: Snapshot, event: GardenEvent?, day: LocalDate?, onChan
     var choosing by remember { mutableStateOf(false) }
     val known = snapshot.events.firstOrNull { it.id == event?.id }
     val offered = (snapshot.events.filter { it.day == day } + listOfNotNull(known)).distinctBy { it.id }
-    fun new() = GardenEvent(UUID.randomUUID().toString(), "", day ?: LocalDate.now())
+    fun new() = newEvent(day ?: LocalDate.now())
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(event != null, role = Role.Checkbox) { onChange(if (it) offered.firstOrNull() ?: new() else null) },
@@ -84,7 +85,7 @@ fun EventFields(snapshot: Snapshot, event: GardenEvent?, day: LocalDate?, onChan
         if (offered.isNotEmpty() || elsewhere) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (one in offered) {
-                    FilterChip(one.id == event.id, { onChange(one) }, { Text("$EVENT_ICON ${one.name}" + if (one.day == day) "" else ", ${one.day.full()}") })
+                    FilterChip(one.id == event.id, { onChange(one) }, { Text("${one.icon} ${one.name}" + if (one.day == day) "" else ", ${one.day.full()}") })
                 }
                 FilterChip(known == null, { if (known != null) onChange(new()) }, { Text("Nowe wydarzenie") })
                 if (elsewhere) FilterChip(false, { choosing = true }, { Text("Z innego dnia") })
@@ -92,8 +93,11 @@ fun EventFields(snapshot: Snapshot, event: GardenEvent?, day: LocalDate?, onChan
         }
         if (known == null) EventName(event.name) { onChange(event.copy(name = it)) }
     }
-    if (choosing) EventPicker(snapshot, day ?: LocalDate.now(), { choosing = false }) { onChange(it); choosing = false }
+    if (choosing) EventPicker(snapshot.events, day ?: LocalDate.now(), { choosing = false }) { onChange(it); choosing = false }
 }
+
+/** One not in the calendar yet, without a name. */
+fun newEvent(day: LocalDate, firstSign: Boolean = false) = GardenEvent(UUID.randomUUID().toString(), "", day, firstSign = firstSign)
 
 /** An event that isn't in the calendar yet, with the rest of what its photos say; null for one that is. */
 fun Snapshot.filled(event: GardenEvent?, day: LocalDate?, notes: String?, subject: Subject): GardenEvent? =
@@ -105,17 +109,17 @@ val GardenEvent?.ready get() = this == null || name.isNotBlank()
 /** One of the events in the calendar, the closest to a day first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventPicker(snapshot: Snapshot, near: LocalDate, onClose: () -> Unit, onPick: (GardenEvent) -> Unit) {
+fun EventPicker(events: List<GardenEvent>, near: LocalDate, onClose: () -> Unit, onPick: (GardenEvent) -> Unit) {
     var search by remember { mutableStateOf("") }
-    val events = remember(snapshot, near, search) {
-        snapshot.events.filter { matches("${it.name} ${it.notes.orEmpty()}", search) }.sortedBy { abs(ChronoUnit.DAYS.between(it.day, near)) }.take(OFFERED)
+    val found = remember(events, near, search) {
+        events.filter { matches("${it.name} ${it.notes.orEmpty()}", search) }.sortedBy { abs(ChronoUnit.DAYS.between(it.day, near)) }.take(OFFERED)
     }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
             Text("Wybierz wydarzenie", style = MaterialTheme.typography.titleLarge)
-            if (snapshot.events.size > OFFERED) SearchField(search, { search = it }, hint = "Szukaj wydarzenia")
-            for (one in events) Column(Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 8.dp)) {
-                Text("$EVENT_ICON ${one.name}", style = MaterialTheme.typography.titleMedium)
+            if (events.size > OFFERED) SearchField(search, { search = it }, hint = "Szukaj wydarzenia")
+            for (one in found) Column(Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 8.dp)) {
+                Text("${one.icon} ${one.name}", style = MaterialTheme.typography.titleMedium)
                 Text(one.day.full(), color = Muted)
             }
         }
@@ -138,12 +142,15 @@ private fun EventTexts(name: String, onName: (String) -> Unit, day: LocalDate, o
     )
 }
 
-/** An event of the calendar with its photos, to look at and to change. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** An event of the calendar with its photos, to look at and to change, or a new one. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EventSheet(snapshot: Snapshot, event: GardenEvent, onClose: () -> Unit) {
     val ui = LocalUi.current
     val photos = photosOf(snapshot, event)
+    // It may be opened with a change already made in it.
+    val stored = snapshot.events.firstOrNull { it.id == event.id }
+    var firstSign by remember { mutableStateOf(event.firstSign) }
     var name by remember { mutableStateOf(event.name) }
     var day by remember { mutableStateOf(event.day) }
     var notes by remember { mutableStateOf(event.notes.orEmpty()) }
@@ -153,29 +160,46 @@ fun EventSheet(snapshot: Snapshot, event: GardenEvent, onClose: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     fun save(then: () -> Unit) {
         problem = null
-        val changed = event.about(subject).copy(name = name.trim(), day = day, notes = notes.trim().ifEmpty { null })
+        val changed = event.about(subject).copy(name = name.trim(), day = day, notes = notes.trim().ifEmpty { null }, firstSign = firstSign)
         // Without changes, a photo can be added without a connection too.
-        if (changed == event) {
+        if (changed == stored) {
             onClose()
             return then()
         }
         val about = if (subject.plantId != null) "plant_id" to subject.plantId else "species_id" to subject.speciesId.ifEmpty { null }
         ui.act({ onClose(); then() }, { problem = it }) {
-            ui.app.gardens.updateEvent(event, body("name" to changed.name, "day" to day, "notes" to changed.notes, about))
+            if (stored == null) ui.app.gardens.createEvent(changed)
+            else ui.app.gardens.updateEvent(event, body("name" to changed.name, "day" to day, "notes" to changed.notes, "first_sign" to firstSign, about))
         }
     }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp)) {
-            Text("Wydarzenie", style = MaterialTheme.typography.titleLarge)
+            Text(if (stored != null) "Wydarzenie" else if (event.firstSign) "Pierwsza oznaka sezonu" else "Nowe wydarzenie", style = MaterialTheme.typography.titleLarge)
             Pictures(snapshot, photos, About(eventId = event.id), said = event.notes, onOpen = onClose)
             EventTexts(name, { name = it }, day, { day = it }, notes) { notes = it }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(firstSign, role = Role.Checkbox) { firstSign = it },
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Checkbox(firstSign, null)
+                Column {
+                    Text("Pierwsza oznaka sezonu")
+                    Text("Porówna się z tą samą nazwą w innych latach", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            val known = remember(snapshot.events) { firstSigns(snapshot.events).map { it.name } }.filter { it != name }
+            if (firstSign && known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (one in known) FilterChip(false, { name = one }, { Text(one) })
+            }
             SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
             OutlinedButton({ save { ui.nav.open(Screen.Camera(subject, About(eventId = event.id))) } }, enabled = !ui.busy && name.isNotBlank()) { Text("Dodaj zdjęcie") }
+            // The server must have the event first.
+            if (stored != null) SeasonNotes(snapshot, snapshot.seasonNotes.filter { it.eventId == event.id }) { newNote(event = event) }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
                 Button({ save {} }, enabled = !ui.busy && name.isNotBlank()) { Text("Zapisz") }
                 // One with photos still to be sent would come back with them.
-                if (photos.none { it.pending != null }) TextButton({ deleting = true }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+                if (stored != null && photos.none { it.pending != null }) TextButton({ deleting = true }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
@@ -198,8 +222,11 @@ fun EventRow(snapshot: Snapshot, event: GardenEvent, modifier: Modifier) {
     val photos = photosOf(snapshot, event)
     Column(modifier) {
         Fact(
-            { Text(EVENT_ICON) }, event.name, listOfNotNull(event.day.full(), snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
+            { Text(event.icon) }, event.name, listOfNotNull(event.day.full(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
         ) { ui.event = event }
+        for (note in snapshot.seasonNotes) if (note.eventId == event.id) {
+            Text("$NOTE_ICON Na przyszły sezon: ${note.text}", Modifier.padding(start = 52.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        }
         Pictures(snapshot, photos, About(eventId = event.id), Modifier.padding(start = 52.dp), said = event.notes)
     }
 }

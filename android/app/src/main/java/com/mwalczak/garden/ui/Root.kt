@@ -128,6 +128,7 @@ private fun SignedIn() {
                 Screen.Photos -> GardenPhotosScreen(snapshot, all)
                 is Screen.Month -> MonthScreen(snapshot, screen.first)
                 is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
+                is Screen.Seasons -> SeasonsScreen(snapshot, screen)
                 Screen.Sightings -> SightingsScreen(snapshot)
                 is Screen.SightingForm -> SightingFormScreen(snapshot, screen)
                 Screen.Home, Screen.Gardens -> Unit
@@ -136,6 +137,7 @@ private fun SignedIn() {
     }
     if (snapshot != null) ui.form?.let { key(it) { HealthSheet(snapshot, all, it) } }
     if (snapshot != null) ui.event?.let { key(it.id) { EventSheet(snapshot, it) { ui.event = null } } }
+    if (snapshot != null) ui.note?.let { key(it.id) { NoteSheet(snapshot, it) { ui.note = null } } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -272,6 +274,7 @@ private fun MainMenu() {
             fun item(action: () -> Unit) = { open = false; action() }
             DropdownMenuItem({ Text("Zdjęcia ogrodu") }, item { ui.nav.open(Screen.Photos) })
             DropdownMenuItem({ Text("Importuj zdjęcia z telefonu") }, item { ui.nav.open(Screen.Import(null)) })
+            DropdownMenuItem({ Text("Sezony") }, item { ui.nav.open(Screen.Seasons()) })
             DropdownMenuItem({ Text("Mieszkańcy i goście") }, item { ui.nav.open(Screen.Sightings) })
             DropdownMenuItem({ Text("Moje ogrody") }, item { ui.nav.open(Screen.Gardens) })
             DropdownMenuItem({ Text("Otwórz w przeglądarce") }, item { browse(context, BuildConfig.WEB_URL) })

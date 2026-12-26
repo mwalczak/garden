@@ -16,6 +16,7 @@ import com.mwalczak.garden.data.Day
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HistoryFilter
+import com.mwalczak.garden.data.SeasonNote
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.json
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,8 @@ sealed interface Screen {
     @Serializable data class Occurrence(val id: String) : Screen
     /** The history of a plant, a problem or a product. */
     @Serializable data class History(val filter: HistoryFilter) : Screen
+    /** First signs compared between years, or with `notes` the conclusions for the next season. */
+    @Serializable data class Seasons(val notes: Boolean = false) : Screen
     /** Animals seen in the garden. */
     @Serializable data object Sightings : Screen
     /** Adds an animal, or changes the one with `id`. `opening` keeps what was typed in one form out of the next. */
@@ -105,6 +108,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var form by mutableStateOf<HealthForm?>(null)
     /** The event of the calendar that is open, over any screen. */
     var event by mutableStateOf<GardenEvent?>(null)
+    /** The conclusion for the next season that is open, over any screen. */
+    var note by mutableStateOf<SeasonNote?>(null)
     /** The photo just taken for the form of an animal, until the form takes it. */
     var taken by mutableStateOf<Draft?>(null)
     /** A change is being saved. */

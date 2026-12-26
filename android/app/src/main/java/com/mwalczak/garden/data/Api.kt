@@ -91,6 +91,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         Snapshot(
             get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
+            get("/v1/gardens/$garden/season-notes"),
         )
 
     /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
@@ -161,12 +162,22 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     /** Sending the same event again gives back the one already there, thanks to its `id`. */
     suspend fun createEvent(garden: String, event: GardenEvent): GardenEvent = send(
         "POST", "/v1/gardens/$garden/events",
-        body("id" to event.id, "name" to event.name, "day" to event.day, "notes" to event.notes, "species_id" to event.speciesId, "plant_id" to event.plantId),
+        body("id" to event.id, "name" to event.name, "day" to event.day, "notes" to event.notes, "species_id" to event.speciesId, "plant_id" to event.plantId, "first_sign" to event.firstSign),
     )
 
     suspend fun updateEvent(garden: String, id: String, change: JsonObject): GardenEvent = send("PATCH", "/v1/gardens/$garden/events/$id", change)
 
     suspend fun deleteEvent(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/events/$id")
+
+    /** Sending the same note again gives back the one already there, thanks to its `id`. */
+    suspend fun createNote(garden: String, note: SeasonNote): SeasonNote = send(
+        "POST", "/v1/gardens/$garden/season-notes",
+        body("id" to note.id, "year" to note.year, "text" to note.text, "species_id" to note.speciesId, "plant_id" to note.plantId, "event_id" to note.eventId),
+    )
+
+    suspend fun updateNote(garden: String, id: String, change: JsonObject): SeasonNote = send("PATCH", "/v1/gardens/$garden/season-notes/$id", change)
+
+    suspend fun deleteNote(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/season-notes/$id")
 
     suspend fun completeTask(garden: String, id: String, day: LocalDate): Completed =
         send("POST", "/v1/gardens/$garden/tasks/$id/complete", body("done_on" to day))

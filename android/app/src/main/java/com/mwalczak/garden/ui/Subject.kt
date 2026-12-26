@@ -188,6 +188,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject))) }) { Text("Cała historia zdrowia (${records.size})") }
                 }
             }
+            wide("season notes") { SeasonNotes(snapshot, snapshot.seasonNotes.filter { it.isOf(subject) }) { newNote(subject) } }
         }
     }
     editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }

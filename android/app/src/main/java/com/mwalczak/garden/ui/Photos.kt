@@ -67,7 +67,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
-import com.mwalczak.garden.data.EVENT_ICON
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.ShownPhoto
@@ -125,7 +124,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     Text(shown.photo.takenOn.full(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
-                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, event?.let { "$EVENT_ICON ${it.name}" }, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
+                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     shown.photo.notes?.let { Text(it) }
                 }
@@ -252,7 +251,7 @@ fun Snapshot.nameOf(subject: Subject): String? =
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {
     tasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
-    events.firstOrNull { it.id == about.eventId }?.let { return "$EVENT_ICON ${it.name}" }
+    events.firstOrNull { it.id == about.eventId }?.let { return "${it.icon} ${it.name}" }
     val product = health.product(about.productId)
     if (product != null) return "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId

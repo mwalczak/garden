@@ -228,5 +228,15 @@
       "Miniony dzień w kalendarzu pokazuje temperaturę, opady, przymrozek i śnieg w miejscowości ogrodu",
       "„Pogoda w innych latach” porównuje ten sam miesiąc, tydzień albo dzień z poprzednimi latami"
     ]
+  },
+  {
+    "id": 25,
+    "date": "2026-12-26",
+    "title": "Pierwsze oznaki i wnioski na przyszły sezon",
+    "items": [
+      "Wydarzenie można oznaczyć jako pierwszą oznakę sezonu, np. pierwszego krokusa, a „Sezony” w menu porównają jego daty między latami",
+      "Przy roślinie i wydarzeniu zapiszesz wniosek na przyszły sezon; wszystkie zbierają się w „Sezonach”",
+      "Wydarzenie dodasz do wybranego dnia kalendarza także bez zdjęcia"
+    ]
   }
 ]

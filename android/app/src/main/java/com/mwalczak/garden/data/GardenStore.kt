@@ -125,7 +125,18 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     suspend fun deleteEvent(id: String) {
         api.deleteEvent(gardenId(), id)
-        edit { s -> s.copy(events = s.events.filter { it.id != id }, photos = s.photos.map { if (it.eventId == id) it.copy(eventId = null) else it }) }
+        edit { s -> s.copy(events = s.events.filter { it.id != id }, photos = s.photos.map { if (it.eventId == id) it.copy(eventId = null) else it }, seasonNotes = s.seasonNotes.map { if (it.eventId == id) it.copy(eventId = null) else it }) }
+    }
+
+    suspend fun saveNote(note: SeasonNote, new: Boolean) {
+        val about = if (note.eventId != null) emptyArray() else arrayOf(if (note.plantId != null) "plant_id" to note.plantId else "species_id" to note.speciesId)
+        val saved = if (new) api.createNote(gardenId(), note) else api.updateNote(gardenId(), note.id, body("year" to note.year, "text" to note.text, *about))
+        edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != saved.id } + saved) }
+    }
+
+    suspend fun deleteNote(id: String) {
+        api.deleteNote(gardenId(), id)
+        edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != id }) }
     }
 
     suspend fun setMonth(month: Int, works: List<String>) = keep(api.setMonth(gardenId(), month, works))

@@ -18,6 +18,7 @@ import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
 import com.mwalczak.garden.data.Product
 import com.mwalczak.garden.data.Season
+import com.mwalczak.garden.data.SeasonNote
 import com.mwalczak.garden.data.Severity
 import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
@@ -105,7 +106,14 @@ val SAMPLE = Snapshot(
         ),
     ),
     months = listOf(MonthWorks(today.monthValue, listOf("Usuń z drzew zaschnięte owoce (mumie)", "Sprawdź, czy potrzebny jest pierwszy oprysk drzew owocowych", "Naostrz sekator"))),
-    events = listOf(GardenEvent("e1", "Pierwszy przymrozek", today.minusDays(70), "Minus 3 stopnie nad ranem.")),
+    events = listOf(
+        GardenEvent("e1", "Pierwszy przymrozek", today.minusDays(70), "Minus 3 stopnie nad ranem."),
+        GardenEvent("e2", "Pierwszy krokus", LocalDate.of(2019, 3, 2), firstSign = true), GardenEvent("e3", "Pierwszy krokus", LocalDate.of(2021, 2, 24), firstSign = true),
+    ),
+    seasonNotes = listOf(
+        SeasonNote("n1", 2025, "Większe odstępy między krzakami", "tomato-s", "tomato"),
+        SeasonNote("n2", today.year, "Okryć lawendę przed pierwszym mrozem", eventId = "e1"),
+    ),
     sightings = listOf(
         Sighting("s1", null, today.minusDays(3), today.minusDays(3), "f2"),
         Sighting("s2", "Jeż", LocalDate.of(2025, 6, 1), LocalDate.of(2025, 8, 31)),

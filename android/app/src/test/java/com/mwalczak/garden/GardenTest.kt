@@ -8,6 +8,9 @@ import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.compared
+import com.mwalczak.garden.data.firstSigns
+import com.mwalczak.garden.data.shiftBetween
 import com.mwalczak.garden.data.HealthRecord
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Look
@@ -406,5 +409,21 @@ class GardenTest {
         assertEquals("cały rok", seasonNames(year.seasons))
         assertEquals("wiosna, lato, jesień", seasonNames(year.toggle(Season.Winter).seasons))
         assertEquals(year, year.toggle(Season.Winter).toggle(Season.Winter))
+    }
+
+    @Test
+    fun `first signs of the same name are compared between years`() {
+        fun event(name: String, on: String, marked: Boolean = true) = GardenEvent("$name $on", name, day(on), firstSign = marked)
+        val found = firstSigns(
+            listOf(
+                event("Pierwszy przymrozek", "2026-10-09"), event("Pierwszy krokus", "2024-03-02"), event("pierwszy krokus ", "2026-02-24"),
+                event("Pierwszy krokus", "2026-03-05"), event("Pierwszy krokus", "2025-03-04", marked = false),
+            ),
+        )
+        assertEquals(listOf("pierwszy krokus ", "Pierwszy przymrozek"), found.map { it.name })
+        assertEquals(listOf("2026-02-24" to -6, "2024-03-02" to null), found[0].years.map { "${it.event.day}" to it.shift })
+        // The shorter way round the New Year.
+        assertEquals(3, shiftBetween(day("2024-12-30"), day("2026-01-02")))
+        assertEquals("6 dni wcześniej niż w 2024", compared(-6, 2024))
     }
 }

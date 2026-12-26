@@ -209,7 +209,11 @@ data class GardenEvent(
     val notes: String? = null,
     val speciesId: String? = null,
     val plantId: String? = null,
+    /** The first of its kind in its season, compared with those of the same name in other years. */
+    val firstSign: Boolean = false,
 ) {
+    val icon get() = if (firstSign) SIGN_ICON else EVENT_ICON
+
     /** What it is about; without a species, the garden in general. */
     val subject get() = Subject(speciesId.orEmpty(), plantId)
 
@@ -235,6 +239,7 @@ data class Snapshot(
     val sightings: List<Sighting> = emptyList(),
     val months: List<MonthWorks> = emptyList(),
     val events: List<GardenEvent> = emptyList(),
+    val seasonNotes: List<SeasonNote> = emptyList(),
 ) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }

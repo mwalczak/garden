@@ -136,7 +136,9 @@ object FakeServer : Dispatcher() {
             "/photos/" in path && request.method == "PATCH" -> answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/events") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.events))
-            "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.single().copy(name = "Przymrozek")))
+            "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.first().copy(name = "Przymrozek")))
+            path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
+            "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
             path.endsWith("/weather") -> {
                 val from = LocalDate.parse(request.url.queryParameter("from"))
                 answer("""{"source":"Open-Meteo.com","days":[{"day":"$from","temp_min":-3.2,"temp_max":4.0,"precipitation":2.4,"snow_depth":12},{"day":"${from.plusDays(1)}","temp_min":null,"temp_max":null,"precipitation":0.0,"snow_depth":null}]}""")
@@ -445,7 +447,7 @@ class ScreensTest {
     @Test
     fun `an event with photos`() {
         await("Podlewanie")
-        val day = SAMPLE.events.single().day
+        val day = SAMPLE.events.first().day
         tap("Kalendarz")
         await("Więcej")
         repeat(ChronoUnit.MONTHS.between(YearMonth.from(day), YearMonth.now()).toInt()) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
@@ -555,6 +557,44 @@ class ScreensTest {
         picture("weather-years", "10 lat")
         tap("10 lat")
         await("2016")
+    }
+
+    @Test
+    fun `first signs of the season and conclusions for the next`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Sezony")
+        await("Pierwszy krokus")
+        await("6 dni wcześniej niż w 2019")
+        picture("signs")
+        tap("Oznacz wydarzenie z kalendarza")
+        await("Wybierz wydarzenie")
+        tap("Pierwszy przymrozek")
+        await("Pierwsza oznaka sezonu")
+        picture("sign", "Wydarzenie")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/events/e1" in FakeServer.requests }
+
+        tap("Dodaj oznakę")
+        await("Nazwa wydarzenia")
+        screen.onNodeWithText("Nazwa wydarzenia").performTextInput("Pierwsza pszczoła")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/events" in FakeServer.requests }
+
+        tap("Wnioski")
+        await("Z sezonu 2025")
+        await("Większe odstępy między krzakami")
+        picture("season-notes")
+        tap("Dodaj wniosek")
+        await("Czego dotyczy")
+        screen.onNode(hasSetTextAction() and hasText("Wniosek")).performTextInput("Kupić agrowłókninę")
+        picture("season-note", "Z sezonu")
+        tap("Zapisz")
+        await("Kupić agrowłókninę")
+        tap("Większe odstępy między krzakami")
+        await("Wniosek na przyszły sezon")
+        tap("Usuń")
+        screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/season-notes/n1" in FakeServer.requests }
     }
 
     @Test

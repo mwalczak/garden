@@ -102,6 +102,7 @@ private const val SHOWN_PER_DAY = 2
 fun CalendarView(
     snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (LocalDate?) -> Unit, start: YearMonth = YearMonth.from(day ?: today), onEdit: (Task) -> Unit,
 ) {
+    val ui = LocalUi.current
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(pageOf(start)) { pageOf(YearMonth.of(today.year + 11, 1)) }
     val month = monthAt(pager.currentPage)
@@ -171,6 +172,9 @@ fun CalendarView(
         if (listed.past.isNotEmpty()) {
             item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
+        }
+        if (day != null) item("add event") {
+            TextButton({ ui.event = newEvent(day) }, Modifier.padding(horizontal = 16.dp), contentPadding = PaddingValues(0.dp)) { Text("Dodaj wydarzenie") }
         }
         if (day != null) item("pictures") { DayPictures(snapshot, day, Modifier.padding(horizontal = 16.dp)) }
         if (day != null) item("last year") { LastYear(snapshot, day, Modifier.padding(horizontal = 16.dp), onEdit) }
@@ -359,7 +363,7 @@ fun Fact(
     Box(Modifier.size(48.dp), Alignment.Center) { icon() }
     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(details, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (details.isNotEmpty()) Text(details, color = Muted, style = MaterialTheme.typography.bodyMedium)
         if (notes != null) Text(notes, color = Muted, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }
 }
