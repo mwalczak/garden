@@ -164,7 +164,7 @@ data class Task(
 @Serializable
 data class Photo(
     val id: String,
-    /** Empty for the label of a product and for work in the calendar. */
+    /** Empty for one of the garden in general, and for the label of a product. */
     val speciesId: String = "",
     val plantId: String? = null,
     val takenOn: Day,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
@@ -31,6 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +71,7 @@ private const val COLUMNS = 3
 /** One plant, or a species with its plants: photos through the years, and care. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject) {
+fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject, startInGallery: Boolean = false) {
     val ui = LocalUi.current
     val species = snapshot.species[subject.speciesId]
     val plant = subject.plantId?.let { snapshot.plants[it] }
@@ -76,12 +81,12 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     if (gone) return
 
     val photos = remember(allPhotos, subject) { allPhotos.filter { it.photo.isOf(subject) } }
-    val years = remember(photos) { byYear(photos) }
     val plants = remember(snapshot, subject) { snapshot.garden.plants.filter { it.speciesId == subject.speciesId } }
     val tasks = remember(snapshot, subject) { snapshot.tasks.filter { it.concerns(subject) } }
     val records = remember(snapshot, subject) { snapshot.health.history(HistoryFilter(subject)) }
     var editingTask by remember { mutableStateOf<TaskEdit?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var gallery by rememberSaveable { mutableStateOf(startInGallery) }
 
     Scaffold(
         containerColor = Paper,
@@ -96,8 +101,26 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             GridCells.Fixed(COLUMNS), Modifier.padding(inside), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            fun wide(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
-
+            wide("tabs") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    for ((i, label) in listOf("Roślina", "Galeria (${photos.size})").withIndex()) {
+                        SegmentedButton(
+                            gallery == (i == 1), { gallery = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
+                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
+                        ) { Text(label, maxLines = 1) }
+                    }
+                }
+            }
+            val camera = @Composable {
+                Button({ ui.nav.open(Screen.Camera(subject)) }) {
+                    Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
+                    Text("Zdjęcie", Modifier.padding(start = 8.dp))
+                }
+            }
+            if (gallery) {
+                gallery(snapshot, allPhotos, photos, subject, camera)
+                return@LazyVerticalGrid
+            }
             photos.lastOrNull()?.let { latest ->
                 wide("latest") {
                     Box(Modifier.clip(MaterialTheme.shapes.large)) {
@@ -117,20 +140,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                 }
             }
-            wide("actions") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ ui.nav.open(Screen.Camera(subject)) }) {
-                        Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
-                        Text("Zdjęcie", Modifier.padding(start = 8.dp))
-                    }
-                    if (photos.size > 1) {
-                        OutlinedButton({ ui.nav.open(Screen.Compare(subject)) }) {
-                            Icon(Icons.Rounded.Compare, null, Modifier.size(20.dp))
-                            Text("Porównaj", Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
-            }
+            wide("actions") { Row { camera() } }
             if (subject.plantId == null && plants.size > 1) {
                 wide("where") { Section("Gdzie rośnie") }
                 wide("plan") {
@@ -173,41 +183,62 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject))) }) { Text("Cała historia zdrowia (${records.size})") }
                 }
             }
-            wide("growth") {
-                Section("Jak rosła") {
-                    if (photos.size > 1) {
-                        TextButton({ ui.nav.open(Screen.Viewer(subject, photos.first().photo.id)) }) {
-                            Icon(Icons.Rounded.PlayArrow, null)
-                            Text("Od początku")
-                        }
-                    }
-                }
-            }
-            if (photos.isEmpty()) {
-                wide("none") {
-                    Text(
-                        "Nie ma jeszcze zdjęć. Zrób pierwsze, albo dodaj stare z galerii: aplikacja odczyta, kiedy powstały.", color = Muted,
-                    )
-                }
-            }
-            for ((year, taken) in years) {
-                wide("year $year") {
-                    Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
-                        Text("$year", fontWeight = FontWeight.Bold)
-                        Text(photoCount(taken.size), color = Muted)
-                    }
-                }
-                items(taken, { it.photo.id }) { shown ->
-                    Column {
-                        Thumb(shown, Modifier.fillMaxWidth().aspectRatio(3 / 4f)) { ui.nav.open(Screen.Viewer(subject, shown.photo.id)) }
-                        Text(shown.photo.takenOn.dayAndMonth(), color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
         }
     }
     editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }
     if (editing && plant != null) EditPlant(plant) { editing = false }
+}
+
+/** An item as wide as the screen. */
+private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
+
+/** The photos of a plant or species by year. A plant's gallery leads to that of its whole species. */
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, photos: List<ShownPhoto>, subject: Subject, camera: @Composable () -> Unit) {
+    wide("gallery actions") {
+        val ui = LocalUi.current
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            camera()
+            if (photos.size > 1) {
+                OutlinedButton({ ui.nav.open(Screen.Compare(subject)) }) {
+                    Icon(Icons.Rounded.Compare, null, Modifier.size(20.dp))
+                    Text("Porównaj", Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton({ ui.nav.open(Screen.Viewer(subject, photos.first().photo.id)) }) {
+                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(20.dp))
+                    Text("Od początku", Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+    }
+    val ofSpecies = all.count { it.photo.speciesId == subject.speciesId }
+    if (subject.plantId != null) wide("species") {
+        val ui = LocalUi.current
+        val name = snapshot.species[subject.speciesId]?.name.orEmpty()
+        Row { TextButton({ ui.nav.open(Screen.Page(Subject(subject.speciesId), gallery = true)) }) { Text("Cały gatunek: $name, ${photoCount(ofSpecies)}") } }
+    }
+    if (photos.isEmpty()) {
+        wide("none") {
+            Text(
+                "Nie ma jeszcze zdjęć. Zrób pierwsze, albo dodaj stare z galerii: aplikacja odczyta, kiedy powstały.", color = Muted,
+            )
+        }
+    }
+    for ((year, taken) in byYear(photos)) {
+        wide("year $year") {
+            Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+                Text("$year", fontWeight = FontWeight.Bold)
+                Text(photoCount(taken.size), color = Muted)
+            }
+        }
+        items(taken, { it.photo.id }) { shown ->
+            val ui = LocalUi.current
+            Column {
+                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(3 / 4f)) { ui.nav.open(Screen.Viewer(subject, shown.photo.id)) }
+                Text(shown.photo.takenOn.dayAndMonth(), color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
 }
 
 @Composable

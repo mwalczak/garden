@@ -106,7 +106,7 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     suspend fun deleteTask(id: String) {
         api.deleteTask(gardenId(), id)
-        edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }, photos = s.photos.filter { it.taskId != id }) }
+        edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }, photos = s.photos.mapNotNull { if (it.taskId != id) it else it.copy(taskId = null).takeIf { p -> p.speciesId.isNotEmpty() } }) }
     }
 
     suspend fun setMonth(month: Int, works: List<String>) {

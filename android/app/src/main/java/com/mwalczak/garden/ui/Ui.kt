@@ -28,7 +28,7 @@ sealed interface Screen {
     @Serializable data object Home : Screen
     @Serializable data object Gardens : Screen
     /** A plant or a species, with its photos through the years. */
-    @Serializable data class Page(val subject: Subject) : Screen
+    @Serializable data class Page(val subject: Subject, val gallery: Boolean = false) : Screen
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
     @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null) : Screen
     @Serializable data class Compare(val subject: Subject, val about: About? = null) : Screen

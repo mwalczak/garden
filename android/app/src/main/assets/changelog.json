@@ -120,5 +120,15 @@
     "items": [
       "W „Mieszkańcach i gościach” podajesz teraz dzień albo pory roku; okresy zapisane wcześniej zostają bez zmian"
     ]
+  },
+  {
+    "id": 14,
+    "date": "2026-12-26",
+    "title": "Galeria rośliny",
+    "items": [
+      "Roślina otwarta z listy lub z planu ma zakładkę „Galeria” ze zdjęciami według lat; z galerii jednej rośliny przejdziesz do zdjęć całego gatunku",
+      "Zdjęcie dodane w kalendarzu możesz przypisać do rośliny i widać je w obu miejscach",
+      "Ołówek przy powiększonym zdjęciu pozwala zmienić, co na nim jest"
+    ]
   }
 ]

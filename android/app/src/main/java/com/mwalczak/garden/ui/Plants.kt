@@ -118,13 +118,14 @@ fun SpeciesItem(row: SpeciesRow, onClick: () -> Unit) = Row(
 
 /**
  * Chooses a plant: first the species, then, when it has several plants, which one of them on the plan. "The whole
- * species" suits a row of carrots; with `onePlant` it can't be chosen. `first` is the species to start with.
+ * species" suits a row of carrots; with `onePlant` it can't be chosen. `first` is the species to start with. With `none`,
+ * no plant can be chosen too, which gives a subject without a species.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SubjectPicker(
     snapshot: Snapshot, title: String, onClose: () -> Unit, recent: List<Subject> = emptyList(), onePlant: Boolean = false,
-    first: Species? = null, onPick: (Subject) -> Unit,
+    first: Species? = null, none: Boolean = false, onPick: (Subject) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var species by remember { mutableStateOf(first) }
@@ -137,6 +138,7 @@ fun SubjectPicker(
             if (chosen == null) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 SearchField(search, { search = it })
+                if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text("Ogród, bez wskazywania rośliny") }
                 LazyColumn(Modifier.weight(1f).imePadding()) {
                     if (search.isBlank() && recent.isNotEmpty()) {
                         item { Text("Ostatnio", color = Muted, style = MaterialTheme.typography.labelLarge) }

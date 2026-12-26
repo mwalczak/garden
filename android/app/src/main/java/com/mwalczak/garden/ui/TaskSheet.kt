@@ -44,11 +44,13 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.data.subject
 import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 
@@ -96,7 +98,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     val opened = remember { fields() }
     fun addPhoto() {
         var id = task?.id
-        ui.act({ onClose(); ui.nav.open(Screen.Camera(Subject(""), About(taskId = id))) }) {
+        ui.act({ onClose(); ui.nav.open(Screen.Camera((if (task == null) subject else snapshot.subject(task)) ?: Subject(""), About(taskId = id))) }) {
             if (task == null || fields() != opened) id = ui.app.gardens.saveTask(task?.id, fields()).id
         }
     }
@@ -148,7 +150,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     if (choosing) SubjectPicker(snapshot, "Czego dotyczy praca?", { choosing = false }) { subject = it; choosing = false }
     if (deleting && task != null) {
         val loss = if (task.repeatDays != null && done == null) "Nie będzie się już powtarzać." else "Zniknie z kalendarza."
-        Confirm("Usunąć pracę?", if (photos.isEmpty()) loss else "$loss Jej zdjęcia też zostaną usunięte.", "Usuń", { deleting = false }) {
+        Confirm("Usunąć pracę?", if (photos.isEmpty()) loss else if (photos.all { it.photo.ofPlant }) "$loss Zdjęcia zostaną przy roślinach." else "$loss Jej zdjęcia, poza zdjęciami roślin, też zostaną usunięte.", "Usuń", { deleting = false }) {
             ui.act(onClose) { ui.app.gardens.deleteTask(task.id) }
         }
     }

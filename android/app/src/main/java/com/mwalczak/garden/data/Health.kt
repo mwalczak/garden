@@ -222,13 +222,13 @@ sealed interface Step {
 /** Treatments and checks in the order they were done. */
 fun Occurrence.steps(): List<Step> = (treatments.map { Step.Done(it) } + checks.map { Step.Checked(it) }).sortedBy { it.day }
 
-/** Symptoms, labels and work in the calendar, which would break the series that shows how a plant grew. */
-val Photo.ofSomethingElse get() = occurrenceId != null || checkId != null || productId != null || taskId != null
+/** Photos that show how a plant grew; symptoms would break the series. */
+val Photo.ofPlant get() = speciesId.isNotEmpty() && occurrenceId == null && checkId == null
 
 /** The photos of a plant as it grew, or of something else; an occurrence has those of its checks too. */
 fun List<ShownPhoto>.of(subject: Subject, about: About?): List<ShownPhoto> = filter { (photo) ->
     when {
-        about == null -> !photo.ofSomethingElse && photo.isOf(subject)
+        about == null -> photo.ofPlant && photo.isOf(subject)
         about.occurrenceId != null -> photo.occurrenceId == about.occurrenceId
         about.checkId != null -> photo.checkId == about.checkId
         about.taskId != null -> photo.taskId == about.taskId

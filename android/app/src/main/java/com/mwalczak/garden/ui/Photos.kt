@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +29,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
@@ -35,18 +39,19 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +82,8 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.of
-import com.mwalczak.garden.data.ofSomethingElse
+import com.mwalczak.garden.data.ofPlant
+import com.mwalczak.garden.data.plantName
 import kotlinx.coroutines.delay
 
 /** A plant's photos full screen, from the oldest to the newest; plays them one after another. */
@@ -122,7 +128,8 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(shown.photo.takenOn.full(), style = MaterialTheme.typography.titleLarge)
-                    val facts = listOfNotNull(snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
+                    val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
+                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     shown.photo.notes?.let { Text(it) }
                 }
@@ -136,7 +143,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 80.dp))
         }
     }
-    if (editing) EditPhoto(shown) { editing = false }
+    if (editing) EditPhoto(snapshot, shown) { editing = false }
     if (deleting) {
         Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.full()}. Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
             if (shown.pending != null) ui.app.uploads.discard(shown.photo.id) else ui.act { ui.app.gardens.deletePhoto(shown.photo.id) }
@@ -144,27 +151,56 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EditPhoto(shown: ShownPhoto, onClose: () -> Unit) {
+private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit) {
     val ui = LocalUi.current
     var day by remember { mutableStateOf(shown.photo.takenOn) }
     var notes by remember { mutableStateOf(shown.photo.notes.orEmpty()) }
-    AlertDialog(
-        onClose,
-        title = { Text("Zdjęcie") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DayButton(day, "Kiedy zrobione", pastOnly = true) { if (it != null) day = it }
-                OutlinedTextField(notes, { notes = it.take(4000) }, label = { Text("Notatka") })
-            }
-        },
-        confirmButton = {
+    val old = remember { Subject(shown.photo.speciesId, shown.photo.plantId) }
+    var subject by remember { mutableStateOf(old) }
+    var choosing by remember { mutableStateOf(false) }
+    // What a label or symptoms are of is known already.
+    val free = shown.photo.run { productId == null && occurrenceId == null && checkId == null }
+    val moved = when {
+        subject == old -> emptyArray()
+        subject.plantId != null -> arrayOf("plant_id" to subject.plantId)
+        else -> arrayOf("species_id" to subject.speciesId.ifEmpty { null })
+    }
+    var problem by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Zmień zdjęcie", style = MaterialTheme.typography.titleLarge)
+            if (free) SubjectButton(snapshot, subject) { choosing = true }
+            DayButton(day, "Kiedy zrobione", pastOnly = true) { if (it != null) day = it }
+            OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka") })
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
-                { ui.act(onClose) { ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to notes.trim().ifEmpty { null })) } },
-                enabled = !ui.busy,
+                {
+                    problem = null
+                    ui.act(onClose, { problem = it }) {
+                        ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to notes.trim().ifEmpty { null }, *moved))
+                    }
+                },
+                Modifier.padding(bottom = 16.dp), enabled = !ui.busy,
             ) { Text("Zapisz") }
+        }
+    }
+    if (choosing) SubjectPicker(snapshot, "Co jest na zdjęciu?", { choosing = false }, none = true) { subject = it; choosing = false }
+}
+
+/** Shows what is in a photo; touching it chooses something else. */
+@Composable
+fun SubjectButton(snapshot: Snapshot, subject: Subject?, onClick: () -> Unit) = OutlinedButton(onClick, Modifier.fillMaxWidth()) {
+    Text(
+        when {
+            subject == null -> "Wybierz roślinę"
+            subject.speciesId.isEmpty() -> "Ogród, bez wskazanej rośliny"
+            subject.plantId != null -> snapshot.plantName(subject)
+            else -> snapshot.species[subject.speciesId]?.let { "${it.emoji} ${it.name}" }.orEmpty()
         },
-        dismissButton = { TextButton(onClose) { Text("Anuluj") } },
     )
 }
 
@@ -295,7 +331,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
     val undated = drafts.count { it.takenOn == null }
     val recent = remember(allPhotos) {
         // Ids made when photos are saved don't tell the order, so the newest days stand for "recently".
-        allPhotos.asReversed().filter { !it.photo.ofSomethingElse }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
+        allPhotos.asReversed().filter { it.photo.ofPlant }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
     }
     Scaffold(
         containerColor = Paper,
@@ -313,7 +349,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                         ) to it.file
                     })
                     // Back to where the photo was started from, or to the plant when it was chosen here.
-                    if (screen.subject == null) ui.nav.replace(Screen.Page(of)) else ui.nav.back()
+                    if (screen.subject == null && of.speciesId.isNotEmpty()) ui.nav.replace(Screen.Page(of, gallery = true)) else ui.nav.back()
                     ui.say("Zapisano.")
                 },
                 Modifier.fillMaxWidth().padding(16.dp).systemBarsPadding(),
@@ -335,13 +371,11 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             }
             Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 if (undated > 0) Text("W pliku nie ma daty zrobienia zdjęcia. Podaj ją, żeby trafiło na swoje miejsce w historii.", color = Clay)
-                if (screen.about != null) Text(snapshot.nameOf(screen.about)) else OutlinedButton({ choosing = true }, Modifier.fillMaxWidth()) {
-                    val s = subject?.let { snapshot.species[it.speciesId] }
-                    Text(if (s == null) "Wybierz roślinę" else "${s.emoji} ${s.name}")
-                }
+                if (screen.about != null) Text(snapshot.nameOf(screen.about))
+                if (screen.about == null || screen.about.taskId != null) SubjectButton(snapshot, subject) { choosing = true }
                 OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") }, singleLine = true)
             }
         }
     }
-    if (choosing) SubjectPicker(snapshot, "Co jest na zdjęciu?", { choosing = false }, recent) { subject = it; choosing = false }
+    if (choosing) SubjectPicker(snapshot, "Co jest na zdjęciu?", { choosing = false }, recent, none = true) { subject = it; choosing = false }
 }

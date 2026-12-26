@@ -92,7 +92,8 @@ Photos can be taken with the last one shown through, to get the same frame, or i
 stored in the file. They are saved on the phone first and sent when there is a connection.
 
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
-by writing down its result. Photos of symptoms, labels and work in the calendar are kept apart from those that show how a plant grew.
+by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,
+which are in its *Galeria*.
 
 The menu's *Mieszkańcy i goście* has the animals seen in the garden. They are saved straight to the server, so adding one
 needs a connection.

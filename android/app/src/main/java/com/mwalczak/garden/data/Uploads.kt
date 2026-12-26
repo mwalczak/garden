@@ -107,6 +107,8 @@ class Uploads(
                     // Signed out: it waits for the next sign-in.
                     e.status == 401 -> return true
                     e.status == 429 || e.status >= 500 -> return false
+                    // The work was deleted in the meantime; the photo still shows the plant or the garden.
+                    e.status == 404 && photo.taskId != null && "task" in e.detail -> replace(photo.copy(taskId = null))
                     // What was recorded about the plant was deleted in the meantime; the photo still shows the plant.
                     e.status == 404 && (photo.checkId ?: photo.occurrenceId) != null -> replace(photo.copy(checkId = null, occurrenceId = null))
                     // The plant was taken off the plan in the meantime; the photo still shows its species.

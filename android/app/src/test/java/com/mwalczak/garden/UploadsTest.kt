@@ -58,6 +58,15 @@ class UploadsTest {
     }
 
     @Test
+    fun `a photo of deleted work stays with the plant`() = runBlocking {
+        val uploads = uploads()
+        uploads.add(photo("a").copy(taskId = "t"), folder.newFile("a-taken.jpg"))
+        answer = { if (it.taskId != null) throw ApiException(404, "nie ma", "task not found") }
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf("p1" to null), sent.map { it.plantId to it.taskId })
+    }
+
+    @Test
     fun `a refused photo doesn't hold up the others`() = runBlocking {
         val uploads = uploads().apply { take("a"); take("b") }
         answer = { if (it.id == "a") throw ApiException(400, "złe") }

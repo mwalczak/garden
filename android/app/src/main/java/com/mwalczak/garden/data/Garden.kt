@@ -120,6 +120,9 @@ fun agenda(tasks: List<Task>, today: LocalDate): Agenda {
     )
 }
 
+/** The plant or species a task is about; null for an area and the whole garden. */
+fun Snapshot.subject(task: Task): Subject? = subjectOf(task)?.let { Subject(it.id, task.plantId) }
+
 /** Tasks about a plant include those for its whole species. */
 fun Task.concerns(subject: Subject): Boolean = when {
     plantId != null -> plantId == subject.plantId

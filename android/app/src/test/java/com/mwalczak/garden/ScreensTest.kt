@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -111,6 +112,7 @@ object FakeServer : Dispatcher() {
             path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
+            "/photos/" in path && request.method == "PATCH" -> answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
@@ -128,7 +130,7 @@ object FakeServer : Dispatcher() {
                 photos = photos + photo
                 answer(json.encodeToString(photo), 201)
             }
-            path.endsWith("/photos") -> answer(json.encodeToString(photos.filter { (it.taskId != null) == (request.url.queryParameter("of_tasks") == "true") }))
+            path.endsWith("/photos") -> answer(json.encodeToString(photos))
             path.endsWith("/image") -> {
                 val index = SAMPLE.photos.indexOfFirst { it.id in path }.coerceAtLeast(0)
                 MockResponse.Builder().addHeader("Content-Type", "image/jpeg").body(Buffer().write(pictures[index])).build()
@@ -366,14 +368,28 @@ class ScreensTest {
         tap("Jabłoń")
         await("Od dziadka.")
         picture("plant")
+        tap("Galeria")
+        await("Od początku")
+        picture("gallery")
         tap("Porównaj")
         await("Wcześniej")
         picture("compare")
         tapIcon("Wstecz")
-        await("Od dziadka.")
+        await("Od początku")
         tapIcon("Zdjęcie: ")
         await("po posadzeniu")
         picture("viewer")
+        tapIcon("Zmień datę i notatkę")
+        await("Zmień zdjęcie")
+        picture("photo-edit", "Zmień zdjęcie")
+        screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
+        await("Co jest na zdjęciu?")
+        picture("photo-subject", "Co jest na zdjęciu?")
+        tap("Ogród, bez wskazywania rośliny")
+        await("Ogród, bez wskazanej rośliny")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
+        assertTrue("\"species_id\":null" in FakeServer.changes.single())
     }
 
     @Test

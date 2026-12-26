@@ -21,8 +21,8 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 
-/** The API refused something. `message` is for the user. */
-class ApiException(val status: Int, message: String) : Exception(message)
+/** The API refused something. `message` is for the user, `detail` is what the server said. */
+class ApiException(val status: Int, message: String, val detail: String = "") : Exception(message)
 
 /** There is no answer from the API. */
 class OfflineException : IOException("Brak połączenia z serwerem. Spróbuj ponownie za chwilę.")
@@ -87,13 +87,9 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun snapshot(garden: String): Snapshot =
         Snapshot(
-            get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), photos(garden), get("/v1/gardens/$garden/health"),
+            get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"),
         )
-
-    /** Those of plants, and those of work in the calendar. */
-    private suspend fun photos(garden: String): List<Photo> =
-        get<List<Photo>>("/v1/gardens/$garden/photos") + get<List<Photo>>("/v1/gardens/$garden/photos?of_tasks=true")
 
     /** Adds a record of plant health: `list` is `products`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
     suspend fun createRecord(garden: String, list: String, record: JsonObject): String =
@@ -154,13 +150,13 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             // The server knows the plant from these.
             photo.checkId != null -> form.addFormDataPart("check_id", photo.checkId)
             photo.occurrenceId != null -> form.addFormDataPart("occurrence_id", photo.occurrenceId)
-            photo.taskId != null -> form.addFormDataPart("task_id", photo.taskId)
             photo.productId != null -> form.addFormDataPart("product_id", photo.productId)
             else -> {
                 photo.plantId?.let { form.addFormDataPart("plant_id", it) }
-                form.addFormDataPart("species_id", photo.speciesId)
+                if (photo.speciesId.isNotEmpty()) form.addFormDataPart("species_id", photo.speciesId)
             }
         }
+        photo.taskId?.let { form.addFormDataPart("task_id", it) }
         photo.notes?.let { form.addFormDataPart("notes", it) }
         form.addPhoto(file)
         return decode(request("POST", "/v1/gardens/${photo.gardenId}/photos", form.build()))
@@ -220,7 +216,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             session.expired(token)
             throw ApiException(401, "Sesja wygasła. Zaloguj się ponownie.")
         }
-        throw ApiException(status, messageFor(status, detail))
+        throw ApiException(status, messageFor(status, detail), detail)
     }
 
     private fun messageFor(status: Int, detail: String) = when (status) {
