@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Photo } from './api'
 import { fullDay } from './dates'
 import { useGarden } from './garden'
-import { ConfirmButton, Dialog } from './ui'
+import { count } from './labels'
+import { ConfirmButton, Dialog, useToast } from './ui'
 
 /** The API needs the session for a picture, so an `<img>` can't load it by itself. */
 export function usePicture(id: string, size: 'small' | 'full'): string | null {
@@ -23,6 +24,19 @@ export function usePicture(id: string, size: 'small' | 'full'): string | null {
     }
   }, [calls, id, size])
   return url
+}
+
+export type Shows = Partial<Pick<Photo, 'occurrence_id' | 'check_id' | 'product_id' | 'task_id'>>
+
+/** Sends photos of something just saved; says how many failed. */
+export function useSendPhotos() {
+  const { calls } = useGarden()
+  const toast = useToast()
+  return async (files: File[], day: string, shows: Shows) => {
+    const sent = await Promise.allSettled(files.map((f) => calls.addPhoto(f, day, shows)))
+    const failed = sent.filter((s) => s.status === 'rejected').length
+    if (failed > 0) toast(`Zapisano, ale nie wysłano: ${count(failed, 'zdjęcie', 'zdjęcia', 'zdjęć')}. Dodaj je ponownie.`)
+  }
 }
 
 /** Thumbnails that open the whole picture. */

@@ -32,7 +32,8 @@ to scale and keep track of what was planted and what needs doing.
   `data/Sky.kt`); it is never stored and makes no tasks. Towns are looked up in [Open-Meteo](https://open-meteo.com/).
 - **Photo**: a picture of one plant, or of a species in general, with the day it was taken, so growth can be followed over
   the years. The API turns it upright, scales it down to 2560 px, adds a thumbnail and drops the metadata (such as the
-  location). When its plant is removed, the photo stays with the species.
+  location). When its plant is removed, the photo stays with the species. A photo can instead belong to a task in the
+  calendar, planned or done, without any plant; it goes when the task is deleted, and the public link doesn't show it.
 - **Plant health**: the garden has its own list of **problems** (pests and diseases) and of the user's **products**. An
   **occurrence** is a problem seen on one plant, with how sure the diagnosis is (undetermined, suspected, confirmed). It
   has the **treatments** really done and the **checks** of how it went; the last check can say it is resolved. All of it is

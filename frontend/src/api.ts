@@ -70,6 +70,8 @@ export interface Calendar {
   tasks: Task[]
   overdue: Task[]
   upcoming: { date: string; task_id: string }[]
+  /** Of its tasks. */
+  photos: Photo[]
   health: HealthEvent[]
 }
 
@@ -150,6 +152,8 @@ export interface Photo {
   occurrence_id: string | null
   check_id: string | null
   product_id: string | null
+  /** The task it was added to. */
+  task_id: string | null
   taken_on: string
   notes: string | null
   width: number
@@ -379,7 +383,7 @@ export const api = {
       deleteSightingPhoto: (id: string) => call<Sighting>('DELETE', `${base}/sightings/${id}/photo`),
       deleteSighting: (id: string) => call<void>('DELETE', `${base}/sightings/${id}`),
       /** `shows` says what is in the photo, e.g. `{ check_id }`. */
-      addPhoto: (file: File, takenOn: string, shows: Partial<Pick<Photo, 'occurrence_id' | 'check_id' | 'product_id'>>) => {
+      addPhoto: (file: File, takenOn: string, shows: Partial<Pick<Photo, 'occurrence_id' | 'check_id' | 'product_id' | 'task_id'>>) => {
         const form = new FormData()
         for (const [name, id] of Object.entries(shows)) if (id) form.append(name, id)
         form.append('taken_on', takenOn)

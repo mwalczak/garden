@@ -240,7 +240,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTa
     .ok_or_else(|| ApiError::not_found("task"))
 }
 
-/// Delete a task. Deleting an open repeating task ends the series.
+/// Delete a task with its photos. Deleting an open repeating task ends the series.
 #[utoipa::path(
     delete, operation_id = "deleteTask", path = "/v1/gardens/{garden_id}/tasks/{id}", tag = "calendar",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -251,17 +251,28 @@ pub async fn delete(
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
-    remove(&mut *state.db.acquire().await?, garden_id, id).await?;
+    let mut tx = state.db.begin().await?;
+    let photos = remove(&mut tx, garden_id, id).await?;
+    tx.commit().await?;
+    for photo in photos {
+        state.photos.remove(garden_id, photo).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
+/// Gives the photos it had, to remove their files once it is sure.
+async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<Vec<Uuid>> {
+    let photos = sqlx::query_scalar("DELETE FROM photos WHERE garden_id = $1 AND task_id = $2 RETURNING id")
+        .bind(garden_id)
+        .bind(id)
+        .fetch_all(&mut *db)
+        .await?;
     let deleted =
         sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::not_found("task"));
     }
-    Ok(())
+    Ok(photos)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -322,7 +333,7 @@ pub async fn finish(db: &mut PgConnection, garden_id: Uuid, id: Uuid, done_on: N
 
 /// Mark a done task as not done.
 ///
-/// The next task planned from it is removed, unless that one is done too.
+/// The next task planned from it is removed, unless that one is done too or has photos.
 #[utoipa::path(
     post, operation_id = "reopenTask", path = "/v1/gardens/{garden_id}/tasks/{id}/reopen", tag = "calendar",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -342,11 +353,14 @@ pub async fn reopen(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| ApiError::not_found("task"))?;
-    sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND previous_id = $2 AND done_on IS NULL")
-        .bind(garden_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "DELETE FROM tasks WHERE garden_id = $1 AND previous_id = $2 AND done_on IS NULL
+           AND NOT EXISTS (SELECT 1 FROM photos WHERE task_id = tasks.id)",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(task))
 }
@@ -406,8 +420,9 @@ pub async fn batch(
     check_batch(&[body.delete.len(), body.update.len(), body.complete.len(), body.create.len()])?;
     let mut tx = state.db.begin().await?;
     lock_for_batch(&mut tx, garden_id).await?;
+    let mut photos = Vec::new();
     for (i, id) in body.delete.into_iter().enumerate() {
-        remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?;
+        photos.extend(remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?);
     }
     let mut updated = Vec::with_capacity(body.update.len());
     for (i, item) in body.update.into_iter().enumerate() {
@@ -422,5 +437,8 @@ pub async fn batch(
         created.push(insert(&mut tx, garden_id, item).await.map_err(|e| e.at("create", i))?);
     }
     tx.commit().await?;
+    for photo in photos {
+        state.photos.remove(garden_id, photo).await;
+    }
     Ok(Json(TaskBatchResult { updated, completed, created }))
 }

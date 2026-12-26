@@ -6,6 +6,7 @@ import { useGarden } from '../garden'
 import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
 import { paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
+import { useSendPhotos } from '../Photos'
 import { SpeciesForm } from '../SpeciesForm'
 import { TaskForm } from '../TaskForm'
 import { ConfirmButton, Dialog, Field, useAction, useToast } from '../ui'
@@ -284,13 +285,15 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
   const { busy, run } = useAction()
   const toast = useToast()
   const [notes, setNotes] = useState(plant.notes ?? '')
+  const sendPhotos = useSendPhotos()
   const [planning, setPlanning] = useState(false)
   const species = garden.species.find((s) => s.id === plant.species_id)
   const spreads = SPREADS.some(([m]) => m === plant.spread) ? SPREADS : [...SPREADS, [plant.spread, `${plant.spread} m`] as const]
 
-  const plan = (task: NewTask) =>
+  const plan = (task: NewTask, photos: File[]) =>
     run(async () => {
-      await calls.createTask(task)
+      const { id, done_on } = await calls.createTask(task)
+      await sendPhotos(photos, done_on ?? today(), { task_id: id })
       setPlanning(false)
       toast('Dodano do kalendarza.')
     })

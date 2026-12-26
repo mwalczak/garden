@@ -1206,6 +1206,63 @@ async fn animals_seen(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn photos_of_tasks(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, _, species) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let tasks = format!("{garden}/tasks");
+    let file = turned_jpeg(600, 300);
+    let add = async |task: &str| {
+        app.send_photo(&garden, &ola, &[("task_id", task), ("taken_on", "2024-05-02")], Some(&file)).await
+    };
+    let done = json!({ "kind": "other", "due_on": "2024-05-02", "done_on": "2024-05-02", "repeat_days": 365 });
+    let fence = id(&app.post(&tasks, &ola, done).await);
+    let (status, photo) = add(&fence).await;
+    assert_eq!(status, StatusCode::CREATED, "{photo}");
+    assert_eq!((&photo["task_id"], &photo["species_id"]), (&json!(fence), &Value::Null));
+    add(&fence).await;
+
+    // They come with the calendar and with a filter, and not among the plants' photos.
+    let calendar = app.get(&format!("{garden}/calendar?from=2024-05-01&to=2024-05-31"), &ola).await;
+    assert_eq!(calendar["photos"].as_array().unwrap().len(), 2);
+    let count = async |query: &str| app.get(&format!("{garden}/photos{query}"), &ola).await.as_array().unwrap().len();
+    assert_eq!((count("").await, count("?of_tasks=true").await, count("?of_tasks=false").await), (0, 2, 0));
+    assert_eq!(count(&format!("?task_id={fence}")).await, 2);
+    let token =
+        app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1["public_token"].clone();
+    let public = format!("/v1/public/{}/calendar?from=2024-05-01&to=2024-05-31", token.as_str().unwrap());
+    let public = app.get(&public, "").await;
+    assert_eq!((public["tasks"].as_array().unwrap().len(), &public["photos"]), (1, &json!([])));
+
+    // Such a photo belongs only to its task.
+    let one = format!("{garden}/photos/{}", id(&photo));
+    let (status, _) = app.call(Method::PATCH, &one, &ola, json!({ "species_id": species })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, noted) = app.call(Method::PATCH, &one, &ola, json!({ "notes": "Nowy płot" })).await;
+    assert_eq!((status, &noted["task_id"]), (StatusCode::OK, &json!(fence)));
+    let both = [("task_id", fence.as_str()), ("species_id", species.as_str()), ("taken_on", "2024-05-02")];
+    assert_eq!(app.send_photo(&garden, &ola, &both, Some(&file)).await.0, StatusCode::BAD_REQUEST);
+    let theirs = [("task_id", fence.as_str()), ("taken_on", "2024-05-02")];
+    assert_eq!(app.send_photo(&jans, &jan, &theirs, Some(&file)).await.0, StatusCode::NOT_FOUND);
+
+    // The next repeat goes when the task is reopened, unless it has photos already.
+    let open = app.get(&format!("{tasks}?open=true"), &ola).await;
+    let next = id(&open[0]);
+    add(&next).await;
+    app.call(Method::POST, &format!("{tasks}/{fence}/reopen"), &ola, Value::Null).await;
+    assert_eq!(app.get(&format!("{tasks}?open=true"), &ola).await.as_array().unwrap().len(), 2);
+
+    // The photos go with their task.
+    assert_eq!(app.photo_files(), 6);
+    let (status, _) = app.call(Method::DELETE, &format!("{tasks}/{fence}"), &ola, Value::Null).await;
+    assert_eq!((status, app.photo_files()), (StatusCode::NO_CONTENT, 2));
+    app.post(&format!("{tasks}/batch"), &ola, json!({ "delete": [next] })).await;
+    assert_eq!((count("?of_tasks=true").await, app.photo_files()), (0, 0));
+}
+
+#[sqlx::test]
 async fn works_of_months(db: PgPool) {
     let app = TestApp::new(db);
     let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);

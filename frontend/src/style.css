@@ -147,6 +147,8 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .day .sign { font-size: 0.8125rem; line-height: 1; }
 .day.today .number { background: var(--clay); color: #fff; border-radius: 50%; font-weight: 600; }
 .chip { font-size: 0.75rem; line-height: 1.35; border-radius: 4px; padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #e9e6d8; }
+/* Not struck through with the work that is done. */
+.photo-count { display: inline-block; white-space: pre; }
 .chip.open { background: var(--green); color: #fff; }
 .chip.late { background: var(--clay); color: #fff; }
 .chip.done { text-decoration: line-through; color: var(--muted); }

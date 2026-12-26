@@ -326,11 +326,14 @@ pub async fn delete(
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let mut tx = state.db.begin().await?;
-    sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND occurrence_id = $2 AND done_on IS NULL")
-        .bind(garden_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "DELETE FROM tasks WHERE garden_id = $1 AND occurrence_id = $2 AND done_on IS NULL
+           AND NOT EXISTS (SELECT 1 FROM photos WHERE task_id = tasks.id)",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     delete_from(&mut tx, "occurrences", "occurrence", garden_id, id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

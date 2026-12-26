@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Check, Forecast, Health, NewOccurrence, NewProblem, Occurrence, Photo, Problem, Product, Task, Treatment } from '../api'
+import type { Check, Forecast, Health, NewOccurrence, NewProblem, Occurrence, Problem, Product, Task, Treatment } from '../api'
 import { fullDay, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
 import {
@@ -9,8 +9,8 @@ import {
 } from '../health'
 import { CheckForm, OccurrenceForm, ProblemForm, ProductForm, ReminderForm, TreatmentForm } from '../HealthForms'
 import { count } from '../labels'
-import { PhotoPicker, Photos } from '../Photos'
-import { ConfirmButton, Dialog, Failed, Field, Loading, useAction, useToast } from '../ui'
+import { PhotoPicker, Photos, type Shows, useSendPhotos } from '../Photos'
+import { ConfirmButton, Dialog, Failed, Field, Loading, useAction } from '../ui'
 
 const TABS = [['', 'Historia'], ['srodki', 'Moje środki'], ['problemy', 'Szkodniki i choroby']] as const
 
@@ -21,14 +21,13 @@ interface Shared {
   /** Does something and loads everything again; false when it failed. */
   act: (action: () => Promise<unknown>) => Promise<boolean>
   /** Sends photos of something just saved, or already on the page. */
-  send: (files: File[], day: string, shows: Partial<Pick<Photo, 'occurrence_id' | 'check_id' | 'product_id'>>) => Promise<void>
+  send: (files: File[], day: string, shows: Shows) => Promise<void>
 }
 
 /** Pests and diseases of the garden's plants, and what was done about them. */
 export function HealthPage() {
   const { calls, garden } = useGarden()
   const { busy, run } = useAction()
-  const toast = useToast()
   const [params, setParams] = useSearchParams()
   const [health, setHealth] = useState<Health | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -49,11 +48,7 @@ export function HealthPage() {
     await reload()
     return done
   }
-  const send: Shared['send'] = async (files, day, shows) => {
-    const sent = await Promise.allSettled(files.map((f) => calls.addPhoto(f, day, shows)))
-    const failed = sent.filter((s) => s.status === 'rejected').length
-    if (failed > 0) toast(`Zapisano, ale nie wysłano: ${count(failed, 'zdjęcie', 'zdjęcia', 'zdjęć')}. Dodaj je ponownie.`)
-  }
+  const send = useSendPhotos()
   const shared: Shared = { health, busy, act, send }
   const go = (next: Record<string, string>) => setParams(next)
   const tab = params.get('widok') ?? ''

@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::{
     health::{self, HealthEvent},
+    photos::Photo,
     tasks::Task,
 };
 use crate::{
@@ -39,6 +40,8 @@ pub struct Calendar {
     pub upcoming: Vec<Upcoming>,
     /// Pests and diseases noticed, treated and checked, by day.
     pub health: Vec<HealthEvent>,
+    /// The photos of the tasks above, by their `task_id`, oldest first.
+    pub photos: Vec<Photo>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -101,7 +104,14 @@ pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range)
         overdue.iter().chain(&tasks).filter(|t| t.done_on.is_none()).flat_map(|t| repeats(t, from, to)).collect();
     upcoming.sort_by_key(|u| u.date);
     let health = health::events(db, garden_id, from, to).await?;
-    Ok(Calendar { plantings, tasks, overdue, upcoming, health })
+    let photos = sqlx::query_as(
+        "SELECT * FROM photos WHERE garden_id = $1 AND task_id = ANY($2) ORDER BY taken_on, created_at, id",
+    )
+    .bind(garden_id)
+    .bind(overdue.iter().chain(&tasks).map(|t| t.id).collect::<Vec<_>>())
+    .fetch_all(db)
+    .await?;
+    Ok(Calendar { plantings, tasks, overdue, upcoming, health, photos })
 }
 
 /// The repeats of an open task that fall in the range, without the task itself.

@@ -6,6 +6,7 @@ import { useGarden } from '../garden'
 import { CHECK_ICON, DIAGNOSES, EVENT_ICONS, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
 import { MonthWorks } from '../MonthWorks'
+import { Photos, useSendPhotos } from '../Photos'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
 import { TaskForm } from '../TaskForm'
@@ -17,6 +18,8 @@ const AHEAD = 14
 const SHOWN_PER_DAY = 3
 
 interface Day {
+  /** How many photos each task has. */
+  photos: Map<string, number>
   plantings: Calendar['plantings']
   tasks: Task[]
   upcoming: Task[]
@@ -35,6 +38,7 @@ function eventName(e: HealthEvent): string {
 export function CalendarPage() {
   const { garden, calls, readOnly } = useGarden()
   const { busy, run } = useAction()
+  const sendPhotos = useSendPhotos()
   const now = today()
   const [month, setMonth] = useState(monthOf(now))
   const [day, setDay] = useState(now)
@@ -70,13 +74,15 @@ export function CalendarPage() {
       ;(await load())()
     })
   const toggle = (task: Task) => act(() => (task.done_on ? calls.reopenTask(task.id) : calls.completeTask(task.id, now)))
-  const submit = async (body: NewTask) => {
+  const submit = async (body: NewTask, photos: File[]) => {
     const { kind, due_on, notes, repeat_days } = body
-    const done = await act(() =>
-      form?.task ? calls.updateTask(form.task.id, { kind, due_on, notes, repeat_days }) : calls.createTask(body))
+    const done = await act(async () => {
+      const { id, done_on } = await (form?.task ? calls.updateTask(form.task.id, { kind, due_on, notes, repeat_days }) : calls.createTask(body))
+      await sendPhotos(photos, done_on ?? now, { task_id: id })
+    })
     if (!done) return
     setForm(null)
-    show(due_on)
+    show(form?.task?.done_on ?? due_on)
   }
   const show = (next: string) => {
     setDay(next)
@@ -94,8 +100,9 @@ export function CalendarPage() {
   const byDay = group(calendar)
   const chosen = byDay.get(day)
   const open = [...todo.overdue, ...todo.tasks.filter((t) => !t.done_on)]
+  const photosOf = (task: Task) => (days.includes(task.done_on ?? task.due_on) ? calendar : todo).photos.filter((p) => p.task_id === task.id)
   const row = (task: Task) => (
-    <TaskRow key={task.id} task={task} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
+    <TaskRow key={task.id} task={task} photos={photosOf(task).length} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
   )
   return (
     <main className="calendar-page">
@@ -170,6 +177,7 @@ export function CalendarPage() {
 
       {form && (
         <Dialog title={form.task ? 'Zmień pracę' : 'Dodaj pracę'} onClose={() => setForm(null)}>
+          {form.task && <Photos photos={photosOf(form.task)} busy={busy} onDelete={(id) => act(() => calls.deletePhoto(id))} />}
           <TaskForm garden={garden} initial={form.task ?? { due_on: day }} editing={!!form.task} busy={busy} onSubmit={submit} />
           {form.task && (
             <div className="dialog-foot">
@@ -189,10 +197,12 @@ export function CalendarPage() {
 }
 
 function group(calendar: Calendar): Map<string, Day> {
+  const photos = new Map<string, number>()
+  for (const { task_id } of calendar.photos) if (task_id) photos.set(task_id, (photos.get(task_id) ?? 0) + 1)
   const days = new Map<string, Day>()
   const at = (date: string) => {
     let day = days.get(date)
-    if (!day) days.set(date, (day = { plantings: [], tasks: [], upcoming: [], health: [] }))
+    if (!day) days.set(date, (day = { photos, plantings: [], tasks: [], upcoming: [], health: [] }))
     return day
   }
   for (const p of calendar.plantings) at(p.date).plantings.push(p)
@@ -269,10 +279,10 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
   chosen: boolean
   onChoose: () => void
 }) {
-  const items: { key: string; className: string; icon: string; text: string }[] = []
+  const items: { key: string; className: string; icon: string; text: string; photos?: number }[] = []
   for (const t of content?.tasks ?? []) {
     const state = t.done_on ? 'done' : t.due_on < now ? 'late' : 'open'
-    items.push({ key: t.id, className: state, icon: kindOf(t).icon, text: kindOf(t).label })
+    items.push({ key: t.id, className: state, icon: kindOf(t).icon, text: kindOf(t).label, photos: content?.photos.get(t.id) })
   }
   content?.health.forEach((e, i) => items.push({ key: `health-${i}`, className: 'health', icon: EVENT_ICONS[e.kind], text: eventName(e) }))
   for (const t of content?.upcoming ?? []) {
@@ -304,15 +314,21 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
         </span>
       )}
       {items.slice(0, SHOWN_PER_DAY).map((i) => (
-        <span key={i.key} className={`chip ${i.className}`}><span>{i.icon}</span> <span className="chip-text">{i.text}</span></span>
+        <span key={i.key} className={`chip ${i.className}`}><span>{i.icon}</span><PhotoCount count={i.photos ?? 0} /> <span className="chip-text">{i.text}</span></span>
       ))}
       {hidden > 0 && <span className="more">+{hidden}</span>}
     </button>
   )
 }
 
-function TaskRow({ task, garden, now, busy, readOnly, onToggle, onEdit }: {
+function PhotoCount({ count: n }: { count: number }) {
+  return n > 0 && <span className="photo-count" role="img" aria-label={count(n, 'zdjęcie', 'zdjęcia', 'zdjęć')}> 📷 {n}</span>
+}
+
+function TaskRow({ task, photos, garden, now, busy, readOnly, onToggle, onEdit }: {
   task: Task
+  /** How many it has. */
+  photos: number
   garden: Garden
   now: string
   busy: boolean
@@ -328,7 +344,7 @@ function TaskRow({ task, garden, now, busy, readOnly, onToggle, onEdit }: {
     <li className={`entry${task.done_on ? ' done' : ''}${late ? ' late' : ''}`}>
       <input type="checkbox" aria-label={`${label}: zrobione`} checked={task.done_on !== null} disabled={busy || readOnly} onChange={onToggle} />
       <span>
-        {icon} {label}
+        {icon} {label}<PhotoCount count={photos} />
         <small>{details.filter(Boolean).join(', ')}</small>
         {task.notes && <small className="note">{task.notes}</small>}
         {!readOnly && !task.done_on && label === 'Kontrola' && <small><Link to={`../zdrowie?zadanie=${task.id}`} relative="path">Zapisz wynik kontroli</Link></small>}

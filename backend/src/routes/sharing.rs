@@ -238,5 +238,6 @@ pub async fn public_calendar(
         (t.notes, t.occurrence_id, t.problem_id) = (None, None, None);
     });
     calendar.health.clear();
+    calendar.photos.clear();
     Ok(Json(calendar))
 }
