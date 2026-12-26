@@ -5,6 +5,7 @@ import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDa
 import { useGarden } from '../garden'
 import { CHECK_ICON, DIAGNOSES, EVENT_ICONS, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
+import { MonthWorks } from '../MonthWorks'
 import { drawable, moonTimes, REST_DAY, type RiseAndSet, skyOf, sunTimes } from '../sky'
 import { SkySettings } from '../SkySettings'
 import { TaskForm } from '../TaskForm'
@@ -108,6 +109,7 @@ export function CalendarPage() {
             {!readOnly && <button className="primary" onClick={() => setForm({})}>Dodaj pracę</button>}
           </div>
         </header>
+        {!readOnly && <MonthWorks month={month} />}
         <div className="weekdays" aria-hidden="true">{WEEKDAYS.map((d) => <span key={d}>{d}</span>)}</div>
         <div className="days">
           {days.map((d) => (

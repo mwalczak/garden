@@ -1206,6 +1206,37 @@ async fn animals_seen(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn works_of_months(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, ..) = app.garden(&ola).await;
+    let path = format!("{garden}/months");
+    let put = async |month: &str, token: &str, works: Value| {
+        app.call(Method::PUT, &format!("{path}/{month}"), token, json!({ "works": works })).await
+    };
+    assert_eq!(app.get(&path, &ola).await, json!([]));
+
+    put("2", &ola, json!(["Pierwszy oprysk?"])).await;
+    let (status, january) = put("1", &ola, json!([" Usuń mumie ", "", "Bielenie pni"])).await;
+    assert_eq!((status, &january), (StatusCode::OK, &json!({ "month": 1, "works": ["Usuń mumie", "Bielenie pni"] })));
+    let february = json!({ "month": 2, "works": ["Pierwszy oprysk?"] });
+    assert_eq!(app.get(&path, &ola).await, json!([january, february]));
+
+    // The new list takes the place of the old one; an empty one clears the month.
+    put("2", &ola, json!(["Cięcie jabłoni"])).await;
+    put("1", &ola, json!([" "])).await;
+    assert_eq!(app.get(&path, &ola).await, json!([{ "month": 2, "works": ["Cięcie jabłoni"] }]));
+
+    for (month, works) in [("0", json!([])), ("13", json!(["x"])), ("maj", json!([])), ("3", json!(["x".repeat(201)]))]
+    {
+        assert_eq!(put(month, &ola, works).await.0, StatusCode::BAD_REQUEST, "{month}");
+    }
+    assert_eq!(put("3", &ola, json!(vec!["x"; 51])).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(put("3", &jan, json!(["x"])).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.call(Method::GET, &path, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
 async fn plant_health(db: PgPool) {
     let app = TestApp::new(db);
     let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);

@@ -130,6 +130,9 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .month { display: grid; gap: 0.5rem; }
 .month header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
 .month h2 { font-size: 1.6rem; }
+.month-works { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; margin-bottom: 0.25rem; }
+.month-works p { flex: 0 1 auto; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.month-works ul { flex: 1 0 100%; margin: 0; list-style: disc; padding-left: 1.2rem; }
 .month h2::first-letter, .calendar-page aside h2::first-letter { text-transform: uppercase; }
 .weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays { font-size: 0.8125rem; color: var(--muted); padding-left: 0.5rem; }
@@ -155,7 +158,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .sky { display: grid; gap: 0.5rem; }
 .sky .rest { background: #ecd9f0; color: #54305f; border-radius: 8px; padding: 0.5rem 0.75rem; font-weight: 600; }
 .sky .times { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; align-items: center; font-variant-numeric: tabular-nums; }
-.sky button.quiet { color: var(--green); text-decoration: underline; padding: 0; text-align: left; }
+.sky button.quiet, .month-works button.quiet { color: var(--green); text-decoration: underline; padding: 0; text-align: left; }
 .places { display: grid; gap: 0.5rem; width: 100%; }
 .places button { width: 100%; text-align: left; }
 .places small { display: block; }

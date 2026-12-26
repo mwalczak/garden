@@ -5,6 +5,7 @@ mod checks;
 mod forecasts;
 mod gardens;
 mod health;
+mod months;
 mod occurrences;
 mod photos;
 mod places;
@@ -139,6 +140,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(sharing::public_garden))
         .routes(routes!(sharing::public_calendar))
         .routes(routes!(calendar::get))
+        .routes(routes!(months::list))
+        .routes(routes!(months::put))
         .routes(routes!(tasks::list, tasks::create))
         .routes(routes!(tasks::batch))
         .routes(routes!(tasks::update, tasks::delete))
