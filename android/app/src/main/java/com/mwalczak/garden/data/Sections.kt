@@ -39,6 +39,9 @@ fun List<GardenSection>.at(areaId: String, x: Double, y: Double): GardenSection?
 /** The section a plant on the plan stands in. */
 fun Garden.sectionOf(plant: Plant?): GardenSection? = plant?.takeIf { it.archivedAt == null }?.let { sections.at(it.areaId, it.x, it.y) }
 
+/** The sections these plants stand in, each once, by number. */
+fun Garden.sectionsOf(plants: List<Plant>): List<GardenSection> = plants.mapNotNull(::sectionOf).distinct().sortedBy { it.number }
+
 /**
  * The section of a photo once another plant was chosen for it. A species suggests none, since it may grow in several, and
  * what the user picked stays when the plant suggests nothing.

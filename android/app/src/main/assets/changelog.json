@@ -288,5 +288,16 @@
       "Na planie strefy mają same numery, więc nazwy nie zasłaniają roślin; pełne nazwy są na liście pod planem",
       "Dotknij nazwy strefy na tej liście, żeby zobaczyć jej rośliny i zdjęcia"
     ]
+  },
+  {
+    "id": 31,
+    "date": "2026-12-26",
+    "title": "Więcej miejsca na planie i prostsza karta rośliny",
+    "items": [
+      "Lista stref nie zajmuje już miejsca pod planem: dotknij numeru strefy, żeby zobaczyć jej nazwę w dymku",
+      "Na karcie rośliny „Gdzie rośnie” pokazuje same nazwy stref; miejsce na planie otworzysz przyciskiem „Pokaż na planie”",
+      "Karta gatunku ma przycisk do wszystkich jego zdjęć, także tych bez wskazanej rośliny",
+      "Na karcie pojedynczej rośliny jej zdjęcia są osobno, a przycisk „Zdjęcia gatunku” prowadzi do pozostałych"
+    ]
   }
 ]

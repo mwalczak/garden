@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -46,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +66,7 @@ import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
 import com.mwalczak.garden.data.relative
-import com.mwalczak.garden.data.sectionOf
+import com.mwalczak.garden.data.sectionsOf
 import com.mwalczak.garden.data.workOn
 import java.time.LocalDate
 
@@ -119,15 +119,18 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             val camera = @Composable {
                 Button({ ui.nav.open(Screen.Camera(subject)) }) {
                     Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
-                    Text("Zdjęcie", Modifier.padding(start = 8.dp))
+                    Text(if (photos.isEmpty()) "Dodaj zdjęcie" else "Zdjęcie", Modifier.padding(start = 8.dp))
                 }
             }
             if (archived != null) wide("archived") { Archived(snapshot, species, plant, archived) }
             if (gallery) {
-                gallery(snapshot, allPhotos, photos, subject, camera)
+                gallery(allPhotos, photos, subject, camera)
                 return@LazyVerticalGrid
             }
-            photos.lastOrNull()?.let { latest ->
+            val latest = photos.lastOrNull()
+            if (latest == null) {
+                wide("latest") { NoPhotos(plant != null) }
+            } else {
                 wide("latest") {
                     Box(Modifier.clip(MaterialTheme.shapes.large)) {
                         Thumb(latest, Modifier.fillMaxWidth().aspectRatio(4 / 3f), small = false) { ui.nav.open(Screen.Viewer(subject, latest.photo.id)) }
@@ -137,8 +140,8 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             wide("facts") {
                 Column {
                     if (plant != null) {
-                        val place = snapshot.area(plant.areaId)?.name.orEmpty()
-                        Text(listOfNotNull(place, snapshot.garden.sectionOf(plant)?.title).joinToString(" · ") + " · " + (plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"), color = Muted)
+                        val planted = plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"
+                        Text(listOfNotNull("pojedyncza roślina", planted, snapshot.area(plant.areaId)?.name.takeIf { archived != null }).joinToString(" · ").replaceFirstChar(Char::uppercase), color = Muted)
                         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     } else {
                         Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else plantCount(plants.size)}", color = Muted)
@@ -146,16 +149,25 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                 }
             }
-            wide("actions") { Row { camera() } }
-            if (subject.plantId == null && plants.size > 1) {
-                wide("where") { Section("Gdzie rośnie") }
-                wide("plan") {
-                    Column {
-                        Text("Dotknij rośliny, żeby zobaczyć jej zdjęcia.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                        SpeciesOnPlan(snapshot, species.id, Modifier.fillMaxWidth().height(320.dp).padding(top = 8.dp)) {
-                            ui.nav.open(Screen.Page(Subject(species.id, it.id)))
+            wide("actions") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    camera()
+                    if (plant != null) SpeciesPhotos(allPhotos, subject)
+                    else if (photos.isNotEmpty()) OutlinedButton({ gallery = true }) { Text("Zdjęcia gatunku (${photos.size})") }
+                }
+            }
+            val here = if (plant == null) plants else listOfNotNull(plant.takeIf { archived == null })
+            if (here.isNotEmpty()) wide("where") {
+                Column {
+                    Section("Gdzie rośnie") { TextButton({ ui.nav.showOnPlan(subject) }) { Text("Pokaż na planie") } }
+                    val sections = snapshot.garden.sectionsOf(here)
+                    for (section in sections) {
+                        Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            SectionDot(section)
+                            Text(section.title)
                         }
                     }
+                    if (sections.isEmpty()) Text(here.mapNotNull { snapshot.area(it.areaId)?.name }.distinct().joinToString(", "))
                 }
             }
             wide("care") {
@@ -222,16 +234,29 @@ private fun Archived(snapshot: Snapshot, species: Species, plant: Plant?, since:
     }
 }
 
+@Composable
+private fun NoPhotos(ofPlant: Boolean) = Text(if (ofPlant) "Brak zdjęć tego egzemplarza" else "Brak zdjęć", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+
+/** From one plant to the photos of its whole species, also those of no plant in particular. */
+@Composable
+private fun SpeciesPhotos(all: List<ShownPhoto>, subject: Subject) {
+    val ui = LocalUi.current
+    val count = all.count { it.photo.speciesId == subject.speciesId }
+    if (count > 0) OutlinedButton({ ui.nav.open(Screen.Page(Subject(subject.speciesId), gallery = true)) }) { Text("Zdjęcia gatunku ($count)") }
+}
+
 /** An item as wide as the screen. */
 private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
 
 /** The photos of a plant or species by year. A plant's gallery leads to that of its whole species. */
 @OptIn(ExperimentalLayoutApi::class)
-private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, photos: List<ShownPhoto>, subject: Subject, camera: @Composable () -> Unit) {
+private fun LazyGridScope.gallery(all: List<ShownPhoto>, photos: List<ShownPhoto>, subject: Subject, camera: @Composable () -> Unit) {
+    wide("whose") { Section(if (subject.plantId != null) "Zdjęcia tego egzemplarza" else "Zdjęcia całego gatunku") }
     wide("gallery actions") {
         val ui = LocalUi.current
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             camera()
+            if (subject.plantId != null) SpeciesPhotos(all, subject)
             OutlinedButton({ ui.nav.open(Screen.Import(subject)) }) { Text("Importuj z telefonu") }
             if (photos.size > 1) {
                 OutlinedButton({ ui.nav.open(Screen.Compare(subject)) }) {
@@ -245,17 +270,12 @@ private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, pho
             }
         }
     }
-    val ofSpecies = all.count { it.photo.speciesId == subject.speciesId }
-    if (subject.plantId != null) wide("species") {
-        val ui = LocalUi.current
-        val name = snapshot.species[subject.speciesId]?.name.orEmpty()
-        Row { TextButton({ ui.nav.open(Screen.Page(Subject(subject.speciesId), gallery = true)) }) { Text("Cały gatunek: $name, ${photoCount(ofSpecies)}") } }
-    }
     if (photos.isEmpty()) {
         wide("none") {
-            Text(
-                "Nie ma jeszcze zdjęć. Zrób pierwsze, albo dodaj stare z galerii: aplikacja odczyta, kiedy powstały.", color = Muted,
-            )
+            Column {
+                NoPhotos(subject.plantId != null)
+                Text("Zrób pierwsze, albo dodaj stare z galerii: aplikacja odczyta, kiedy powstały.", color = Muted)
+            }
         }
     }
     for ((year, taken) in byYear(photos)) {

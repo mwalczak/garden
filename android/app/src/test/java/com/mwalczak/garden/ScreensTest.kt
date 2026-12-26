@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import android.os.Looper
+import android.view.MotionEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,6 +39,7 @@ import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import kotlinx.serialization.json.jsonArray
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -858,6 +860,8 @@ class ScreensTest {
         await("Lawenda")
         tap("Lawenda")
         await("Gdzie rośnie")
+        // Two of them stand there, and one in no section.
+        screen.onAllNodesWithText("Strefa 2").assertCountEquals(1)
         picture("species")
     }
 
@@ -903,10 +907,9 @@ class ScreensTest {
         assertTrue(sent["cells"]!!.jsonArray.size in 3..8)
 
         tapIcon("Zamknij")
-        // The names are under the plan.
-        await("Warzywnik")
-        picture("sections-legend")
-        tap("Strefa 2")
+        tapIcon("Strefy")
+        await("Pokaż strefy na planie")
+        tapLast("Strefa 2")
         await("2 rośliny · 1 zdjęcie")
         picture("section")
         tap("Nazwa i numer")
@@ -933,6 +936,53 @@ class ScreensTest {
         tap("Bez wskazanej strefy")
         tapLast("1. Warzywnik")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size == 2 }
+    }
+
+    @Test
+    fun `the number of a section on the plan shows its name`() {
+        await("Podlewanie")
+        tap("Plan")
+        await("Przed domem")
+        assertEquals(0, screen.onAllNodesWithText("Strefa 2", substring = true).fetchSemanticsNodes().size)
+        // The area lies upright and as large as it fits, with this section in its first corner.
+        screen.onNodeWithContentDescription("Plan: Przed domem", substring = true).performTouchInput {
+            val scale = minOf(width / 12f, height / 24f) * 0.96f
+            click(Offset((width - 12 * scale) / 2 + 10.dp.toPx(), (height - 24 * scale) / 2 + 10.dp.toPx()))
+        }
+        await("Strefa 2")
+        picture("section-bubble", "Strefa 2")
+        // Only the name, not the section with its plants.
+        assertEquals(0, screen.onAllNodesWithText("Zmień granice").fetchSemanticsNodes().size)
+        val bubble = screen.onNode(isRoot() and hasAnyDescendant(hasText("Strefa 2"))).fetchSemanticsNode().root as ViewRootForTest
+        screen.runOnUiThread { bubble.view.rootView.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_OUTSIDE, 0f, 0f, 0)) }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Strefa 2").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `a plant without photos leads to those of its species`() {
+        await("Podlewanie")
+        tap("Plan")
+        tap("Za domem")
+        screen.onNodeWithContentDescription("Plan: Za domem", substring = true).performTouchInput {
+            val scale = minOf(width / 6f, height / 8f) * 0.96f
+            click(Offset((width - 6 * scale) / 2 + 2 * scale, (height - 8 * scale) / 2 + 2 * scale))
+        }
+        await("Otwórz")
+        picture("plant-on-plan")
+        tap("Otwórz")
+        await("Brak zdjęć tego egzemplarza")
+        await("Dodaj zdjęcie")
+        await("1. Warzywnik")
+        picture("plant-no-photos")
+        tap("Galeria (0)")
+        await("Zdjęcia tego egzemplarza")
+        tap("Zdjęcia gatunku (1)")
+        await("Zdjęcia całego gatunku")
+        await("Galeria (1)")
+        picture("species-gallery")
+        tap("Roślina")
+        await("Gdzie rośnie")
+        await("1. Warzywnik")
     }
 
     @Test

@@ -98,6 +98,8 @@ val SAMPLE = Snapshot(
         Photo("f4", "apple-s", "apple", today.minusMonths(5)),
         Photo("f5", "apple-s", "apple", today.minusDays(9)),
         Photo("f6", "lavender-s", "l1", today.minusYears(1).minusDays(3), sectionId = "z2"),
+        // Of the species, but of no plant in particular.
+        Photo("f7", "tomato-s", null, today.minusDays(100)),
         Photo("h1", "tomato-s", "tomato", today.minusDays(12), occurrenceId = "o2"),
         Photo("h2", "tomato-s", "tomato", today.minusDays(5), occurrenceId = "o2", checkId = "c1"),
         Photo("e1", takenOn = today.minusDays(70), notes = "Szron na trawie", eventId = "e1"),

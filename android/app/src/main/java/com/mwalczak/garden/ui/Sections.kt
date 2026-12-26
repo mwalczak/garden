@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,29 +62,7 @@ import com.mwalczak.garden.data.sectionOf
 private const val PHOTOS_SHOWN = 12
 
 @Composable
-private fun SectionDot(section: GardenSection) = Box(Modifier.size(16.dp).background(Color(section.color), CircleShape))
-
-/** The names of the sections whose numbers are on the plan above; the list scrolls when it is long. */
-@Composable
-fun SectionsLegend(sections: List<GardenSection>, areaId: String, onPick: ((GardenSection) -> Unit)? = null) {
-    val shown = sections.filter { it.cellsOn(areaId).isNotEmpty() }
-    if (shown.isEmpty()) return
-    Surface(color = Card) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
-            for (section in shown) {
-                Row(
-                    Modifier.fillMaxWidth().then(if (onPick == null) Modifier else Modifier.clickable { onPick(section) }).padding(horizontal = 16.dp, vertical = 10.dp),
-                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.defaultMinSize(24.dp, 24.dp).background(Color(section.color), CircleShape).padding(horizontal = 6.dp), Alignment.Center) {
-                        Text("${section.number}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                    }
-                    Text(section.name ?: section.title)
-                }
-            }
-        }
-    }
-}
+fun SectionDot(section: GardenSection) = Box(Modifier.size(16.dp).background(Color(section.color), CircleShape))
 
 /** Where a photo was taken; nothing to choose in a garden without sections. */
 @Composable

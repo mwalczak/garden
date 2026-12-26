@@ -11,6 +11,11 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -23,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -34,14 +40,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
-import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlanView
+import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.border
@@ -149,6 +162,8 @@ fun PlanCanvas(
     val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val numbers = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = 0xFFFFFFFF.toInt() } }
+    /** The section whose number was touched, with the place of the number. */
+    var named by remember(camera, sections) { mutableStateOf<Pair<GardenSection, Rect>?>(null) }
     Canvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
@@ -161,6 +176,14 @@ fun PlanCanvas(
                     val (x, y) = camera.at(point)
                     val candidates = if (highlighted == null) plants else plants.filter { it.id in highlighted }
                     val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
+                    // A number is small, so the space around it counts too, unless a plant is there.
+                    val number = numberBoxes(marked, camera, numbers).let { all ->
+                        all.lastOrNull { point in it.second } ?: all.lastOrNull { point in it.second.inflate(12.dp.toPx()) }.takeIf { plantAt(candidates, x, y, 0.0) == null }
+                    }
+                    if (number != null) {
+                        named = number
+                        return@detectTapGestures
+                    }
                     // Within a bed the space between plants belongs to it.
                     val plant = plantAt(candidates, x, y, if (bed == null) 20.dp.toPx() / camera.scale.toDouble() else 0.0)
                     onTap(plant, bed.takeIf { plant == null }, if (plant == null) sections.at(area.id, x, y) else null)
@@ -226,17 +249,39 @@ fun PlanCanvas(
             paint.alpha = 255
             drawContext.canvas.nativeCanvas.drawText(bed.name, (a.x + b.x) / 2, min(a.y, b.y) - 3.dp.toPx(), paint)
         }
-        // Only numbers, so that nothing hides the plants; the names are under the plan.
-        for ((section, _, _, pieces) in marked) for (piece in pieces) {
-            // In the highest row on the screen, from its left end.
-            val at = piece.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }.minWith(compareBy({ it.second }, { it.first }))
-            val corner = Offset(camera.offset.x + (at.first - 0.5).toFloat() * scale, camera.offset.y + (at.second - 0.5).toFloat() * scale) + Offset(2.dp.toPx(), 2.dp.toPx())
-            numbers.textSize = 11.sp.toPx()
-            val height = numbers.textSize * 1.5f
-            val size = Size(max(height, numbers.measureText("${section.number}") + height / 2), height)
-            drawRoundRect(Color(section.color), corner, size, CornerRadius(height / 2))
-            drawContext.canvas.nativeCanvas.drawText("${section.number}", corner.x + size.width / 2, corner.y + height / 2 - (numbers.ascent() + numbers.descent()) / 2, numbers)
+        // Only numbers, so that nothing hides the plants; touching one shows the name.
+        for ((section, box) in numberBoxes(marked, camera, numbers)) {
+            drawRoundRect(Color(section.color), box.topLeft, box.size, CornerRadius(box.height / 2))
+            drawContext.canvas.nativeCanvas.drawText("${section.number}", box.center.x, box.center.y - (numbers.ascent() + numbers.descent()) / 2, numbers)
         }
+    }
+    named?.let { (section, box) ->
+        Popup(remember(box) { Above(box) }, { named = null }, PopupProperties(focusable = true)) {
+            Surface(Modifier.widthIn(max = 280.dp), MaterialTheme.shapes.medium, Ink, Paper, shadowElevation = 6.dp) { Text(section.title, Modifier.padding(14.dp, 10.dp)) }
+        }
+    }
+}
+
+/** Where the numbers of the sections are on the canvas: in the highest row of each piece on the screen, at its left end. */
+private fun Density.numberBoxes(marked: List<Marked>, camera: PlanCamera, paint: Paint): List<Pair<GardenSection, Rect>> = marked.flatMap { (section, _, _, pieces) ->
+    pieces.map { piece ->
+        val at = piece.map { (row, col) -> camera.view.toDrawing(col + 0.5, row + 0.5) }.minWith(compareBy({ it.second }, { it.first }))
+        val corner = camera.offset + Offset((at.first - 0.5).toFloat(), (at.second - 0.5).toFloat()) * camera.scale + Offset(2.dp.toPx(), 2.dp.toPx())
+        paint.textSize = 11.sp.toPx()
+        val height = paint.textSize * 1.5f
+        section to Rect(corner, Size(max(height, paint.measureText("${section.number}") + height / 2), height))
+    }
+}
+
+/** Puts a bubble over a box of the canvas, or under it where there is no room above. */
+private class Above(private val box: Rect) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val gap = box.height / 3
+        val above = anchorBounds.top + box.top - gap - popupContentSize.height
+        return IntOffset(
+            (anchorBounds.left + box.center.x - popupContentSize.width / 2).toInt().coerceIn(0, max(0, windowSize.width - popupContentSize.width)),
+            (if (above >= 0) above else anchorBounds.top + box.bottom + gap).toInt(),
+        )
     }
 }
 

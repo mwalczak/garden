@@ -20,7 +20,7 @@ to scale and keep track of what was planted and what needs doing.
   (grass, foil, flowerbed, water…).
 - **Section**: a numbered part of the garden with an optional name, such as "1. Warzywnik": any square metres of its areas,
   each in one section at most, whatever covers them. A plant is in the section its centre is on, so nothing has to be kept in
-  step when it is moved. The plan shows only their numbers, with the names listed under it. The public link doesn't show sections.
+  step when it is moved. The plan shows only their numbers; their names are listed under it on the web, and shown when a number is touched on the phone. The public link doesn't show sections.
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.
 - **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres.
 - **Archive**: a plant no longer in the garden can be archived instead of deleted. It leaves the plan, and keeps its photos,
