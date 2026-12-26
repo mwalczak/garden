@@ -3,7 +3,7 @@ import type { Sighting } from '../api'
 import { today } from '../dates'
 import { useGarden } from '../garden'
 import { PhotoPicker, usePicture } from '../Photos'
-import { lastOf, monthName, type Period, periodName, periodOf, SEASONS, type When, whenOf } from '../sightings'
+import { lastOf, monthName, type Period, periodName, periodOf, SEASONS, toggleSeason, type When, whenOf } from '../sightings'
 import { ConfirmButton, Dialog, Failed, Field, Loading, useAction } from '../ui'
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
@@ -89,14 +89,14 @@ interface Entry {
 }
 
 function SightingForm({ initial, busy, onSubmit }: { initial?: Sighting; busy: boolean; onSubmit: (entry: Entry) => void }) {
-  const [first] = useState(() => whenOf(initial ?? { seen_from: today(), seen_to: today() }))
+  const [first] = useState(() => whenOf(initial ?? { seen_from: today(), seen_to: today(), seasons: [] }))
   const [name, setName] = useState(initial?.name ?? '')
   const [when, setWhen] = useState<When>(first)
   const [files, setFiles] = useState<File[]>([])
   const [removed, setRemoved] = useState(false)
   const file = files.at(-1) ?? null
   const photo = removed || file ? null : initial?.photo_id
-  const enough = name.trim() !== '' || file !== null || Boolean(photo)
+  const enough = (name.trim() !== '' || file !== null || Boolean(photo)) && (when.kind !== 'seasons' || when.seasons.length > 0)
   const submit = (e: FormEvent) => {
     e.preventDefault()
     onSubmit({ name: name.trim() || null, period: initial && when === first ? undefined : periodOf(when), file, removed })
@@ -126,8 +126,9 @@ function SightingForm({ initial, busy, onSubmit }: { initial?: Sighting; busy: b
       <fieldset className="choices">
         <legend>Kiedy</legend>
         <div className="buttons">
-          {kind('day', 'Konkretny dzień')}
-          {kind('period', 'Mniej więcej')}
+          {kind('day', 'Dzień')}
+          {kind('period', 'Okres')}
+          {kind('seasons', 'Pory roku')}
           {kind('unknown', 'Nie pamiętam')}
         </div>
       </fieldset>
@@ -135,6 +136,23 @@ function SightingForm({ initial, busy, onSubmit }: { initial?: Sighting; busy: b
         <Field label="Dzień">
           <input type="date" required max={today()} value={when.day} onChange={(e) => setWhen({ ...when, day: e.target.value })} />
         </Field>
+      )}
+      {when.kind === 'seasons' && (
+        <>
+          <div className="buttons">
+            {([{ id: 'all', name: 'cały rok' }, ...SEASONS] as const).map(({ id, name }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={id === 'all' ? when.seasons.length === SEASONS.length : when.seasons.includes(id)}
+                onClick={() => setWhen({ ...when, seasons: toggleSeason(when.seasons, id) })}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <p className="hint">Wybierz jedną lub kilka. Bez podawania roku.</p>
+        </>
       )}
       {when.kind === 'period' && (
         <>

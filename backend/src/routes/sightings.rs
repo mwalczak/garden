@@ -16,6 +16,17 @@ use crate::{
     models::{check_room, double_option, optional},
 };
 
+/// A season of any year: spring from March, summer from June, autumn from September, winter from December.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "text", rename_all = "lowercase")]
+pub enum Season {
+    Spring,
+    Summer,
+    Autumn,
+    Winter,
+}
+
 /// An animal seen in the garden. It has a name, a photo, or both.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Sighting {
@@ -27,11 +38,13 @@ pub struct Sighting {
     pub seen_from: Option<NaiveDate>,
     /// The last day of the period. The same as `seen_from` for a sighting on one day.
     pub seen_to: Option<NaiveDate>,
+    /// The seasons it is seen in, whatever the year; all four: the whole year. Empty when it has days or it isn't known.
+    pub seasons: Vec<Season>,
     /// Get the picture from `/v1/gardens/{garden_id}/photos/{photo_id}/image`. It is not among the garden's photos.
     pub photo_id: Option<Uuid>,
 }
 
-const COLUMNS: &str = "id, name, seen_from, seen_to, photo_id";
+const COLUMNS: &str = "id, name, seen_from, seen_to, seasons, photo_id";
 
 /// List animals seen in the garden, the latest first and those without a date last.
 #[utoipa::path(
@@ -62,6 +75,9 @@ pub struct SightingForm {
     seen_from: Option<NaiveDate>,
     /// The last day of a period, e.g. `2026-08-31` for summer. Default: the same as `seen_from`.
     seen_to: Option<NaiveDate>,
+    /// Instead of days: the seasons it is seen in, whatever the year, separated by commas.
+    #[schema(example = "spring,summer")]
+    seasons: Option<String>,
     /// A JPEG, PNG or WebP image, at most 25 MB. It is scaled down to 2560 pixels and its metadata is dropped.
     #[schema(value_type = Option<String>, format = Binary)]
     file: Option<Vec<u8>>,
@@ -81,6 +97,7 @@ struct Fields {
     name: Option<String>,
     seen_from: Option<NaiveDate>,
     seen_to: Option<NaiveDate>,
+    seasons: Vec<Season>,
     file: Option<Vec<u8>>,
 }
 
@@ -103,6 +120,12 @@ impl Fields {
                 "name" => fields.name = animal(Some(value))?,
                 "seen_from" => fields.seen_from = day()?,
                 "seen_to" => fields.seen_to = day()?,
+                "seasons" => {
+                    let names = value.split(',').map(str::trim).filter(|name| !name.is_empty());
+                    let list = names.map(|name| serde_json::from_value(name.into())).collect::<Result<_, _>>();
+                    fields.seasons =
+                        in_order(list.map_err(|_| ApiError::bad_request("seasons: spring, summer, autumn, winter"))?);
+                }
                 _ => {}
             }
         }
@@ -124,6 +147,19 @@ fn period(from: Option<NaiveDate>, to: Option<NaiveDate>) -> ApiResult<(Option<N
     }
 }
 
+fn in_order(mut seasons: Vec<Season>) -> Vec<Season> {
+    seasons.sort();
+    seasons.dedup();
+    seasons
+}
+
+fn check_one_way(seen_from: Option<NaiveDate>, seasons: &[Season]) -> ApiResult<()> {
+    if seen_from.is_some() && !seasons.is_empty() {
+        return Err(ApiError::bad_request("give either days or seasons"));
+    }
+    Ok(())
+}
+
 fn nothing() -> ApiError {
     ApiError::bad_request("a sighting needs a name or a photo")
 }
@@ -143,6 +179,7 @@ pub async fn create(
 ) -> ApiResult<(StatusCode, Json<Sighting>)> {
     let fields = Fields::read(form).await?;
     let (seen_from, seen_to) = period(fields.seen_from, fields.seen_to)?;
+    check_one_way(seen_from, &fields.seasons)?;
     if fields.name.is_none() && fields.file.is_none() {
         return Err(nothing());
     }
@@ -152,7 +189,8 @@ pub async fn create(
         None => None,
     };
     let created = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO sightings (id, garden_id, name, seen_from, seen_to, photo_id) VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO sightings (id, garden_id, name, seen_from, seen_to, seasons, photo_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING {COLUMNS}",
     )))
     .bind(Uuid::now_v7())
@@ -160,6 +198,7 @@ pub async fn create(
     .bind(fields.name)
     .bind(seen_from)
     .bind(seen_to)
+    .bind(fields.seasons)
     .bind(photo_id)
     .fetch_one(&state.db)
     .await;
@@ -192,6 +231,8 @@ pub struct UpdateSighting {
     pub seen_from: Option<Option<NaiveDate>>,
     /// Left out or `null`: the same day as `seen_from`.
     pub seen_to: Option<NaiveDate>,
+    /// The seasons it is seen in, whatever the year; they take the place of its days, and new days take theirs.
+    pub seasons: Option<Vec<Season>>,
 }
 
 /// Change a sighting's name or when it was. The photo has its own operations.
@@ -207,19 +248,24 @@ pub async fn update(
     Json(body): Json<UpdateSighting>,
 ) -> ApiResult<Json<Sighting>> {
     let (seen_from, seen_to) = period(body.seen_from.flatten(), body.seen_to)?;
+    let seasons = body.seasons.map(in_order);
+    check_one_way(seen_from, seasons.as_deref().unwrap_or_default())?;
+    let to_seasons = seasons.as_ref().is_some_and(|seasons| !seasons.is_empty());
+    let seasons = if seen_from.is_some() { Some(vec![]) } else { seasons };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE sightings SET name = CASE WHEN $3 THEN $4 ELSE name END,
            seen_from = CASE WHEN $5 THEN $6 ELSE seen_from END, seen_to = CASE WHEN $5 THEN $7 ELSE seen_to END,
-           updated_at = now()
+           seasons = COALESCE($8, seasons), updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING {COLUMNS}",
     )))
     .bind(garden_id)
     .bind(id)
     .bind(body.name.is_some())
     .bind(animal(body.name.flatten())?)
-    .bind(body.seen_from.is_some())
+    .bind(body.seen_from.is_some() || to_seasons)
     .bind(seen_from)
     .bind(seen_to)
+    .bind(seasons)
     .fetch_optional(&state.db)
     .await
     .map_err(needs_something)?

@@ -1149,6 +1149,8 @@ async fn animals_seen(db: PgPool) {
         vec![("name", " "), ("seen_from", "2026-09-05")],
         vec![("name", "Lis"), ("seen_from", "lato")],
         vec![("name", "Lis"), ("seen_to", "2026-09-05")],
+        vec![("name", "Lis"), ("seasons", "lato")],
+        vec![("name", "Lis"), ("seasons", "summer"), ("seen_from", "2026-09-05")],
         vec![("name", "Lis"), ("seen_from", "2026-09-05"), ("seen_to", "2026-09-04")],
     ] {
         assert_eq!(send(texts.clone(), None).await.0, StatusCode::BAD_REQUEST, "{texts:?}");
@@ -1176,6 +1178,21 @@ async fn animals_seen(db: PgPool) {
     assert_eq!((&named["name"], &named["seen_from"]), (&json!("Ropucha"), &json!("2026-09-05")));
     let (_, undone) = app.call(Method::PATCH, &one, &ola, json!({ "seen_from": null })).await;
     assert_eq!((&undone["seen_from"], &undone["seen_to"]), (&Value::Null, &Value::Null));
+
+    // Seasons of any year take the place of days, and the other way round.
+    let when = |s: &Value| (s["seen_from"].clone(), s["seasons"].clone());
+    app.call(Method::PATCH, &one, &ola, json!({ "seen_from": "2026-09-05" })).await;
+    let (_, warm) = app.call(Method::PATCH, &one, &ola, json!({ "seasons": ["summer", "spring", "summer"] })).await;
+    assert_eq!(when(&warm), (Value::Null, json!(["spring", "summer"])));
+    let (_, renamed) = app.call(Method::PATCH, &one, &ola, json!({ "name": "Ropucha szara" })).await;
+    assert_eq!(when(&renamed), when(&warm));
+    let (_, dated) = app.call(Method::PATCH, &one, &ola, json!({ "seen_from": "2026-09-05" })).await;
+    assert_eq!(when(&dated), (json!("2026-09-05"), json!([])));
+    let both = json!({ "seen_from": "2026-09-05", "seasons": ["winter"] });
+    assert_eq!(app.call(Method::PATCH, &one, &ola, both).await.0, StatusCode::BAD_REQUEST);
+    let (_, sparrow) = send(vec![("name", "Wróbel"), ("seasons", "winter, spring,summer,autumn")], None).await;
+    assert_eq!(when(&sparrow), (Value::Null, json!(["spring", "summer", "autumn", "winter"])));
+
     assert_eq!(app.call(Method::DELETE, &photo, &ola, Value::Null).await.0, StatusCode::OK);
     assert_eq!(app.photo_files(), 0);
     let (status, _) = app.call(Method::PATCH, &one, &ola, json!({ "name": null })).await;

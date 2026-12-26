@@ -138,8 +138,9 @@ export interface Forecast {
   check_on: string
   based_on: { occurrence_id: string; noticed_on: string }[]
 }
-/** An animal seen in the garden; it has a name, a photo or both. `photo_id` is for `picture`. */
-export interface Sighting { id: string; name: string | null; seen_from: string | null; seen_to: string | null; photo_id: string | null }
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
+/** An animal seen in the garden, on given days or in `seasons` of any year; it has a name, a photo or both. `photo_id` is for `picture`. */
+export interface Sighting { id: string; name: string | null; seen_from: string | null; seen_to: string | null; seasons: Season[]; photo_id: string | null }
 export interface Photo {
   id: string
   species_id: string | null
@@ -359,13 +360,13 @@ export const api = {
       acceptForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season' | 'check_on'>) => call<Task>('POST', `${base}/forecasts/accept`, f),
       rejectForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season'>) => call<void>('POST', `${base}/forecasts/reject`, f),
       sightings: () => call<Sighting[]>('GET', `${base}/sightings`),
-      createSighting: (body: Pick<Sighting, 'name'> & Partial<Pick<Sighting, 'seen_from' | 'seen_to'>>, file: File | null) => {
+      createSighting: (body: Pick<Sighting, 'name'> & Partial<Pick<Sighting, 'seen_from' | 'seen_to' | 'seasons'>>, file: File | null) => {
         const form = new FormData()
-        for (const [name, value] of Object.entries(body)) if (value) form.append(name, value)
+        for (const [name, value] of Object.entries(body)) if (value) form.append(name, String(value))
         if (file) form.append('file', file, file.name)
         return call<Sighting>('POST', `${base}/sightings`, form)
       },
-      updateSighting: (id: string, body: Partial<Pick<Sighting, 'name' | 'seen_from' | 'seen_to'>>) => call<Sighting>('PATCH', `${base}/sightings/${id}`, body),
+      updateSighting: (id: string, body: Partial<Pick<Sighting, 'name' | 'seen_from' | 'seen_to' | 'seasons'>>) => call<Sighting>('PATCH', `${base}/sightings/${id}`, body),
       setSightingPhoto: (id: string, file: File) => {
         const form = new FormData()
         form.append('file', file, file.name)
