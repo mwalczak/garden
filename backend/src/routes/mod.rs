@@ -27,6 +27,7 @@ mod yearly_dates;
 
 use axum::{
     Router,
+    body::Bytes,
     extract::DefaultBodyLimit,
     http::{HeaderValue, Method, StatusCode, header},
     response::{Html, IntoResponse, Redirect},
@@ -34,6 +35,7 @@ use axum::{
 };
 use tower_http::{
     cors::{AllowOrigin, CorsLayer},
+    set_header::SetResponseHeaderLayer,
     trace::TraceLayer,
 };
 use utoipa::{
@@ -104,7 +106,7 @@ impl Modify for BearerAuth {
 fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(routes!(auth::config))
-        .routes(routes!(auth::google))
+        .routes(routes!(auth::google).layer(DefaultBodyLimit::max(auth::MAX_SIGN_IN)))
         .routes(routes!(auth::sign_out))
         .routes(routes!(auth::me))
         .routes(routes!(auth::agent_key, auth::reset_agent_key))
@@ -216,8 +218,10 @@ pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
 }
 
 pub fn app(state: AppState) -> Router {
+    // As `Bytes`, which are shared: the router is cloned for each connection.
     let doc = openapi(state.public_url.as_deref()).to_json().expect("OpenAPI document serializes");
-    let guide = AGENT_GUIDE.replace("<API_URL>", state.public_url.as_deref().unwrap_or(""));
+    let doc = Bytes::from(doc);
+    let guide = Bytes::from(AGENT_GUIDE.replace("<API_URL>", state.public_url.as_deref().unwrap_or("")));
     let origins: Vec<HeaderValue> = state.web_origins.iter().filter_map(|o| o.parse().ok()).collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
@@ -236,6 +240,12 @@ pub fn app(state: AppState) -> Router {
         .route("/docs", get(docs))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
+        // Browsers and other clients that know it never send a key without encryption.
+        .layer(SetResponseHeaderLayer::overriding(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
         .with_state(state)
 }
 

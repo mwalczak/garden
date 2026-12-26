@@ -171,7 +171,8 @@ ssh debian@garden.walczaki.com "KUBECONFIG=~/.kube/config kubectl -n garden get 
 ## Deployment
 
 Pushes to `main` run CI. When it passes, **Build and deploy** pushes both images to GHCR and applies `k8s.yaml` to k3s
-over SSH (namespace `garden`), and it rebuilds everything weekly for security fixes. The database password and
+over SSH (namespace `garden`), and it rebuilds everything weekly for security fixes. Plain http is redirected to
+https by a Traefik middleware, and the deploy checks both. The database password and
 `KEY_SECRET` are generated on the server on the first deploy.
 
 Repository settings → Secrets and variables → Actions:

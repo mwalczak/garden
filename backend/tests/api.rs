@@ -2043,3 +2043,36 @@ async fn weather_of_past_days(db: PgPool) {
     let jan = app.user("jan@example.com").await;
     assert_eq!(app.call(Method::GET, &weather, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn unfinished_and_large_requests(db: PgPool) {
+    let app = TestApp::new(db);
+    // Anyone can try to sign in, so what they send is kept small.
+    let sign_in = |size: usize| {
+        let body = json!({ "id_token": "x".repeat(size) });
+        app.call(Method::POST, "/v1/auth/google", "", body)
+    };
+    assert_eq!(sign_in(2_000).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(sign_in(20_000).await.0, StatusCode::BAD_REQUEST);
+
+    let response = app.router.clone().oneshot(Request::get("/healthz").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.headers()[header::STRICT_TRANSPORT_SECURITY], "max-age=31536000");
+}
+
+#[tokio::test(start_paused = true)]
+async fn photos_wait_for_room_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = garden_api::photos::PhotoStore::new(dir.path()).unwrap();
+    let read = || async { Ok(()) };
+    let mut places = Vec::new();
+    for _ in 0..4 {
+        places.push(store.receive(read()).await.unwrap().1);
+    }
+    assert_eq!(store.receive(read()).await.unwrap_err().into_response().status(), StatusCode::SERVICE_UNAVAILABLE);
+    places.pop();
+    assert!(store.receive(read()).await.is_ok());
+    // One that never ends gives its place back.
+    let stuck = store.receive(std::future::pending::<Result<(), _>>()).await;
+    assert_eq!(stuck.unwrap_err().into_response().status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(store.receive(read()).await.is_ok());
+}

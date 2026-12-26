@@ -28,6 +28,9 @@ pub async fn config(State(state): State<AppState>) -> Json<AuthConfig> {
     Json(AuthConfig { google_client_id: state.google.as_ref().map(|g| g.client_id().to_owned()) })
 }
 
+/// Anyone can send this, so it is kept small; Google's tokens have 1 to 2 KB.
+pub const MAX_SIGN_IN: usize = 16 * 1024;
+
 #[derive(Deserialize, ToSchema)]
 pub struct GoogleSignIn {
     /// The ID token (JWT) Google returns as `credential`.

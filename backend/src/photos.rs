@@ -3,11 +3,16 @@
 use std::{
     io::{Cursor, ErrorKind},
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use anyhow::Context;
+use axum::extract::multipart::{Field, MultipartError};
 use image::{DynamicImage, ImageDecoder, ImageEncoder, ImageReader, Limits, codecs::jpeg::JpegEncoder};
-use tokio::sync::Semaphore;
+use tokio::{
+    sync::{Semaphore, SemaphorePermit},
+    time::timeout,
+};
 use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
@@ -18,11 +23,16 @@ const FULL_SIDE: u32 = 1920;
 const SMALL_SIDE: u32 = 480;
 /// Memory for one decoded photo: about 42 megapixels.
 const MAX_DECODED_BYTES: u64 = 128 * 1024 * 1024;
+/// How many uploads are in memory at a time; the others wait before their files are read.
+const UPLOADS: usize = 4;
+const MAX_WAIT: Duration = Duration::from_secs(45);
+const MAX_UPLOAD_TIME: Duration = Duration::from_secs(5 * 60);
 
 pub struct PhotoStore {
     dir: PathBuf,
     /// One photo is decoded at a time, to bound the memory.
     decoding: Semaphore,
+    uploads: Semaphore,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +50,20 @@ impl PhotoStore {
             .and_then(|()| std::fs::write(&probe, b""))
             .and_then(|()| std::fs::remove_file(&probe))
             .with_context(|| format!("PHOTOS_DIR {} is not writable", dir.display()))?;
-        Ok(Self { dir, decoding: Semaphore::new(1) })
+        Ok(Self { dir, decoding: Semaphore::new(1), uploads: Semaphore::new(UPLOADS) })
+    }
+
+    /// Reads a form that has a photo in it with `read`, once there is room for it in memory. Keep the permit until the
+    /// photo is saved. Refusals are for a while only (503), so the Android app sends the photo again.
+    pub async fn receive<T>(&self, read: impl Future<Output = ApiResult<T>>) -> ApiResult<(T, SemaphorePermit<'_>)> {
+        let place = timeout(MAX_WAIT, self.uploads.acquire())
+            .await
+            .map_err(|_| ApiError::Unavailable("too many photos are being sent; try again in a moment".to_owned()))?
+            .context("the semaphore is never closed")?;
+        let form = timeout(MAX_UPLOAD_TIME, read)
+            .await
+            .map_err(|_| ApiError::Unavailable("the photo took too long to arrive; try again".to_owned()))??;
+        Ok((form, place))
     }
 
     fn path(&self, garden_id: Uuid, id: Uuid, version: Version) -> PathBuf {
@@ -94,6 +117,15 @@ impl PhotoStore {
     pub async fn remove_garden(&self, garden_id: Uuid) {
         log_failure(tokio::fs::remove_dir_all(self.dir.join(garden_id.to_string())).await);
     }
+}
+
+/// The file in a form, collected in place: `Field::bytes` would need twice the memory.
+pub async fn read_file(mut field: Field<'_>) -> Result<Vec<u8>, MultipartError> {
+    let mut file = Vec::new();
+    while let Some(chunk) = field.chunk().await? {
+        file.extend_from_slice(&chunk);
+    }
+    Ok(file)
 }
 
 fn log_failure(result: std::io::Result<()>) {

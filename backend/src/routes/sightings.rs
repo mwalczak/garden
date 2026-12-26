@@ -14,6 +14,7 @@ use crate::{
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
     models::{check_room, double_option, optional},
+    photos::read_file,
 };
 
 /// A season of any year: spring from March, summer from June, autumn from September, winter from December.
@@ -108,7 +109,7 @@ impl Fields {
         while let Some(field) = form.next_field().await.map_err(bad)? {
             let name = field.name().unwrap_or_default().to_owned();
             if name == "file" {
-                fields.file = Some(field.bytes().await.map_err(bad)?.to_vec()).filter(|file| !file.is_empty());
+                fields.file = Some(read_file(field).await.map_err(bad)?).filter(|file| !file.is_empty());
                 continue;
             }
             let value = field.text().await.map_err(bad)?;
@@ -170,14 +171,15 @@ fn nothing() -> ApiError {
     params(("garden_id" = Uuid, Path)),
     request_body(content = SightingForm, content_type = "multipart/form-data"),
     responses((status = 201, body = Sighting), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "Too many sightings"))
+              (status = 409, body = ErrorBody, description = "Too many sightings"),
+              (status = 503, body = ErrorBody, description = "Too many photos at once, or too slow; try again"))
 )]
 pub async fn create(
     State(state): State<AppState>,
     EditableGarden(garden_id): EditableGarden,
     form: Multipart,
 ) -> ApiResult<(StatusCode, Json<Sighting>)> {
-    let fields = Fields::read(form).await?;
+    let (fields, _place) = state.photos.receive(Fields::read(form)).await?;
     let (seen_from, seen_to) = period(fields.seen_from, fields.seen_to)?;
     check_one_way(seen_from, &fields.seasons)?;
     if fields.name.is_none() && fields.file.is_none() {
@@ -310,7 +312,8 @@ async fn set_photo(
     put, operation_id = "setSightingPhoto", path = "/v1/gardens/{garden_id}/sightings/{id}/photo", tag = "sightings",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
     request_body(content = SightingPhotoForm, content_type = "multipart/form-data"),
-    responses((status = 200, body = Sighting), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+    responses((status = 200, body = Sighting), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+              (status = 503, body = ErrorBody, description = "Too many photos at once, or too slow; try again"))
 )]
 pub async fn put_photo(
     State(state): State<AppState>,
@@ -318,7 +321,8 @@ pub async fn put_photo(
     ItemId(id): ItemId,
     form: Multipart,
 ) -> ApiResult<Json<Sighting>> {
-    let file = Fields::read(form).await?.file.ok_or_else(|| ApiError::bad_request("file is needed"))?;
+    let (fields, _place) = state.photos.receive(Fields::read(form)).await?;
+    let file = fields.file.ok_or_else(|| ApiError::bad_request("file is needed"))?;
     let photo_id = save(&state, garden_id, file).await?;
     let changed: ApiResult<_> = async {
         let mut tx = state.db.begin().await?;

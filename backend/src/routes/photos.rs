@@ -16,7 +16,7 @@ use crate::{
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json, Query},
     models::{check_batch, double_option, lock_for_batch, non_blank, notes},
-    photos::Version,
+    photos::{Version, read_file},
 };
 
 const MAX_PHOTOS: i64 = 10_000;
@@ -168,7 +168,7 @@ impl Fields {
         while let Some(field) = form.next_field().await.map_err(bad)? {
             let name = field.name().unwrap_or_default().to_owned();
             if name == "file" {
-                fields.file = Some(field.bytes().await.map_err(bad)?.to_vec());
+                fields.file = Some(read_file(field).await.map_err(bad)?);
                 continue;
             }
             let Some(value) = non_blank(Some(field.text().await.map_err(bad)?)) else { continue };
@@ -302,14 +302,15 @@ async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<
     request_body(content = PhotoForm, content_type = "multipart/form-data"),
     responses((status = 201, body = Photo), (status = 200, body = Photo, description = "Sent before, with the same `id`"),
               (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "The `id` is taken, or too many photos"))
+              (status = 409, body = ErrorBody, description = "The `id` is taken, or too many photos"),
+              (status = 503, body = ErrorBody, description = "Too many photos at once, or too slow; try again"))
 )]
 pub async fn create(
     State(state): State<AppState>,
     EditableGarden(garden_id): EditableGarden,
     form: Multipart,
 ) -> ApiResult<(StatusCode, Json<Photo>)> {
-    let fields = Fields::read(form).await?;
+    let (fields, _place) = state.photos.receive(Fields::read(form)).await?;
     let taken_on = fields.taken_on.ok_or_else(|| ApiError::bad_request("taken_on is needed"))?;
     let file = fields.file.ok_or_else(|| ApiError::bad_request("file is needed"))?;
     let id = fields.id.unwrap_or_else(Uuid::now_v7);

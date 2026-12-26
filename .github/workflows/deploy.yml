@@ -142,6 +142,11 @@ jobs:
           # KEY_SECRET encrypts agent keys and is made the same way; without garden-keys, people would have to reset theirs.
           ssh "debian@$VPS_HOST" \
             'export KUBECONFIG=$HOME/.kube/config
+             # Before anything changes: k8s.yaml needs this, see "Middleware" there.
+             kubectl get crd middlewares.traefik.io >/dev/null || exit 1
+             # Limits by address only make sense when Traefik sees the callers (policy Local, or the host network).
+             kubectl -n kube-system get service traefik -o jsonpath="Traefik: policy {.spec.externalTrafficPolicy}, "
+             kubectl -n kube-system get deployment traefik -o jsonpath="host network {.spec.template.spec.hostNetwork}{\"\\n\"}"
              kubectl get namespace garden >/dev/null 2>&1 || kubectl create namespace garden
              kubectl -n garden get secret garden-db >/dev/null 2>&1 ||
                kubectl -n garden create secret generic garden-db \
@@ -156,6 +161,30 @@ jobs:
                kubectl -n garden exec statefulset/postgres -- \
                  psql -U garden -tAc "SELECT '"'"'Starting data loaded: '"'"' || count(*) FROM seeds"' \
             < rendered.yaml
+
+      # Plain http has to lead to https, and https has to work. Traefik takes a moment to notice changes.
+      - name: Check the public addresses
+        if: steps.newest.outputs.deploy == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          for host in garden.walczaki.com garden-api.walczaki.com; do
+            for try in 1 2 3 4 5 6; do
+              plain=$(curl -s -o /dev/null -m 10 -w '%{http_code} %{redirect_url}' "http://$host/healthz" || true)
+              secure=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$host/healthz" || true)
+              [[ "$plain" == 30?" https://$host/healthz" && "$secure" == 200 ]] && break
+              sleep 5
+            done
+            echo "$host: http $plain, https $secure"
+            [[ "$plain" == 30?" https://$host/healthz" && "$secure" == 200 ]] ||
+              {
+                echo "::error::$host: http gives '$plain', https gives '$secure'"
+                # A site without the redirect is better than none.
+                [ "$secure" = 200 ] || ssh "debian@$VPS_HOST" 'KUBECONFIG=$HOME/.kube/config \
+                  kubectl -n garden annotate ingress api web traefik.ingress.kubernetes.io/router.middlewares-'
+                exit 1
+              }
+          done
 
       # The API asks PMO for the project when it starts, and logs whether that worked.
       - name: Check the connection to PMO
