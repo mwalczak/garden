@@ -312,6 +312,28 @@ metadata:
 spec:
   redirectScheme: { scheme: https, permanent: true }
 ---
+# Limits of the API for one address, also for those who aren't signed in. A page of photos asks for hundreds of
+# thumbnails at once, and people at home share an address, so they are high. They need Traefik to see the callers'
+# addresses, which the deploy prints ("policy Local").
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: rate
+  namespace: garden
+spec:
+  rateLimit: { average: 100, period: 1s, burst: 1000 }
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: unfinished
+  namespace: garden
+spec:
+  inFlightReq:
+    amount: 300
+    # By default all callers would be counted together.
+    sourceCriterion: { ipStrategy: { depth: 0 } }
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -319,7 +341,8 @@ metadata:
   namespace: garden
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
-    traefik.ingress.kubernetes.io/router.middlewares: garden-https@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: >-
+      garden-https@kubernetescrd,garden-rate@kubernetescrd,garden-unfinished@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
