@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Check, Forecast, Health, NewOccurrence, NewProblem, Occurrence, Problem, Product, Task, Treatment } from '../api'
+import type { Check, Forecast, Health, NewOccurrence, NewProblem, Occurrence, PhotoLinks, Problem, Product, Task, Treatment } from '../api'
 import { fullDay, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
 import {
@@ -9,7 +9,7 @@ import {
 } from '../health'
 import { CheckForm, OccurrenceForm, ProblemForm, ProductForm, ReminderForm, TreatmentForm } from '../HealthForms'
 import { count } from '../labels'
-import { PhotoPicker, Photos, type Shows, useSendPhotos } from '../Photos'
+import { PhotoPicker, Photos, useSendPhotos } from '../Photos'
 import { ConfirmButton, Dialog, Failed, Field, Loading, useAction } from '../ui'
 
 const TABS = [['', 'Historia'], ['srodki', 'Moje środki'], ['problemy', 'Szkodniki i choroby']] as const
@@ -21,7 +21,7 @@ interface Shared {
   /** Does something and loads everything again; false when it failed. */
   act: (action: () => Promise<unknown>) => Promise<boolean>
   /** Sends photos of something just saved, or already on the page. */
-  send: (files: File[], day: string, shows: Shows) => Promise<void>
+  send: (files: File[], day: string, shows: PhotoLinks) => Promise<void>
 }
 
 /** Pests and diseases of the garden's plants, and what was done about them. */
@@ -282,7 +282,7 @@ function Status({ occurrence: o }: { occurrence: Occurrence }) {
 
 /** A preventive check; it has no page of its own. */
 function PreventiveRow({ check, health, busy, act }: Pick<Shared, 'health' | 'busy' | 'act'> & { check: Check }) {
-  const { garden, calls } = useGarden()
+  const { garden } = useGarden()
   const [editing, setEditing] = useState(false)
   return (
     <li className="entry">
@@ -292,7 +292,7 @@ function PreventiveRow({ check, health, busy, act }: Pick<Shared, 'health' | 'bu
         <small>{plantName(garden, check.plant_id, check.species_id ?? undefined)}</small>
         <small>{relativeDay(check.checked_on)}</small>
         {check.notes && <small className="note">{check.notes}</small>}
-        <Photos photos={health.photos.filter((p) => p.check_id === check.id)} busy={busy} onDelete={(id) => act(() => calls.deletePhoto(id))} />
+        <Photos photos={health.photos.filter((p) => p.check_id === check.id)} busy={busy} act={act} />
         <button className="quiet edit" onClick={() => setEditing(true)}>Zmień</button>
       </span>
       <span className={check.result === 'no_symptoms' ? 'state good' : 'state bad'}>{RESULTS[check.result]}</span>
@@ -330,7 +330,7 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
     <Photos
       photos={health.photos.filter((p) => p.occurrence_id === o.id && p.check_id === check)}
       busy={busy}
-      onDelete={(id) => act(() => calls.deletePhoto(id))}
+      act={act}
     />
   )
   const reminders = health.reminders.filter((t) => t.occurrence_id === o.id)
@@ -526,7 +526,7 @@ function Products({ health, busy, act, send }: Shared) {
       </ul>
       {editing && (
         <Dialog title={existing?.name ?? 'Nowy środek'} onClose={() => setEditing(null)}>
-          <Photos photos={labels} busy={busy} onDelete={(id) => act(() => calls.deletePhoto(id))} />
+          <Photos photos={labels} busy={busy} act={act} />
           <ProductForm
             initial={existing}
             busy={busy}

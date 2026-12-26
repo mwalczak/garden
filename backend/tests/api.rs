@@ -1074,7 +1074,7 @@ async fn photos(db: PgPool) {
     let day = ("taken_on", "2025-05-02");
     for (texts, file, expected) in [
         (vec![("plant_id", plant.as_str())], Some(file.as_slice()), StatusCode::BAD_REQUEST),
-        (vec![day], Some(&file), StatusCode::BAD_REQUEST),
+        (vec![day], None, StatusCode::BAD_REQUEST),
         (vec![day, ("plant_id", plant.as_str())], None, StatusCode::BAD_REQUEST),
         (vec![day, ("plant_id", plant.as_str())], Some(b"not a photo"), StatusCode::BAD_REQUEST),
         (vec![day, ("species_id", jans_species.as_str())], Some(&file), StatusCode::NOT_FOUND),
@@ -1236,14 +1236,24 @@ async fn photos_of_tasks(db: PgPool) {
     let public = app.get(&public, "").await;
     assert_eq!((public["tasks"].as_array().unwrap().len(), &public["photos"]), (1, &json!([])));
 
-    // Such a photo belongs only to its task.
+    // It can show a plant too, and is then also among the plant's photos.
     let one = format!("{garden}/photos/{}", id(&photo));
-    let (status, _) = app.call(Method::PATCH, &one, &ola, json!({ "species_id": species })).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, noted) = app.call(Method::PATCH, &one, &ola, json!({ "notes": "Nowy płot" })).await;
-    assert_eq!((status, &noted["task_id"]), (StatusCode::OK, &json!(fence)));
-    let both = [("task_id", fence.as_str()), ("species_id", species.as_str()), ("taken_on", "2024-05-02")];
-    assert_eq!(app.send_photo(&garden, &ola, &both, Some(&file)).await.0, StatusCode::BAD_REQUEST);
+    let patch = async |body: Value| app.call(Method::PATCH, &one, &ola, body).await;
+    let of_species = format!("?species_id={species}");
+    let (status, moved) = patch(json!({ "species_id": species, "notes": "Nowy płot" })).await;
+    assert_eq!((status, &moved["task_id"], &moved["species_id"]), (StatusCode::OK, &json!(fence), &json!(species)));
+    assert_eq!((count(&of_species).await, count("").await, count("?all=true").await), (1, 0, 2));
+    let (_, cleared) = patch(json!({ "species_id": null })).await;
+    assert_eq!((&cleared["task_id"], &cleared["species_id"]), (&json!(fence), &Value::Null));
+    let both = [("task_id", fence.as_str()), ("species_id", species.as_str()), ("taken_on", "2024-05-03")];
+    let (status, shown) = app.send_photo(&garden, &ola, &both, Some(&file)).await;
+    assert_eq!((status, &shown["species_id"]), (StatusCode::CREATED, &json!(species)));
+    // Out of the task and back, it is a photo of the garden in between.
+    let (_, general) = patch(json!({ "task_id": null })).await;
+    assert_eq!((&general["task_id"], &general["species_id"]), (&Value::Null, &Value::Null));
+    assert_eq!((count("?of_tasks=true").await, count("").await, count("?all=true").await), (2, 0, 3));
+    assert_eq!(patch(json!({ "task_id": fence })).await.1["task_id"], json!(fence));
+    assert_eq!(patch(json!({ "task_id": species })).await.0, StatusCode::NOT_FOUND);
     let theirs = [("task_id", fence.as_str()), ("taken_on", "2024-05-02")];
     assert_eq!(app.send_photo(&jans, &jan, &theirs, Some(&file)).await.0, StatusCode::NOT_FOUND);
 
@@ -1254,12 +1264,12 @@ async fn photos_of_tasks(db: PgPool) {
     app.call(Method::POST, &format!("{tasks}/{fence}/reopen"), &ola, Value::Null).await;
     assert_eq!(app.get(&format!("{tasks}?open=true"), &ola).await.as_array().unwrap().len(), 2);
 
-    // The photos go with their task.
-    assert_eq!(app.photo_files(), 6);
+    // The photos go with their task, but for those of plants.
+    assert_eq!(app.photo_files(), 8);
     let (status, _) = app.call(Method::DELETE, &format!("{tasks}/{fence}"), &ola, Value::Null).await;
-    assert_eq!((status, app.photo_files()), (StatusCode::NO_CONTENT, 2));
+    assert_eq!((status, app.photo_files()), (StatusCode::NO_CONTENT, 4));
     app.post(&format!("{tasks}/batch"), &ola, json!({ "delete": [next] })).await;
-    assert_eq!((count("?of_tasks=true").await, app.photo_files()), (0, 0));
+    assert_eq!((count("?of_tasks=true").await, count("").await, app.photo_files()), (0, 1, 2));
 }
 
 #[sqlx::test]

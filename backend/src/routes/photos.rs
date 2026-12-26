@@ -22,11 +22,12 @@ const MAX_PHOTOS: i64 = 10_000;
 /// One file and some room for the texts.
 pub const MAX_BODY: usize = 26 * 1024 * 1024;
 
-/// A photo of a plant, of a species in general, of a product's label, or of work in the calendar. Get the picture from its `/image`.
+/// A photo of a plant, of a species in general, of a product's label, or of the garden. It can also belong to work in the
+/// calendar. Get the picture from its `/image`.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Photo {
     pub id: Uuid,
-    /// The plant's species. `null` only for a product's label and for a photo of a task.
+    /// The plant's species. `null` when no plant was named, and for a product's label.
     pub species_id: Option<Uuid>,
     /// `null` for a photo of the species in general, and once the plant is taken off the plan.
     pub plant_id: Option<Uuid>,
@@ -56,17 +57,22 @@ pub struct PhotoFilter {
     pub occurrence_id: Option<Uuid>,
     /// Photos of this product's label. Labels are left out otherwise.
     pub product_id: Option<Uuid>,
-    /// Photos of this task. Photos of tasks are left out otherwise.
+    /// Photos of this task.
     pub task_id: Option<Uuid>,
     /// `true`: photos of all tasks.
     pub of_tasks: Option<bool>,
+    /// `true`: all photos of the garden, but labels.
+    pub all: Option<bool>,
     /// Only photos taken on this day or later.
     pub from: Option<NaiveDate>,
     /// Only photos taken on this day or earlier.
     pub to: Option<NaiveDate>,
 }
 
-/// List photos, oldest first. Without `product_id`, `task_id` and `of_tasks`, only photos of plants and species.
+/// List photos, oldest first.
+///
+/// With `plant_id`, `species_id` or `occurrence_id`, those added to tasks too. Without any of these, or `product_id`,
+/// `task_id`, `of_tasks` or `all`, only photos of plants and species that are in no task.
 #[utoipa::path(
     get, operation_id = "listPhotos", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
     params(("garden_id" = Uuid, Path), PhotoFilter),
@@ -81,8 +87,9 @@ pub async fn list(
         "SELECT * FROM photos WHERE garden_id = $1 AND ($2::uuid IS NULL OR plant_id = $2)
            AND ($3::uuid IS NULL OR species_id = $3) AND ($4::date IS NULL OR taken_on >= $4)
            AND ($5::date IS NULL OR taken_on <= $5) AND ($6::uuid IS NULL OR occurrence_id = $6)
-           AND CASE WHEN $8::uuid IS NOT NULL OR $9 THEN task_id IS NOT NULL AND ($8 IS NULL OR task_id = $8)
-                 ELSE task_id IS NULL AND product_id IS NOT DISTINCT FROM $7 END
+           AND ($8::uuid IS NULL OR task_id = $8) AND (NOT $9 OR task_id IS NOT NULL)
+           AND product_id IS NOT DISTINCT FROM $7
+           AND ($10 OR $9 OR num_nonnulls($2, $3, $6, $7, $8) > 0 OR (task_id IS NULL AND species_id IS NOT NULL))
          ORDER BY taken_on, created_at, id",
     )
     .bind(garden_id)
@@ -94,6 +101,7 @@ pub async fn list(
     .bind(filter.product_id)
     .bind(filter.task_id)
     .bind(filter.of_tasks.unwrap_or_default())
+    .bind(filter.all.unwrap_or_default())
     .fetch_all(&state.db)
     .await?;
     Ok(Json(photos))
@@ -116,7 +124,8 @@ pub struct PhotoForm {
     check_id: Option<Uuid>,
     /// For a photo of a product's label. Give nothing else.
     product_id: Option<Uuid>,
-    /// For a photo of work in the calendar, planned or done. Give nothing else.
+    /// The work in the calendar the photo is added to, planned or done. Give also a plant or a species when one is in
+    /// the photo, and it will be among its photos too. A photo of neither shows the garden in general.
     task_id: Option<Uuid>,
     /// The day the photo was taken, in the user's time zone.
     taken_on: NaiveDate,
@@ -165,7 +174,7 @@ impl Fields {
     }
 }
 
-/// What a photo shows. The caller gives one of them (a species next to its plant does no harm).
+/// What a photo shows: one of these, or none (a species next to its plant does no harm). And the task it is in, if any.
 #[derive(Clone, Copy, Default, sqlx::FromRow)]
 struct Shows {
     species_id: Option<Uuid>,
@@ -184,11 +193,25 @@ impl Shows {
     /// Fills in the rest, e.g. the species of the plant.
     async fn complete(self, db: &mut PgConnection, garden_id: Uuid) -> ApiResult<Self> {
         let plant_or_species = self.plant_id.or(self.species_id);
-        let given = [plant_or_species, self.occurrence_id, self.check_id, self.product_id, self.task_id];
+        let given = [plant_or_species, self.occurrence_id, self.check_id, self.product_id];
         if given.iter().flatten().count() > 1 {
             return Err(ApiError::bad_request(
-                "give only one of plant_id, species_id, occurrence_id, check_id, product_id, task_id",
+                "give only one of plant_id, species_id, occurrence_id, check_id, product_id",
             ));
+        }
+        if let Some(task_id) = self.task_id {
+            if self.product_id.is_some() {
+                return Err(ApiError::bad_request("a photo of a product's label can't be in a task"));
+            }
+            let exists: bool =
+                sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tasks WHERE garden_id = $1 AND id = $2)")
+                    .bind(garden_id)
+                    .bind(task_id)
+                    .fetch_one(&mut *db)
+                    .await?;
+            if !exists {
+                return Err(ApiError::not_found("task"));
+            }
         }
         let (query, id, what) = match self {
             Self { product_id: Some(id), .. } => (
@@ -196,12 +219,6 @@ impl Shows {
                  WHERE garden_id = $1 AND id = $2",
                 id,
                 "product",
-            ),
-            Self { task_id: Some(id), .. } => (
-                "SELECT NULL::uuid AS species_id, NULL::uuid AS plant_id, id AS task_id FROM tasks
-                 WHERE garden_id = $1 AND id = $2",
-                id,
-                "task",
             ),
             Self { check_id: Some(id), .. } => (
                 "SELECT COALESCE(c.species_id, o.species_id) AS species_id, COALESCE(c.plant_id, o.plant_id) AS plant_id,
@@ -223,14 +240,15 @@ impl Shows {
                 id,
                 "species",
             ),
-            _ => return Err(ApiError::bad_request("plant_id or species_id is needed")),
+            _ => return Ok(self),
         };
-        sqlx::query_as(query)
+        let shows: Self = sqlx::query_as(query)
             .bind(garden_id)
             .bind(id)
             .fetch_optional(db)
             .await?
-            .ok_or_else(|| ApiError::not_found(what))
+            .ok_or_else(|| ApiError::not_found(what))?;
+        Ok(Self { task_id: self.task_id, ..shows })
     }
 }
 
@@ -242,7 +260,7 @@ async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<
         .await
 }
 
-/// Add a photo of a plant, of a species in general, of a product's label, or of work in the calendar.
+/// Add a photo of a plant, of a species in general, of a product's label, or of the garden, also to work in the calendar.
 ///
 /// A photo of a plant records no pest or disease: that is an occurrence, made separately.
 #[utoipa::path(
@@ -378,8 +396,15 @@ pub struct UpdatePhoto {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub plant_id: Option<Option<Uuid>>,
-    /// Moves the photo to another species in general, off its plant. Not together with a `plant_id`.
-    pub species_id: Option<Uuid>,
+    /// Moves the photo to another species in general, off its plant. Not together with a `plant_id`. `null`: it shows
+    /// the garden, and no plant.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub species_id: Option<Option<Uuid>>,
+    /// Adds the photo to work in the calendar. `null` takes it out; the photo stays.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub task_id: Option<Option<Uuid>>,
     /// Links the photo with a recorded pest or disease, and with its plant. `null` only takes the link away.
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
@@ -409,16 +434,16 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     let old = find(&mut *db, garden_id, id).await?.ok_or_else(|| ApiError::not_found("photo"))?;
     let new = Shows {
         plant_id: body.plant_id.flatten(),
-        species_id: body.species_id,
+        species_id: body.species_id.flatten(),
         occurrence_id: body.occurrence_id.flatten(),
         check_id: body.check_id.flatten(),
         product_id: None,
-        task_id: None,
+        task_id: body.task_id.unwrap_or(old.task_id),
     };
     let moved = new.plant_id.or(new.species_id).or(new.occurrence_id).or(new.check_id).is_some();
-    let cut = [&body.plant_id, &body.occurrence_id, &body.check_id].iter().any(|field| **field == Some(None));
-    if (old.product_id.is_some() || old.task_id.is_some()) && (moved || cut) {
-        return Err(ApiError::bad_request("a photo of a product's label or of a task can't show anything else"));
+    let links = [&body.plant_id, &body.species_id, &body.occurrence_id, &body.check_id, &body.task_id];
+    if old.product_id.is_some() && links.iter().any(|field| field.is_some()) {
+        return Err(ApiError::bad_request("a photo of a product's label can't show anything else"));
     }
     if new.plant_id.is_some() && new.species_id.is_some() {
         return Err(ApiError::bad_request("give plant_id or species_id, not both"));
@@ -427,20 +452,24 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
         new.complete(&mut *db, garden_id).await?
     } else {
         // Off its plant, a photo doesn't show the pest on that plant either.
-        let off_plant = body.plant_id.is_some();
+        let off_species = body.species_id.is_some();
+        let off_plant = off_species || body.plant_id.is_some();
         let off_occurrence = off_plant || body.occurrence_id.is_some();
+        // Checks the task.
+        let task_id = Shows { task_id: new.task_id, ..Shows::default() }.complete(&mut *db, garden_id).await?.task_id;
         Shows {
-            species_id: old.species_id,
+            species_id: old.species_id.filter(|_| !off_species),
             plant_id: old.plant_id.filter(|_| !off_plant),
             occurrence_id: old.occurrence_id.filter(|_| !off_occurrence),
             check_id: old.check_id.filter(|_| !off_occurrence && body.check_id.is_none()),
             product_id: old.product_id,
-            task_id: old.task_id,
+            task_id,
         }
     };
     sqlx::query_as(
         "UPDATE photos SET taken_on = COALESCE($3, taken_on), notes = CASE WHEN $4 THEN $5 ELSE notes END,
-           plant_id = $6, species_id = $7, occurrence_id = $8, check_id = $9, updated_at = now()
+           plant_id = $6, species_id = $7, occurrence_id = $8, check_id = $9, task_id = $10,
+           updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -452,6 +481,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     .bind(shows.species_id)
     .bind(shows.occurrence_id)
     .bind(shows.check_id)
+    .bind(shows.task_id)
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("photo"))

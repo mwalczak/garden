@@ -52,6 +52,7 @@ export function GardenLayout() {
         <h1>{garden.name}</h1>
         <NavLink to="." end>Plan</NavLink>
         <NavLink to="kalendarz">Kalendarz</NavLink>
+        <NavLink to="zdjecia">Zdjęcia</NavLink>
         <NavLink to="zdrowie">Zdrowie</NavLink>
         <NavLink to="zwierzeta">Zwierzęta</NavLink>
         {garden.role === 'owner' && <NavLink to="udostepnianie">Udostępnianie</NavLink>}

@@ -240,7 +240,9 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTa
     .ok_or_else(|| ApiError::not_found("task"))
 }
 
-/// Delete a task with its photos. Deleting an open repeating task ends the series.
+/// Delete a task. Its photos of plants stay with the plants, and the others go with it.
+///
+/// Deleting an open repeating task ends the series.
 #[utoipa::path(
     delete, operation_id = "deleteTask", path = "/v1/gardens/{garden_id}/tasks/{id}", tag = "calendar",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -262,6 +264,11 @@ pub async fn delete(
 
 /// Gives the photos it had, to remove their files once it is sure.
 async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<Vec<Uuid>> {
+    sqlx::query("UPDATE photos SET task_id = NULL WHERE garden_id = $1 AND task_id = $2 AND species_id IS NOT NULL")
+        .bind(garden_id)
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
     let photos = sqlx::query_scalar("DELETE FROM photos WHERE garden_id = $1 AND task_id = $2 RETURNING id")
         .bind(garden_id)
         .bind(id)

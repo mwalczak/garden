@@ -1,8 +1,8 @@
 import { type FormEvent, useState } from 'react'
-import type { Garden, NewTask, TaskKind } from './api'
+import type { Garden, NewTask, PhotoLinks, TaskKind } from './api'
 import { today } from './dates'
 import { keys, repeatChoices, repeatLabel, TASK_KINDS } from './labels'
-import { PhotoPicker } from './Photos'
+import { linksOf, PhotoPicker, SubjectField, subjectOf } from './Photos'
 import { Field } from './ui'
 
 /** Plans a task, or edits one. What a task is about is chosen only when it is made. */
@@ -11,13 +11,17 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
   initial: Partial<NewTask>
   editing?: boolean
   busy: boolean
-  onSubmit: (task: NewTask, photos: File[]) => void
+  /** `shows` says what is in the photos. */
+  onSubmit: (task: NewTask, photos: File[], shows: PhotoLinks) => void
 }) {
   const [task, setTask] = useState<NewTask>({
     kind: 'watering', notes: null, area_id: null, species_id: null, plant_id: null, due_on: today(), done_on: null,
     repeat_days: null, ...initial,
   })
   const [photos, setPhotos] = useState<File[]>([])
+  // What the work is about, until something else is chosen.
+  const [chosen, setChosen] = useState<string | null>(null)
+  const subject = chosen ?? subjectOf(task)
   const set = (change: Partial<NewTask>) => setTask((t) => ({ ...t, ...change }))
   const target = task.plant_id ? `plant:${task.plant_id}` : task.species_id ? `species:${task.species_id}` : task.area_id ? `area:${task.area_id}` : ''
   const setTarget = (value: string) => {
@@ -34,7 +38,7 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     // Work already done was done on the day chosen, unless it is only being changed.
-    onSubmit({ ...task, done_on: editing ? task.done_on : task.done_on && task.due_on }, photos)
+    onSubmit({ ...task, done_on: editing ? task.done_on : task.done_on && task.due_on }, photos, linksOf(subject))
   }
   return (
     <form onSubmit={submit}>
@@ -76,6 +80,7 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
         <textarea rows={2} maxLength={4000} value={task.notes ?? ''} onChange={(e) => set({ notes: e.target.value || null })} />
       </Field>
       <PhotoPicker label="Zdjęcia" files={photos} onChange={setPhotos} />
+      {photos.length > 0 && <SubjectField label="Co jest na zdjęciach" value={subject} onChange={setChosen} />}
       {!editing && (
         <label className="check">
           <input type="checkbox" checked={task.done_on !== null} onChange={(e) => set({ done_on: e.target.checked ? task.due_on : null })} />

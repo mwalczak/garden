@@ -38,6 +38,7 @@ const format = (options: Intl.DateTimeFormatOptions) => {
   return (day: string) => formatter.format(parse(day))
 }
 export const longDay = format({ weekday: 'long', day: 'numeric', month: 'long' })
+export const dayAndMonth = format({ day: 'numeric', month: 'long' })
 export const fullDay = format({ day: 'numeric', month: 'long', year: 'numeric' })
 const shortDay = format({ weekday: 'short', day: 'numeric', month: 'short' })
 const monthYear = format({ month: 'long', year: 'numeric' })

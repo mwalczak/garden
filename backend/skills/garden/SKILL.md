@@ -152,8 +152,11 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - `POST G/photos` as a form (`multipart/form-data`) with `file` (JPEG, PNG or WebP), `taken_on`, one of `plant_id`,
   `species_id`, `occurrence_id`, `check_id` or `product_id` (its label), and optionally `notes`. Take the day from the photo's metadata or ask; don't guess it.
   `PATCH` and `DELETE G/photos/{id}`, and many at once with `delete` and `update` in `POST G/photos/batch`.
-- Photos of work in the calendar, planned or done: `POST G/photos` with `task_id` and `taken_on`; `GET G/photos?task_id=…`, or
-  `?of_tasks=true` for all. `GET G/calendar` has them too. They need no plant. Deleting a task deletes its photos.
+- Photos of work in the calendar, planned or done: `POST G/photos` with `task_id`, `taken_on` and, when one is in the photo,
+  `plant_id` or `species_id`: it is then among the plant's photos too. `GET G/photos?task_id=…`, or `?of_tasks=true` for all;
+  `GET G/calendar` has them too. Deleting a task deletes its photos, but for those of plants.
+- A photo with no plant and no task shows the garden in general. `GET G/photos?all=true` lists these too. `PATCH G/photos/{id}`
+  changes the links later: `plant_id`, `species_id` (`null`: no plant) and `task_id` (`null`: out of the calendar).
 - Animals seen in the garden: `GET G/sightings`; `POST G/sightings` as a form with a `name`, a photo as `file`, or both, and
   when it was: `seen_from` for a day, with `seen_to` for a period (summer 2026: `2026-06-01` to `2026-08-31`), or `seasons`
   for those of every year (`spring,summer`; all four: the whole year); none if the user doesn't know. Don't name an animal the user isn't sure of. `PATCH` and `DELETE G/sightings/{id}`, `PUT G/sightings/{id}/photo`.

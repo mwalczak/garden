@@ -159,6 +159,8 @@ export interface Photo {
   width: number
   height: number
 }
+/** What is in a photo; nothing for one of the garden in general. */
+export type PhotoLinks = Partial<Pick<Photo, 'species_id' | 'plant_id' | 'occurrence_id' | 'check_id' | 'product_id' | 'task_id'>>
 export interface Health {
   products: Product[]
   problems: Problem[]
@@ -383,7 +385,7 @@ export const api = {
       deleteSightingPhoto: (id: string) => call<Sighting>('DELETE', `${base}/sightings/${id}/photo`),
       deleteSighting: (id: string) => call<void>('DELETE', `${base}/sightings/${id}`),
       /** `shows` says what is in the photo, e.g. `{ check_id }`. */
-      addPhoto: (file: File, takenOn: string, shows: Partial<Pick<Photo, 'occurrence_id' | 'check_id' | 'product_id' | 'task_id'>>) => {
+      addPhoto: (file: File, takenOn: string, shows: PhotoLinks) => {
         const form = new FormData()
         for (const [name, id] of Object.entries(shows)) if (id) form.append(name, id)
         form.append('taken_on', takenOn)
@@ -392,6 +394,8 @@ export const api = {
       },
       picture: async (id: string, size: 'small' | 'full') =>
         (await request('GET', `${base}/photos/${id}/image?size=${size}`)).blob(),
+      photos: () => call<Photo[]>('GET', `${base}/photos?all=true`),
+      updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
       deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),
     }
   },

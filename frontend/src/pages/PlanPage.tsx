@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { CellPosition, NewSpecies, NewTask, Plant, Species, Zone } from '../api'
+import type { CellPosition, NewSpecies, NewTask, PhotoLinks, Plant, Species, Zone } from '../api'
 import { fullDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
@@ -126,6 +126,7 @@ export function PlanPage() {
         {pointed && (
           <p className="pointed">
             Zaznaczone na planie: {pointed.emoji} {pointed.name}
+            {!readOnly && <Link to={`zdjecia?gatunek=${pointed.id}`}>Galeria</Link>}
             <button className="quiet" onClick={() => setParams({}, { replace: true })}>Wyczyść</button>
           </p>
         )}
@@ -290,10 +291,10 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
   const species = garden.species.find((s) => s.id === plant.species_id)
   const spreads = SPREADS.some(([m]) => m === plant.spread) ? SPREADS : [...SPREADS, [plant.spread, `${plant.spread} m`] as const]
 
-  const plan = (task: NewTask, photos: File[]) =>
+  const plan = (task: NewTask, photos: File[], shows: PhotoLinks) =>
     run(async () => {
       const { id, done_on } = await calls.createTask(task)
-      await sendPhotos(photos, done_on ?? today(), { task_id: id })
+      await sendPhotos(photos, done_on ?? today(), { ...shows, task_id: id })
       setPlanning(false)
       toast('Dodano do kalendarza.')
     })
@@ -328,6 +329,7 @@ function PlantDetails({ plant, onUpdate, onRemove }: {
       </Field>
       <div className="buttons">
         <button className="primary" onClick={() => setPlanning(true)}>Zaplanuj pracę</button>
+        <Link className="button" to={`zdjecia?roslina=${plant.id}`}>Galeria</Link>
         <Link className="button" to={`zdrowie?nowe=${plant.id}`}>Dodaj szkodnika lub chorobę</Link>
         <Link className="button" to={`zdrowie?roslina=${plant.id}`}>Historia zdrowia</Link>
         <ConfirmButton confirm="Na pewno usunąć?" onConfirm={onRemove}>Usuń z planu</ConfirmButton>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import type { Calendar, Garden, HealthEvent, NewTask, Task } from '../api'
+import type { Calendar, Garden, HealthEvent, NewTask, PhotoLinks, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { CHECK_ICON, DIAGNOSES, EVENT_ICONS, plantName, RESULTS, UNKNOWN_PROBLEM } from '../health'
@@ -74,11 +74,11 @@ export function CalendarPage() {
       ;(await load())()
     })
   const toggle = (task: Task) => act(() => (task.done_on ? calls.reopenTask(task.id) : calls.completeTask(task.id, now)))
-  const submit = async (body: NewTask, photos: File[]) => {
+  const submit = async (body: NewTask, photos: File[], shows: PhotoLinks) => {
     const { kind, due_on, notes, repeat_days } = body
     const done = await act(async () => {
       const { id, done_on } = await (form?.task ? calls.updateTask(form.task.id, { kind, due_on, notes, repeat_days }) : calls.createTask(body))
-      await sendPhotos(photos, done_on ?? now, { task_id: id })
+      await sendPhotos(photos, done_on ?? now, { ...shows, task_id: id })
     })
     if (!done) return
     setForm(null)
@@ -177,7 +177,7 @@ export function CalendarPage() {
 
       {form && (
         <Dialog title={form.task ? 'Zmień pracę' : 'Dodaj pracę'} onClose={() => setForm(null)}>
-          {form.task && <Photos photos={photosOf(form.task)} busy={busy} onDelete={(id) => act(() => calls.deletePhoto(id))} />}
+          {form.task && <Photos photos={photosOf(form.task)} busy={busy} act={act} />}
           <TaskForm garden={garden} initial={form.task ?? { due_on: day }} editing={!!form.task} busy={busy} onSubmit={submit} />
           {form.task && (
             <div className="dialog-foot">
