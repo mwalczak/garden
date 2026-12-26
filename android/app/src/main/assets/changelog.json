@@ -258,5 +258,13 @@
       "Pod wybranym dniem kalendarza dodasz własną coroczną datę z ikoną i notatką",
       "To, ile lat ta sama uprawa ma nie wracać w to samo miejsce, ustawisz na stronie w zakładce „Sezony”, w płodozmianie"
     ]
+  },
+  {
+    "id": 28,
+    "date": "2026-12-26",
+    "title": "Lżejsze zdjęcia",
+    "items": [
+      "Nowe zdjęcia są zmniejszane do rozmiaru ekranu telefonu, więc szybciej się wysyłają i wczytują"
+    ]
   }
 ]

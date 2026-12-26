@@ -23,7 +23,7 @@ data class Draft(val id: String, val path: String, val takenOn: Day?) {
 
 object Pictures {
     /** As the server keeps them, so nothing larger is sent. */
-    private const val SIDE = 2560
+    private const val SIDE = 1920
 
     private fun dir(context: Context) = File(context.cacheDir, "drafts").apply { mkdirs() }
 

@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
 
-/// The longer side of a kept photo, in pixels: sharp on a phone when zoomed in, about 1 MB.
-const FULL_SIDE: u32 = 2560;
+/// The longer side of a kept photo, in pixels: fills the screen of a phone, about 0.5 MB. The apps scale photos down to
+/// it before sending (`Pictures.kt`, `shrink.ts`).
+const FULL_SIDE: u32 = 1920;
 const SMALL_SIDE: u32 = 480;
 /// Memory for one decoded photo: about 42 megapixels.
 const MAX_DECODED_BYTES: u64 = 128 * 1024 * 1024;
@@ -64,7 +65,7 @@ impl PhotoStore {
             };
             std::fs::create_dir_all(full.parent().expect("has a directory"))
                 .context("making the garden's directory")?;
-            write(&full, &photo, 88)?;
+            write(&full, &photo, 80)?;
             let size = (photo.width(), photo.height());
             write(&small, &shrink(photo, SMALL_SIDE), 80)?;
             Ok(size)

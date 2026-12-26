@@ -1068,12 +1068,12 @@ async fn photos(db: PgPool) {
     let texts = [("id", id), ("plant_id", plant.as_str()), ("taken_on", "2024-05-02"), ("notes", " Pierwsze kwiaty ")];
     let (status, photo) = app.send_photo(&garden, &ola, &texts, Some(&file)).await;
     assert_eq!(status, StatusCode::CREATED, "{photo}");
-    assert_eq!((&photo["width"], &photo["height"]), (&json!(1280), &json!(2560)));
+    assert_eq!((&photo["width"], &photo["height"]), (&json!(960), &json!(1920)));
     assert_eq!((&photo["species_id"], &photo["notes"]), (&json!(species), &json!("Pierwsze kwiaty")));
     let (status, again) = app.send_photo(&garden, &ola, &texts, Some(&file)).await;
     assert_eq!((status, &again), (StatusCode::OK, &photo));
     let path = format!("{garden}/photos/{id}");
-    assert_eq!(app.picture(&format!("{path}/image"), &ola).await, (StatusCode::OK, 1280, 2560));
+    assert_eq!(app.picture(&format!("{path}/image"), &ola).await, (StatusCode::OK, 960, 1920));
     assert_eq!(app.picture(&format!("{path}/image?size=small"), &ola).await, (StatusCode::OK, 240, 480));
 
     // Refused, leaving no files behind.

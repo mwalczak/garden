@@ -78,7 +78,7 @@ pub struct SightingForm {
     /// Instead of days: the seasons it is seen in, whatever the year, separated by commas.
     #[schema(example = "spring,summer")]
     seasons: Option<String>,
-    /// A JPEG, PNG or WebP image, at most 25 MB. It is scaled down to 2560 pixels and its metadata is dropped.
+    /// A JPEG, PNG or WebP image, at most 25 MB. It is scaled down to 1920 pixels and its metadata is dropped.
     #[schema(value_type = Option<String>, format = Binary)]
     file: Option<Vec<u8>>,
 }

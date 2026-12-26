@@ -146,7 +146,7 @@ pub struct PhotoForm {
     /// The day the photo was taken, in the user's time zone.
     taken_on: NaiveDate,
     notes: Option<String>,
-    /// A JPEG, PNG or WebP image, at most 25 MB. It is scaled down to 2560 pixels and its metadata is dropped.
+    /// A JPEG, PNG or WebP image, at most 25 MB. It is scaled down to 1920 pixels and its metadata is dropped.
     #[schema(value_type = String, format = Binary)]
     file: Vec<u8>,
 }
@@ -374,7 +374,7 @@ pub async fn create(
 #[derive(Clone, Copy, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PhotoSize {
-    /// At most 2560 pixels on the longer side.
+    /// At most 1920 pixels on the longer side; 2560 in photos added until 26 December 2026.
     #[default]
     Full,
     /// At most 480 pixels, for lists.

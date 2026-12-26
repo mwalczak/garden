@@ -1,5 +1,7 @@
 // The API's types and calls. Its full description: <API>/docs.
 
+import { shrink } from './shrink'
+
 export type Zone =
   | 'grass' | 'foil' | 'gravel' | 'path' | 'patio' | 'flowerbed' | 'water' | 'greenhouse' | 'shed' | 'house'
   | 'stairs' | 'street' | 'neighbor' | 'disabled'
@@ -512,27 +514,27 @@ export const api = {
       setMonth: (month: number, works: string[]) => call<MonthWorks>('PUT', `${base}/months/${month}`, { works }),
       tickWork: (month: number, body: { year: number; work: string; done: boolean }) => call<MonthWorks>('PUT', `${base}/months/${month}/done`, body),
       sightings: () => call<Sighting[]>('GET', `${base}/sightings`),
-      createSighting: (body: Pick<Sighting, 'name'> & Partial<Pick<Sighting, 'seen_from' | 'seen_to' | 'seasons'>>, file: File | null) => {
+      createSighting: async (body: Pick<Sighting, 'name'> & Partial<Pick<Sighting, 'seen_from' | 'seen_to' | 'seasons'>>, file: File | null) => {
         const form = new FormData()
         for (const [name, value] of Object.entries(body)) if (value) form.append(name, String(value))
-        if (file) form.append('file', file, file.name)
+        if (file) form.append('file', await shrink(file), file.name)
         return call<Sighting>('POST', `${base}/sightings`, form)
       },
       updateSighting: (id: string, body: Partial<Pick<Sighting, 'name' | 'seen_from' | 'seen_to' | 'seasons'>>) => call<Sighting>('PATCH', `${base}/sightings/${id}`, body),
-      setSightingPhoto: (id: string, file: File) => {
+      setSightingPhoto: async (id: string, file: File) => {
         const form = new FormData()
-        form.append('file', file, file.name)
+        form.append('file', await shrink(file), file.name)
         return call<Sighting>('PUT', `${base}/sightings/${id}/photo`, form)
       },
       deleteSightingPhoto: (id: string) => call<Sighting>('DELETE', `${base}/sightings/${id}/photo`),
       deleteSighting: (id: string) => call<void>('DELETE', `${base}/sightings/${id}`),
       /** `shows` says what is in the photo, e.g. `{ check_id }`. */
-      addPhoto: (file: File, takenOn: string, shows: PhotoLinks, notes: string | null = null) => {
+      addPhoto: async (file: File, takenOn: string, shows: PhotoLinks, notes: string | null = null) => {
         const form = new FormData()
         for (const [name, id] of Object.entries(shows)) if (id) form.append(name, id)
         form.append('taken_on', takenOn)
         if (notes) form.append('notes', notes)
-        form.append('file', file, file.name)
+        form.append('file', await shrink(file), file.name)
         return call<Photo>('POST', `${base}/photos`, form)
       },
       picture: async (id: string, size: 'small' | 'full') =>
