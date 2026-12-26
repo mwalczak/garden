@@ -113,6 +113,8 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
     LaunchedEffect(pager.settledPage) { if (chosen != null && YearMonth.from(chosen) != monthAt(pager.settledPage)) onDay(null) }
 
     val listed = remember(snapshot, month, day, today) { if (day == null) ofMonth(snapshot, month, today) else ofDay(snapshot, day, today) }
+    val ofTasks = photosOfTasks(snapshot)
+    fun photos(entry: Entry) = (entry as? Entry.Work)?.let { ofTasks[it.task.id]?.size } ?: 0
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("month") {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +138,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
             // A day is too narrow for much larger text; the list below shows it in full size.
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
-                Months(pager, snapshot, today, day) { if (it == day) onDay(null) else show(it) }
+                Months(pager, snapshot, ::photos, today, day) { if (it == day) onDay(null) else show(it) }
             }
         }
         if (day != null) {
@@ -148,7 +150,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
             }
         }
         if (day == null) item("gap") { Spacer(Modifier.height(8.dp)) }
-        items(listed.todo, { it.key }) { EntryRow(snapshot, it, day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
+        items(listed.todo, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         if (listed.todo.isEmpty()) {
             item("nothing") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -166,7 +168,7 @@ fun CalendarView(snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onDay
         if (day != null) item("signs") { DaySigns(snapshot.garden, day, Modifier.padding(horizontal = 16.dp)) }
         if (listed.past.isNotEmpty()) {
             item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
-            items(listed.past, { it.key }) { EntryRow(snapshot, it, day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
+            items(listed.past, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         }
     }
     if (picking) DayPicker(day ?: maxOf(today, month.atDay(1)).takeIf { YearMonth.from(it) == month } ?: month.atDay(1), false, false, { picking = false }) {
@@ -204,7 +206,7 @@ private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Lis
 
 /** Months side by side, as tall as the one shown: four to six weeks. */
 @Composable
-private fun Months(pager: PagerState, snapshot: Snapshot, today: LocalDate, chosen: LocalDate?, onChoose: (LocalDate) -> Unit) {
+private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int, today: LocalDate, chosen: LocalDate?, onChoose: (LocalDate) -> Unit) {
     val week = with(LocalDensity.current) { 72.sp.toDp() }
     fun weeks(page: Int) = monthAt(page).grid().size / 7f
     val offset = pager.currentPageOffsetFraction
@@ -218,7 +220,7 @@ private fun Months(pager: PagerState, snapshot: Snapshot, today: LocalDate, chos
             for (row in days.chunked(7)) {
                 Row(Modifier.height(week)) {
                     for (day in row) {
-                        DayCell(snapshot, day, entries[day].orEmpty(), today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
+                        DayCell(snapshot, day, entries[day].orEmpty(), photos, today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
                     }
                 }
             }
@@ -228,7 +230,7 @@ private fun Months(pager: PagerState, snapshot: Snapshot, today: LocalDate, chos
 
 @Composable
 private fun RowScope.DayCell(
-    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
+    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val garden = snapshot.garden
@@ -266,7 +268,7 @@ private fun RowScope.DayCell(
             if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)
         }
         Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(1.dp)) {
-            for (entry in entries.take(SHOWN_PER_DAY)) Chip(snapshot.brief(entry), entry, today, alone = entries.size == 1)
+            for (entry in entries.take(SHOWN_PER_DAY)) Chip(photos(entry).let { if (it > 0) "📷$it " else "" } + snapshot.brief(entry), entry, today, alone = entries.size == 1)
         }
     }
 }
@@ -301,13 +303,13 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
 }
 
 @Composable
-private fun EntryRow(snapshot: Snapshot, entry: Entry, whole: Boolean, modifier: Modifier, onEdit: (Task) -> Unit) {
+private fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modifier: Modifier, onEdit: (Task) -> Unit) {
     val ui = LocalUi.current
     when (entry) {
         is Entry.Work -> if (entry.open) {
-            TaskRow(snapshot, entry.task, modifier, noteLines = if (whole) Int.MAX_VALUE else 2) { onEdit(entry.task) }
+            TaskRow(snapshot, entry.task, modifier, noteLines = if (whole) Int.MAX_VALUE else 2, photos = photos) { onEdit(entry.task) }
         } else {
-            Fact({ Icon(Icons.Rounded.Check, null, tint = Muted) }, snapshot.name(entry.task), "zrobione ${entry.day.relative()}", modifier, entry.task.heading().second, whole)
+            Fact({ Icon(Icons.Rounded.Check, null, tint = Muted) }, snapshot.name(entry.task), "zrobione ${entry.day.relative()}", modifier, entry.task.heading().second, whole, photos) { onEdit(entry.task) }
         }
         is Entry.Repeat -> Fact(
             { Icon(Icons.Rounded.Repeat, null, tint = Muted) }, snapshot.name(entry.task),
@@ -330,7 +332,7 @@ fun Snapshot.name(task: Task, showPlace: Boolean = true): String =
 /** Something in the calendar that can't be ticked off. */
 @Composable
 private fun Fact(
-    icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, onClick: (() -> Unit)? = null,
+    icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, photos: Int = 0, onClick: (() -> Unit)? = null,
 ) = Row(
     modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -338,7 +340,10 @@ private fun Fact(
     Box(Modifier.size(48.dp), Alignment.Center) { icon() }
     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(details, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(details, Modifier.weight(1f, fill = false), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            PhotoCount(photos)
+        }
         if (notes != null) Text(notes, color = Muted, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }
 }

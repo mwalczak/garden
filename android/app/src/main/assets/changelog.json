@@ -102,5 +102,15 @@
     "items": [
       "W kalendarzu pod nazwą miesiąca możesz zapisać krótkie prace na ten miesiąc, bez wskazywania dnia; wracają co roku i nigdy nie są zaległe"
     ]
+  },
+  {
+    "id": 12,
+    "date": "2026-12-26",
+    "title": "Zdjęcia w kalendarzu",
+    "items": [
+      "Do każdej pracy w kalendarzu możesz dodać zdjęcia, także do już zrobionej i do „Inne”; nie trzeba wskazywać rośliny",
+      "Liczbę zdjęć widać przy ikonie 📷, a po dotknięciu pracy zobaczysz miniatury, które można powiększyć",
+      "Zrobioną pracę też można teraz otworzyć i zmienić"
+    ]
   }
 ]

@@ -66,7 +66,7 @@ import com.mwalczak.garden.BuildConfig
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
-import com.mwalczak.garden.data.ofHealth
+import com.mwalczak.garden.data.ofSomethingElse
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.shownPhotos
 import kotlinx.coroutines.launch
@@ -99,7 +99,7 @@ private fun SignedIn() {
     val state by app.gardens.state.collectAsStateWithLifecycle()
     val pending by app.uploads.pending.collectAsStateWithLifecycle()
     val all = remember(state.snapshot, pending) { state.snapshot?.let { shownPhotos(it, pending) }.orEmpty() }
-    val photos = remember(all) { all.filter { !it.photo.ofHealth } }
+    val photos = remember(all) { all.filter { !it.photo.ofSomethingElse } }
 
     LaunchedEffect(Unit) {
         app.session.gardenId?.let { app.gardens.open(it) }

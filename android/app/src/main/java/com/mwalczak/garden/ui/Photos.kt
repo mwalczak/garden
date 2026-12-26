@@ -77,7 +77,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.of
-import com.mwalczak.garden.data.ofHealth
+import com.mwalczak.garden.data.ofSomethingElse
 import kotlinx.coroutines.delay
 
 /** A plant's photos full screen, from the oldest to the newest; plays them one after another. */
@@ -275,6 +275,7 @@ private fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nam
 
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {
+    tasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
     val product = health.product(about.productId)
     if (product != null) return "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId
@@ -286,13 +287,15 @@ fun Snapshot.nameOf(about: About): String {
 fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Save) {
     val ui = LocalUi.current
     var subject by remember { mutableStateOf(screen.subject) }
-    var drafts by remember { mutableStateOf(screen.drafts.sortedBy { it.takenOn }) }
+    // A photo of work done long ago is most likely from that day.
+    val done = remember { snapshot.tasks.firstOrNull { it.id == screen.about?.taskId }?.doneOn }
+    var drafts by remember { mutableStateOf(screen.drafts.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }) }
     var notes by rememberSaveable { mutableStateOf("") }
     var choosing by rememberSaveable { mutableStateOf(screen.subject == null) }
     val undated = drafts.count { it.takenOn == null }
     val recent = remember(allPhotos) {
         // Ids made when photos are saved don't tell the order, so the newest days stand for "recently".
-        allPhotos.asReversed().filter { !it.photo.ofHealth }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
+        allPhotos.asReversed().filter { !it.photo.ofSomethingElse }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
     }
     Scaffold(
         containerColor = Paper,
@@ -306,7 +309,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                     ui.app.savePhotos(drafts.map {
                         PendingPhoto(
                             it.id, garden, of.speciesId, of.plantId, it.takenOn!!, notes.trim().ifEmpty { null },
-                            occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId,
+                            occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
                         ) to it.file
                     })
                     // Back to where the photo was started from, or to the plant when it was chosen here.

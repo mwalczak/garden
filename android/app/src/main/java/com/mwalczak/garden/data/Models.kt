@@ -164,7 +164,7 @@ data class Task(
 @Serializable
 data class Photo(
     val id: String,
-    /** Empty for the label of a product. */
+    /** Empty for the label of a product and for work in the calendar. */
     val speciesId: String = "",
     val plantId: String? = null,
     val takenOn: Day,
@@ -174,6 +174,7 @@ data class Photo(
     val occurrenceId: String? = null,
     val checkId: String? = null,
     val productId: String? = null,
+    val taskId: String? = null,
 )
 
 /** Short hints on what to do in a month (1 to 12) of every year. They have no day, so they are never overdue. */

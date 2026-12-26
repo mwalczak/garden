@@ -78,6 +78,7 @@ import java.io.File
 import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Answers like the API, from the sample garden. */
@@ -110,6 +111,7 @@ object FakeServer : Dispatcher() {
             path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
+            "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
@@ -126,7 +128,7 @@ object FakeServer : Dispatcher() {
                 photos = photos + photo
                 answer(json.encodeToString(photo), 201)
             }
-            path.endsWith("/photos") -> answer(json.encodeToString(photos))
+            path.endsWith("/photos") -> answer(json.encodeToString(photos.filter { (it.taskId != null) == (request.url.queryParameter("of_tasks") == "true") }))
             path.endsWith("/image") -> {
                 val index = SAMPLE.photos.indexOfFirst { it.id in path }.coerceAtLeast(0)
                 MockResponse.Builder().addHeader("Content-Type", "image/jpeg").body(Buffer().write(pictures[index])).build()
@@ -286,6 +288,34 @@ class ScreensTest {
         assertTrue((screen.activity.application as GardenApp).session.calendar)
         tap("Lista")
         await("O tej porze")
+    }
+
+    @Test
+    fun `photos of work that is done`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val done = SAMPLE.tasks.first { it.id == "t4" }
+        app.uploads.add(PendingPhoto("p1", "g1", "", null, done.doneOn!!, null, problem = "nie", taskId = "t4"), File(app.cacheDir, "p1.jpg").apply { writeBytes(FakeServer.pictures[1]) })
+        tap("Kalendarz")
+        await("Więcej")
+        repeat(ChronoUnit.MONTHS.between(YearMonth.from(done.doneOn), YearMonth.now()).toInt()) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
+        await(YearMonth.from(done.doneOn).title())
+        tapIcon(done.doneOn.long())
+        await("Cały miesiąc")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Cały miesiąc")))
+        list.performScrollToNode(hasContentDescription("2 zdjęcia"))
+        picture("calendar-photos")
+        tap("Nawożenie")
+        await("Zrobione ")
+        picture("task-photos", "Zmień pracę")
+        screen.onNode(hasSetTextAction()).performTextInput("Kompost")
+        tap("Dodaj zdjęcie")
+        await("Nawożenie")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Dodaj z galerii").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("PATCH /v1/gardens/g1/tasks/t4" in FakeServer.requests)
+        assertTrue("\"notes\":\"Kompost\"" in FakeServer.changes.single())
+        tapIcon("Wstecz")
+        await("Kalendarz")
     }
 
     @Test

@@ -156,7 +156,7 @@ fun Snapshot.problemOf(task: Task) = health.problemName(task.problemId ?: health
 
 /** What else a photo is of, besides a plant: at most one of these. */
 @Serializable
-data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null)
+data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null)
 
 /** Tells a plant from others of its species by where it stands, in the same words as the web app. */
 fun Snapshot.plantName(subject: Subject): String {
@@ -222,15 +222,16 @@ sealed interface Step {
 /** Treatments and checks in the order they were done. */
 fun Occurrence.steps(): List<Step> = (treatments.map { Step.Done(it) } + checks.map { Step.Checked(it) }).sortedBy { it.day }
 
-/** Close-ups of symptoms and labels, which would break the series that shows how a plant grew. */
-val Photo.ofHealth get() = occurrenceId != null || checkId != null || productId != null
+/** Symptoms, labels and work in the calendar, which would break the series that shows how a plant grew. */
+val Photo.ofSomethingElse get() = occurrenceId != null || checkId != null || productId != null || taskId != null
 
-/** The photos of a plant as it grew, or of something about its health; an occurrence has those of its checks too. */
+/** The photos of a plant as it grew, or of something else; an occurrence has those of its checks too. */
 fun List<ShownPhoto>.of(subject: Subject, about: About?): List<ShownPhoto> = filter { (photo) ->
     when {
-        about == null -> !photo.ofHealth && photo.isOf(subject)
+        about == null -> !photo.ofSomethingElse && photo.isOf(subject)
         about.occurrenceId != null -> photo.occurrenceId == about.occurrenceId
         about.checkId != null -> photo.checkId == about.checkId
+        about.taskId != null -> photo.taskId == about.taskId
         else -> photo.productId == about.productId
     }
 }

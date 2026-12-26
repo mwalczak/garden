@@ -67,6 +67,7 @@ val SAMPLE = Snapshot(
         Photo("f6", "lavender-s", "l1", today.minusYears(1).minusDays(3)),
         Photo("h1", "tomato-s", "tomato", today.minusDays(12), occurrenceId = "o2"),
         Photo("h2", "tomato-s", "tomato", today.minusDays(5), occurrenceId = "o2", checkId = "c1"),
+        Photo("w1", takenOn = today.minusDays(39), taskId = "t4"),
     ),
     health = Health(
         products = listOf(

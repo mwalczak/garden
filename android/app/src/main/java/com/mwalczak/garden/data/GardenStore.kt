@@ -97,15 +97,16 @@ class GardenStore(private val dir: File, private val api: Api) {
         refresh()
     }
 
-    suspend fun saveTask(id: String?, fields: JsonObject) {
+    suspend fun saveTask(id: String?, fields: JsonObject): Task {
         val garden = gardenId()
         val saved = if (id == null) api.createTask(garden, fields) else api.updateTask(garden, id, fields)
         edit { s -> s.copy(tasks = s.tasks.filter { it.id != saved.id } + saved) }
+        return saved
     }
 
     suspend fun deleteTask(id: String) {
         api.deleteTask(gardenId(), id)
-        edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }) }
+        edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }, photos = s.photos.filter { it.taskId != id }) }
     }
 
     suspend fun setMonth(month: Int, works: List<String>) {

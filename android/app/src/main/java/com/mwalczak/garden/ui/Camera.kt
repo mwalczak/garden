@@ -117,9 +117,9 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50), ::read)
     val one = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { read(listOfNotNull(it)) }
 
-    // Symptoms are compared with how they looked before, not with a photo of the whole plant.
+    // Symptoms are compared with how they looked before, not with a photo of the whole plant; labels and work aren't.
     val last = remember(allPhotos, subject, about) {
-        subject?.let { allPhotos.of(it, about).lastOrNull() }?.takeIf { about?.productId == null }
+        subject?.let { allPhotos.of(it, about).lastOrNull() }?.takeIf { about?.productId == null && about?.taskId == null }
     }
     var ghost by rememberSaveable { mutableFloatStateOf(0.35f) }
     val owner = LocalLifecycleOwner.current

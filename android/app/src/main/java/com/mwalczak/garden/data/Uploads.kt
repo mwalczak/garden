@@ -34,8 +34,9 @@ data class PendingPhoto(
     val occurrenceId: String? = null,
     val checkId: String? = null,
     val productId: String? = null,
+    val taskId: String? = null,
 ) {
-    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId)
+    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId)
 }
 
 /**
