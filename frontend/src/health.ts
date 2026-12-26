@@ -130,3 +130,8 @@ export function about(task: Task, garden: Garden): string {
   if (task.area_id) return garden.areas.find((a) => a.id === task.area_id)?.name ?? ''
   return 'Cały ogród'
 }
+
+/** What a photo or an event is about: a plant, a species, or the garden in general. */
+export function plantOrSpecies(garden: Garden, { plant_id, species_id }: { plant_id?: string | null; species_id?: string | null }): string {
+  return plant_id ? plantName(garden, plant_id, species_id ?? undefined) : species_id ? speciesName(garden, species_id) : 'Ogród'
+}

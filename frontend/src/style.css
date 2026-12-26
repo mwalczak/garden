@@ -150,6 +150,9 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .day.outside { background: var(--paper); }
 .day.outside .date { opacity: 0.5; }
 .day[aria-pressed='true'] { background: var(--green-soft); box-shadow: inset 0 0 0 2px var(--green); }
+/* There are photos. The chosen day keeps its thicker frame, with this one inside. */
+.day.pictured { box-shadow: inset 0 0 0 1.5px var(--green); }
+.day.pictured[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--green), inset 0 0 0 4px var(--card), inset 0 0 0 5.5px var(--green); }
 .day:focus-visible { outline-offset: -3px; }
 .day .number { font-size: 0.875rem; width: 1.6rem; height: 1.6rem; display: grid; place-content: center; font-variant-numeric: tabular-nums; }
 .day .date { display: flex; align-items: center; gap: 0.15rem; }
@@ -161,6 +164,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .chip.open { background: var(--green); color: #fff; }
 .chip.late { background: var(--clay); color: #fff; }
 .chip.done { text-decoration: line-through; color: var(--muted); }
+.chip.event { background: #dbe6ee; color: #23445c; }
 .chip.later { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .more { font-size: 0.75rem; color: var(--muted); padding-left: 4px; }
 .day .phase { font-size: 0.6875rem; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; padding: 0 2px; }
@@ -186,7 +190,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .entry.late small:not(.note) { color: var(--clay); }
 .entry.later { color: var(--muted); }
 .memories { margin-top: 1rem; }
-.memories h3 { font: 600 1.1rem var(--display); }
+.calendar-page aside h3 { font: 600 1.1rem var(--display); }
 .memories > button { padding: 0; color: var(--green); text-decoration: underline; }
 .memories .memory > * { display: flex; gap: 0.7rem; align-items: center; justify-content: flex-start; width: 100%; padding: 0.4rem 0; font: inherit; color: inherit; text-align: left; text-decoration: none; }
 .memory img, .memory .mark { flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 8px; object-fit: cover; background: var(--card); font-size: 1.3rem; }
@@ -215,7 +219,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .page > section > h3 { margin: 0; font: 600 1.2rem var(--display); }
 .page > section > h3 small { font: 0.9rem var(--body, inherit); color: var(--muted); }
 .month-photos h4 { margin: 0.75rem 0 0; font-weight: 600; }
-.photos small { display: block; color: var(--muted); }
+.photos small { display: block; color: var(--muted); max-width: 5.5rem; overflow-wrap: anywhere; }
 .photos button { width: 5.5rem; height: 5.5rem; padding: 0; overflow: hidden; background: var(--green-soft); display: block; }
 .photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sightings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 45%), 1fr)); gap: 0.75rem; margin-top: 1rem; }

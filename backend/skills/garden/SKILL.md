@@ -161,6 +161,9 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Photos of work in the calendar, planned or done: `POST G/photos` with `task_id`, `taken_on` and, when one is in the photo,
   `plant_id` or `species_id`: it is then among the plant's photos too. `GET G/photos?task_id=…`, or `?of_tasks=true` for all;
   `GET G/calendar` has them too. Deleting a task deletes its photos, but for those of plants.
+- Something to remember, but not work (the first snow, a storm, a visit): an event of the calendar. `GET G/events`, `POST G/events
+  {"name": "Pierwszy śnieg", "day": "2026-12-02", "notes": …, "plant_id": …}` (or `species_id`, or neither), `PATCH` and `DELETE
+  G/events/{id}`. Its photos have its `event_id`: set it in `POST G/photos` or `PATCH G/photos/{id}`. Never make one unasked.
 - A photo with no plant and no task shows the garden in general. `GET G/photos?all=true` lists these too. `PATCH G/photos/{id}`
   changes the links later: `plant_id`, `species_id` (`null`: no plant) and `task_id` (`null`: out of the calendar).
 - Animals seen in the garden: `GET G/sightings`; `POST G/sightings` as a form with a `name`, a photo as `file`, or both, and

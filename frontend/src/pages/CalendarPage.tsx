@@ -1,9 +1,10 @@
 import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import type { Calendar, Garden, HealthEvent, NewTask, PhotoLinks, Task } from '../api'
+import type { Calendar, Garden, GardenEvent, HealthEvent, NewEvent, NewTask, Photo, PhotoLinks, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore } from '../dates'
+import { EVENT_ICON, EventForm } from '../Events'
 import { useGarden } from '../garden'
-import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, plantName } from '../health'
+import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, plantName, plantOrSpecies } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
 import { LastYear, loadMemories, type Memories } from '../LastYear'
 import { MonthWorks } from '../MonthWorks'
@@ -25,6 +26,9 @@ interface Day {
   tasks: Task[]
   upcoming: Task[]
   health: HealthEvent[]
+  events: GardenEvent[]
+  /** Taken that day, or of its work and events. */
+  pictures: Photo[]
 }
 
 export function CalendarPage() {
@@ -45,6 +49,7 @@ export function CalendarPage() {
   const [memories, setMemories] = useState<Memories | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<{ task?: Task } | null>(null)
+  const [event, setEvent] = useState<GardenEvent | null>(null)
   const days = useMemo(() => monthGrid(month), [month])
 
   const load = useCallback(async () => {
@@ -102,6 +107,16 @@ export function CalendarPage() {
     setForm(null)
     if (form?.task?.due_on !== due_on) show(due_on)
   }
+  const submitEvent = async (body: NewEvent, files: File[]) => {
+    const { id, day: before } = event!
+    const done = await act(async () => {
+      await calls.updateEvent(id, body)
+      await sendPhotos(files, body.day, { species_id: body.plant_id ? null : body.species_id, plant_id: body.plant_id, event_id: id })
+    })
+    if (!done) return
+    setEvent(null)
+    if (body.day !== before) show(body.day)
+  }
   const show = (next: string) => {
     setDay(next)
     if (!days.includes(next) || monthOf(next) !== month) setMonth(monthOf(next))
@@ -123,6 +138,11 @@ export function CalendarPage() {
   const work = [...late, ...todo.tasks]
   const photos = [...new Map([calendar, todo, justDone, memories].flatMap((from) => from?.photos ?? []).map((p) => [p.id, p])).values()]
   const photosOf = (task: Task) => photos.filter((p) => p.task_id === task.id)
+  const pictures = chosen?.pictures.filter((p) => !chosen.events.some((e) => e.id === p.event_id)) ?? []
+  const caption = (p: Photo) => {
+    const task = calendar.tasks.find((t) => t.id === p.task_id)
+    return p.notes ?? (task && !p.species_id ? kindOf(task).label : plantOrSpecies(garden, p))
+  }
   const row = (task: Task) => (
     <TaskRow key={task.id} task={task} photos={photosOf(task).length} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
   )
@@ -166,6 +186,18 @@ export function CalendarPage() {
                   <span>{TASK_KINDS[t.kind].label}<small>{about(t, garden)}, powtórzy się {repeatLabel(t.repeat_days!)}</small></span>
                 </li>
               ))}
+              {chosen.events.map((e) => (
+                <li key={e.id} className="entry">
+                  <span className="entry-icon">{EVENT_ICON}</span>
+                  <span>
+                    {e.name}
+                    {e.species_id && <small>{plantOrSpecies(garden, e)}</small>}
+                    {e.notes && <small className="note">{e.notes}</small>}
+                    <Photos photos={photos.filter((p) => p.event_id === e.id)} busy={busy} act={act} caption={(p) => p.notes ?? ''} />
+                  </span>
+                  <button className="quiet" onClick={() => setEvent(e)}>Zmień</button>
+                </li>
+              ))}
               {chosen.health.map((e, i) => (
                 <li key={i} className="entry">
                   <span className="entry-icon">{EVENT_ICONS[e.kind]}</span>
@@ -191,7 +223,13 @@ export function CalendarPage() {
               })}
             </ul>
           )}
-          {memories?.day === yearBefore(day) && <LastYear key={day} memories={memories} onOpen={(task) => setForm({ task })} />}
+          {pictures.length > 0 && (
+            <div>
+              <h3>Zdjęcia</h3>
+              <Photos photos={pictures} busy={busy} act={act} caption={caption} />
+            </div>
+          )}
+          {memories?.day === yearBefore(day) && <LastYear key={day} memories={memories} onOpen={(entry) => ('task' in entry ? setForm(entry) : setEvent(entry.event))} />}
         </section>
         <section>
           <h2>Do zrobienia</h2>
@@ -218,6 +256,17 @@ export function CalendarPage() {
               </ConfirmButton>
             </div>
           )}
+        </Dialog>
+      )}
+      {event && (
+        <Dialog title="Wydarzenie" onClose={() => setEvent(null)}>
+          <Photos photos={photos.filter((p) => p.event_id === event.id)} busy={busy} act={act} caption={(p) => p.notes ?? ''} />
+          <EventForm event={event} busy={busy} onSubmit={submitEvent} />
+          <div className="dialog-foot">
+            <ConfirmButton confirm="Na pewno usunąć? Zdjęcia zostaną." disabled={busy} onConfirm={async () => (await act(() => calls.deleteEvent(event.id))) && setEvent(null)}>
+              Usuń wydarzenie
+            </ConfirmButton>
+          </div>
         </Dialog>
       )}
     </main>
@@ -247,12 +296,17 @@ function group(calendar: Calendar): Map<string, Day> {
   const days = new Map<string, Day>()
   const at = (date: string) => {
     let day = days.get(date)
-    if (!day) days.set(date, (day = { photos, plantings: [], tasks: [], upcoming: [], health: [] }))
+    if (!day) days.set(date, (day = { photos, plantings: [], tasks: [], upcoming: [], health: [], events: [], pictures: [] }))
     return day
   }
   for (const p of calendar.plantings) at(p.date).plantings.push(p)
   for (const t of calendar.tasks) at(t.due_on).tasks.push(t)
   for (const e of calendar.health) at(e.date).health.push(e)
+  for (const e of calendar.events) at(e.day).events.push(e)
+  const entries = new Map([...calendar.tasks.map((t) => [t.id, t.due_on] as const), ...calendar.events.map((e) => [e.id, e.day] as const)])
+  for (const p of calendar.photos) {
+    for (const date of new Set([p.taken_on, entries.get(p.task_id ?? p.event_id ?? '')])) if (date) at(date).pictures.push(p)
+  }
   const open = new Map([...calendar.overdue, ...calendar.tasks].map((t) => [t.id, t]))
   for (const u of calendar.upcoming) at(u.date).upcoming.push(open.get(u.task_id)!)
   return days
@@ -326,14 +380,16 @@ function DayCell({ day, content, garden, now, outside, chosen, onChoose }: {
     const times = p.plant_ids.length > 1 ? ` × ${p.plant_ids.length}` : ''
     items.push({ key: p.species_id, className: 'planted', icon: species?.emoji ?? '🌱', text: `${species?.name ?? ''}${times}` })
   }
+  for (const e of content?.events ?? []) items.push({ key: e.id, className: 'event', icon: EVENT_ICON, text: e.name })
+  const pictured = (content?.pictures.length ?? 0) > 0
   const hidden = items.length - SHOWN_PER_DAY
   const { phase, rest, quarter, saint } = useMemo(() => skyOf(day, garden.location, garden.rest_phases), [day, garden.location, garden.rest_phases])
-  const classes = ['day', outside && 'outside', day === now && 'today']
+  const classes = ['day', outside && 'outside', day === now && 'today', pictured && 'pictured']
   return (
     <button
       className={classes.filter(Boolean).join(' ')}
       aria-pressed={chosen}
-      aria-label={[longDay(day), quarter.name, saint?.name, phase.name, rest && 'dzień odpoczynku', count(items.length, 'wpis', 'wpisy', 'wpisów')].filter(Boolean).join(', ')}
+      aria-label={[longDay(day), quarter.name, saint?.name, phase.name, rest && 'dzień odpoczynku', count(items.length, 'wpis', 'wpisy', 'wpisów'), pictured && 'są zdjęcia'].filter(Boolean).join(', ')}
       onClick={onChoose}
     >
       <span className="date">

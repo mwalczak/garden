@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Garden, Photo, PhotoLinks } from './api'
-import { dayAndMonth, fullDay } from './dates'
+import { fullDay } from './dates'
+import { type EventChoice, EventFields, saveChoice } from './Events'
 import { useGarden } from './garden'
 import { findPlant, plantName } from './health'
 import { count } from './labels'
@@ -80,12 +81,12 @@ interface PhotosProps {
   busy: boolean
   /** Does something and loads the photos again; false when it failed. */
   act: (action: () => Promise<unknown>) => Promise<boolean>
-  /** Writes the day under each. */
-  dated?: boolean
+  /** What to write under each. */
+  caption?: (photo: Photo) => string
 }
 
 /** Thumbnails that open the whole picture, where it can be changed. */
-export function Photos({ photos, busy, act, dated = false }: PhotosProps) {
+export function Photos({ photos, busy, act, caption }: PhotosProps) {
   const { calls } = useGarden()
   const [open, setOpen] = useState<Photo | null>(null)
   if (photos.length === 0) return null
@@ -93,12 +94,12 @@ export function Photos({ photos, busy, act, dated = false }: PhotosProps) {
   return (
     <>
       <ul className="photos">
-        {photos.map((p) => <li key={p.id}><Thumbnail photo={p} onOpen={() => setOpen(p)} />{dated && <small>{dayAndMonth(p.taken_on)}</small>}</li>)}
+        {photos.map((p) => <li key={p.id}><Thumbnail photo={p} onOpen={() => setOpen(p)} />{caption && <small>{caption(p)}</small>}</li>)}
       </ul>
       {open && (
         <Dialog title={`Zdjęcie, ${fullDay(open.taken_on)}`} onClose={close}>
           <Picture photo={open} />
-          <PhotoForm photo={open} busy={busy} onSubmit={async (body) => (await act(() => calls.updatePhoto(open.id, body))) && close()} />
+          <PhotoForm photo={open} busy={busy} onSubmit={async (body, event) => (await act(async () => calls.updatePhoto(open.id, { ...body, ...(event !== undefined && await saveChoice(calls, event, linksOf(subjectOf({ ...open, ...body })), body.taken_on ?? open.taken_on)) }))) && close()} />
           <div className="dialog-foot">
             <ConfirmButton confirm="Na pewno usunąć?" disabled={busy} onConfirm={async () => (await act(() => calls.deletePhoto(open.id))) && close()}>
               Usuń zdjęcie
@@ -110,15 +111,16 @@ export function Photos({ photos, busy, act, dated = false }: PhotosProps) {
   )
 }
 
-function PhotoForm({ photo, busy, onSubmit }: { photo: Photo; busy: boolean; onSubmit: (body: Partial<Photo>) => void }) {
+function PhotoForm({ photo, busy, onSubmit }: { photo: Photo; busy: boolean; onSubmit: (body: Partial<Photo>, event?: EventChoice) => void }) {
   const [day, setDay] = useState(photo.taken_on)
   const [notes, setNotes] = useState(photo.notes ?? '')
   const [subject, setSubject] = useState(subjectOf(photo))
+  const [event, setEvent] = useState<EventChoice>(photo.event_id ? { id: photo.event_id } : null)
   // What a label or symptoms are of is known already.
   const free = !photo.product_id && !photo.occurrence_id && !photo.check_id
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSubmit({ taken_on: day, notes: notes.trim() || null, ...(subject !== subjectOf(photo) && linksOf(subject)) })
+    onSubmit({ taken_on: day, notes: notes.trim() || null, ...(subject !== subjectOf(photo) && linksOf(subject)) }, event?.id === (photo.event_id ?? undefined) ? undefined : event)
   }
   return (
     <form onSubmit={submit}>
@@ -127,6 +129,7 @@ function PhotoForm({ photo, busy, onSubmit }: { photo: Photo; busy: boolean; onS
         <Field label="Kiedy zrobione"><input type="date" required value={day} onChange={(e) => setDay(e.target.value)} /></Field>
         <Field label="Notatka"><input maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </div>
+      {!photo.product_id && !photo.task_id && <EventFields value={event} day={day} onChange={setEvent} />}
       <button disabled={busy}>Zapisz</button>
     </form>
   )

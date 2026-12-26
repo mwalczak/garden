@@ -1,7 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Photo, PhotoLinks } from '../api'
-import { monthOf, monthTitle, today } from '../dates'
+import { dayAndMonth, monthOf, monthTitle, today } from '../dates'
+import { type EventChoice, EventFields, saveChoice } from '../Events'
 import { useGarden } from '../garden'
 import { findPlant, plantName, speciesName } from '../health'
 import { count } from '../labels'
@@ -43,8 +44,8 @@ export function PhotosPage() {
     .toReversed()
   const shown = species ? about.filter((p) => !ofHealth(p)) : about
   const symptoms = about.length - shown.length
-  const add = async (files: File[], day: string, shows: PhotoLinks) => {
-    if (await act(() => sendPhotos(files, day, shows))) setAdding(false)
+  const add = async (files: File[], day: string, shows: PhotoLinks, event: EventChoice) => {
+    if (await act(async () => sendPhotos(files, day, { ...shows, ...await saveChoice(calls, event, shows, day) }))) setAdding(false)
   }
   const title = plant ? plantName(garden, plant.id) : species ? speciesName(garden, species.id) : 'Zdjęcia'
   const pictured = new Set(photos.map((p) => p.species_id))
@@ -76,7 +77,7 @@ export function PhotosPage() {
       {groups(shown, (p) => p.taken_on.slice(0, 4)).map(([year, taken]) => (
         <section key={year}>
           <h3>{year} <small>{count(taken.length, 'zdjęcie', 'zdjęcia', 'zdjęć')}</small></h3>
-          {species ? <Photos photos={taken} busy={busy} act={act} dated /> : groups(taken, (p) => monthOf(p.taken_on)).map(([month, some]) => (
+          {species ? <Photos photos={taken} busy={busy} act={act} caption={(p) => dayAndMonth(p.taken_on)} /> : groups(taken, (p) => monthOf(p.taken_on)).map(([month, some]) => (
             <div key={month} className="month-photos">
               <h4>{monthTitle(month).split(' ')[0]}</h4>
               <Photos photos={some} busy={busy} act={act} />
@@ -100,19 +101,21 @@ function groups(photos: Photo[], by: (photo: Photo) => string): [string, Photo[]
   return [...found]
 }
 
-function AddPhotos({ subject: first, busy, onSubmit }: { subject: string; busy: boolean; onSubmit: (files: File[], day: string, shows: PhotoLinks) => void }) {
+function AddPhotos({ subject: first, busy, onSubmit }: { subject: string; busy: boolean; onSubmit: (files: File[], day: string, shows: PhotoLinks, event: EventChoice) => void }) {
   const [files, setFiles] = useState<File[]>([])
   const [day, setDay] = useState(today())
   const [subject, setSubject] = useState(first)
+  const [event, setEvent] = useState<EventChoice>(null)
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onSubmit(files, day, linksOf(subject))
+    onSubmit(files, day, linksOf(subject), event)
   }
   return (
     <form onSubmit={submit}>
       <PhotoPicker label="Zdjęcia" files={files} onChange={setFiles} />
       <SubjectField label="Co jest na zdjęciach" value={subject} onChange={setSubject} />
       <Field label="Kiedy zrobione"><input type="date" required max={today()} value={day} onChange={(e) => setDay(e.target.value)} /></Field>
+      <EventFields value={event} day={day} onChange={setEvent} />
       <button className="primary" disabled={busy || files.length === 0}>Zapisz</button>
     </form>
   )

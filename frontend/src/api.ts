@@ -69,12 +69,23 @@ export interface Task extends NewTask { id: string }
 export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }
 /** What to do in a month (1 to 12) of every year. `done`: those ticked off, each in its year. */
 export interface MonthWorks { month: number; works: string[]; done: { year: number; work: string }[] }
+/** Something to remember on a day, with photos: never something to do. */
+export interface NewEvent {
+  id?: string
+  name: string
+  day: string
+  notes: string | null
+  species_id: string | null
+  plant_id: string | null
+}
+export interface GardenEvent extends NewEvent { id: string }
 export interface Calendar {
   plantings: { date: string; species_id: string; plant_ids: string[] }[]
   tasks: Task[]
   overdue: Task[]
   upcoming: { date: string; task_id: string }[]
-  /** Of its tasks. */
+  events: GardenEvent[]
+  /** Of its tasks and events, and those taken on its days. */
   photos: Photo[]
   health: HealthEvent[]
 }
@@ -158,13 +169,15 @@ export interface Photo {
   product_id: string | null
   /** The task it was added to. */
   task_id: string | null
+  /** The event it is in, instead of a task. */
+  event_id: string | null
   taken_on: string
   notes: string | null
   width: number
   height: number
 }
 /** What is in a photo; nothing for one of the garden in general. */
-export type PhotoLinks = Partial<Pick<Photo, 'species_id' | 'plant_id' | 'occurrence_id' | 'check_id' | 'product_id' | 'task_id'>>
+export type PhotoLinks = Partial<Pick<Photo, 'species_id' | 'plant_id' | 'occurrence_id' | 'check_id' | 'product_id' | 'task_id' | 'event_id'>>
 export interface Health {
   products: Product[]
   problems: Problem[]
@@ -361,6 +374,10 @@ export const api = {
         call<Task[]>('GET', `${base}/tasks?open=false&${new URLSearchParams(about)}`),
       /** The work done on a day, whenever it was due. */
       doneOn: (day: string) => call<Task[]>('GET', `${base}/tasks?open=false&from=${day}&to=${day}`),
+      events: () => call<GardenEvent[]>('GET', `${base}/events`),
+      createEvent: (body: NewEvent) => call<GardenEvent>('POST', `${base}/events`, body),
+      updateEvent: (id: string, body: NewEvent) => call<GardenEvent>('PATCH', `${base}/events/${id}`, body),
+      deleteEvent: (id: string) => call<void>('DELETE', `${base}/events/${id}`),
       createTask: (body: NewTask) => call<Task>('POST', `${base}/tasks`, body),
       updateTask: (id: string, body: Partial<Pick<Task, 'kind' | 'due_on' | 'notes' | 'repeat_days'>>) =>
         call<Task>('PATCH', `${base}/tasks/${id}`, body),
@@ -414,9 +431,8 @@ export const api = {
       picture: async (id: string, size: 'small' | 'full') =>
         (await request('GET', `${base}/photos/${id}/image?size=${size}`)).blob(),
       photos: () => call<Photo[]>('GET', `${base}/photos?all=true`),
-      photosTaken: (day: string) => call<Photo[]>('GET', `${base}/photos?all=true&from=${day}&to=${day}`),
       photosOfTask: (id: string) => call<Photo[]>('GET', `${base}/photos?task_id=${id}`),
-      updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
+      updatePhoto: (id: string, body: Partial<Pick<Photo, 'taken_on' | 'notes' | 'plant_id' | 'species_id' | 'event_id'>>) => call<Photo>('PATCH', `${base}/photos/${id}`, body),
       deletePhoto: (id: string) => call<void>('DELETE', `${base}/photos/${id}`),
     }
   },

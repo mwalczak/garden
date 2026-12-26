@@ -30,6 +30,9 @@ to scale and keep track of what was planted and what needs doing.
   on the day it was due, crossed out.
 - **A year ago**: under the work of a chosen day is what was done, noticed and planted on the same day of the year before,
   with photos. Work counts on the day it was really done. The public link doesn't show it.
+- **Events**: something to remember on a day, with a name, notes and photos, about a plant or the garden: never something to do.
+  Made while adding or changing photos; a photo is in one event or one task at most, and stays when its event is deleted. The
+  public link doesn't show them. Days with photos are framed in the calendar.
 - **Month's works**: short hints for a month of every year, shown under its name in the calendar. They have no day, so they
   make no tasks and are never overdue. They are ticked off each year anew. The public link doesn't show them.
 - **Sky**: the calendar shows the four main moon phases on their days, the kind of plants its quarter traditionally favours (leaf, fruit,

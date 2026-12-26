@@ -5,6 +5,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use super::{
+    events::Event,
     health::{self, HealthEvent},
     photos::Photo,
     tasks::Task,
@@ -41,7 +42,10 @@ pub struct Calendar {
     pub upcoming: Vec<Upcoming>,
     /// Pests and diseases noticed, treated and checked, by day.
     pub health: Vec<HealthEvent>,
-    /// The photos of the tasks above, by their `task_id`, oldest first.
+    /// What the user wants to remember, by day.
+    pub events: Vec<Event>,
+    /// The photos of the tasks and events above, by their `task_id` and `event_id`, and those taken in the range. Oldest
+    /// first, without labels.
     pub photos: Vec<Photo>,
 }
 
@@ -108,14 +112,26 @@ pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range)
         overdue.iter().chain(&tasks).filter(|t| t.done_on.is_none()).flat_map(|t| repeats(t, from, to)).collect();
     upcoming.sort_by_key(|u| u.date);
     let health = health::events(db, garden_id, from, to).await?;
+    let events: Vec<Event> =
+        sqlx::query_as("SELECT * FROM events WHERE garden_id = $1 AND day BETWEEN $2 AND $3 ORDER BY day, id")
+            .bind(garden_id)
+            .bind(from)
+            .bind(to)
+            .fetch_all(db)
+            .await?;
     let photos = sqlx::query_as(
-        "SELECT * FROM photos WHERE garden_id = $1 AND task_id = ANY($2) ORDER BY taken_on, created_at, id",
+        "SELECT * FROM photos WHERE garden_id = $1 AND product_id IS NULL
+           AND (task_id = ANY($2) OR event_id = ANY($3) OR taken_on BETWEEN $4 AND $5)
+         ORDER BY taken_on, created_at, id",
     )
     .bind(garden_id)
     .bind(overdue.iter().chain(&tasks).map(|t| t.id).collect::<Vec<_>>())
+    .bind(events.iter().map(|e| e.id).collect::<Vec<_>>())
+    .bind(from)
+    .bind(to)
     .fetch_all(db)
     .await?;
-    Ok(Calendar { plantings, tasks, overdue, upcoming, health, photos })
+    Ok(Calendar { plantings, tasks, overdue, upcoming, health, events, photos })
 }
 
 /// The repeats of an open task that fall in the range, without the task itself.

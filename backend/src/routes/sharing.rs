@@ -243,6 +243,7 @@ pub async fn public_calendar(
     });
     calendar.health.clear();
     calendar.photos.clear();
+    calendar.events.clear();
     // The link doesn't show the archive.
     let archived: HashSet<Uuid> = sqlx::query_scalar(
         "SELECT id FROM plants WHERE garden_id = $1 AND archived_at IS NOT NULL

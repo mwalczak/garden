@@ -1276,6 +1276,82 @@ async fn photos_of_tasks(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn events(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, _, species) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let path = format!("{garden}/events");
+    let id = "0197f3a4-0000-7000-8000-000000000001";
+    let first = json!({ "id": id, "name": " Pierwszy śnieg ", "day": "2024-12-02", "notes": "Do kolan" });
+    let snow = app.post(&path, &ola, first.clone()).await;
+    assert_eq!(
+        snow,
+        json!({ "id": id, "name": "Pierwszy śnieg", "day": "2024-12-02", "notes": "Do kolan", "species_id": null, "plant_id": null })
+    );
+    // Sent again, it is the same one; another garden can't have it.
+    assert_eq!(app.call(Method::POST, &path, &ola, first.clone()).await, (StatusCode::OK, snow.clone()));
+    assert_eq!(app.call(Method::POST, &format!("{jans}/events"), &jan, first).await.0, StatusCode::CONFLICT);
+    let nameless = json!({ "name": " ", "day": "2024-12-02" });
+    assert_eq!(app.call(Method::POST, &path, &ola, nameless).await.0, StatusCode::BAD_REQUEST);
+
+    // Photos are in it whatever the day they were taken on.
+    let file = turned_jpeg(600, 300);
+    let add = async |fields: &[(&str, &str)]| app.send_photo(&garden, &ola, fields, Some(&file)).await;
+    let (status, photo) = add(&[("event_id", id), ("taken_on", "2024-12-03")]).await;
+    assert_eq!((status, &photo["event_id"]), (StatusCode::CREATED, &json!(id)));
+    let (_, loose) = add(&[("taken_on", "2024-12-02")]).await;
+    let calendar = async || app.get(&format!("{garden}/calendar?from=2024-12-02&to=2024-12-02"), &ola).await;
+    let day = calendar().await;
+    assert_eq!((&day["events"], &day["tasks"]), (&json!([snow]), &json!([])));
+    assert_eq!(day["photos"], json!([loose, photo]));
+    assert_eq!(app.get(&format!("{garden}/photos?event_id={id}"), &ola).await, json!([photo]));
+    let token =
+        app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1["public_token"].clone();
+    let public = format!("/v1/public/{}/calendar?from=2024-12-01&to=2024-12-31", token.as_str().unwrap());
+    let public = app.get(&public, "").await;
+    assert_eq!((&public["events"], &public["photos"]), (&json!([]), &json!([])));
+
+    // A photo is in one entry at most.
+    let task = app.post(&format!("{garden}/tasks"), &ola, json!({ "kind": "other", "due_on": "2024-12-02" })).await;
+    let task = task["id"].as_str().unwrap();
+    let both = [("event_id", id), ("task_id", task), ("taken_on", "2024-12-02")];
+    assert_eq!(add(&both).await.0, StatusCode::BAD_REQUEST);
+    let one = format!("{garden}/photos/{}", loose["id"].as_str().unwrap());
+    let patch = async |body: Value| app.call(Method::PATCH, &one, &ola, body).await.1;
+    let moved = patch(json!({ "task_id": task })).await;
+    assert_eq!((&moved["task_id"], &moved["event_id"]), (&json!(task), &Value::Null));
+    let moved = patch(json!({ "event_id": id, "species_id": species })).await;
+    assert_eq!(
+        (&moved["task_id"], &moved["event_id"], &moved["species_id"]),
+        (&Value::Null, &json!(id), &json!(species))
+    );
+    assert_eq!(app.call(Method::PATCH, &one, &ola, json!({ "event_id": species })).await.0, StatusCode::NOT_FOUND);
+
+    let one = format!("{path}/{id}");
+    let change = json!({ "name": "Śnieg", "day": "2024-12-01", "notes": null, "species_id": species });
+    let (status, changed) = app.call(Method::PATCH, &one, &ola, change).await;
+    assert_eq!(
+        (status, &changed),
+        (
+            StatusCode::OK,
+            &json!({ "id": id, "name": "Śnieg", "day": "2024-12-01", "notes": null, "species_id": species, "plant_id": null })
+        )
+    );
+    assert_eq!(app.call(Method::PATCH, &one, &ola, json!({})).await.1, changed);
+    assert_eq!(app.call(Method::PATCH, &format!("{jans}/events/{id}"), &jan, json!({})).await.0, StatusCode::NOT_FOUND);
+
+    // The photos stay without it.
+    assert_eq!(app.call(Method::DELETE, &one, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&path, &ola).await, json!([]));
+    let left = app.get(&format!("{garden}/photos?all=true"), &ola).await;
+    assert_eq!(
+        left.as_array().unwrap().iter().map(|p| p["event_id"].clone()).collect::<Vec<_>>(),
+        [Value::Null, Value::Null]
+    );
+}
+
+#[sqlx::test]
 async fn works_of_months(db: PgPool) {
     let app = TestApp::new(db);
     let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
