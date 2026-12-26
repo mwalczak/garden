@@ -25,6 +25,11 @@ class Session(context: Context) {
         get() = store.getBoolean("calendar", false)
         set(value) = store.edit { putBoolean("calendar", value) }
 
+    /** The plan is shown without the garden's sections. */
+    var sectionsHidden: Boolean
+        get() = store.getBoolean("sections_hidden", false)
+        set(value) = store.edit { putBoolean("sections_hidden", value) }
+
     fun start(token: String, user: User) {
         // Someone else's last garden is not theirs.
         val same = store.getString("last_user", null) == user.id

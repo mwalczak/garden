@@ -66,6 +66,7 @@ import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.workOn
 import java.time.LocalDate
 
@@ -137,7 +138,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 Column {
                     if (plant != null) {
                         val place = snapshot.area(plant.areaId)?.name.orEmpty()
-                        Text("$place · " + (plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"), color = Muted)
+                        Text(listOfNotNull(place, snapshot.garden.sectionOf(plant)?.title).joinToString(" · ") + " · " + (plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"), color = Muted)
                         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     } else {
                         Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else plantCount(plants.size)}", color = Muted)

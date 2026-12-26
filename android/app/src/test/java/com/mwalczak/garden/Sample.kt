@@ -2,6 +2,7 @@ package com.mwalczak.garden
 
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Crop
@@ -9,6 +10,7 @@ import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.MonthWorks
 import com.mwalczak.garden.data.MoonAdvice
@@ -35,6 +37,8 @@ import com.mwalczak.garden.data.Zone
 import java.time.LocalDate
 
 private val today: LocalDate = LocalDate.now()
+
+private fun cells(rows: IntRange, cols: IntRange) = rows.flatMap { r -> cols.map { c -> CellPosition(r, c) } }
 
 /** A garden for tests. */
 val SAMPLE = Snapshot(
@@ -71,6 +75,10 @@ val SAMPLE = Snapshot(
             "Dzień odpoczynku – odłóż siew i sadzenie",
         ),
         yearlyDates = listOf(YearlyDate("d1", today.monthValue, today.dayOfMonth, "Pankracy", "❄️", "Zimny ogrodnik.")),
+        sections = listOf(
+            GardenSection("z1", 1, "Warzywnik", listOf(GardenSection.Place("back", cells(1..4, 0..3)), GardenSection.Place("front", cells(0..1, 17..21) + cells(2..4, 17..18)))),
+            GardenSection("z2", 2, places = listOf(GardenSection.Place("front", cells(9..11, 0..6)))),
+        ),
     ),
     tasks = listOf(
         Task("t1", TaskKind.Watering, plantId = "tomato", dueOn = today.minusDays(1), repeatDays = 2),
@@ -89,7 +97,7 @@ val SAMPLE = Snapshot(
         Photo("f3", "apple-s", "apple", today.minusYears(1).plusDays(2)),
         Photo("f4", "apple-s", "apple", today.minusMonths(5)),
         Photo("f5", "apple-s", "apple", today.minusDays(9)),
-        Photo("f6", "lavender-s", "l1", today.minusYears(1).minusDays(3)),
+        Photo("f6", "lavender-s", "l1", today.minusYears(1).minusDays(3), sectionId = "z2"),
         Photo("h1", "tomato-s", "tomato", today.minusDays(12), occurrenceId = "o2"),
         Photo("h2", "tomato-s", "tomato", today.minusDays(5), occurrenceId = "o2", checkId = "c1"),
         Photo("e1", takenOn = today.minusDays(70), notes = "Szron na trawie", eventId = "e1"),

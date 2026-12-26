@@ -163,6 +163,8 @@ data class Garden(
     val name: String,
     val role: String,
     val areas: List<Area> = emptyList(),
+    /** By number. */
+    val sections: List<GardenSection> = emptyList(),
     /** Also those in the archive. */
     val species: List<Species> = emptyList(),
     /** Those on the plan. */
@@ -211,6 +213,8 @@ data class Photo(
     val productId: String? = null,
     val taskId: String? = null,
     val eventId: String? = null,
+    /** Where in the garden it was taken; null for the whole garden. */
+    val sectionId: String? = null,
 )
 
 /** Something to remember on a day, with photos: those with its `eventId`. It is never something to do. */

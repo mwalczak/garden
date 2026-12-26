@@ -1,0 +1,69 @@
+package com.mwalczak.garden.data
+
+import kotlinx.serialization.Serializable
+import kotlin.math.floor
+
+/** A square metre of an area, counted from 0 at the top left corner. */
+@Serializable
+data class CellPosition(val row: Int, val col: Int)
+
+private val COLORS = listOf(0xFFC2410C, 0xFF1D4ED8, 0xFF7E22CE, 0xFF0F766E, 0xFFBE185D, 0xFFA16207, 0xFF0369A1, 0xFF4D7C0F)
+
+/** A numbered part of the garden ("strefa"), such as "1. Warzywnik": any square metres of its areas, whatever covers them. */
+@Serializable
+data class GardenSection(val id: String, val number: Int, val name: String? = null, val places: List<Place> = emptyList()) {
+    @Serializable
+    data class Place(val areaId: String, val cells: List<CellPosition>)
+
+    /** E.g. "1. Warzywnik", or "Strefa 2" for one without a name. */
+    val title get() = if (name == null) "Strefa $number" else "$number. $name"
+
+    /** As in the web app. */
+    val color get() = COLORS[(number - 1).mod(COLORS.size)]
+
+    fun cellsOn(areaId: String): List<CellPosition> = places.firstOrNull { it.areaId == areaId }?.cells.orEmpty()
+}
+
+/** Stands for photos of no section where photos are chosen by section. */
+const val NO_SECTION = "none"
+
+/** Photos of a section, of none (`NO_SECTION`), or all (null). */
+fun List<ShownPhoto>.inSection(section: String?): List<ShownPhoto> =
+    if (section == null) this else filter { it.photo.sectionId == section.takeIf { s -> s != NO_SECTION } }
+
+fun List<GardenSection>.at(areaId: String, x: Double, y: Double): GardenSection? {
+    val cell = CellPosition(floor(y).toInt(), floor(x).toInt())
+    return firstOrNull { cell in it.cellsOn(areaId) }
+}
+
+/** The section a plant on the plan stands in. */
+fun Garden.sectionOf(plant: Plant?): GardenSection? = plant?.takeIf { it.archivedAt == null }?.let { sections.at(it.areaId, it.x, it.y) }
+
+/**
+ * The section of a photo once another plant was chosen for it. A species suggests none, since it may grow in several, and
+ * what the user picked stays when the plant suggests nothing.
+ */
+fun Snapshot.suggestedSection(section: String?, before: Subject?, now: Subject?): String? {
+    fun of(subject: Subject?) = garden.sectionOf(plants[subject?.plantId])?.id
+    return of(now) ?: section.takeIf { it != of(before) }
+}
+
+/** The sections after these cells of an area became all that one of them has there; the others lose them. */
+fun List<GardenSection>.marked(id: String, areaId: String, cells: Set<CellPosition>): List<GardenSection> = map { section ->
+    val kept = if (section.id == id) cells.toList() else section.cellsOn(areaId).filter { it !in cells }
+    val others = section.places.filter { it.areaId != areaId }
+    section.copy(places = if (kept.isEmpty()) others else others + GardenSection.Place(areaId, kept))
+}
+
+/** The sides of cells with nothing of the same section behind them, from corner to corner in metres. */
+fun border(cells: Collection<CellPosition>): List<Pair<Pair<Int, Int>, Pair<Int, Int>>> {
+    val inside = cells.toHashSet()
+    return cells.flatMap { (row, col) ->
+        listOfNotNull(
+            ((col to row) to (col + 1 to row)).takeIf { CellPosition(row - 1, col) !in inside },
+            ((col to row + 1) to (col + 1 to row + 1)).takeIf { CellPosition(row + 1, col) !in inside },
+            ((col to row) to (col to row + 1)).takeIf { CellPosition(row, col - 1) !in inside },
+            ((col + 1 to row) to (col + 1 to row + 1)).takeIf { CellPosition(row, col + 1) !in inside },
+        )
+    }
+}

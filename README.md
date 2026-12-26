@@ -124,6 +124,7 @@ list or as a calendar, which has the month's work, coming repeats and plantings;
 swipe. Days with photos are framed, and show them. Photos being added or changed can be put in an event of the calendar;
 a new one waits on the phone with its photos until there is a connection. Painting zones and arranging areas stay
 in the web app. Wide areas are shown upright, and a plant or a bed is placed by moving the plan under a fixed mark.
+Sections are marked with a finger: while it marks, two fingers move the plan.
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 
@@ -131,7 +132,8 @@ stored in the file. They are saved on the phone first and sent when there is a c
 album. They are looked through first, and saved in groups, each of one plant, of work in the calendar or of the garden in
 general. A photo that looks like one of the garden's from the same day is marked as a possible duplicate and left out unless
 chosen (`data/Import.kt`; the pictures are compared on the phone). *Zdjęcia ogrodu* shows all photos by year and month, and a
-month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`).
+month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`). They can be
+narrowed to a section, and many put in one at once.
 
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,

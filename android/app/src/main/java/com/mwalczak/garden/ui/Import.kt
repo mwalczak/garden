@@ -88,6 +88,7 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
+import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.subject
 import com.mwalczak.garden.data.title
 import java.time.LocalDate
@@ -124,7 +125,7 @@ fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject
     LaunchedEffect(state == null) {
         if (state != null || !saved) return@LaunchedEffect
         import.clear()
-        ui.nav.replace(if (first != null && first.speciesId.isNotEmpty()) Screen.Page(first, gallery = true) else Screen.Photos)
+        ui.nav.replace(if (first != null && first.speciesId.isNotEmpty()) Screen.Page(first, gallery = true) else Screen.Photos())
         ui.say("Zapisano. Zdjęcia wysyłają się w tle.")
     }
     if (leaving) Confirm("Zakończyć import?", "Zdjęcia, których nie udało się jeszcze zapisać, zostają w telefonie.", "Zakończ", { leaving = false }) {
@@ -306,7 +307,12 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
     var event by remember { mutableStateOf<GardenEvent?>(null) }
     val task = snapshot.tasks.firstOrNull { it.id == taskId }
     val subject = Subject(speciesId, plantId)
-    fun set(of: Subject) { speciesId = of.speciesId; plantId = of.plantId }
+    var sectionId by rememberSaveable { mutableStateOf(snapshot.suggestedSection(null, null, first)) }
+    fun set(of: Subject) {
+        sectionId = snapshot.suggestedSection(sectionId, subject, of)
+        speciesId = of.speciesId
+        plantId = of.plantId
+    }
     val chosen = state.photos.filter { it.chosen }
     val undated = chosen.filter { it.takenOn == null }
     Surface(color = Card, shadowElevation = 8.dp) {
@@ -319,12 +325,13 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
             }
             Text(if (chosen.isEmpty()) "Zaznacz zdjęcia do zapisania." else "Zaznaczone: ${photoCount(chosen.size)}. Możesz zapisywać je partiami, każdą do innej rośliny.", style = MaterialTheme.typography.bodyMedium)
             SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+            SectionField(snapshot, sectionId) { sectionId = it }
             ChoiceField("Praca z kalendarza", task?.let { "${snapshot.name(it)}, ${(it.doneOn ?: it.dueOn).full()}" } ?: "Bez pracy", Icons.Rounded.ArrowDropDown) { linking = true }
             if (task == null) EventFields(snapshot, event, chosen.mapNotNull { it.takenOn }.minOrNull()) { event = it }
             if (undated.isNotEmpty()) {
                 DayButton(null, "Podaj datę: ${photoCount(undated.size)}", Modifier.fillMaxWidth(), pastOnly = true) { if (it != null) import.date(undated.mapTo(HashSet()) { p -> p.uri }, it) }
             }
-            Button({ import.saveChosen(subject, task?.id, event?.id, snapshot.filled(event, chosen.mapNotNull { it.takenOn }.minOrNull(), null, subject)) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && event.ready && state.reading == 0) {
+            Button({ import.saveChosen(subject, task?.id, event?.id, snapshot.filled(event, chosen.mapNotNull { it.takenOn }.minOrNull(), null, subject), sectionId) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && event.ready && state.reading == 0) {
                 Text(if (undated.isEmpty()) "Zapisz: ${photoCount(chosen.size)}" else "Najpierw podaj brakujące daty")
             }
         }

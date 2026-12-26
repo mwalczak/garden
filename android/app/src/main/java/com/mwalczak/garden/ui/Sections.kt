@@ -1,0 +1,218 @@
+package com.mwalczak.garden.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.NO_SECTION
+import com.mwalczak.garden.data.ShownPhoto
+import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.inSection
+import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.plantCount
+import com.mwalczak.garden.data.sectionOf
+
+/** Photos shown under the plan; the gallery has the rest. */
+private const val PHOTOS_SHOWN = 12
+
+@Composable
+private fun SectionDot(section: GardenSection) = Box(Modifier.size(16.dp).background(Color(section.color), CircleShape))
+
+/** Where a photo was taken; nothing to choose in a garden without sections. */
+@Composable
+fun SectionField(snapshot: Snapshot, value: String?, onChange: (String?) -> Unit) {
+    val sections = snapshot.garden.sections
+    if (sections.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ChoiceField("Strefa", sections.firstOrNull { it.id == value }?.title ?: WHOLE_GARDEN, Icons.Rounded.ArrowDropDown) { open = true }
+        DropdownMenu(open, { open = false }, containerColor = Card) {
+            DropdownMenuItem({ Text(WHOLE_GARDEN) }, { open = false; onChange(null) })
+            for (one in sections) DropdownMenuItem({ Text(one.title) }, { open = false; onChange(one.id) }, leadingIcon = { SectionDot(one) })
+        }
+    }
+}
+
+/** Chooses which photos to show: of all sections (null), of one, or of none (`NO_SECTION`). */
+@Composable
+fun SectionFilter(snapshot: Snapshot, value: String?, onChange: (String?) -> Unit) {
+    val sections = snapshot.garden.sections
+    if (sections.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val all = "Wszystkie strefy"
+    val none = "Bez wskazanej strefy"
+    Box(Modifier.padding(vertical = 4.dp)) {
+        ChoiceField("Zdjęcia ze strefy", if (value == NO_SECTION) none else sections.firstOrNull { it.id == value }?.title ?: all, Icons.Rounded.ArrowDropDown) { open = true }
+        DropdownMenu(open, { open = false }, containerColor = Card) {
+            DropdownMenuItem({ Text(all) }, { open = false; onChange(null) })
+            for (one in sections) DropdownMenuItem({ Text(one.title) }, { open = false; onChange(one.id) }, leadingIcon = { SectionDot(one) })
+            DropdownMenuItem({ Text(none) }, { open = false; onChange(NO_SECTION) })
+        }
+    }
+}
+
+/** The sections of the garden: whether the plan shows them, one to look at, and a new one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SectionsSheet(snapshot: Snapshot, shown: Boolean, onShown: (Boolean) -> Unit, onClose: () -> Unit, onNew: () -> Unit, onPick: (GardenSection) -> Unit) {
+    val sections = snapshot.garden.sections
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Text("Strefy ogrodu", style = MaterialTheme.typography.titleLarge)
+            if (sections.isEmpty()) {
+                Text("Strefa to dowolna grupa pól planu z numerem i nazwą, np. „1. Warzywnik”. Możesz potem przypisywać do niej zdjęcia. Teren i rośliny się nie zmieniają.", color = Muted)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Pokaż strefy na planie", Modifier.weight(1f))
+                    Switch(shown, onShown)
+                }
+            }
+            for (section in sections) {
+                Row(Modifier.fillMaxWidth().clickable { onPick(section) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    SectionDot(section)
+                    Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    if (section.places.isEmpty()) Text("niezaznaczona", color = Muted)
+                }
+            }
+            Button(onNew) { Text("Nowa strefa") }
+        }
+    }
+}
+
+/** Names and numbers a section, or changes the one with its id; `onNew` once it is there. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SectionSheet(snapshot: Snapshot, section: GardenSection, onClose: () -> Unit, onNew: () -> Unit) {
+    val ui = LocalUi.current
+    val known = snapshot.garden.sections.any { it.id == section.id }
+    var number by remember { mutableStateOf("${section.number}") }
+    var name by remember { mutableStateOf(section.name.orEmpty()) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    val wanted = number.toIntOrNull()?.takeIf { it in 1..999 }
+    val taken = snapshot.garden.sections.any { it.number == wanted && it.id != section.id }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Text(if (known) "Zmień strefę" else "Nowa strefa", style = MaterialTheme.typography.titleLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    number, { number = it.filter(Char::isDigit).take(3) }, Modifier.width(96.dp), label = { Text("Numer") }, singleLine = true, isError = wanted == null || taken,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedTextField(
+                    name, { name = it.take(100) }, Modifier.weight(1f), label = { Text("Nazwa (opcjonalnie)") }, placeholder = { Text("Np. Warzywnik") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+            }
+            if (taken) Text("Strefa z tym numerem już jest.", color = Clay)
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Button(
+                    {
+                        problem = null
+                        ui.act({ onClose(); if (!known) onNew() }, { problem = it }) { ui.app.gardens.saveSection(section.copy(number = wanted!!, name = name.trim().ifEmpty { null }), new = !known) }
+                    },
+                    enabled = !ui.busy && wanted != null && !taken,
+                ) { Text(if (known) "Zapisz" else "Dalej: zaznacz na planie") }
+                if (known) TextButton({ deleting = true }, enabled = !ui.busy) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+    if (deleting) Confirm("Usunąć strefę?", "${section.title}. Teren, rośliny i zdjęcia zostaną.", "Usuń", { deleting = false }) {
+        ui.act(onClose, { problem = it }) { ui.app.gardens.deleteSection(section.id) }
+    }
+}
+
+/** What grows in a section and its photos, the newest first. */
+@Composable
+fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhoto>, onClose: () -> Unit, onChange: () -> Unit, onMark: () -> Unit) = Panel {
+    val ui = LocalUi.current
+    val plants = remember(snapshot, section) { snapshot.garden.plants.filter { snapshot.garden.sectionOf(it)?.id == section.id } }
+    val photos = remember(all, section.id) { all.inSection(section.id).asReversed() }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionDot(section)
+        Column(Modifier.weight(1f)) {
+            Text(section.title, style = MaterialTheme.typography.titleMedium)
+            val what = if (plants.isEmpty()) "Nic tu jeszcze nie rośnie" else plantCount(plants.size)
+            Text("$what · ${if (photos.isEmpty()) "bez zdjęć" else photoCount(photos.size)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
+    }
+    if (plants.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        for ((id, same) in plants.groupBy { it.speciesId }.toList().sortedByDescending { it.second.size }) {
+            val species = snapshot.species[id] ?: continue
+            AssistChip({ ui.nav.open(Screen.Page(Subject(id, same.singleOrNull()?.id))) }, { Text("${species.emoji} ${species.name}" + if (same.size > 1) " (${same.size})" else "") })
+        }
+    }
+    if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items(photos.take(PHOTOS_SHOWN), { it.photo.id }) { shown ->
+            Thumb(shown, Modifier.size(72.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, general = false, section = section.id)) }
+        }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        Button({ ui.nav.open(Screen.Photos(section.id)) }) { Text("Zdjęcia") }
+        OutlinedButton(onMark) { Text("Zmień granice") }
+        OutlinedButton(onChange) { Text("Nazwa i numer") }
+    }
+}
+
+/** How to mark a section with a finger, and the buttons that end it. */
+@Composable
+fun MarkingPanel(section: GardenSection, count: Int, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
+    val ui = LocalUi.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionDot(section)
+        Text("${section.title}: $count m²", style = MaterialTheme.typography.titleMedium)
+    }
+    Text("Dotykaj pól albo przeciągaj po nich palcem. Zaznaczone pole dotknięte jeszcze raz wypada ze strefy. Dwoma palcami przesuniesz i powiększysz plan.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onSave, enabled = !ui.busy) { Text("Zapisz strefę") }
+        TextButton(onCancel) { Text("Anuluj") }
+    }
+}

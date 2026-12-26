@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ScreenRotationAlt
@@ -52,9 +53,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Bed
+import com.mwalczak.garden.data.CellPosition
+import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.ShownPhoto
@@ -66,10 +70,13 @@ import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.line
+import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.placeAround
+import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.speciesRows
 import java.time.LocalDate
+import java.util.UUID
 
 /** A plant looking for its place: new, or already on the plan. */
 private data class Placing(val species: Species, val plant: Plant?)
@@ -81,7 +88,7 @@ private val SPREADS = listOf(0.5 to "0,5 m", 1.0 to "1 m", 2.0 to "2 m", 3.0 to 
  * middle of the screen, like in taxi apps, so a finger never covers the spot.
  */
 @Composable
-fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = Modifier) {
+fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val areas = snapshot.garden.areas
     if (areas.isEmpty()) {
@@ -104,6 +111,20 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
     var placingBed by remember { mutableStateOf<Bed?>(null) }
     var bedWidth by remember { mutableDoubleStateOf(1.2) }
     var bedHeight by remember { mutableDoubleStateOf(2.0) }
+    var selectedSection by rememberSaveable { mutableStateOf<String?>(null) }
+    var sectionsShown by remember { mutableStateOf(!ui.app.session.sectionsHidden) }
+    var choosingSection by remember { mutableStateOf(false) }
+    /** The section whose name and number are being given or changed. */
+    var naming by remember { mutableStateOf<GardenSection?>(null) }
+    /** The section being marked with a finger, with its cells on each area so far, and whether the finger adds or takes out. */
+    var marking by remember { mutableStateOf<String?>(null) }
+    var marks by remember { mutableStateOf<Map<String, Set<CellPosition>>>(emptyMap()) }
+    var adding by remember { mutableStateOf(true) }
+    val saved = snapshot.garden.sections
+    val sections = remember(saved, marking, marks, sectionsShown) {
+        val id = marking
+        if (id != null) marks.entries.fold(saved) { all, (on, cells) -> all.marked(id, on, cells) } else if (sectionsShown) saved else emptyList()
+    }
     val beds = snapshot.beds.filter { it.areaId == area.id && it.id != placingBed?.id }
     val plants = remember(snapshot.garden.plants, area.id) { snapshot.garden.plants.filter { it.areaId == area.id } }
 
@@ -122,6 +143,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
     fun stop() {
         placing = null
         placingBed = null
+        marking = null
+        marks = emptyMap()
         current.free = false
     }
     fun start(what: Placing) {
@@ -132,6 +155,27 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
         what.plant?.let { current.centreOn(it.x, it.y) } ?: current.centre().let { (x, y) ->
             current.centreOn(x.coerceIn(0.0, area.width.toDouble()), y.coerceIn(0.0, area.height.toDouble()))
         }
+    }
+    fun clear() {
+        selected = null
+        selectedBed = null
+        selectedSection = null
+        pointed = null
+    }
+    fun mark(section: GardenSection) {
+        stop()
+        clear()
+        marking = section.id
+        // On an area where there is some of it already.
+        if (section.places.isNotEmpty() && section.cellsOn(area.id).isEmpty()) areaId = section.places[0].areaId
+    }
+    fun show(section: GardenSection) {
+        stop()
+        clear()
+        ui.app.session.sectionsHidden = false
+        sectionsShown = true
+        selectedSection = section.id
+        if (section.places.isNotEmpty() && section.cellsOn(area.id).isEmpty()) areaId = section.places[0].areaId
     }
     fun place(bed: Bed) {
         stop()
@@ -156,13 +200,17 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
         ui.nav.bedToPlace = null
         place(bed)
     }
-    BackHandler(placing != null || placingBed != null || selected != null || selectedBed != null || pointed != null) { stop(); selected = null; selectedBed = null; pointed = null }
+    BackHandler(placing != null || placingBed != null || marking != null || selected != null || selectedBed != null || selectedSection != null || pointed != null) { stop(); clear() }
 
     Column(modifier.fillMaxSize()) {
         if (areas.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 for (a in areas) {
-                    FilterChip(a.id == area.id, { stop(); selected = null; selectedBed = null; pointed = null; areaId = a.id }, { Text("${a.name}, ${a.width} × ${a.height} m") })
+                    FilterChip(a.id == area.id, {
+                        // A section can go on from one area to another.
+                        if (marking == null) { stop(); clear() }
+                        areaId = a.id
+                    }, { Text("${a.name}, ${a.width} × ${a.height} m") })
                 }
             }
         }
@@ -173,11 +221,19 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
             PlanCanvas(
                 current, shown, snapshot.species, selected = selected,
                 highlighted = species?.let { s -> plants.filter { it.speciesId == s.speciesId }.mapTo(HashSet()) { it.id } },
-                beds = beds, selectedBed = selectedBed,
-            ) { plant, bed ->
+                beds = beds, selectedBed = selectedBed, sections = sections, selectedSection = marking ?: selectedSection,
+                onMark = marking?.let { id ->
+                    { cells, first ->
+                        val had = marks[area.id] ?: saved.firstOrNull { it.id == id }?.cellsOn(area.id).orEmpty().toSet()
+                        if (first && cells.isNotEmpty()) adding = cells[0] !in had
+                        marks = marks + (area.id to if (adding) had + cells else had - cells.toSet())
+                    }
+                },
+            ) { plant, bed, section ->
                 if (place == null && placingBed == null) {
                     selected = plant?.id
                     selectedBed = bed?.id
+                    selectedSection = section?.id
                 }
             }
             if (placingBed != null) Canvas(Modifier.fillMaxSize()) {
@@ -201,13 +257,20 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
                 FilledTonalIconButton({ current.fit() }) { Icon(Icons.Rounded.FitScreen, "Pokaż całość") }
                 if (place == null && placingBed == null) {
                     FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
-                    FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Posadź roślinę") }
+                    if (marking == null) FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Strefy") }
+                    if (marking == null) FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Posadź roślinę") }
                 }
             }
         }
         val plant = snapshot.plants[selected]?.takeIf { it.archivedAt == null }
         val bed = snapshot.beds.firstOrNull { it.id == selectedBed && it.areaId == area.id }
+        val section = saved.firstOrNull { it.id == selectedSection }
+        val marked = saved.firstOrNull { it.id == marking }
         when {
+            marked != null -> MarkingPanel(marked, sections.first { it.id == marked.id }.places.sumOf { it.cells.size }, ::stop) {
+                val cells = marks
+                ui.act({ show(marked.copy(places = sections.first { it.id == marked.id }.places)) }) { ui.app.gardens.markSection(marked.id, cells) }
+            }
             placingBed != null -> BedPlacingPanel(placingBed!!, bedWidth to bedHeight, { (w, h) -> bedWidth = w; bedHeight = h }, ::stop) {
                 val what = placingBed!!
                 val (x, y) = current.centre()
@@ -241,7 +304,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
                 spread = plant.spread
                 start(Placing(species, plant))
             }
-            bed != null -> BedPanel(snapshot, bed, { selectedBed = null }) { place(bed) }
+            bed != null -> BedPanel(snapshot, bed, section, { selectedBed = null; selectedSection = null }, { selectedBed = null }) { place(bed) }
+            section != null -> SectionPanel(snapshot, section, all, { selectedSection = null }, { naming = section }) { mark(section) }
             else -> pointed?.let { subject ->
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -253,11 +317,23 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, modifier: Modifier = M
             }
         }
     }
+    if (choosingSection) {
+        val new = { choosingSection = false; naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } }) }
+        SectionsSheet(snapshot, sectionsShown, { ui.app.session.sectionsHidden = !it; sectionsShown = it; if (!it) selectedSection = null }, { choosingSection = false }, new) {
+            choosingSection = false
+            show(it)
+            // It may be off the screen.
+            current.fit()
+        }
+    }
+    naming?.let { section ->
+        SectionSheet(snapshot, section, { naming = null }) { mark(section) }
+    }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }) { choosing = false; spread = 1.0; start(Placing(it, null)) }
 }
 
 @Composable
-private fun Panel(content: @Composable () -> Unit) = Surface(color = Card, shadowElevation = 8.dp) {
+fun Panel(content: @Composable () -> Unit) = Surface(color = Card, shadowElevation = 8.dp) {
     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) { content() }
 }
 
@@ -301,7 +377,7 @@ private fun BedPlacingPanel(bed: Bed, size: Pair<Double, Double>, onSize: (Pair<
 }
 
 @Composable
-private fun BedPanel(snapshot: Snapshot, bed: Bed, onClose: () -> Unit, onMove: () -> Unit) = Panel {
+private fun BedPanel(snapshot: Snapshot, bed: Bed, section: GardenSection?, onClose: () -> Unit, onSection: () -> Unit, onMove: () -> Unit) = Panel {
     val ui = LocalUi.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -314,6 +390,7 @@ private fun BedPanel(snapshot: Snapshot, bed: Bed, onClose: () -> Unit, onMove: 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ ui.nav.open(Screen.BedHistory(bed.id)) }) { Text("Historia upraw") }
         OutlinedButton(onMove) { Text("Przesuń") }
+        if (section != null) TextButton(onSection) { Text(section.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
@@ -326,7 +403,7 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
         SpeciesMark(species, photos.lastOrNull { it.photo.isOf(subject) }, 60.dp)
         Column(Modifier.weight(1f)) {
             Text(species?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            Text(plant.plantedOn?.let { "Posadzone ${it.full()}" } ?: "Data posadzenia nieznana", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            Text(listOfNotNull(plant.plantedOn?.let { "Posadzone ${it.full()}" } ?: "Data posadzenia nieznana", snapshot.garden.sectionOf(plant)?.title).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }

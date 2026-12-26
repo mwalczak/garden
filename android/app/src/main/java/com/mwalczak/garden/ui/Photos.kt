@@ -78,14 +78,16 @@ import com.mwalczak.garden.data.gardenPhotos
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
+import com.mwalczak.garden.data.inSection
 import com.mwalczak.garden.data.plantName
+import com.mwalczak.garden.data.suggestedSection
 import kotlinx.coroutines.delay
 
 /** A plant's photos full screen, from the oldest to the newest; plays them one after another. */
 @Composable
 fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Viewer) {
     val ui = LocalUi.current
-    val photos = remember(allPhotos, screen) { screen.general?.let(allPhotos::gardenPhotos) ?: allPhotos.of(screen.subject, screen.about) }
+    val photos = remember(allPhotos, screen) { screen.general?.let { allPhotos.gardenPhotos(it).inSection(screen.section) } ?: allPhotos.of(screen.subject, screen.about) }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }
@@ -125,7 +127,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     Text(shown.photo.takenOn.full(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
-                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
+                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.title, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     shown.photo.notes?.let { Text(it) }
                 }
@@ -155,6 +157,7 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
     var notes by remember { mutableStateOf(shown.photo.notes.orEmpty()) }
     val old = remember { Subject(shown.photo.speciesId, shown.photo.plantId) }
     var subject by remember { mutableStateOf(old) }
+    var section by remember { mutableStateOf(shown.photo.sectionId) }
     var choosing by remember { mutableStateOf(false) }
     // What a label or symptoms are of is known already.
     val free = shown.photo.run { productId == null && occurrenceId == null && checkId == null }
@@ -171,6 +174,7 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
         ) {
             Text("Edytuj zdjęcie", style = MaterialTheme.typography.titleLarge)
             if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+            if (shown.photo.productId == null) SectionField(snapshot, section) { section = it }
             DayField("Data wykonania zdjęcia", day, pastOnly = true) { day = it }
             OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis zdjęcia") }, keyboardOptions = SENTENCES)
             // A photo of work is in the calendar already.
@@ -181,16 +185,21 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
                     problem = null
                     ui.act(onClose, { problem = it }) {
                         val entry = event?.id.let { if (it == shown.photo.eventId) emptyArray() else arrayOf("event_id" to it) }
+                        val place = if (section == shown.photo.sectionId) emptyArray() else arrayOf("section_id" to section)
                         val text = notes.trim().ifEmpty { null }
                         event?.let { ui.app.gardens.createEvent(snapshot.filled(it, day, text, subject) ?: it) }
-                        ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to text, *moved, *entry))
+                        ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to text, *moved, *entry, *place))
                     }
                 },
                 Modifier.fillMaxWidth().padding(bottom = 16.dp), enabled = !ui.busy && event.ready,
             ) { Text("Zapisz zmiany") }
         }
     }
-    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, none = true) { subject = it; choosing = false }
+    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, none = true) {
+        section = snapshot.suggestedSection(section, subject, it)
+        subject = it
+        choosing = false
+    }
 }
 
 const val ASSIGN = "Przypisz do rośliny"
@@ -260,6 +269,7 @@ fun Snapshot.nameOf(about: About): String {
 fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Save) {
     val ui = LocalUi.current
     var subject by remember { mutableStateOf(screen.subject ?: Subject("")) }
+    var section by remember { mutableStateOf(snapshot.suggestedSection(null, null, screen.subject)) }
     // A photo of work done long ago is most likely from that day.
     val done = remember { snapshot.tasks.firstOrNull { it.id == screen.about?.taskId }?.doneOn }
     var drafts by remember { mutableStateOf(screen.drafts.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }) }
@@ -286,11 +296,11 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                         PendingPhoto(
                             it.id, garden, of.speciesId, of.plantId, it.takenOn!!, text,
                             occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
-                            eventId = event?.id ?: screen.about?.eventId, event = new,
+                            eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section,
                         ) to it.file
                     })
                     // Back to where the photo was started from, or to the plant when it was chosen here.
-                    if (screen.subject == null) ui.nav.replace(if (of.speciesId.isEmpty()) Screen.Photos else Screen.Page(of, gallery = true)) else ui.nav.back()
+                    if (screen.subject == null) ui.nav.replace(if (of.speciesId.isEmpty()) Screen.Photos() else Screen.Page(of, gallery = true)) else ui.nav.back()
                     ui.say("Zapisano.")
                 },
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp),
@@ -314,6 +324,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                 if (undated > 0) Text("W pliku nie ma daty zrobienia zdjęcia. Podaj ją, żeby trafiło na swoje miejsce w historii.", color = Clay)
                 if (screen.about != null) Text(snapshot.nameOf(screen.about))
                 if (screen.about == null || screen.about.taskId != null || screen.about.eventId != null) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+                if (screen.about?.productId == null) SectionField(snapshot, section) { section = it }
                 drafts.singleOrNull()?.let { one -> DayField("Data wykonania zdjęcia", one.takenOn, pastOnly = true) { drafts = listOf(one.copy(takenOn = it)) } }
                 OutlinedTextField(
                     notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text(if (drafts.size == 1) "Opis zdjęcia" else "Opis zdjęć") },
@@ -323,5 +334,9 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             }
         }
     }
-    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, recent, none = true) { subject = it; choosing = false }
+    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, recent, none = true) {
+        section = snapshot.suggestedSection(section, subject, it)
+        subject = it
+        choosing = false
+    }
 }

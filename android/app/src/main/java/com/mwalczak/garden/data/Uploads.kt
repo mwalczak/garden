@@ -38,8 +38,9 @@ data class PendingPhoto(
     val eventId: String? = null,
     /** The event, when it was made with this photo or others: the server may not have it yet. */
     val event: GardenEvent? = null,
+    val sectionId: String? = null,
 ) {
-    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId)
+    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId, sectionId = sectionId)
 }
 
 /**
@@ -113,6 +114,8 @@ class Uploads(
                     // Signed out: it waits for the next sign-in.
                     e.status == 401 -> return true
                     e.status == 429 || e.status >= 500 -> return false
+                    // The section was deleted in the meantime; the photo still shows the garden.
+                    e.status == 404 && photo.sectionId != null && "section" in e.detail -> replace(photo.copy(sectionId = null))
                     // The work was deleted in the meantime; the photo still shows the plant or the garden.
                     e.status == 404 && photo.taskId != null && "task" in e.detail -> replace(photo.copy(taskId = null))
                     // The plant was deleted in the meantime; a new event is then about its species.

@@ -1,7 +1,13 @@
 package com.mwalczak.garden.ui
 
 import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,15 +17,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
@@ -28,9 +37,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Bed
+import com.mwalczak.garden.data.CellPosition
+import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.at
+import com.mwalczak.garden.data.border
 import com.mwalczak.garden.data.strips
 import kotlin.math.hypot
 import kotlin.math.max
@@ -117,26 +130,36 @@ fun PlanCanvas(
     highlighted: Set<String>? = null,
     beds: List<Bed> = emptyList(),
     selectedBed: String? = null,
-    /** `Bed`: the smallest one around the point, when no plant is there. */
-    onTap: (Plant?, Bed?) -> Unit,
+    sections: List<GardenSection> = emptyList(),
+    selectedSection: String? = null,
+    /** While cells are being marked, one finger marks them, and only two move the plan. `Boolean`: the finger has just begun. */
+    onMark: ((List<CellPosition>, Boolean) -> Unit)? = null,
+    /** `Bed`: the smallest one around the point, when no plant is there; `GardenSection`: the one there, without a plant. */
+    onTap: (Plant?, Bed?, GardenSection?) -> Unit,
 ) {
     val area = camera.view.area
     val ground = remember(area) { strips(area.zones) }
+    val marked = remember(sections, area.id) { sections.map { it to it.cellsOn(area.id) }.filter { it.second.isNotEmpty() }.map { (s, cells) -> Triple(s, cells, border(cells)) } }
+    val mark by rememberUpdatedState(onMark)
     // Small plants on top, so a tree never hides what grows under it.
     val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
+    val names = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; strokeJoin = Paint.Join.ROUND } }
     Canvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
-            .pointerInput(camera) { detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) } }
-            .pointerInput(camera, plants, highlighted, beds) {
-                detectTapGestures { point ->
+            .pointerInput(camera, onMark == null) {
+                if (mark != null) marking(camera) { cells, first -> mark?.invoke(cells, first) }
+                else detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) }
+            }
+            .pointerInput(camera, plants, highlighted, beds, sections, onMark == null) {
+                if (mark == null) detectTapGestures { point ->
                     val (x, y) = camera.at(point)
                     val candidates = if (highlighted == null) plants else plants.filter { it.id in highlighted }
                     val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
                     // Within a bed the space between plants belongs to it.
                     val plant = plantAt(candidates, x, y, if (bed == null) 20.dp.toPx() / camera.scale.toDouble() else 0.0)
-                    onTap(plant, bed.takeIf { plant == null })
+                    onTap(plant, bed.takeIf { plant == null }, if (plant == null) sections.at(area.id, x, y) else null)
                 }
             },
     ) {
@@ -146,10 +169,10 @@ fun PlanCanvas(
         fun corner(x: Double, y: Double) = view.toDrawing(x, y).let { (dx, dy) ->
             Offset(camera.offset.x + dx.toFloat() * scale, camera.offset.y + dy.toFloat() * scale)
         }
-        fun block(x: Double, y: Double, width: Double, height: Double, color: Color) {
+        fun block(x: Double, y: Double, width: Double, height: Double, color: Color, gap: Float = 0.5f) {
             val (a, b) = corner(x, y) to corner(x + width, y + height)
-            // Half a pixel more, so no gaps show between blocks.
-            val size = Size(max(a.x, b.x) - min(a.x, b.x) + 0.5f, max(a.y, b.y) - min(a.y, b.y) + 0.5f)
+            // Half a pixel more, so no gaps show between blocks; what is seen through would show it darker.
+            val size = Size(max(a.x, b.x) - min(a.x, b.x) + gap, max(a.y, b.y) - min(a.y, b.y) + gap)
             drawRect(color, Offset(min(a.x, b.x), min(a.y, b.y)), size)
         }
         block(0.0, 0.0, area.width.toDouble(), area.height.toDouble(), Color(0xFFF3EFDF))
@@ -168,6 +191,13 @@ fun PlanCanvas(
         }
         drawRect(Ink.copy(alpha = 0.5f), corner, whole, style = Stroke(1.dp.toPx()))
 
+        for ((section, cells, sides) in marked) {
+            val color = Color(section.color)
+            for ((row, col) in cells) block(col.toDouble(), row.toDouble(), 1.0, 1.0, color.copy(alpha = if (section.id == selectedSection) 0.34f else 0.16f), gap = 0f)
+            for ((from, to) in sides) {
+                drawLine(color, corner(from.first.toDouble(), from.second.toDouble()), corner(to.first.toDouble(), to.second.toDouble()), 2.5.dp.toPx(), StrokeCap.Square)
+            }
+        }
         for (bed in beds) {
             val place = bed.place ?: continue
             val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
@@ -192,7 +222,52 @@ fun PlanCanvas(
             paint.alpha = 255
             drawContext.canvas.nativeCanvas.drawText(bed.name, (a.x + b.x) / 2, min(a.y, b.y) - 3.dp.toPx(), paint)
         }
+        for ((section, cells, _) in marked) {
+            // In the highest row on the screen, from its left end.
+            val at = cells.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }.minWith(compareBy({ it.second }, { it.first }))
+            names.textSize = 12.sp.toPx()
+            val (left, top) = camera.offset.x + (at.first - 0.5).toFloat() * scale + 4.dp.toPx() to camera.offset.y + (at.second - 0.5).toFloat() * scale + 14.dp.toPx()
+            for ((style, color) in listOf(Paint.Style.STROKE to 0xFFFFFDF6, Paint.Style.FILL to section.color)) {
+                names.style = style
+                names.strokeWidth = 3.dp.toPx()
+                names.color = color.toInt()
+                drawContext.canvas.nativeCanvas.drawText(section.title, left, top, names)
+            }
+        }
     }
+}
+
+/** One finger marks cells, by touch or by dragging; two move and zoom the plan. */
+private suspend fun PointerInputScope.marking(camera: PlanCamera, onMark: (List<CellPosition>, Boolean) -> Unit) = awaitEachGesture {
+    val area = camera.view.area
+    /** The cells from one point to another, without those outside. */
+    fun cells(from: Offset, to: Offset): List<CellPosition> {
+        val steps = 1 + ((to - from).getDistance() / camera.scale * 3).toInt()
+        return (0..steps).map { camera.at(from + (to - from) * (it / steps.toFloat())) }
+            .filter { (x, y) -> x >= 0 && y >= 0 && x < area.width && y < area.height }
+            .map { (x, y) -> CellPosition(y.toInt(), x.toInt()) }.distinct()
+    }
+    val start = awaitFirstDown().position
+    var last = start
+    var marked = false
+    var moving = false
+    do {
+        val event = awaitPointerEvent()
+        val fingers = event.changes.filter { it.pressed }
+        if (fingers.size > 1) {
+            moving = true
+            camera.zoom(event.calculateCentroid(), event.calculatePan(), event.calculateZoom())
+        } else if (fingers.size == 1 && !moving) {
+            val at = fingers[0].position
+            if (marked || (at - start).getDistance() > viewConfiguration.touchSlop) {
+                onMark(cells(last, at), !marked)
+                marked = true
+                last = at
+            }
+        }
+        event.changes.forEach { it.consume() }
+    } while (fingers.isNotEmpty())
+    if (!marked && !moving) onMark(cells(start, start), true)
 }
 
 val BedColor = Color(0xFF8A5A2B)

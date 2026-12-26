@@ -142,6 +142,36 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(events = s.events.filter { it.id != id }, photos = s.photos.map { if (it.eventId == id) it.copy(eventId = null) else it }, seasonNotes = s.seasonNotes.map { if (it.eventId == id) it.copy(eventId = null) else it }) }
     }
 
+    private suspend fun editSections(update: (List<GardenSection>) -> List<GardenSection>) =
+        edit { s -> s.copy(garden = s.garden.copy(sections = update(s.garden.sections))) }
+
+    suspend fun saveSection(section: GardenSection, new: Boolean) {
+        val saved = if (new) api.createSection(gardenId(), section) else api.updateSection(gardenId(), section)
+        editSections { all -> (all.filter { it.id != saved.id } + saved).sortedBy { it.number } }
+    }
+
+    /** What covers its square metres, its plants and photos stay. */
+    suspend fun deleteSection(id: String) {
+        api.deleteSection(gardenId(), id)
+        editSections { all -> all.filter { it.id != id } }
+        edit { s -> s.copy(photos = s.photos.map { if (it.sectionId == id) it.copy(sectionId = null) else it }) }
+    }
+
+    /** Makes these all the square metres of a section on each of the areas; other sections lose them. */
+    suspend fun markSection(id: String, cells: Map<String, Set<CellPosition>>) {
+        for ((area, now) in cells) {
+            val before = _state.value.snapshot?.garden?.sections?.firstOrNull { it.id == id }?.cellsOn(area).orEmpty().toSet()
+            if ((now - before).isNotEmpty()) api.markSection(gardenId(), area, id, now - before)
+            if ((before - now).isNotEmpty()) api.markSection(gardenId(), area, null, before - now)
+            editSections { it.marked(id, area, now) }
+        }
+    }
+
+    suspend fun putPhotosInSection(ids: Set<String>, section: String?) {
+        api.putPhotosInSection(gardenId(), ids.toList(), section)
+        edit { s -> s.copy(photos = s.photos.map { if (it.id in ids) it.copy(sectionId = section) else it }) }
+    }
+
     suspend fun saveBed(bed: Bed, new: Boolean) {
         val saved = if (new) api.createBed(gardenId(), bed) else api.updateBed(gardenId(), bed)
         edit { s -> s.copy(beds = (s.beds.filter { it.id != saved.id } + saved).sortedBy { it.name.lowercase(POLISH) }) }

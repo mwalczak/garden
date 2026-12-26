@@ -125,7 +125,7 @@ private fun SignedIn() {
                 is Screen.Save -> SaveScreen(snapshot, all, screen)
                 is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
                 is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
-                Screen.Photos -> GardenPhotosScreen(snapshot, all)
+                is Screen.Photos -> GardenPhotosScreen(snapshot, all, screen.section)
                 is Screen.Month -> MonthScreen(snapshot, screen.first)
                 is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
                 is Screen.Seasons -> SeasonsScreen(snapshot, screen)
@@ -211,7 +211,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
         when {
             snapshot == null -> if (state.loading) Loading(modifier) else Empty("Nie udało się wczytać ogrodu.", modifier)
             // The plan is moved with a finger, so pulling must not refresh it.
-            nav.tab == Tab.Plan -> PlanTab(snapshot, photos, modifier)
+            nav.tab == Tab.Plan -> PlanTab(snapshot, photos, all, modifier)
             else -> PullToRefreshBox(state.loading, { scope.launch { ui.app.gardens.refresh() } }, modifier.fillMaxSize()) {
                 when (nav.tab) {
                     Tab.Today -> TodayTab(snapshot, photos)
@@ -276,7 +276,7 @@ private fun MainMenu() {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             fun item(action: () -> Unit) = { open = false; action() }
-            DropdownMenuItem({ Text("Zdjęcia ogrodu") }, item { ui.nav.open(Screen.Photos) })
+            DropdownMenuItem({ Text("Zdjęcia ogrodu") }, item { ui.nav.open(Screen.Photos()) })
             DropdownMenuItem({ Text("Importuj zdjęcia z telefonu") }, item { ui.nav.open(Screen.Import(null)) })
             DropdownMenuItem({ Text("Sezony") }, item { ui.nav.open(Screen.Seasons()) })
             DropdownMenuItem({ Text("Mieszkańcy i goście") }, item { ui.nav.open(Screen.Sightings) })

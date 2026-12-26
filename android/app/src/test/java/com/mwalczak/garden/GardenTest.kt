@@ -3,6 +3,14 @@ package com.mwalczak.garden
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
+import com.mwalczak.garden.data.CellPosition
+import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.NO_SECTION
+import com.mwalczak.garden.data.at
+import com.mwalczak.garden.data.border
+import com.mwalczak.garden.data.inSection
+import com.mwalczak.garden.data.marked
+import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Entry
@@ -456,5 +464,35 @@ class GardenTest {
         val garden = SAMPLE.garden.copy(plants = listOf(plant("p", "basil", 1.5, "2026-05-10"), plant("q", "basil", 2.0, "2026-05-10"), plant("r", "basil", 3.0, "2026-05-10"), plant("s", "tomato", 1.2, "2026-05-01")), archivedPlants = emptyList())
         val (crop, count) = SAMPLE.copy(garden = garden).plantsWithoutCrop(bed).single()
         assertEquals(listOf("basil", 2026, day("2026-05-10"), 2), listOf(crop.speciesId, crop.year, crop.grownFrom, count))
+    }
+
+    @Test
+    fun `square metres of the sections`() {
+        fun cells(vararg at: Pair<Int, Int>) = at.map { (row, col) -> CellPosition(row, col) }
+        val sections = listOf(
+            GardenSection("a", 1, "Warzywnik", listOf(GardenSection.Place("front", cells(0 to 0, 0 to 1, 1 to 1)))),
+            GardenSection("b", 2, null, listOf(GardenSection.Place("front", cells(3 to 3)))),
+        )
+        assertEquals(listOf("1. Warzywnik", "Strefa 2"), sections.map { it.title })
+        assertEquals(listOf("a", "a", null, "b", null), listOf(sections.at("front", 0.5, 0.5), sections.at("front", 1.9, 1.9), sections.at("front", 0.5, 1.5), sections.at("front", 3.0, 3.0), sections.at("back", 0.5, 0.5)).map { it?.id })
+        // One of the first goes to the second; what the second no longer has is in none.
+        val moved = sections.marked("b", "front", cells(0 to 1, 3 to 4).toSet())
+        assertEquals(listOf(cells(0 to 0, 1 to 1), cells(0 to 1, 3 to 4)), moved.map { it.cellsOn("front") })
+        assertEquals(emptyList<GardenSection.Place>(), moved.marked("b", "front", emptySet())[1].places)
+        assertEquals(listOf("front", "back"), sections.marked("a", "back", cells(0 to 0).toSet())[0].places.map { it.areaId })
+        assertEquals(6, border(cells(0 to 0, 0 to 1)).size)
+
+        // Two of a species in different sections, and one in none.
+        val plants = listOf("in-a" to 0.5, "in-b" to 3.5, "out" to 8.0).map { (id, at) -> Plant(id, "front", "lavender-s", at, at, 1.0) }
+        val snapshot = Snapshot(SAMPLE.garden.copy(plants = plants, sections = sections), emptyList(), emptyList())
+        fun suggested(section: String?, before: String?, now: String?) = snapshot.suggestedSection(section, Subject("lavender-s", before), Subject("lavender-s", now))
+        assertEquals("a", suggested(null, null, "in-a"))
+        assertEquals("b", suggested("a", "in-a", "in-b"))
+        assertNull(suggested("a", "in-a", null))
+        assertNull(suggested("a", "in-a", "out"))
+        assertEquals("b", suggested("b", "in-a", null))
+
+        val shown = listOf("a", "b", null).mapIndexed { i, section -> ShownPhoto(Photo("$i", takenOn = day("2026-05-01"), sectionId = section), null) }
+        assertEquals(listOf(3, 1, 1), listOf(null, "a", NO_SECTION).map { shown.inSection(it).size })
     }
 }

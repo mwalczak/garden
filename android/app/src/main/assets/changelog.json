@@ -266,5 +266,17 @@
     "items": [
       "Nowe zdjęcia są zmniejszane do rozmiaru ekranu telefonu, więc szybciej się wysyłają i wczytują"
     ]
+  },
+  {
+    "id": 29,
+    "date": "2026-12-26",
+    "title": "Strefy ogrodu",
+    "items": [
+      "Na planie dotknij „Strefy” i zaznacz palcem dowolną grupę pól: strefa ma numer i, jeśli chcesz, nazwę, np. „1. Warzywnik”",
+      "Granice i nazwy zmienisz w każdej chwili, a widoczność stref na planie wyłączysz jednym przełącznikiem",
+      "Dotknij strefy na planie, żeby zobaczyć jej rośliny i zdjęcia",
+      "W formularzu zdjęcia wybierzesz strefę; gdy wskażesz konkretną roślinę z planu, aplikacja sama ją podpowie",
+      "W „Zdjęciach ogrodu” pokażesz zdjęcia jednej strefy i przypiszesz do niej wiele wcześniejszych naraz"
+    ]
   }
 ]

@@ -31,6 +31,12 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
+import kotlinx.serialization.json.jsonArray
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.isRoot
@@ -135,6 +141,9 @@ object FakeServer : Dispatcher() {
             path == "/v1/gardens/g1" && request.method == "PATCH" -> answer("", 204)
             path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
+            path.endsWith("/areas/front/sections") || path.endsWith("/photos/batch") -> answer("", 204)
+            path.endsWith("/sections") -> answer(request.body!!.utf8(), 201)
+            "/sections/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.garden.sections[1].copy(name = "Rabata", places = emptyList())))
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
             "/photos/" in path && request.method == "PATCH" -> answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
@@ -244,6 +253,7 @@ class ScreensTest {
     private fun await(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun awaitIcon(description: String) = screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = screen.onAllNodesWithText(text, substring = true).onFirst().performClick()
+    private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
     /** Saves the screen, or the sheet with the given text. */
@@ -707,7 +717,7 @@ class ScreensTest {
         screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
         await("Szukaj rośliny")
         picture("photo-subject", "Szukaj rośliny")
-        tap("Cały ogród")
+        tapLast("Cały ogród")
         await("Cały ogród")
         tap("Zapisz")
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
@@ -849,6 +859,98 @@ class ScreensTest {
         tap("Lawenda")
         await("Gdzie rośnie")
         picture("species")
+    }
+
+    @Test
+    fun `a section is marked on the plan and gets photos`() {
+        await("Podlewanie")
+        tap("Plan")
+        await("Przed domem")
+        tapIcon("Strefy")
+        await("Pokaż strefy na planie")
+        picture("sections", "Strefy ogrodu")
+        tap("Nowa strefa")
+        await("Dalej")
+        // The lowest free number.
+        screen.onAllNodes(hasSetTextAction())[0].assertTextContains("3")
+        screen.onAllNodes(hasSetTextAction())[0].performTextReplacement("2")
+        await("Strefa z tym numerem już jest.")
+        screen.onAllNodes(hasSetTextAction())[0].performTextReplacement("3")
+        screen.onAllNodes(hasSetTextAction())[1].performTextInput("Taras")
+        picture("section-new", "Nowa strefa")
+        tap("Dalej")
+        await("3. Taras: 0 m²")
+        val plan = screen.onNodeWithContentDescription("Plan: Przed domem", substring = true)
+        plan.performTouchInput { swipe(center, center + Offset(0f, height * 0.2f)) }
+        await("Zapisz strefę")
+        assertEquals(0, screen.onAllNodesWithText("3. Taras: 0 m²").fetchSemanticsNodes().size)
+        picture("section-marking")
+        // The same square metre again takes it out, and the next touch puts it back.
+        repeat(2) { plan.performTouchInput { click(center + Offset(0f, height * 0.1f)) } }
+        // Two fingers only move the plan.
+        val marked = screen.onNodeWithText("3. Taras: ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        plan.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(80f, 0f), center + Offset(40f, 0f), center + Offset(80f, 0f)) }
+        await(marked)
+        tap("Zapisz strefę")
+        await("Nic tu jeszcze nie rośnie")
+        val sent = json.parseToJsonElement(FakeServer.changes.single()).jsonObject
+        assertTrue("PUT /v1/gardens/g1/areas/front/sections" in FakeServer.requests)
+        assertEquals("3. Taras: ${sent["cells"]!!.jsonArray.size} m²", marked)
+        assertTrue(sent["cells"]!!.jsonArray.size in 3..8)
+
+        tapIcon("Strefy")
+        await("Pokaż strefy na planie")
+        tap("Strefa 2")
+        await("2 rośliny · 1 zdjęcie")
+        picture("section")
+        tap("Nazwa i numer")
+        await("Zmień strefę")
+        tap("Zapisz")
+        await("2. Rabata")
+        tap("Zdjęcia")
+        await("Przypisz do strefy")
+        // Only those of the section.
+        assertEquals(1, screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size)
+        tap("2. Rabata")
+        tapLast("Bez wskazanej strefy")
+        tap("Przypisz do strefy")
+        await("Wybierz zdjęcia")
+        val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
+        repeat(2) { pictures[it].performClick() }
+        await("Wybrane: 2")
+        picture("section-photos")
+        FakeServer.bodies.clear()
+        screen.onNodeWithText("Przypisz").performClick()
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/photos/batch" in FakeServer.requests }
+        assertEquals(2, "\"section_id\":\"z1\"".toRegex().findAll(FakeServer.bodies.single()).count())
+        await("Przypisano: 2 zdjęcia.")
+        tap("Bez wskazanej strefy")
+        tapLast("1. Warzywnik")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size == 2 }
+    }
+
+    @Test
+    fun `a plant from the plan suggests the section of a photo`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Zdjęcia ogrodu")
+        await("Importuj zdjęcia z telefonu")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ogród, bez roślin"))
+        tap("Ogród, bez roślin")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
+        tapIcon("Zdjęcie: ")
+        awaitIcon("Zmień datę i notatkę")
+        tapIcon("Zmień datę")
+        await("Strefa")
+        assertEquals(0, screen.onAllNodesWithText("1. Warzywnik").fetchSemanticsNodes().size)
+        tap("Przypisz do rośliny")
+        await("Pomidor")
+        tapLast("Pomidor")
+        await("1. Warzywnik")
+        picture("photo-section", "1. Warzywnik")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
+        assertTrue("\"section_id\":\"z1\"" in FakeServer.changes.single())
     }
 
     @Test

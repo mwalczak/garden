@@ -231,6 +231,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         }
         photo.taskId?.let { form.addFormDataPart("task_id", it) }
         photo.eventId?.let { form.addFormDataPart("event_id", it) }
+        photo.sectionId?.let { form.addFormDataPart("section_id", it) }
         photo.notes?.let { form.addFormDataPart("notes", it) }
         form.addPhoto(file)
         return decode(request("POST", "/v1/gardens/${photo.gardenId}/photos", form.build()))
@@ -238,6 +239,26 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun updatePhoto(garden: String, id: String, change: JsonObject): Photo =
         send("PATCH", "/v1/gardens/$garden/photos/$id", change)
+
+    /** Puts photos in a section, or in the whole garden (null). */
+    suspend fun putPhotosInSection(garden: String, ids: List<String>, section: String?) {
+        for (some in ids.chunked(1000)) {
+            send<Unit>("POST", "/v1/gardens/$garden/photos/batch", body("update" to some.map { body("id" to it, "section_id" to section) }))
+        }
+    }
+
+    /** Sending the same section again gives back the one already there, thanks to its `id`. */
+    suspend fun createSection(garden: String, section: GardenSection): GardenSection =
+        send("POST", "/v1/gardens/$garden/sections", body("id" to section.id, "number" to section.number, "name" to section.name))
+
+    suspend fun updateSection(garden: String, section: GardenSection): GardenSection =
+        send("PATCH", "/v1/gardens/$garden/sections/${section.id}", body("number" to section.number, "name" to section.name))
+
+    suspend fun deleteSection(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/sections/$id")
+
+    /** Puts square metres of an area in a section, or takes them out of any (null). */
+    suspend fun markSection(garden: String, area: String, section: String?, cells: Collection<CellPosition>): Unit =
+        send("PUT", "/v1/gardens/$garden/areas/$area/sections", body("section_id" to section, "cells" to json.encodeToJsonElement(cells.toList())))
 
     suspend fun deletePhoto(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/photos/$id")
 
