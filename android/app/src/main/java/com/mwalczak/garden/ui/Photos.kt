@@ -1,20 +1,16 @@
 package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -40,7 +35,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -65,15 +59,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
@@ -253,69 +243,7 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, content: @Co
     ) { content() }
 }
 
-/** Two photos on top of each other with a divider to slide: the older one on the left. */
-@Composable
-fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subject, about: About?) {
-    val ui = LocalUi.current
-    val photos = remember(allPhotos, subject, about) { allPhotos.of(subject, about) }
-    LaunchedEffect(photos.size) { if (photos.size < 2) ui.nav.back() }
-    if (photos.size < 2) return
-    var beforeId by rememberSaveable { mutableStateOf(photos.first().photo.id) }
-    var afterId by rememberSaveable { mutableStateOf(photos.last().photo.id) }
-    val before = photos.firstOrNull { it.photo.id == beforeId } ?: photos.first()
-    val after = photos.firstOrNull { it.photo.id == afterId } ?: photos.last()
-    var split by rememberSaveable { mutableFloatStateOf(0.5f) }
-    Scaffold(
-        containerColor = Paper,
-        topBar = { PageBar(snapshot.titleOf(subject, about), ui.nav::back) },
-    ) { inside ->
-        Column(Modifier.padding(inside).fillMaxSize()) {
-            BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().background(Color.Black)
-                    .semantics { contentDescription = "Porównanie: ${before.photo.takenOn.full()} i ${after.photo.takenOn.full()}" }
-                    .pointerInput(Unit) { detectTapGestures { split = it.x / size.width } }
-                    .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> split = (change.position.x / size.width).coerceIn(0f, 1f) } },
-            ) {
-                PhotoImage(after, Modifier.fillMaxSize(), small = false)
-                PhotoImage(before, Modifier.fillMaxSize().drawWithContent { clipRect(right = size.width * split) { this@drawWithContent.drawContent() } }, small = false)
-                val x = maxWidth * split
-                Box(Modifier.offset(x - 1.5.dp).width(3.dp).fillMaxHeight().background(Color.White))
-                Icon(
-                    Icons.Rounded.SwapHoriz, null,
-                    Modifier.align(Alignment.CenterStart).offset(x - 22.dp).size(44.dp).background(Color.White, CircleShape).padding(8.dp), tint = Ink,
-                )
-                Label(before.photo.takenOn.full(), Modifier.align(Alignment.TopStart))
-                Label(after.photo.takenOn.full(), Modifier.align(Alignment.TopEnd))
-            }
-            Strip("Wcześniej", photos, before) { beforeId = it }
-            Strip("Później", photos, after) { afterId = it }
-        }
-    }
-}
-
-@Composable
-private fun Label(text: String, modifier: Modifier) = Text(
-    text, modifier.padding(10.dp).background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small).padding(8.dp, 4.dp), color = Color.White,
-)
-
-@Composable
-private fun Strip(label: String, photos: List<ShownPhoto>, chosen: ShownPhoto, onChoose: (String) -> Unit) {
-    val state = rememberLazyListState(photos.indexOf(chosen).coerceAtLeast(0))
-    Column(Modifier.padding(vertical = 6.dp)) {
-        Text("$label: ${chosen.photo.takenOn.full()}", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge)
-        LazyRow(
-            state = state, horizontalArrangement = Arrangement.spacedBy(6.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        ) {
-            items(photos, { it.photo.id }) { shown ->
-                val border = if (shown == chosen) Modifier.border(3.dp, Clay, MaterialTheme.shapes.small) else Modifier
-                Thumb(shown, Modifier.size(52.dp, 68.dp).then(border)) { onChoose(shown.photo.id) }
-            }
-        }
-    }
-}
-
-private fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: species[subject.speciesId]?.name.orEmpty()
+fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: species[subject.speciesId]?.name.orEmpty()
 
 /** A plant, a species, or nothing for the garden in general. */
 fun Snapshot.nameOf(subject: Subject): String? =

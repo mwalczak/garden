@@ -872,6 +872,38 @@ class ScreensTest {
     }
 
     @Test
+    fun `two photos of the garden are compared and matched`() {
+        await("Podlewanie")
+        tapIcon("Menu")
+        tap("Zdjęcia ogrodu")
+        await("Porównaj dwa zdjęcia")
+        tap("Porównaj dwa zdjęcia")
+        await("Wybrane: 0 z 2")
+        screen.onNodeWithText("Porównaj").assertIsNotEnabled()
+        val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
+        repeat(3) { pictures[it].performClick() }
+        // The third one took the place of the second.
+        await("Wybrane: 2 z 2")
+        picture("compare-choice")
+        tap("Porównaj")
+        await("Dopasuj kadr")
+        val frame = screen.onAllNodesWithContentDescription("Porównanie: ", substring = true).onFirst()
+        frame.performTouchInput { swipeLeft() }
+        picture("compare-garden")
+        tap("Dopasuj kadr")
+        await("Od nowa")
+        frame.performTouchInput { swipeRight(startX = width * 0.3f, endX = width * 0.6f) }
+        picture("compare-fitting")
+        tap("Gotowe")
+        await("Dopasuj kadr")
+        picture("compare-fitted")
+        tapIcon("Wstecz")
+        await("Wybrane: 2 z 2")
+        tap("Anuluj")
+        await("Porównaj dwa zdjęcia")
+    }
+
+    @Test
     fun `from photos to their month in the calendar and back`() {
         await("Podlewanie")
         tapIcon("Menu")

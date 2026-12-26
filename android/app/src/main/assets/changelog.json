@@ -210,5 +210,14 @@
       "Po zaznaczeniu „Dodaj do kalendarza” wystarczy nazwa: datę i opis wydarzenie bierze ze zdjęcia. Jeśli tego dnia jest już wydarzenie, możesz dołączyć do niego zdjęcie",
       "Nowe zdjęcie dotyczy od razu całego ogrodu, a roślinę wybierzesz w polu „Przypisz do rośliny”"
     ]
+  },
+  {
+    "id": 23,
+    "date": "2026-12-26",
+    "title": "Kiedyś i dziś",
+    "items": [
+      "W zdjęciach ogrodu wybierzesz dwa zdjęcia do porównania i przesuniesz palcem granicę między nimi",
+      "„Dopasuj kadr”: przesuń i powiększ jedno ze zdjęć, żeby pokryło się z drugim. Oryginał się nie zmienia. Działa też przy porównywaniu zdjęć rośliny"
+    ]
   }
 ]

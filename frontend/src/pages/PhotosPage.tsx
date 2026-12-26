@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import type { Photo, PhotoLinks } from '../api'
+import { Compare } from '../Compare'
 import { dayAndMonth, monthOf, monthTitle, today } from '../dates'
 import { type EventChoice, EventFields, saveChoice } from '../Events'
 import { useGarden } from '../garden'
@@ -24,6 +25,8 @@ export function PhotosPage() {
   const [photos, setPhotos] = useState<Photo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  /** Photos chosen to be compared; null when a photo just opens. */
+  const [chosen, setChosen] = useState<string[] | null>(null)
   const load = useCallback(async () => {
     setPhotos(await calls.photos())
     setError(null)
@@ -56,13 +59,20 @@ export function PhotosPage() {
     if (await act(async () => sendPhotos(files, day, { ...shows, ...await saveChoice(calls, event, shows, day, notes) }, notes))) setAdding(false)
   }
   const title = plant ? plantName(garden, plant.id) : species ? speciesName(garden, species.id) : 'Zdjęcia'
+  // Two at most: once there are, they are shown, the older one first.
+  const pair = chosen?.length === 2 ? photos.filter((p) => chosen.includes(p.id)) as [Photo, Photo] : null
+  const choice = chosen ? { chosen, onChoose: (id: string) => setChosen(chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]) } : undefined
   const pictured = new Set(photos.map((p) => p.species_id))
   return (
     <main className="page">
       <header className="section-head">
         <h2>{title}</h2>
-        <button className="primary" onClick={() => setAdding(true)}>Dodaj zdjęcia</button>
+        <div className="buttons">
+          {shown.length > 1 && <button onClick={() => setChosen(chosen ? null : [])}>{chosen ? 'Anuluj porównanie' : 'Porównaj dwa zdjęcia'}</button>}
+          <button className="primary" onClick={() => setAdding(true)}>Dodaj zdjęcia</button>
+        </div>
       </header>
+      {chosen && <p className="hint" role="status">{chosen.length === 0 ? 'Wybierz dwa zdjęcia.' : 'Wybierz drugie zdjęcie.'}</p>}
       {species ? (
         <p className="links">
           {plant && <Link to={`?gatunek=${species.id}`}>Zdjęcia całego gatunku</Link>}
@@ -85,14 +95,15 @@ export function PhotosPage() {
       {groups(shown, (p) => p.taken_on.slice(0, 4)).map(([year, taken]) => (
         <section key={year}>
           <h3>{year} <small>{count(taken.length, 'zdjęcie', 'zdjęcia', 'zdjęć')}</small></h3>
-          {species ? <Photos photos={taken} busy={busy} act={act} caption={(p) => dayAndMonth(p.taken_on)} /> : groups(taken, (p) => monthOf(p.taken_on)).map(([month, some]) => (
+          {species ? <Photos photos={taken} busy={busy} act={act} caption={(p) => dayAndMonth(p.taken_on)} choice={choice} /> : groups(taken, (p) => monthOf(p.taken_on)).map(([month, some]) => (
             <div key={month} className="month-photos">
               <h4><Link to={`../kalendarz?miesiac=${month}`} relative="path" title="Pokaż w kalendarzu" onClick={() => left.set(key, window.scrollY)}>{monthTitle(month).split(' ')[0]}</Link></h4>
-              <Photos photos={some} busy={busy} act={act} />
+              <Photos photos={some} busy={busy} act={act} choice={choice} />
             </div>
           ))}
         </section>
       ))}
+      {pair && <Dialog title="Kiedyś i dziś" onClose={() => setChosen([])}><Compare photos={pair} /></Dialog>}
       {adding && (
         <Dialog title="Dodaj zdjęcia" onClose={() => setAdding(false)}>
           <AddPhotos subject={subjectOf(plant ? { plant_id: plant.id } : { species_id: species?.id })} busy={busy} onSubmit={add} />

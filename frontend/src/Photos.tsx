@@ -83,10 +83,12 @@ interface PhotosProps {
   act: (action: () => Promise<unknown>) => Promise<boolean>
   /** What to write under each. */
   caption?: (photo: Photo) => string
+  /** Touching a photo chooses it instead of opening. */
+  choice?: { chosen: string[]; onChoose: (id: string) => void }
 }
 
 /** Thumbnails that open the whole picture, where it can be changed. */
-export function Photos({ photos, busy, act, caption }: PhotosProps) {
+export function Photos({ photos, busy, act, caption, choice }: PhotosProps) {
   const { calls } = useGarden()
   const [open, setOpen] = useState<Photo | null>(null)
   if (photos.length === 0) return null
@@ -94,7 +96,7 @@ export function Photos({ photos, busy, act, caption }: PhotosProps) {
   return (
     <>
       <ul className="photos">
-        {photos.map((p) => <li key={p.id}><Thumbnail photo={p} onOpen={() => setOpen(p)} />{caption && <small>{caption(p)}</small>}</li>)}
+        {photos.map((p) => <li key={p.id}><Thumbnail photo={p} chosen={choice?.chosen.includes(p.id)} onOpen={() => (choice ? choice.onChoose(p.id) : setOpen(p))} />{caption && <small>{caption(p)}</small>}</li>)}
       </ul>
       {open && (
         <Dialog title="Edytuj zdjęcie" onClose={close}>
@@ -136,7 +138,7 @@ function PhotoForm({ photo, busy, onSubmit }: { photo: Photo; busy: boolean; onS
 }
 
 /** Loaded only once it is near the screen, since there can be hundreds. */
-function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
+function Thumbnail({ photo, chosen, onOpen }: { photo: Photo; chosen?: boolean; onOpen: () => void }) {
   const button = useRef<HTMLButtonElement>(null)
   const [near, setNear] = useState(false)
   useEffect(() => {
@@ -145,7 +147,7 @@ function Thumbnail({ photo, onOpen }: { photo: Photo; onOpen: () => void }) {
     return () => observer.disconnect()
   }, [])
   return (
-    <button ref={button} type="button" aria-label={`Pokaż zdjęcie, ${fullDay(photo.taken_on)}`} onClick={onOpen}>
+    <button ref={button} type="button" aria-pressed={chosen} aria-label={`${chosen === undefined ? 'Pokaż' : 'Wybierz'} zdjęcie, ${fullDay(photo.taken_on)}`} onClick={onOpen}>
       {near && <SmallPicture id={photo.id} />}
     </button>
   )

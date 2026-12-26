@@ -33,7 +33,7 @@ sealed interface Screen {
     @Serializable data class Page(val subject: Subject, val gallery: Boolean = false) : Screen
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
     @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Not null: among all photos of the garden, or only those without a plant. */ val general: Boolean? = null) : Screen
-    @Serializable data class Compare(val subject: Subject, val about: About? = null) : Screen
+    @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two of all photos of the garden. */ val chosen: List<String>? = null) : Screen
     /** Without a subject, the plant is chosen after taking the photo. With `forSighting`, the photo goes back to the form of an animal. */
     @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forSighting: Boolean = false) : Screen
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null) : Screen
