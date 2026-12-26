@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Season } from './api'
-import { lastOf, periodName, periodOf, toggleSeason, whenOf } from './sightings'
+import { periodName, periodOf, toggleSeason, whenOf } from './sightings'
 
 test.each([
   ['2026-09-05', '2026-09-05', '5 września 2026'],
@@ -18,7 +18,16 @@ test('the form gives back the period it was opened with', () => {
   for (const [seen_from, seen_to] of [['2026-09-05', '2026-09-05'], ['2026-06-01', '2026-08-31'], ['2027-12-01', '2028-02-29'], [null, null]] as const) {
     expect(periodOf(whenOf({ seen_from, seen_to, seasons: [] }))).toEqual({ seen_from, seen_to, seasons: [] })
   }
-  expect([3, 6, 9, 12].map(lastOf)).toEqual([5, 8, 11, 2])
+})
+
+test('a period saved before stays until another answer is chosen', () => {
+  const summer = { seen_from: '2026-06-01', seen_to: '2026-08-31', seasons: [] }
+  const when = whenOf(summer)
+  expect(when.kind).toBe('kept')
+  const day = { ...when, kind: 'day' as const, day: '2026-07-10' }
+  expect(periodOf(day)).toEqual({ seen_from: '2026-07-10', seen_to: '2026-07-10', seasons: [] })
+  expect(periodOf({ ...day, kind: 'kept' })).toEqual(summer)
+  expect(whenOf({ seen_from: '2026-07-10', seen_to: '2026-07-10', seasons: [] }).kept).toBeNull()
 })
 
 test('seasons of any year', () => {

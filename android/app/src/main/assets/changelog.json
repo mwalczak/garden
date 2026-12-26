@@ -112,5 +112,13 @@
       "Liczbę zdjęć widać przy ikonie 📷, a po dotknięciu pracy zobaczysz miniatury, które można powiększyć",
       "Zrobioną pracę też można teraz otworzyć i zmienić"
     ]
+  },
+  {
+    "id": 13,
+    "date": "2026-12-26",
+    "title": "Prostszy formularz zwierząt",
+    "items": [
+      "W „Mieszkańcach i gościach” podajesz teraz dzień albo pory roku; okresy zapisane wcześniej zostają bez zmian"
+    ]
   }
 ]

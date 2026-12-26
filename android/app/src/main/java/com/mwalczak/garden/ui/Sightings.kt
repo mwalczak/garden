@@ -57,9 +57,7 @@ import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.When
 import com.mwalczak.garden.data.json
-import com.mwalczak.garden.data.monthName
 import com.mwalczak.garden.data.period
-import com.mwalczak.garden.data.periodName
 import java.time.LocalDate
 
 /** Animals seen in the garden. */
@@ -157,12 +155,11 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
                 if (has) TextButton({ taken = null; removed = true }) { Text("Usuń zdjęcie") }
             }
             TextField(name, { name = it }, "Jakie to zwierzę", 200, "Np. jeż. Nie wiesz? Wystarczy zdjęcie.")
-            Chips("Kiedy", When.Kind.entries.map { it to it.label }, seen.kind) { if (it != null) seen = seen.copy(kind = it) }
+            Chips("Kiedy", first.choices, seen.kind) { if (it != null) seen = seen.copy(kind = it) }
             when (seen.kind) {
                 When.Kind.Day -> DayButton(seen.day, "Kiedy", pastOnly = true) { if (it != null) seen = seen.copy(day = it) }
-                When.Kind.Period -> PeriodFields(seen) { seen = it }
                 When.Kind.Seasons -> SeasonChips(seen) { seen = it }
-                When.Kind.Unknown -> Unit
+                When.Kind.Unknown, When.Kind.Kept -> Unit
             }
             Button(::save, Modifier.fillMaxWidth(), enabled = !ui.busy && seen.complete && (name.isNotBlank() || taken != null || picture != null)) { Text("Zapisz", Modifier.padding(6.dp)) }
         }
@@ -183,23 +180,4 @@ private fun SeasonChips(seen: When, onChange: (When) -> Unit) = Column {
         FilterChip(seen.wholeYear, { onChange(seen.toggleYear()) }, { Text("cały rok") })
         for (season in Season.entries) FilterChip(season in seen.seasons, { onChange(seen.toggle(season)) }, { Text(season.label) })
     }
-}
-
-@Composable
-private fun PeriodFields(seen: When, onChange: (When) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    val months = (1..12).map { it to monthName(it) }
-    val years = (maxOf(LocalDate.now().year, seen.year) downTo minOf(1990, seen.year)).map { it to "$it" }
-    Chips("Pora roku", Season.entries.map { it to it.label }, Season.entries.firstOrNull { it.first == seen.first && it.last == seen.last }) {
-        if (it != null) onChange(seen.copy(first = it.first, last = it.last))
-    }
-    Column {
-        Text("Albo miesiące i rok", color = Muted, style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pick("Od", null, months, seen.first) { if (it != null) onChange(seen.copy(first = it)) }
-            Text("–")
-            Pick("Do", null, months, seen.last) { if (it != null) onChange(seen.copy(last = it)) }
-            Pick("Rok", null, years, seen.year) { if (it != null) onChange(seen.copy(year = it)) }
-        }
-    }
-    seen.days()?.let { (from, to) -> Text("Zapisze się jako: ${periodName(from, to)}", color = Muted) }
 }

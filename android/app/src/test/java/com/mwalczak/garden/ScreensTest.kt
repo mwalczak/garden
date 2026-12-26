@@ -509,10 +509,9 @@ class ScreensTest {
         await("Nowe zwierzę")
         screen.onNodeWithText("Zapisz").assertIsNotEnabled()
         screen.onNode(hasSetTextAction()).performTextInput("Ropucha")
-        tap("Okres")
+        assertEquals(0, screen.onAllNodesWithText("Okres").fetchSemanticsNodes().size)
+        tap("Pory roku")
         tap("zima")
-        val year = LocalDate.now().year
-        await("Zapisze się jako: zima $year/${year + 1}")
         picture("sighting-new")
         // What was typed is still there after the camera.
         tap("Dodaj zdjęcie")
@@ -522,13 +521,21 @@ class ScreensTest {
         screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         await("lato 2025")
         val sent = FakeServer.bodies.last()
-        assertTrue("Ropucha" in sent && "$year-12-01" in sent && "seen_to" in sent)
+        assertTrue("Ropucha" in sent && "winter" in sent && "seen_to" !in sent)
         // The next form starts empty.
         tap("Dodaj zwierzę")
         await("Nowe zwierzę")
         screen.onAllNodesWithText("Ropucha").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         tapIcon("Wstecz")
         await("lato 2025")
+        // The dates of an older one stay when something else is changed.
+        tap("Jeż")
+        await("Pory roku")
+        picture("sighting-kept")
+        screen.onNode(hasSetTextAction()).performTextInput("yk")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("Sójka")
+        assertFalse("seen_from" in FakeServer.changes.single())
         tap("Sójka")
         await("Zmień zdjęcie")
         picture("sighting")

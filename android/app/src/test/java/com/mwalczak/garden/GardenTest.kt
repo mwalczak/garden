@@ -290,6 +290,10 @@ class GardenTest {
             assertEquals(days, When.of(days.first, days.second).days())
         }
         assertNull(When.of(null, null).days())
+        // A period saved before can be kept, but not chosen anew.
+        val summer = When.of(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 8, 31))
+        assertEquals("lato 2026", summer.choices.single { it.first == summer.kind }.second)
+        assertEquals(listOf("Dzień", "Pory roku", "Nie pamiętam"), When.of(null, null).choices.map { it.second })
         val year = When.of(null, null).toggleYear()
         assertEquals("cały rok", seasonNames(year.seasons))
         assertEquals("wiosna, lato, jesień", seasonNames(year.toggle(Season.Winter).seasons))

@@ -3,10 +3,9 @@ import type { Sighting } from '../api'
 import { today } from '../dates'
 import { useGarden } from '../garden'
 import { PhotoPicker, usePicture } from '../Photos'
-import { lastOf, monthName, type Period, periodName, periodOf, SEASONS, toggleSeason, type When, whenOf } from '../sightings'
+import { type Period, periodName, periodOf, SEASONS, toggleSeason, type When, whenOf } from '../sightings'
 import { ConfirmButton, Dialog, Failed, Field, Loading, useAction } from '../ui'
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 const nameOf = (s: Sighting) => s.name ?? 'Nieznane zwierzę'
 
 /** Animals seen in the garden: just a name, a photo and when. */
@@ -104,13 +103,6 @@ function SightingForm({ initial, busy, onSubmit }: { initial?: Sighting; busy: b
   const kind = (value: When['kind'], label: string) => (
     <button type="button" aria-pressed={when.kind === value} onClick={() => setWhen({ ...when, kind: value })}>{label}</button>
   )
-  const monthField = (label: string, field: 'first' | 'last') => (
-    <Field label={label}>
-      <select value={when[field]} onChange={(e) => setWhen({ ...when, [field]: Number(e.target.value) })}>
-        {MONTHS.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
-      </select>
-    </Field>
-  )
   return (
     <form onSubmit={submit}>
       {photo && (
@@ -127,9 +119,9 @@ function SightingForm({ initial, busy, onSubmit }: { initial?: Sighting; busy: b
         <legend>Kiedy</legend>
         <div className="buttons">
           {kind('day', 'Dzień')}
-          {kind('period', 'Okres')}
           {kind('seasons', 'Pory roku')}
           {kind('unknown', 'Nie pamiętam')}
+          {when.kept && kind('kept', periodName(when.kept))}
         </div>
       </fieldset>
       {when.kind === 'day' && (
@@ -152,30 +144,6 @@ function SightingForm({ initial, busy, onSubmit }: { initial?: Sighting; busy: b
             ))}
           </div>
           <p className="hint">Wybierz jedną lub kilka. Bez podawania roku.</p>
-        </>
-      )}
-      {when.kind === 'period' && (
-        <>
-          <div className="buttons">
-            {SEASONS.map((s) => (
-              <button
-                key={s.name}
-                type="button"
-                aria-pressed={when.first === s.first && when.last === lastOf(s.first)}
-                onClick={() => setWhen({ ...when, first: s.first, last: lastOf(s.first) })}
-              >
-                {s.name}
-              </button>
-            ))}
-          </div>
-          <div className="row">
-            {monthField('Od', 'first')}
-            {monthField('Do', 'last')}
-            <Field label="Rok">
-              <input type="number" required min={1900} max={Number(today().slice(0, 4))} value={when.year || ''} onChange={(e) => setWhen({ ...when, year: Number(e.target.value) })} />
-            </Field>
-          </div>
-          {when.year >= 1900 && <p className="hint">{periodName(periodOf(when))}</p>}
         </>
       )}
       <button className="primary" disabled={busy || !enough}>Zapisz</button>
