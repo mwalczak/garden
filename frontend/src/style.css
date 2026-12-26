@@ -48,6 +48,9 @@ input:not([type='checkbox']), select, textarea {
 }
 textarea { resize: vertical; display: block; }
 input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.15rem; }
+/* Work to tick off has a round box. */
+.entry input[type='checkbox'], .month-works input[type='checkbox'] { flex: none; appearance: none; margin: 0.15rem 0 0; border: 2px solid var(--green); border-radius: 50%; background: var(--card); cursor: pointer; }
+.entry input[type='checkbox']:checked, .month-works input[type='checkbox']:checked { background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.4l2.7 2.7L12 5.6' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100%; }
 :focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
 
 .field { display: block; flex: 1; min-width: 0; }
@@ -131,8 +134,14 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .month header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
 .month h2 { font-size: 1.6rem; }
 .month-works { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; margin-bottom: 0.25rem; }
-.month-works p { flex: 0 1 auto; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.month-works ul { flex: 1 0 100%; margin: 0; list-style: disc; padding-left: 1.2rem; }
+.month-works h3 { flex: 1 0 100%; font: 600 1rem var(--display); }
+.month-works h3 small { margin-left: 0.25rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.month-works ul { flex: 1 0 100%; }
+.month-works label { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.2rem 0; }
+.month-works li.done .name, .entry.done .name, .entry.done .note { text-decoration: line-through; color: var(--muted); }
+.day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.day-head h2 { flex: 1; text-align: center; }
+.day-head .quiet { flex: 1 0 100%; padding: 0; color: var(--green); text-decoration: underline; }
 .month h2::first-letter, .calendar-page aside h2::first-letter { text-transform: uppercase; }
 .weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays { font-size: 0.8125rem; color: var(--muted); padding-left: 0.5rem; }
@@ -173,10 +182,8 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .entry > :nth-child(2) { flex: 1; min-width: 0; }
 .entry small { display: block; }
 .entry .note { white-space: pre-line; color: var(--ink); }
-.entry input { margin-top: 0.2rem; }
 .entry-icon { width: 1.15rem; text-align: center; }
 .entry.late small:not(.note) { color: var(--clay); }
-.entry.done > span { opacity: 0.65; }
 .entry.later { color: var(--muted); }
 
 .chip.health { background: #f0dcc4; color: #5e3a12; }

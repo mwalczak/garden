@@ -361,6 +361,9 @@ async fn care_calendar(db: PgPool) {
     let (status, _) = app.call(Method::POST, &format!("{tasks}/{id}/complete"), &ola, done).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(app.get(&may, &ola).await["tasks"].as_array().unwrap().len(), 2);
+    // What is done stays on its day.
+    let day = app.get(&format!("{garden}/calendar?from=2026-05-04&to=2026-05-04"), &ola).await;
+    assert_eq!(day["tasks"][0]["done_on"], "2026-05-06");
     app.post(&format!("{tasks}/{id}/reopen"), &ola, Value::Null).await;
     let calendar = app.get(&may, &ola).await;
     assert_eq!(calendar["tasks"].as_array().unwrap().len(), 1);
@@ -1285,14 +1288,36 @@ async fn works_of_months(db: PgPool) {
 
     put("2", &ola, json!(["Pierwszy oprysk?"])).await;
     let (status, january) = put("1", &ola, json!([" Usuń mumie ", "", "Bielenie pni"])).await;
-    assert_eq!((status, &january), (StatusCode::OK, &json!({ "month": 1, "works": ["Usuń mumie", "Bielenie pni"] })));
-    let february = json!({ "month": 2, "works": ["Pierwszy oprysk?"] });
+    assert_eq!(
+        (status, &january),
+        (StatusCode::OK, &json!({ "month": 1, "works": ["Usuń mumie", "Bielenie pni"], "done": [] }))
+    );
+    let february = json!({ "month": 2, "works": ["Pierwszy oprysk?"], "done": [] });
     assert_eq!(app.get(&path, &ola).await, json!([january, february]));
 
     // The new list takes the place of the old one; an empty one clears the month.
     put("2", &ola, json!(["Cięcie jabłoni"])).await;
     put("1", &ola, json!([" "])).await;
-    assert_eq!(app.get(&path, &ola).await, json!([{ "month": 2, "works": ["Cięcie jabłoni"] }]));
+    assert_eq!(app.get(&path, &ola).await, json!([{ "month": 2, "works": ["Cięcie jabłoni"], "done": [] }]));
+
+    // Ticked off for one year; it stays so when others are added, and goes with its work.
+    let tick = async |month: &str, year: i32, work: &str, done: bool| {
+        let body = json!({ "year": year, "work": work, "done": done });
+        app.call(Method::PUT, &format!("{path}/{month}/done"), &ola, body).await
+    };
+    for _ in 0..2 {
+        let (status, february) = tick("2", 2027, "Cięcie jabłoni", true).await;
+        assert_eq!((status, &february["done"]), (StatusCode::OK, &json!([{ "year": 2027, "work": "Cięcie jabłoni" }])));
+    }
+    tick("2", 2026, "Cięcie jabłoni", true).await;
+    let (_, february) = tick("2", 2026, "Cięcie jabłoni", false).await;
+    assert_eq!(february["done"].as_array().unwrap().len(), 1);
+    let (_, february) = put("2", &ola, json!(["Oprysk", "Cięcie jabłoni"])).await;
+    assert_eq!(february["done"][0]["year"], 2027);
+    assert_eq!(put("2", &ola, json!(["Oprysk"])).await.1["done"], json!([]));
+    assert_eq!(tick("2", 2027, "Cięcie jabłoni", true).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(tick("5", 2027, "Oprysk", true).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(tick("2", 20270, "Oprysk", true).await.0, StatusCode::BAD_REQUEST);
 
     for (month, works) in [("0", json!([])), ("13", json!(["x"])), ("maj", json!([])), ("3", json!(["x".repeat(201)]))]
     {

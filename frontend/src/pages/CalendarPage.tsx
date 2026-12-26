@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type TouchEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Calendar, Garden, HealthEvent, NewTask, PhotoLinks, Task } from '../api'
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today } from '../dates'
@@ -43,22 +43,28 @@ export function CalendarPage() {
   const [month, setMonth] = useState(monthOf(first))
   const [day, setDay] = useState(first)
   const [calendar, setCalendar] = useState<Calendar | null>(null)
+  /** The first day of the weeks in `calendar`: another month may still be on its way. */
+  const [loaded, setLoaded] = useState('')
   const [todo, setTodo] = useState<Calendar | null>(null)
+  const [justDone, setJustDone] = useState<Task[]>([])
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState<{ task?: Task } | null>(null)
   const days = useMemo(() => monthGrid(month), [month])
 
   const load = useCallback(async () => {
-    const [shown, soon] = await Promise.all([
+    const [shown, soon, done] = await Promise.all([
       calls.calendar(days[0]!, days.at(-1)!),
       calls.calendar(now, addDays(now, AHEAD)),
+      readOnly ? [] : calls.doneOn(now),
     ])
     return () => {
       setCalendar(shown)
+      setLoaded(days[0]!)
       setTodo(soon)
+      setJustDone(done)
       setError(null)
     }
-  }, [calls, days, now])
+  }, [calls, days, now, readOnly])
   // Only the latest month asked for is shown, however the answers arrive.
   useEffect(() => {
     let current = true
@@ -82,12 +88,13 @@ export function CalendarPage() {
     })
     if (!done) return
     setForm(null)
-    show(form?.task?.done_on ?? due_on)
+    show(due_on)
   }
   const show = (next: string) => {
     setDay(next)
     if (!days.includes(next) || monthOf(next) !== month) setMonth(monthOf(next))
   }
+  const swipe = useSwipe((days) => show(addDays(day, days)))
   const turn = (months: number) => {
     const next = addMonths(month, months)
     setMonth(next)
@@ -99,8 +106,10 @@ export function CalendarPage() {
 
   const byDay = group(calendar)
   const chosen = byDay.get(day)
-  const open = [...todo.overdue, ...todo.tasks.filter((t) => !t.done_on)]
-  const photosOf = (task: Task) => (days.includes(task.done_on ?? task.due_on) ? calendar : todo).photos.filter((p) => p.task_id === task.id)
+  // What was overdue until today stays in its place, ticked off.
+  const late = [...todo.overdue, ...justDone.filter((t) => t.due_on < now)].sort((a, b) => a.due_on.localeCompare(b.due_on) || a.id.localeCompare(b.id))
+  const work = [...late, ...todo.tasks]
+  const photosOf = (task: Task) => (days.includes(task.due_on) ? calendar : todo).photos.filter((p) => p.task_id === task.id)
   const row = (task: Task) => (
     <TaskRow key={task.id} task={task} photos={photosOf(task).length} garden={garden} now={now} busy={busy} readOnly={readOnly} onToggle={() => toggle(task)} onEdit={() => setForm({ task })} />
   )
@@ -126,10 +135,15 @@ export function CalendarPage() {
       </section>
 
       <aside>
-        <section>
-          <h2>{longDay(day)}</h2>
+        <section {...swipe}>
+          <header className="day-head">
+            <button aria-label="Poprzedni dzień" onClick={() => show(addDays(day, -1))}>‹</button>
+            <h2 aria-live="polite">{longDay(day)}{day.slice(0, 4) !== now.slice(0, 4) && ` ${day.slice(0, 4)}`}</h2>
+            <button aria-label="Następny dzień" onClick={() => show(addDays(day, 1))}>›</button>
+            {day !== now && <button className="quiet" onClick={() => show(now)}>Dzisiaj</button>}
+          </header>
           <DaySky day={day} />
-          {!chosen && <p className="hint">Nic na ten dzień.</p>}
+          {!chosen && <p className="hint">{loaded === days[0] ? 'Nic na ten dzień.' : 'Wczytuję…'}</p>}
           {chosen && (
             <ul className="entries">
               {chosen.tasks.map(row)}
@@ -167,10 +181,10 @@ export function CalendarPage() {
         </section>
         <section>
           <h2>Do zrobienia</h2>
-          {open.length === 0 ? (
+          {work.length === 0 ? (
             <p className="hint">Nic zaległego ani na najbliższe dwa tygodnie.</p>
           ) : (
-            <ul className="entries">{open.map(row)}</ul>
+            <ul className="entries">{work.map(row)}</ul>
           )}
         </section>
       </aside>
@@ -196,6 +210,23 @@ export function CalendarPage() {
   )
 }
 
+/** Touch handlers for a finger moved sideways: to the left gives 1, to the right -1. */
+function useSwipe(onSwipe: (step: 1 | -1) => void) {
+  const start = useRef<{ x: number; y: number } | null>(null)
+  return {
+    onTouchStart: ({ touches }: TouchEvent) => {
+      start.current = touches.length === 1 ? { x: touches[0]!.clientX, y: touches[0]!.clientY } : null
+    },
+    onTouchEnd: ({ changedTouches }: TouchEvent) => {
+      if (!start.current) return
+      const x = changedTouches[0]!.clientX - start.current.x
+      const y = changedTouches[0]!.clientY - start.current.y
+      start.current = null
+      if (Math.abs(x) > 50 && Math.abs(x) > 2 * Math.abs(y)) onSwipe(x < 0 ? 1 : -1)
+    },
+  }
+}
+
 function group(calendar: Calendar): Map<string, Day> {
   const photos = new Map<string, number>()
   for (const { task_id } of calendar.photos) if (task_id) photos.set(task_id, (photos.get(task_id) ?? 0) + 1)
@@ -206,7 +237,7 @@ function group(calendar: Calendar): Map<string, Day> {
     return day
   }
   for (const p of calendar.plantings) at(p.date).plantings.push(p)
-  for (const t of calendar.tasks) at(t.done_on ?? t.due_on).tasks.push(t)
+  for (const t of calendar.tasks) at(t.due_on).tasks.push(t)
   for (const e of calendar.health) at(e.date).health.push(e)
   const open = new Map([...calendar.overdue, ...calendar.tasks].map((t) => [t.id, t]))
   for (const u of calendar.upcoming) at(u.date).upcoming.push(open.get(u.task_id)!)
@@ -344,7 +375,7 @@ function TaskRow({ task, photos, garden, now, busy, readOnly, onToggle, onEdit }
     <li className={`entry${task.done_on ? ' done' : ''}${late ? ' late' : ''}`}>
       <input type="checkbox" aria-label={`${label}: zrobione`} checked={task.done_on !== null} disabled={busy || readOnly} onChange={onToggle} />
       <span>
-        {icon} {label}<PhotoCount count={photos} />
+        <span className="name">{icon} {label}</span><PhotoCount count={photos} />
         <small>{details.filter(Boolean).join(', ')}</small>
         {task.notes && <small className="note">{task.notes}</small>}
         {!readOnly && !task.done_on && label === 'Kontrola' && <small><Link to={`../zdrowie?zadanie=${task.id}`} relative="path">Zapisz wynik kontroli</Link></small>}

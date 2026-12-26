@@ -68,7 +68,8 @@ export interface NewTask {
 export interface Task extends NewTask { id: string }
 export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }
 /** What to do in a month (1 to 12) of every year. */
-export interface MonthWorks { month: number; works: string[] }
+/** `done`: those ticked off, each in its year. */
+export interface MonthWorks { month: number; works: string[]; done: { year: number; work: string }[] }
 export interface Calendar {
   plantings: { date: string; species_id: string; plant_ids: string[] }[]
   tasks: Task[]
@@ -359,6 +360,8 @@ export const api = {
       /** The work done about one plant, or about all plants of a species. */
       done: (about: { plant_id: string } | { species_id: string }) =>
         call<Task[]>('GET', `${base}/tasks?open=false&${new URLSearchParams(about)}`),
+      /** The work done on a day, whenever it was due. */
+      doneOn: (day: string) => call<Task[]>('GET', `${base}/tasks?open=false&from=${day}&to=${day}`),
       createTask: (body: NewTask) => call<Task>('POST', `${base}/tasks`, body),
       updateTask: (id: string, body: Partial<Pick<Task, 'kind' | 'due_on' | 'notes' | 'repeat_days'>>) =>
         call<Task>('PATCH', `${base}/tasks/${id}`, body),
@@ -385,6 +388,7 @@ export const api = {
       rejectForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season'>) => call<void>('POST', `${base}/forecasts/reject`, f),
       months: () => call<MonthWorks[]>('GET', `${base}/months`),
       setMonth: (month: number, works: string[]) => call<MonthWorks>('PUT', `${base}/months/${month}`, { works }),
+      tickWork: (month: number, body: { year: number; work: string; done: boolean }) => call<MonthWorks>('PUT', `${base}/months/${month}/done`, body),
       sightings: () => call<Sighting[]>('GET', `${base}/sightings`),
       createSighting: (body: Pick<Sighting, 'name'> & Partial<Pick<Sighting, 'seen_from' | 'seen_to' | 'seasons'>>, file: File | null) => {
         const form = new FormData()

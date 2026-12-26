@@ -26,9 +26,10 @@ to scale and keep track of what was planted and what needs doing.
   back its species. The public link shows nothing of the archive.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
-- **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats.
+- **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats. A task that is done stays
+  on the day it was due, crossed out.
 - **Month's works**: short hints for a month of every year, shown under its name in the calendar. They have no day, so they
-  make no tasks and are never overdue. The public link doesn't show them.
+  make no tasks and are never overdue. They are ticked off each year anew. The public link doesn't show them.
 - **Sky**: the calendar shows the four main moon phases on their days, the kind of plants its quarter traditionally favours (leaf, fruit,
   root, or no sowing), and on 12–15 May the "ice saints". Days of the phases in `rest_phases` (by default new and full
   moon) are rest days. When the garden has a `location`, picked by the name of a town, there are also the times of

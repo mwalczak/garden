@@ -33,7 +33,7 @@ pub struct Range {
 pub struct Calendar {
     /// What was planted, by day and species.
     pub plantings: Vec<Planting>,
-    /// Tasks by day: the day they were done, or the day they are due.
+    /// Tasks by the day they are due, also those done; `done_on` says when that was.
     pub tasks: Vec<Task>,
     /// Open tasks due before `from`.
     pub overdue: Vec<Task>,
@@ -86,9 +86,9 @@ pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range)
     .fetch_all(db)
     .await?;
     let tasks: Vec<Task> = sqlx::query_as(concat!(
-        "SELECT * FROM tasks WHERE garden_id = $1 AND COALESCE(done_on, due_on) BETWEEN $2 AND $3 AND ",
+        "SELECT * FROM tasks WHERE garden_id = $1 AND due_on BETWEEN $2 AND $3 AND ",
         not_archived!(),
-        " ORDER BY COALESCE(done_on, due_on), id"
+        " ORDER BY due_on, id"
     ))
     .bind(garden_id)
     .bind(from)

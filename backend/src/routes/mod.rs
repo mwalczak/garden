@@ -142,6 +142,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(calendar::get))
         .routes(routes!(months::list))
         .routes(routes!(months::put))
+        .routes(routes!(months::tick))
         .routes(routes!(tasks::list, tasks::create))
         .routes(routes!(tasks::batch))
         .routes(routes!(tasks::update, tasks::delete))

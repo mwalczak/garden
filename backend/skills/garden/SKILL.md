@@ -169,6 +169,8 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Short hints for a month of every year, shown under its name in the calendar: `GET G/months`, `PUT G/months/1 {"works":
   ["Usuń z drzew zaschnięte owoce (mumie)"]}`. It replaces the month's whole list, so read it first and send the old ones
   too. Use them for what has no day, since the weather and the plants decide; use a task for what has one.
+  Each year they are ticked off anew: `PUT G/months/1/done {"year": 2027, "work": "Usuń z drzew zaschnięte owoce (mumie)", "done":
+  true}`; `done` in `GET G/months` has those ticked, with their years.
 - Where the garden is: `GET /v1/places?q=Piase` finds a town or village; then `PATCH G {"location": {"place": "Piaseczno",
   "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}}`. The app uses it for sunrise and moonrise. Days of
   the moon's phases in `"rest_phases"` (`new_moon`, `first_quarter`, `full_moon`, `last_quarter`) are for rest: the calendar

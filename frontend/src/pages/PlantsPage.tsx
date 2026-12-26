@@ -208,7 +208,7 @@ function History({ plant, species }: Subject) {
                 <small>{fullDay(t.done_on!)}{plant && t.species_id && ', wszystkie rośliny gatunku'}</small>
                 {t.notes && <small className="note">{t.notes}</small>}
               </span>
-              <Link to={`../kalendarz?dzien=${t.done_on}`} relative="path">W kalendarzu</Link>
+              <Link to={`../kalendarz?dzien=${t.due_on}`} relative="path">W kalendarzu</Link>
             </li>
           ))}
         </ul>
