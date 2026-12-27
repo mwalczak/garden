@@ -93,8 +93,12 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
             get("/v1/gardens/$garden/season-notes"), get("/v1/gardens/$garden/beds"), get("/v1/gardens/$garden/shopping-items"),
-            get("/v1/gardens/$garden/equipment"),
+            get("/v1/gardens/$garden/equipment"), get("/v1/gardens/$garden/utilities"),
         )
+
+    /** Changes water and power on the plan, all together or not at all, and gives back all of it. */
+    suspend fun saveUtilities(garden: String, changes: UtilityChanges): Utilities =
+        send("PATCH", "/v1/gardens/$garden/utilities", json.encodeToJsonElement(changes) as JsonObject)
 
     /** Adds a record of plant health: `list` is `products`, `product-batches`, `problems`, `occurrences`, `treatments` or `checks`; or of the equipment: `equipment`, `equipment-entries`. Gives its id. */
     suspend fun createRecord(garden: String, list: String, record: JsonObject): String =

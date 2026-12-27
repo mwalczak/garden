@@ -303,6 +303,7 @@ data class Snapshot(
     val beds: List<Bed> = emptyList(),
     val shopping: List<ShoppingItem> = emptyList(),
     val equipment: List<Equipment> = emptyList(),
+    val utilities: Utilities = Utilities(),
 ) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }

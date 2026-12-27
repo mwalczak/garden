@@ -196,6 +196,11 @@ class GardenStore(private val dir: File, private val api: Api) {
         edit { s -> s.copy(beds = (s.beds.filter { it.id != saved.id } + saved).sortedBy { it.name.lowercase(POLISH) }) }
     }
 
+    suspend fun saveUtilities(changes: UtilityChanges) {
+        val saved = api.saveUtilities(gardenId(), changes)
+        edit { it.copy(utilities = saved) }
+    }
+
     suspend fun deleteBed(id: String) {
         api.deleteBed(gardenId(), id)
         edit { s -> s.copy(beds = s.beds.filter { it.id != id }) }

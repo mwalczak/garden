@@ -88,18 +88,24 @@ fun SectionField(snapshot: Snapshot, value: String?, onChange: (String?) -> Unit
 /** The sections of the garden: whether the plan shows them, one to look at, and a new one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SectionsSheet(snapshot: Snapshot, shown: Boolean, onShown: (Boolean) -> Unit, onClose: () -> Unit, onNew: () -> Unit, onPick: (GardenSection) -> Unit) {
+fun SectionsSheet(
+    snapshot: Snapshot, shown: Boolean, onShown: (Boolean) -> Unit, /** Whether water and power are shown. */ utilities: Pair<Boolean, Boolean>, onUtilities: (Boolean, Boolean) -> Unit,
+    onClose: () -> Unit, onNew: () -> Unit, onPick: (GardenSection) -> Unit,
+) {
     val sections = snapshot.garden.sections
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Strefy ogrodu", style = MaterialTheme.typography.titleLarge)
+            Text("Warstwy planu", style = MaterialTheme.typography.titleLarge)
+            Text("Woda i prąd", style = MaterialTheme.typography.titleMedium)
+            val (water, power) = utilities
+            Toggle("Woda: krany, zbiorniki, zraszacze i linie kroplujące", water) { onUtilities(it, power) }
+            Toggle("Prąd: punkty zasilania", power) { onUtilities(water, it) }
+            if (water || power) Button(onClose) { Text("Pokaż na planie") }
+            Text("Strefy ogrodu", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
             if (sections.isEmpty()) {
                 Text("Strefa to dowolna grupa pól planu z numerem i nazwą, np. „1. Warzywnik”. Możesz potem przypisywać do niej zdjęcia. Teren i rośliny się nie zmieniają.", color = Muted)
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Pokaż strefy na planie", Modifier.weight(1f))
-                    Switch(shown, onShown)
-                }
+                Toggle("Pokaż strefy na planie", shown, onShown)
                 Text("Przytrzymaj palec na planie, żeby otworzyć strefę pod nim, także na znaczniku rośliny.", color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
             for (section in sections) {
@@ -113,6 +119,13 @@ fun SectionsSheet(snapshot: Snapshot, shown: Boolean, onShown: (Boolean) -> Unit
         }
     }
 }
+
+@Composable
+private fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f))
+        Switch(on, null)
+    }
 
 /** Names and numbers a section, or changes the one with its id; `onNew` once it is there. */
 @OptIn(ExperimentalMaterial3Api::class)

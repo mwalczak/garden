@@ -163,6 +163,12 @@ moving the plan under a fixed mark. The plan can fill the screen. No gesture mov
 are dragged, and saved or given up together. Sections are marked with a finger: while it marks, two fingers move the plan. On a
 species' page it is put in sections, one row for each, and its places on the plan are pointed out separately; sections it has
 photos from are only suggested.
+
+Water and power are layers of the plan, switched on separately in *Warstwy* (`ui/Utilities.kt`). They are drawn over a grey plan
+(`quiet` of `PlanCanvas`), with a legend, and a chosen circuit stands out. Changes are kept on the screen until they are saved,
+all in one request, or given up. New lines are touched point by point; in a chosen one points are dragged, also new ones between
+them.
+
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 

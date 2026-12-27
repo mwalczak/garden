@@ -1,6 +1,15 @@
 package com.mwalczak.garden
 
 import com.mwalczak.garden.ui.tied
+import com.mwalczak.garden.data.WaterLineKind
+import com.mwalczak.garden.data.WaterLine
+import com.mwalczak.garden.data.WaterCircuit
+import com.mwalczak.garden.data.UtilityPoint
+import com.mwalczak.garden.data.UtilityKind
+import com.mwalczak.garden.data.UtilityChanges
+import com.mwalczak.garden.data.Utilities
+import com.mwalczak.garden.data.LinePoint
+import com.mwalczak.garden.data.utilitiesNow
 import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.id
 import com.mwalczak.garden.data.historyOf
@@ -687,5 +696,34 @@ class GardenTest {
         assertEquals("W_ogrodzie i_w_„U_cioci”, a_o_reszcie później", shown("W ogrodzie i w „U cioci”, a o reszcie później"))
         // Neither ends of longer words nor single letters that stand for something else.
         for (text in listOf("Róża i", "sekator ma 3 l", "wódz ogrodu", "Witamina C w", "a. pierwszy")) assertEquals(text, shown(text))
+    }
+
+    @Test
+    fun `where drip lines and watered patches are`() {
+        fun line(kind: WaterLineKind, vararg points: Pair<Double, Double>) = WaterLine("w", "front", "c", kind, points.map { LinePoint(it.first, it.second) })
+        val pipe = line(WaterLineKind.Drip, 0.0 to 0.0, 4.0 to 0.0, 4.0 to 2.0)
+        assertEquals(6.0, pipe.length, 1e-9)
+        assertEquals(LinePoint(3.0, 0.0), pipe.middle)
+        assertEquals(1.0, pipe.distance(2.0, 1.0), 1e-9)
+        assertFalse(pipe.has(3.0, 0.5))
+        // An L: its empty corner isn't watered.
+        val patch = line(WaterLineKind.Watered, 0.0 to 0.0, 4.0 to 0.0, 4.0 to 1.0, 1.0 to 1.0, 1.0 to 4.0, 0.0 to 4.0)
+        assertTrue(patch.has(0.5, 3.0) && patch.has(3.0, 0.5) && !patch.has(3.0, 3.0))
+    }
+
+    @Test
+    fun `only changes of water and power are sent`() {
+        val pipe = WaterLine("w", "front", "c1", WaterLineKind.Drip, listOf(LinePoint(0.0, 0.0), LinePoint(1.0, 0.0)))
+        val before = Utilities(listOf(WaterCircuit("c1", 1), WaterCircuit("c2", 3)), listOf(UtilityPoint("u", UtilityKind.Tap, areaId = "front", x = 1.0, y = 1.0)), listOf(pipe))
+        assertEquals(2, before.freeNumber)
+        assertEquals(0, before.changesSince(before).size)
+        assertEquals(UtilityChanges(listOf("c1"), emptyList(), emptyList(), listOf(pipe.copy(circuitId = null))), before.without("c1").changesSince(before))
+    }
+
+    @Test
+    fun `a linked tap is where its mark is`() {
+        val linked = SAMPLE.copy(utilities = Utilities(points = listOf(UtilityPoint("u1", UtilityKind.Tap, plantId = "apple", areaId = "back", x = 0.0, y = 0.0), UtilityPoint("u2", UtilityKind.Tank, plantId = "rose", areaId = "front", x = 4.0, y = 9.0))))
+        // The rose is in the archive.
+        assertEquals(listOf(listOf("front", 4.0, 3.0)), linked.utilitiesNow().points.map { listOf(it.areaId, it.x, it.y) })
     }
 }

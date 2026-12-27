@@ -493,5 +493,16 @@
       "Krótkie słowa, jak „w” czy „i”, nie zostają same na końcu wiersza",
       "Opis pustej listy sprzętu jest wyżej i zaczyna się od lewej, jak na innych ekranach"
     ]
+  },
+  {
+    "id": 51,
+    "date": "2026-12-27",
+    "title": "Woda i prąd na planie",
+    "items": [
+      "W warstwach planu włączysz osobno wodę i prąd: krany, zbiorniki, zraszacze, linie kroplujące i punkty zasilania; reszta planu robi się wtedy szara",
+      "Ołówkiem dodasz kran, nazwiesz go i przesuniesz, narysujesz linię kroplującą albo orientacyjny obszar podlewania; zmiany zapisujesz razem albo porzucasz",
+      "Linie należą do obiegów z własnymi numerami; dotknij linii albo obiegu, żeby zobaczyć, co podlewa",
+      "Kran i zbiornik, które już są na planie, powiążesz z warstwą, zamiast rysować je drugi raz"
+    ]
   }
 ]

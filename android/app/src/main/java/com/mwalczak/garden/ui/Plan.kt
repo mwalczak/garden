@@ -137,7 +137,10 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         if (id != null) marks.entries.fold(saved) { all, (on, cells) -> all.marked(id, on, cells) } else if (sectionsShown) saved else emptyList()
     }
     val beds = snapshot.beds.filter { it.areaId == area.id && it.id != placingBed?.id }
-    val editing = ui.nav.editingPlan
+    /** Water and power, shown over everything else, which is then only the background. */
+    var water by rememberSaveable { mutableStateOf(false) }
+    var power by rememberSaveable { mutableStateOf(false) }
+    val editing = ui.nav.editingPlan && !water && !power
     /** Plants moved so far while editing, where they are now. */
     var moved by remember { mutableStateOf<Map<String, Plant>>(emptyMap()) }
     var leaving by remember { mutableStateOf(false) }
@@ -145,6 +148,14 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     SideEffect { current.alone = ui.nav.planAlone }
     DisposableEffect(Unit) { onDispose { ui.nav.editingPlan = false } }
 
+    fun showUtilities(waterShown: Boolean, powerShown: Boolean) {
+        water = waterShown
+        power = powerShown
+    }
+    LaunchedEffect(ui.nav.pointed, ui.nav.plantToAdd, ui.nav.unknownToAdd, ui.nav.bedToPlace, ui.nav.speciesToPlace) {
+        // Something else is looked for on the plan.
+        if (ui.nav.pointed != null || ui.nav.plantToAdd || ui.nav.unknownToAdd || ui.nav.bedToPlace != null || ui.nav.speciesToPlace != null) showUtilities(false, false)
+    }
     LaunchedEffect(ui.nav.pointed) {
         val subject = ui.nav.pointed ?: return@LaunchedEffect
         ui.nav.pointed = null
@@ -276,6 +287,14 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 }
             }
         }
+        if (water || power) {
+            UtilitiesPlan(snapshot, area, current, sections, water, power, { showUtilities(false, false) }) {
+                FullScreenButton()
+                FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
+                FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Warstwy") }
+            }
+            return@Column
+        }
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
             val place = placing
             val species = pointed?.takeIf { it.plantId == null }
@@ -327,14 +346,12 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 }
             }
             Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                if (!editing) FilledTonalIconButton({ ui.nav.wholePlan = !ui.nav.wholePlan }) {
-                    if (ui.nav.wholePlan) Icon(Icons.Rounded.FullscreenExit, "Zamknij pełny ekran") else Icon(Icons.Rounded.Fullscreen, "Pełny ekran")
-                }
+                if (!editing) FullScreenButton()
                 FilledTonalIconButton({ current.fit() }) { Icon(Icons.Rounded.FitScreen, "Pokaż całość") }
                 if (place == null && placingBed == null && !editing) {
                     if (marking == null) FilledTonalIconButton({ edit() }) { Icon(Icons.Rounded.Edit, "Edytuj") }
                     FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
-                    if (marking == null) FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Strefy") }
+                    if (marking == null) FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Warstwy") }
                     if (marking == null) FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Posadź roślinę") }
                 }
             }
@@ -398,9 +415,10 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         }
     }
     if (choosingSection) {
-        val new = { choosingSection = false; naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } }) }
-        SectionsSheet(snapshot, sectionsShown, { ui.app.session.sectionsHidden = !it; sectionsShown = it; if (!it) selectedSection = null }, { choosingSection = false }, new) {
+        val new = { choosingSection = false; showUtilities(false, false); naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } }) }
+        SectionsSheet(snapshot, sectionsShown, { ui.app.session.sectionsHidden = !it; sectionsShown = it; if (!it) selectedSection = null }, water to power, { w, p -> stop(); clear(); showUtilities(w, p) }, { choosingSection = false }, new) {
             choosingSection = false
+            showUtilities(false, false)
             show(it)
             // It may be off the screen.
             current.fit()
@@ -416,6 +434,14 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }, onUnknown = { choosing = false; namingUnknown = true }) { choosing = false; spread = 1.0; start(Placing(it)) }
     if (leaving) Confirm("Porzucić zmiany?", "Przesunięte rośliny (${moved.size}) wrócą na swoje miejsca.", "Porzuć", { leaving = false }) { lock() }
+}
+
+@Composable
+private fun FullScreenButton() {
+    val nav = LocalUi.current.nav
+    FilledTonalIconButton({ nav.wholePlan = !nav.wholePlan }) {
+        if (nav.wholePlan) Icon(Icons.Rounded.FullscreenExit, "Zamknij pełny ekran") else Icon(Icons.Rounded.Fullscreen, "Pełny ekran")
+    }
 }
 
 @Composable

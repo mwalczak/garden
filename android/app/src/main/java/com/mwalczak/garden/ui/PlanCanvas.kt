@@ -1,5 +1,7 @@
 package com.mwalczak.garden.ui
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -31,6 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,6 +70,7 @@ import com.mwalczak.garden.data.strips
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /** Which part of the drawing is on screen: `scale` in pixels per metre, `offset` of the drawing's top left corner. */
 @Stable
@@ -170,6 +175,9 @@ class PlanCamera(val view: PlanView) {
         )
     }
 
+    /** Where a point of the area is on the screen. */
+    fun toScreen(x: Double, y: Double): Offset = view.toDrawing(x, y).let { (dx, dy) -> Offset(offset.x + dx.toFloat() * scale, offset.y + dy.toFloat() * scale) }
+
     /** The point of the area in the middle of the screen. */
     fun centre(): Pair<Double, Double> = at(Offset(size.width / 2f, size.height / 2f))
 
@@ -208,6 +216,13 @@ fun PlanCanvas(
     onDrag: ((Plant) -> Unit)? = null,
     /** A finger held at a point of the area, whatever is there; `false` when nothing answers to it, and it counts as a tap. */
     onHold: ((Double, Double) -> Boolean)? = null,
+    /** Plants, sections and the ground are grey, to be only the background of `over`, which is drawn on them. */
+    quiet: Boolean = false,
+    over: (DrawScope.() -> Unit)? = null,
+    /** A tap at a point of the area, with a fingertip in metres; `true` when something answered to it, and nothing under it will. */
+    onTouch: ((Double, Double, Double) -> Boolean)? = null,
+    /** What one finger put at a point, given as for `onTouch`, takes hold of: it is told how far, in metres, it was dragged. */
+    grab: ((Double, Double, Double) -> ((Double, Double) -> Unit)?)? = null,
     /** `Bed`: the smallest one around the point, when no plant is there; `GardenSection`: the one there, without a plant. */
     onTap: (Plant?, Bed?, GardenSection?) -> Unit,
 ) {
@@ -218,6 +233,8 @@ fun PlanCanvas(
     val drag by rememberUpdatedState(onDrag)
     val standing by rememberUpdatedState(plants)
     val hold by rememberUpdatedState(onHold)
+    val touch by rememberUpdatedState(onTouch)
+    val hand by rememberUpdatedState(grab)
     val chosen by rememberUpdatedState(selected)
     val haptics = LocalHapticFeedback.current
     // Small plants on top, so a tree never hides what grows under it.
@@ -230,19 +247,21 @@ fun PlanCanvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
             .pointerInput(Unit) { oneFingerTaps() }
-            .pointerInput(camera, onMark == null, onDrag == null) {
+            .pointerInput(camera, onMark == null, onDrag == null, grab == null) {
                 if (mark != null) marking(camera) { cells, first -> mark?.invoke(cells, first) }
-                else if (drag != null) dragging(camera, { at ->
-                    val (x, y) = camera.at(at)
+                else if (hand != null) dragging(camera) { x, y -> hand?.invoke(x, y, 20.dp.toPx() / camera.scale.toDouble()) }
+                else if (drag != null) dragging(camera) { x, y ->
                     val slop = 12.dp.toPx() / camera.scale.toDouble()
                     // The chosen one goes first, also from under a smaller one.
-                    plantAt(standing.filter { it.id == chosen }, x, y, slop) ?: plantAt(standing, x, y, slop)
-                }) { drag?.invoke(it) }
+                    val plant = plantAt(standing.filter { it.id == chosen }, x, y, slop) ?: plantAt(standing, x, y, slop)
+                    plant?.let { { dx, dy -> drag?.invoke(plant.copy(x = plant.x + dx, y = plant.y + dy)) } }
+                }
                 else detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) }
             }
             .pointerInput(camera, plants, highlighted, beds, sections, onMark == null, onHold == null) {
                 fun tap(point: Offset) {
                     val (x, y) = camera.at(point)
+                    if (touch?.invoke(x, y, 20.dp.toPx() / camera.scale.toDouble()) == true) return
                     val candidates = if (highlighted == null) plants else plants.filter { it.id in highlighted }
                     val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
                     // A number is small, so the space around it counts too, unless a plant is there.
@@ -270,17 +289,16 @@ fun PlanCanvas(
         if (camera.scale == 0f) return@Canvas
         val scale = camera.scale
         val view = camera.view
-        fun corner(x: Double, y: Double) = view.toDrawing(x, y).let { (dx, dy) ->
-            Offset(camera.offset.x + dx.toFloat() * scale, camera.offset.y + dy.toFloat() * scale)
-        }
+        fun corner(x: Double, y: Double) = camera.toScreen(x, y)
+        fun Color.shown() = if (quiet) quiet() else this
         fun block(x: Double, y: Double, width: Double, height: Double, color: Color, gap: Float = 0.5f) {
             val (a, b) = corner(x, y) to corner(x + width, y + height)
             // Half a pixel more, so no gaps show between blocks; what is seen through would show it darker.
             val size = Size(max(a.x, b.x) - min(a.x, b.x) + gap, max(a.y, b.y) - min(a.y, b.y) + gap)
             drawRect(color, Offset(min(a.x, b.x), min(a.y, b.y)), size)
         }
-        block(0.0, 0.0, area.width.toDouble(), area.height.toDouble(), Color(0xFFF3EFDF))
-        for (s in ground) block(s.col.toDouble(), s.row.toDouble(), s.length.toDouble(), 1.0, Color(s.zone.color))
+        block(0.0, 0.0, area.width.toDouble(), area.height.toDouble(), Color(0xFFF3EFDF).shown())
+        for (s in ground) block(s.col.toDouble(), s.row.toDouble(), s.length.toDouble(), 1.0, Color(s.zone.color).shown())
 
         val corner = camera.offset
         val whole = Size(view.width * scale, view.height * scale)
@@ -296,7 +314,7 @@ fun PlanCanvas(
         drawRect(Ink.copy(alpha = 0.5f), corner, whole, style = Stroke(1.dp.toPx()))
 
         for ((section, cells, sides) in marked) {
-            val color = Color(section.color)
+            val color = Color(section.color).shown()
             for ((row, col) in cells) block(col.toDouble(), row.toDouble(), 1.0, 1.0, color.copy(alpha = if (section.id == selectedSection) 0.34f else 0.16f), gap = 0f)
             for ((from, to) in sides) {
                 drawLine(color, corner(from.first.toDouble(), from.second.toDouble()), corner(to.first.toDouble(), to.second.toDouble()), 2.5.dp.toPx(), StrokeCap.Square)
@@ -306,13 +324,14 @@ fun PlanCanvas(
             val place = bed.place ?: continue
             val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
             val from = Offset(min(a.x, b.x), min(a.y, b.y))
-            bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor)
+            bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor.shown(), BedColor.shown())
         }
+        paint.colorFilter = if (quiet) GREY else null
         for (plant in ordered) {
             val kind = species[plant.speciesId] ?: continue
             val at = corner(plant.x, plant.y)
             val faded = highlighted != null && plant.id !in highlighted
-            mark(at, plant.spread.toFloat() * scale, kind, paint, if (faded) 0.25f else 1f)
+            mark(at, plant.spread.toFloat() * scale, kind, paint, if (quiet) 0.4f else if (faded) 0.25f else 1f)
             if (plant.id == selected || (highlighted != null && !faded)) {
                 val radius = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx())
                 drawCircle(Clay, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
@@ -323,14 +342,15 @@ fun PlanCanvas(
             val place = bed.place ?: continue
             val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
             paint.textSize = 11.sp.toPx()
-            paint.alpha = 255
+            paint.alpha = if (quiet) 120 else 255
             drawContext.canvas.nativeCanvas.drawText(bed.name, (a.x + b.x) / 2, min(a.y, b.y) - 3.dp.toPx(), paint)
         }
         // Only numbers, so that nothing hides the plants; touching one shows the name.
         for ((section, box) in numberBoxes(marked, camera, numbers)) {
-            drawRoundRect(Color(section.color), box.topLeft, box.size, CornerRadius(box.height / 2))
+            drawRoundRect(Color(section.color).shown(), box.topLeft, box.size, CornerRadius(box.height / 2))
             drawContext.canvas.nativeCanvas.drawText("${section.number}", box.center.x, box.center.y - (numbers.ascent() + numbers.descent()) / 2, numbers)
         }
+        over?.invoke(this)
     }
     named?.let { (section, box) ->
         Popup(remember(box) { Above(box) }, { named = null }, PopupProperties(focusable = true)) {
@@ -367,11 +387,11 @@ private suspend fun PointerInputScope.oneFingerTaps() = awaitPointerEventScope {
     while (true) awaitPointerEvent().changes.let { all -> if (all.count { it.pressed } > 1) all.forEach { it.consume() } }
 }
 
-/** One finger on a plant moves it; next to plants it moves the plan, as two do anywhere. */
-private suspend fun PointerInputScope.dragging(camera: PlanCamera, plantAt: (Offset) -> Plant?, onDrag: (Plant) -> Unit) = awaitEachGesture {
+/** One finger on something `grab` gives moves it; elsewhere it moves the plan, as two do anywhere. */
+private suspend fun PointerInputScope.dragging(camera: PlanCamera, grab: (Double, Double) -> ((Double, Double) -> Unit)?) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false).position
-    val plant = plantAt(start)
     val from = camera.at(start)
+    val drag = grab(from.first, from.second)
     var begun = false
     var moving = false
     do {
@@ -380,13 +400,13 @@ private suspend fun PointerInputScope.dragging(camera: PlanCamera, plantAt: (Off
         val at = fingers.firstOrNull()?.position ?: start
         if (!begun && (fingers.size > 1 || (at - start).getDistance() > viewConfiguration.touchSlop)) {
             begun = true
-            moving = plant != null && fingers.size == 1
+            moving = drag != null && fingers.size == 1
         }
         if (fingers.size > 1) moving = false
         if (begun && fingers.isNotEmpty()) {
-            if (moving && plant != null) {
+            if (moving && drag != null) {
                 val (x, y) = camera.at(at)
-                onDrag(plant.copy(x = plant.x + x - from.first, y = plant.y + y - from.second))
+                drag(x - from.first, y - from.second)
             } else {
                 camera.zoom(event.calculateCentroid(), event.calculatePan(), event.calculateZoom())
             }
@@ -431,16 +451,21 @@ private suspend fun PointerInputScope.marking(camera: PlanCamera, onMark: (List<
 
 val BedColor = Color(0xFF8A5A2B)
 
+private val GREY by lazy { ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) }) }
+
+/** A light grey instead of the colour, still lighter or darker than others. */
+private fun Color.quiet(): Color = lerp(Color.White, luminance().let { l -> (l.pow(1 / 2.2f)).let { Color(it, it, it) } }, 0.55f)
+
 /** The outline of a bed, through which the ground shows. */
-fun DrawScope.bedAt(from: Offset, size: Size, color: Color) {
-    drawRect(BedColor, from, size, alpha = 0.12f)
+fun DrawScope.bedAt(from: Offset, size: Size, color: Color, fill: Color = BedColor) {
+    drawRect(fill, from, size, alpha = 0.12f)
     drawRect(color, from, size, style = Stroke(2.dp.toPx()))
 }
 
 fun DrawScope.mark(at: Offset, size: Float, species: Species, paint: Paint, alpha: Float = 1f) {
     drawCircle(Color(0xFFFFFDF6), size * 0.46f, at, alpha = 0.82f * alpha)
     drawCircle(
-        Color(species.kind.color), size * 0.46f, at, alpha = alpha,
+        Color(species.kind.color).let { if (paint.colorFilter == null) it else it.quiet() }, size * 0.46f, at, alpha = alpha,
         style = Stroke((size * 0.05f).coerceIn(1.dp.toPx(), 2.5.dp.toPx())),
     )
     paint.textSize = min(size * 0.55f, 40.dp.toPx())

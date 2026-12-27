@@ -65,6 +65,14 @@ import coil3.request.crossfade
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
+import com.mwalczak.garden.data.WaterLineKind
+import com.mwalczak.garden.data.WaterLine
+import com.mwalczak.garden.data.WaterCircuit
+import com.mwalczak.garden.data.UtilityPoint
+import com.mwalczak.garden.data.UtilityKind
+import com.mwalczak.garden.data.UtilityChanges
+import com.mwalczak.garden.data.Utilities
+import com.mwalczak.garden.data.LinePoint
 import com.mwalczak.garden.data.Candidate
 import com.mwalczak.garden.data.DoneWork
 import com.mwalczak.garden.data.DocumentKind
@@ -150,6 +158,7 @@ object FakeServer : Dispatcher() {
     @Volatile var latestBuild = 1
     @Volatile var trash = TRASH
     @Volatile var equipment = SAMPLE.equipment
+    @Volatile var utilities = Utilities()
     private val TRASH get() = listOf(
         TrashItem("t-rose", TrashKind.Plant, "Róża", "🌹", "Przed domem", notes = "Od babci.", deletedAt = LocalDate.now(), goneAt = LocalDate.now().plusDays(30)),
         TrashItem("p2", TrashKind.Photo, "Jabłoń", "🍎", takenOn = LocalDate.of(2025, 6, 1), deletedAt = LocalDate.now().minusDays(3), goneAt = LocalDate.now().plusDays(27)),
@@ -164,6 +173,11 @@ object FakeServer : Dispatcher() {
 
     fun resetTrash() {
         trash = TRASH
+    }
+
+    private fun Utilities.after(changes: UtilityChanges): Utilities {
+        val left = changes.delete.fold(this) { all, id -> all.without(id) }
+        return changes.lines.fold(changes.points.fold(changes.circuits.fold(left) { all, one -> all.with(one) }) { all, one -> all.with(one) }) { all, one -> all.with(one) }
     }
 
     private fun answer(body: String, code: Int = 200) =
@@ -212,6 +226,10 @@ object FakeServer : Dispatcher() {
                 answer("""{"source":"Open-Meteo.com","periods":$years}""")
             }
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
+            path.endsWith("/utilities") -> {
+                if (request.method == "PATCH") utilities = utilities.after(json.decodeFromString(changes.last()))
+                answer(json.encodeToString(utilities))
+            }
             path.endsWith("/equipment") && request.method == "GET" -> answer(json.encodeToString(equipment))
             path.endsWith("/equipment") -> {
                 equipment = equipment + json.decodeFromString<Equipment>(bodies.last().replaceFirst("{", """{"id":"q9","""))
@@ -321,6 +339,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.latestBuild = 1
         FakeServer.resetTrash()
         FakeServer.equipment = SAMPLE.equipment
+        FakeServer.utilities = Utilities()
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
         FakeServer.changes.clear()
@@ -1373,12 +1392,12 @@ class ScreensTest {
         await("Podlewanie")
         tap("Plan")
         await("Przed domem")
-        tapIcon("Strefy")
+        tapIcon("Warstwy")
         await("Pokaż strefy na planie")
         picture("sections", "Strefy ogrodu")
         tapLast("Strefa 2")
         await("2 znaczniki · 1 zdjęcie")
-        tapIcon("Strefy")
+        tapIcon("Warstwy")
         await("Pokaż strefy na planie")
         tap("Nowa strefa")
         await("Dalej")
@@ -1410,7 +1429,7 @@ class ScreensTest {
         assertTrue(sent["cells"]!!.jsonArray.size in 3..8)
 
         tapIcon("Zamknij")
-        tapIcon("Strefy")
+        tapIcon("Warstwy")
         await("Pokaż strefy na planie")
         tapLast("Strefa 2")
         await("2 znaczniki · 1 zdjęcie")
@@ -1512,6 +1531,163 @@ class ScreensTest {
         tap("Przed domem: 2,5 m")
         await("Pojedyncza roślina")
         await("Cały gatunek w tej strefie: 2 znaczniki, roślin: 50")
+    }
+
+    /** A tap is on the plan already, as a mark. */
+    private fun gardenWithWater(utilities: Utilities) {
+        val (garden, tap) = SAMPLE.garden to Species("tap-s", "Kran z wodą", "🚰", PlantKind.Structure)
+        FakeServer.garden = garden.copy(species = garden.species + tap, plants = garden.plants + Plant("tap", "front", "tap-s", 15.0, 8.5, 0.75, notes = "Zakręcić na zimę."))
+        FakeServer.utilities = utilities
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        await("Podlewanie")
+        tap("Plan")
+        await("Przed domem")
+        tapIcon("Warstwy")
+        await("Pokaż strefy na planie")
+    }
+
+    /** Touches the plan of the front at metres, or drags from one place to another. */
+    private fun onFront(x: Double, y: Double, to: Pair<Double, Double>? = null) {
+        screen.waitForIdle()
+        tapIcon("Pokaż całość")
+        screen.waitForIdle()
+        screen.onNodeWithContentDescription("Plan: Przed domem", substring = true).performTouchInput {
+            val scale = minOf(width / 12f, height / 24f) * 0.96f
+            fun at(x: Double, y: Double) = Offset(((width - 12 * scale) / 2 + (12 - y) * scale).toFloat(), ((height - 24 * scale) / 2 + x * scale).toFloat())
+            if (to == null) click(at(x, y)) else swipe(at(x, y), at(to.first, to.second))
+        }
+        screen.waitForIdle()
+    }
+
+    private fun line(id: String, circuit: String?, kind: WaterLineKind, vararg points: Pair<Double, Double>) = WaterLine(id, "front", circuit, kind, points.map { LinePoint(it.first, it.second) })
+
+    @Test
+    fun `water and power over a grey plan`() {
+        gardenWithWater(
+            Utilities(
+                listOf(WaterCircuit("c1", 1, "Rabaty"), WaterCircuit("c2", 2)),
+                listOf(
+                    UtilityPoint("u1", UtilityKind.Tap, "Kran główny", plantId = "tap", areaId = "front", x = 0.0, y = 0.0),
+                    UtilityPoint("u2", UtilityKind.Tank, areaId = "front", x = 1.5, y = 1.5), UtilityPoint("u3", UtilityKind.Power, "Gniazdko", areaId = "front", x = 13.0, y = 7.0),
+                    UtilityPoint("u4", UtilityKind.Sprinkler, areaId = "front", x = 20.0, y = 8.0, radius = 2.5),
+                ),
+                listOf(
+                    line("w1", "c1", WaterLineKind.Drip, 1.0 to 10.5, 8.0 to 10.5, 8.0 to 8.5), line("w2", "c1", WaterLineKind.Watered, 17.0 to 0.5, 21.0 to 0.5, 21.0 to 3.0, 17.0 to 3.0),
+                    line("w3", "c2", WaterLineKind.Drip, 12.0 to 11.0, 22.0 to 11.0),
+                ),
+            ),
+        )
+        picture("layers", "Warstwy planu")
+        tap("Woda: krany")
+        closeLayers()
+        await("Obszar podlewania, orientacyjny")
+        await("Kran")
+        // Power is switched on its own.
+        assertEquals(0, screen.onAllNodesWithText("Punkt zasilania").fetchSemanticsNodes().size)
+        tapIcon("Warstwy")
+        await("Pokaż strefy na planie")
+        tap("Prąd: punkty")
+        closeLayers()
+        await("Punkt zasilania")
+        tapIcon("Pokaż całość")
+        picture("utilities")
+        // The tap is where its mark is, whose notes it shows.
+        onFront(15.0, 8.5)
+        await("Kran główny")
+        await("Zakręcić na zimę.")
+        await("Otwórz znacznik")
+        picture("utilities-point")
+        tapIcon("Zamknij")
+        // A pipe shows its whole circuit.
+        onFront(5.0, 10.4)
+        await("Rzeczywista trasa przewodu, 9 m")
+        await("Podlewa: 1. Warzywnik, Strefa 2")
+        picture("utilities-circuit")
+        onFront(19.0, 1.0)
+        await("Orientacyjnie, bez trasy przewodu")
+        tapIcon("Zamknij")
+        tap("Obieg 2")
+        await("Cały obieg: 10 m linii kroplującej")
+        tapIcon("Zamknij")
+        tap("Wyłącz")
+        awaitIcon("Posadź roślinę")
+        assertTrue(FakeServer.changes.isEmpty())
+    }
+
+    @Test
+    fun `water is drawn, saved all at once or given up`() {
+        gardenWithWater(Utilities())
+        tap("Woda: krany")
+        closeLayers()
+        await("nic jeszcze nie zaznaczono")
+        tapIcon("Edytuj wodę i prąd")
+        await("albo dodaj:")
+        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        // Of what is on the plan, not once more next to it.
+        tap("Kran")
+        await("Albo wybierz znacznik")
+        tap("Kran z wodą")
+        await("Nazwa (opcjonalnie)")
+        tap("Gotowe")
+        await("Stoi tam, gdzie jego znacznik")
+        tapIcon("Zamknij")
+        tap("Zbiornik")
+        await("Dotknij na planie miejsca")
+        onFront(2.0, 5.0)
+        await("Nazwa (opcjonalnie)")
+        screen.onAllNodes(hasSetTextAction())[0].performTextInput("Beczka")
+        picture("utilities-new", "Opis (opcjonalnie)")
+        tap("Gotowe")
+        await("Beczka")
+        onFront(2.0, 5.0, to = 3.0 to 6.0)
+        tapIcon("Zamknij")
+
+        tap("Nowy obieg")
+        await("nie ma związku z numerami stref")
+        tap("Gotowe")
+        await("Obieg 1")
+        tapIcon("Zamknij")
+        tap("Linia kroplująca")
+        await("Dotykaj po kolei")
+        onFront(4.0, 10.0)
+        screen.onNodeWithText("Gotowe").assertIsNotEnabled()
+        onFront(10.0, 10.0)
+        onFront(12.0, 3.0)
+        picture("utilities-drawing")
+        tap("Cofnij punkt")
+        tap("Gotowe")
+        await("Rzeczywista trasa przewodu, 6 m")
+        // In the middle there is a new point to be dragged.
+        onFront(7.0, 10.0, to = 7.0 to 8.0)
+        await("Usuń punkt")
+        picture("utilities-editing")
+        tap("Zapisz")
+        await("Zapisano.")
+        val sent = json.decodeFromString<UtilityChanges>(FakeServer.changes.single())
+        assertEquals(listOf("tap", null), sent.points.map { it.plantId })
+        assertEquals(listOf("Beczka", 3.0, 6.0), sent.points[1].let { listOf(it.name, it.x, it.y) })
+        assertEquals(listOf(4.0 to 10.0, 7.0 to 8.0, 10.0 to 10.0), sent.lines.single().points.map { it.x to it.y })
+        assertEquals(sent.circuits.single().id, sent.lines.single().circuitId)
+        assertEquals(SAMPLE.garden.plants.size + 1, (screen.activity.application as GardenApp).gardens.state.value.snapshot!!.garden.plants.size)
+
+        // Given up, nothing changes.
+        // The message about saving covers the buttons.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zapisano.").fetchSemanticsNodes().isEmpty() }
+        awaitIcon("Edytuj wodę i prąd")
+        tapIcon("Edytuj wodę i prąd")
+        tap("Usuń linię")
+        await("Zmian: 1")
+        tap("Anuluj")
+        await("Porzucić zmiany?")
+        tap("Porzuć")
+        tap("Obieg 1")
+        await("m linii kroplującej")
+        assertEquals(1, FakeServer.changes.size)
+    }
+
+    private fun closeLayers() {
+        tap("Pokaż na planie")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Warstwy planu").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
