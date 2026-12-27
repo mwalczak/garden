@@ -65,11 +65,13 @@ import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.UNKNOWN_SPECIES
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.decimal
@@ -87,7 +89,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** A new plant looking for its place. `pointed`: how many of a species that grows there already got theirs one after another. */
-private data class Placing(val species: Species, val pointed: Int? = null)
+private data class Placing(val species: Species, val pointed: Int? = null, /** Nobody has recognised it yet; `species` is only what to show meanwhile. */ val unknown: Boolean = false, val name: String? = null)
 
 private val SPREADS = listOf(0.5 to "0,5 m", 1.0 to "1 m", 2.0 to "2 m", 3.0 to "3 m")
 
@@ -112,6 +114,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var pointed by remember { mutableStateOf<Subject?>(null) }
     var choosing by remember { mutableStateOf(false) }
+    /** A plant nobody has recognised is getting its temporary name, before its place. */
+    var namingUnknown by remember { mutableStateOf(false) }
     var placing by remember { mutableStateOf<Placing?>(null) }
     var spread by remember { mutableDoubleStateOf(1.0) }
     var selectedBed by rememberSaveable { mutableStateOf<String?>(null) }
@@ -153,6 +157,10 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     LaunchedEffect(ui.nav.plantToAdd) {
         if (ui.nav.plantToAdd) choosing = true
         ui.nav.plantToAdd = false
+    }
+    LaunchedEffect(ui.nav.unknownToAdd) {
+        if (ui.nav.unknownToAdd) namingUnknown = true
+        ui.nav.unknownToAdd = false
     }
     LaunchedEffect(pointed, current) {
         val plant = snapshot.plants[pointed?.plantId]
@@ -366,7 +374,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 val (sx, sy) = snap(x, y, spread, area)
                 var id: String? = null
                 ui.act({ if (what.pointed != null) placing = what.copy(pointed = what.pointed + 1) else { stop(); selected = id } }) {
-                    if (what.pointed != null) {
+                    if (what.unknown) {
+                        id = ui.app.gardens.createUnknownPlant(area.id, what.name, sx, sy, spread).id
+                    } else if (what.pointed != null) {
                         // It has been growing there for who knows how long.
                         ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, null)
                     } else {
@@ -400,7 +410,12 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     naming?.let { section ->
         SectionSheet(snapshot, section, { naming = null }) { mark(section) }
     }
-    if (choosing) SpeciesPicker(snapshot, { choosing = false }) { choosing = false; spread = 1.0; start(Placing(it)) }
+    if (namingUnknown) TemporaryNameSheet("", "Wskaż miejsce na planie", { namingUnknown = false }) { name ->
+        namingUnknown = false
+        spread = 1.0
+        start(Placing(Species("", name ?: UNKNOWN_SPECIES, "❓", PlantKind.Flower), unknown = true, name = name))
+    }
+    if (choosing) SpeciesPicker(snapshot, { choosing = false }, onUnknown = { choosing = false; namingUnknown = true }) { choosing = false; spread = 1.0; start(Placing(it)) }
     if (leaving) Confirm("Porzucić zmiany?", "Przesunięte rośliny (${moved.size}) wrócą na swoje miejsca.", "Porzuć", { leaving = false }) { lock() }
 }
 
@@ -441,7 +456,7 @@ private fun PlacingPanel(placing: Placing, spread: Double, onSpread: (Double) ->
     )
     Sizes(spread, onSpread)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onPlace, enabled = !ui.busy) { Text(if (placing.pointed != null) "Rośnie tutaj" else "Posadź tutaj") }
+        Button(onPlace, enabled = !ui.busy) { Text(if (placing.pointed != null || placing.unknown) "Rośnie tutaj" else "Posadź tutaj") }
         TextButton(onCancel) { Text(if ((placing.pointed ?: 0) > 0) "Gotowe" else "Anuluj") }
     }
 }
@@ -497,13 +512,14 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         SpeciesMark(species, photos.lastOrNull { it.photo.isOf(subject) }, 60.dp)
         Column(Modifier.weight(1f)) {
-            Text(species?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            Text(plant.temporaryName?.takeIf { plant.toIdentify } ?: species?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            if (plant.toIdentify) Text("❓ Do identyfikacji", style = MaterialTheme.typography.bodyMedium)
             Text(listOfNotNull(plant.plantedOn?.let { "Posadzone ${it.full()}" } ?: "Data posadzenia nieznana", snapshot.garden.sectionOf(plant)?.title).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
     val section = snapshot.garden.sectionOf(plant)
-    if (section != null && species != null) {
+    if (section != null && species != null && !plant.toIdentify) {
         val marks = snapshot.garden.plants.count { it.speciesId == plant.speciesId && snapshot.garden.sectionOf(it) == section }
         Text("${species.name} w tej strefie: ${markCount(marks)}, ${species.plantsText(section)}", style = MaterialTheme.typography.bodyMedium)
     }
@@ -517,14 +533,19 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpeciesPicker(snapshot: Snapshot, onClose: () -> Unit, onPick: (Species) -> Unit) {
+fun SpeciesPicker(
+    snapshot: Snapshot, onClose: () -> Unit, title: String = "Co sadzisz?", hint: String? = null,
+    /** Offers a plant nobody has recognised. Without it, the choice is what a plant was recognised as. */ onUnknown: (() -> Unit)? = null, onPick: (Species) -> Unit,
+) {
     var search by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
-    val rows = remember(snapshot, search) { speciesRows(snapshot, emptyList(), null, search) }
+    val rows = remember(snapshot, search) { speciesRows(snapshot, emptyList(), null, search).filter { it.species.name != UNKNOWN_SPECIES } }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Co sadzisz?", style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            hint?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
             SearchField(search, { search = it })
+            if (onUnknown != null) OutlinedButton(onUnknown, Modifier.fillMaxWidth()) { Text("❓ Nie wiem, co to za roślina") }
             LazyColumn(Modifier.weight(1f).imePadding()) {
                 items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species) } }
                 if (rows.none { it.species.name.equals(search.trim(), ignoreCase = true) }) {

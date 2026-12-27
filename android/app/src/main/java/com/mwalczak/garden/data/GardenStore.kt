@@ -263,6 +263,25 @@ class GardenStore(private val dir: File, private val api: Api) {
         return plant
     }
 
+    /** A plant nobody has recognised. Reloads, since its species may be new on the list. */
+    suspend fun createUnknownPlant(area: String, name: String?, x: Double, y: Double, spread: Double): Plant {
+        val plant = api.createUnknownPlant(gardenId(), area, name, x, y, spread)
+        refresh()
+        return plant
+    }
+
+    /** Only this plant gets the species. Reloads, since its photos and history follow it. */
+    suspend fun recognise(id: String, species: String) {
+        api.updatePlant(gardenId(), id, body("species_id" to species, "to_identify" to false))
+        refresh()
+    }
+
+    /** Brings a plant or a photo back from the trash, with what was about it. */
+    suspend fun restore(id: String) {
+        api.restore(gardenId(), id)
+        refresh()
+    }
+
     suspend fun updatePlant(id: String, fields: JsonObject) {
         val plant = api.updatePlant(gardenId(), id, fields)
         fun List<Plant>.changed() = map { if (it.id == id) plant else it }

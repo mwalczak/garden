@@ -39,6 +39,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,7 @@ import coil3.request.ImageRequest
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.full
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -229,4 +231,22 @@ fun DayPicker(day: LocalDate?, clearable: Boolean, pastOnly: Boolean, onDismiss:
             TextButton(onDismiss) { Text("Anuluj") }
         },
     ) { DatePicker(state) }
+}
+
+/** An answer with the question it is for; without either it is still on its way. */
+data class Asked<K, V>(val question: K? = null, val answer: V? = null, val problem: String? = null)
+
+/** Asks each time the question changes. */
+@Composable
+fun <K, V> ask(question: K, answer: suspend () -> V): Asked<K, V> {
+    val asked by produceState(Asked<K, V>(), question) {
+        value = try {
+            Asked(question, answer())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Asked(question, problem = e.message ?: "Coś poszło nie tak. Spróbuj ponownie.")
+        }
+    }
+    return if (asked.question == question) asked else Asked()
 }

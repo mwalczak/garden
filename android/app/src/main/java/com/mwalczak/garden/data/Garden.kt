@@ -157,9 +157,18 @@ fun Snapshot.historyOf(plant: Plant): List<String> {
     return (done + seen).sortedByDescending { it.first }.map { it.second }
 }
 
+/** What a plant is called: its species, or the temporary name of one that nobody has recognised yet. */
+fun Snapshot.labelOf(plant: Plant): String {
+    val species = species[plant.speciesId]
+    return "${species?.emoji ?: "🌱"} ${plant.temporaryName?.takeIf { plant.toIdentify } ?: species?.name ?: "Roślina"}"
+}
+
+/** Those on the plan that nobody has recognised yet, the latest first. */
+val Snapshot.toIdentify: List<Plant> get() = garden.plants.filter { it.toIdentify }.asReversed()
+
 /** What a task is about, e.g. "Pomidor" or "Front Yard"; null for the whole garden. */
 fun Snapshot.subjectOf(task: Task): Species? = species[task.speciesId] ?: plants[task.plantId]?.let { species[it.speciesId] }
-fun Snapshot.placeOf(task: Task): String? = subjectOf(task)?.let { "${it.emoji} ${it.name}" } ?: area(task.areaId)?.name
+fun Snapshot.placeOf(task: Task): String? = plants[task.plantId]?.let(::labelOf) ?: subjectOf(task)?.let { "${it.emoji} ${it.name}" } ?: area(task.areaId)?.name
     ?: health.occurrence(task.occurrenceId)?.sectionId?.let { id -> garden.sections.firstOrNull { it.id == id }?.title }
 
 /** A species in the list of what grows in the garden. */

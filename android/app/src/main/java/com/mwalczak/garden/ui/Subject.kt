@@ -79,6 +79,7 @@ import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.historyOf
 import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.labelOf
 import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
@@ -117,7 +118,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
-            PageBar("${species.emoji} ${species.name}", ui.nav::back) {
+            PageBar(if (plant != null) snapshot.labelOf(plant) else "${species.emoji} ${species.name}", ui.nav::back) {
                 SubjectMenu(species, plant, plants.size, photos.size, snapshot.garden.sectionOf(plant)) { editing = true }
             }
         },
@@ -143,6 +144,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 }
             }
             if (archived != null) wide("archived") { Archived(snapshot, species, plant, archived) }
+            if (plant?.toIdentify == true && archived == null) wide("to identify") { ToIdentify(snapshot, plant) }
             if (gallery) {
                 gallery(allPhotos, photos, subject, camera)
                 return@LazyVerticalGrid
@@ -162,6 +164,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     if (plant != null) {
                         val planted = plant.plantedOn?.let { "posadzone ${it.full()}" } ?: "data posadzenia nieznana"
                         Text(listOfNotNull("pojedyncza roślina", planted, snapshot.area(plant.areaId)?.name.takeIf { archived != null }).joinToString(" · ").replaceFirstChar(Char::uppercase), color = Muted)
+                        if (!plant.toIdentify) plant.temporaryName?.let { Text("Przed rozpoznaniem: $it", color = Muted) }
                         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     } else {
                         Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else markCount(plants.size)}" + if (archived == null && (plants.isNotEmpty() || species.sectionIds.isNotEmpty())) " · ${snapshot.garden.plantsText(species)}" else "", color = Muted)
@@ -424,24 +427,29 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var archiving by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
     val archived = (if (plant != null) plant.archivedAt else species.archivedAt) != null
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             if (!archived) DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(Subject(species.id, plant?.id)) })
             if (plant != null) DropdownMenuItem({ Text("Zmień datę i notatki") }, { open = false; onEdit() })
+            if (plant != null && !archived) DropdownMenuItem({ Text(if (plant.toIdentify) "Zmień nazwę tymczasową" else "Oznacz do identyfikacji") }, { open = false; naming = true })
             if (!archived) DropdownMenuItem({ Text("Przenieś do archiwum") }, { open = false; archiving = true })
-            if (plant != null || archived) DropdownMenuItem({ Text(if (archived) "Usuń na zawsze" else "Usuń z planu") }, { open = false; deleting = true })
+            if (plant != null || archived) DropdownMenuItem({ Text(if (plant == null) "Usuń na zawsze" else if (archived) "Usuń" else "Usuń z planu") }, { open = false; deleting = true })
         }
     }
     if (deleting && plant != null) {
         val kept = (if (photos > 0) "Zdjęcia zostaną przy gatunku. " else "") + if (section != null) "Gatunek zostanie w strefie „${section.title}”. " else ""
-        val instead = if (archived) "" else " Jeśli chcesz zachować historię, przenieś ją do archiwum."
-        Confirm(if (archived) "Usunąć roślinę na zawsze?" else "Usunąć roślinę z planu?", kept + "Tego nie da się cofnąć." + instead, "Usuń", { deleting = false }) {
-            ui.act { ui.app.gardens.deletePlant(plant.id) }
+        val instead = if (archived) "" else " Jeśli chcesz zachować ją z historią na stałe, przenieś ją do archiwum."
+        Confirm(if (archived) "Usunąć roślinę?" else "Usunąć roślinę z planu?", kept + "Przez 30 dni można ją przywrócić z kosza." + instead, "Usuń", { deleting = false }) {
+            ui.act({ ui.say("Roślina jest w koszu.") }) { ui.app.gardens.deletePlant(plant.id) }
         }
     } else if (deleting) {
         Confirm("Usunąć gatunek na zawsze?", "Tego nie da się cofnąć.", "Usuń", { deleting = false }) { ui.act { ui.app.gardens.deleteSpecies(species.id) } }
+    }
+    if (naming && plant != null) TemporaryNameSheet(plant.temporaryName.orEmpty(), "Zapisz", { naming = false }) { name ->
+        ui.act({ naming = false }) { ui.app.gardens.updatePlant(plant.id, body("to_identify" to true, "temporary_name" to name)) }
     }
     if (archiving) {
         val what = if (plant != null) "Zniknie z planu i z listy." else if (planted > 0) "Z planu znikną wszystkie jej znaczniki ($planted)." else "Zniknie z listy."

@@ -432,5 +432,34 @@
       "Dotknij słońca u góry ekranu, żeby zwiększyć kontrast, przyciski i odstępy, gdy pracujesz w pełnym słońcu",
       "Aplikacja pamięta ten wybór po ponownym uruchomieniu"
     ]
+  },
+  {
+    "id": 45,
+    "date": "2026-12-27",
+    "title": "Rośliny do identyfikacji",
+    "items": [
+      "Nie wiesz, co rośnie? Przy sadzeniu wybierz „Nie wiem, co to za roślina”, nadaj nazwę tymczasową, wskaż miejsce i dodaj zdjęcia",
+      "Wszystkie nierozpoznane rośliny są w „Więcej”, w „Do identyfikacji”",
+      "Po rozpoznaniu zmienia się tylko wybrany egzemplarz, a miejsce, zdjęcia i historia zostają"
+    ]
+  },
+  {
+    "id": 46,
+    "date": "2026-12-27",
+    "title": "Kosz",
+    "items": [
+      "Usunięte rośliny i zdjęcia czekają 30 dni w „Więcej”, w „Koszu”, i można je przywrócić razem z miejscem i powiązaniami",
+      "Przy każdej pozycji jest data, kiedy zniknie na zawsze"
+    ]
+  },
+  {
+    "id": 47,
+    "date": "2026-12-27",
+    "title": "Historia planu",
+    "items": [
+      "Plan ogrodu zapisuje się sam w każdym miesiącu, w którym się zmienił; możesz go też zapisać, kiedy chcesz",
+      "Porównaj dwa lata w tej samej skali: co przybyło, co ubyło i które strefy się zmieniły",
+      "Historia zaczyna się od dzisiaj, wcześniejszych wersji planu nie ma"
+    ]
   }
 ]

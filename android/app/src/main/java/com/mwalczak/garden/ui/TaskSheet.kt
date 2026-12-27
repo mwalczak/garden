@@ -157,7 +157,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     if (choosing) SubjectPicker(snapshot, "Czego dotyczy praca?", { choosing = false }) { subject = it; choosing = false }
     if (deleting && task != null) {
         val loss = if (task.repeatDays != null && done == null) "Nie będzie się już powtarzać." else "Zniknie z kalendarza."
-        Confirm("Usunąć pracę?", if (photos.isEmpty()) loss else if (photos.all { it.photo.ofPlant }) "$loss Zdjęcia zostaną przy roślinach." else "$loss Jej zdjęcia, poza zdjęciami roślin, też zostaną usunięte.", "Usuń", { deleting = false }) {
+        Confirm("Usunąć pracę?", if (photos.isEmpty()) loss else if (photos.all { it.photo.ofPlant }) "$loss Zdjęcia zostaną przy roślinach." else "$loss Jej zdjęcia, poza zdjęciami roślin, trafią do kosza.", "Usuń", { deleting = false }) {
             ui.act(onClose) { ui.app.gardens.deleteTask(task.id) }
         }
     }

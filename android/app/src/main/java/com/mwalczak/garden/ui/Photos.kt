@@ -143,8 +143,8 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     }
     if (editing) EditPhoto(snapshot, shown) { editing = false }
     if (deleting) {
-        Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.full()}. Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
-            if (shown.pending != null) ui.app.uploads.discard(shown.photo.id) else ui.act { ui.app.gardens.deletePhoto(shown.photo.id) }
+        Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.full()}. " + if (shown.pending != null) "Nie zostało jeszcze wysłane, więc tego nie da się cofnąć." else "Przez 30 dni można je przywrócić z kosza.", "Usuń", { deleting = false }) {
+            if (shown.pending != null) ui.app.uploads.discard(shown.photo.id) else ui.act({ ui.say("Zdjęcie jest w koszu.") }) { ui.app.gardens.deletePhoto(shown.photo.id) }
         }
     }
 }
@@ -252,7 +252,7 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, content: @Co
     ) { content() }
 }
 
-fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: species[subject.speciesId]?.name.orEmpty()
+fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: plants[subject.plantId]?.temporaryName?.takeIf { plants[subject.plantId]!!.toIdentify } ?: species[subject.speciesId]?.name.orEmpty()
 
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {

@@ -124,6 +124,27 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             body("area_id" to area, "species_id" to species, "x" to x, "y" to y, "spread" to spread, "planted_on" to plantedOn),
         )
 
+    /** A plant nobody has recognised; the API finds a species for it. */
+    suspend fun createUnknownPlant(garden: String, area: String, name: String?, x: Double, y: Double, spread: Double): Plant =
+        send("POST", "/v1/gardens/$garden/plants", body("area_id" to area, "x" to x, "y" to y, "spread" to spread, "to_identify" to true, "temporary_name" to name))
+
+    suspend fun trash(garden: String): List<TrashItem> = get("/v1/gardens/$garden/trash")
+
+    suspend fun restore(garden: String, id: String): Unit = send("POST", "/v1/gardens/$garden/trash/$id/restore")
+
+    suspend fun deleteFromTrash(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/trash/$id")
+
+    suspend fun emptyTrash(garden: String): Unit = send("DELETE", "/v1/gardens/$garden/trash")
+
+    /** The latest first. */
+    suspend fun planVersions(garden: String): List<PlanVersion> = get("/v1/gardens/$garden/plan-versions")
+
+    suspend fun planVersion(garden: String, id: String): PlanContent = get<SavedPlan>("/v1/gardens/$garden/plan-versions/$id").plan
+
+    suspend fun savePlan(garden: String, name: String?): PlanVersion = send("POST", "/v1/gardens/$garden/plan-versions", body("name" to name))
+
+    suspend fun deletePlanVersion(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/plan-versions/$id")
+
     suspend fun updatePlant(garden: String, id: String, change: JsonObject): Plant =
         send("PATCH", "/v1/gardens/$garden/plants/$id", change)
 
@@ -358,6 +379,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             "in the history of a plant" to "Ten problem jest w historii roślin, więc nie można go usunąć z listy.",
             "already done" to "Ta praca jest już oznaczona jako zrobiona.",
             "another Google account" to "Ten adres e-mail należy już do innego konta Google.",
+            "the area the plant stood on" to "Części ogrodu, na której stała ta roślina, już nie ma, więc nie można jej przywrócić.",
+            "the product in the photo" to "Środka z tego zdjęcia już nie ma, więc nie można go przywrócić.",
             "at most" to "Osiągnięto limit. Usuń coś, żeby dodać następne.",
         )
     }

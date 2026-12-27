@@ -1,6 +1,14 @@
 package com.mwalczak.garden
 
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.toIdentify
+import com.mwalczak.garden.data.toCompareWith
+import com.mwalczak.garden.data.planChanges
+import com.mwalczak.garden.data.plan
+import com.mwalczak.garden.data.names
+import com.mwalczak.garden.data.nameOf
+import com.mwalczak.garden.data.labelOf
+import com.mwalczak.garden.data.PlanVersion
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
@@ -605,5 +613,36 @@ class GardenTest {
         assertEquals(listOf("„x”", "2025", "lato", "czerwiec", "Bez oznaczeń"), SAMPLE.partsOf(filter).map { it.label })
         assertEquals(PhotoFilter("x", 2025, Season.Summer, 6), SAMPLE.partsOf(filter).last().without)
         assertEquals(PhotoFilter(section = "z1"), SAMPLE.stillThere(PhotoFilter(section = "z1", species = "gone")))
+    }
+
+    @Test
+    fun `what differs between two plans`() {
+        val now = SAMPLE.garden.plan()
+        assertTrue(planChanges(now, now, "front").none)
+        val plants = now.plants.filter { it.id != "l3" }.map { if (it.id == "apple") it.copy(x = 7.0) else if (it.id == "l1") it.copy(speciesId = "rose-s") else it }
+        val before = now.copy(sections = now.sections.drop(1), plants = plants + Plant("old", "front", "tomato-s", 1.0, 1.0, 1.0))
+        val changes = planChanges(before, now, "front")
+        assertEquals(listOf(listOf("l3"), listOf("old"), listOf("apple"), listOf("l1")), listOf(changes.added, changes.removed, changes.moved, changes.renamed).map { all -> all.map { it.id } })
+        assertEquals("nowa ${now.sections[0].title}", changes.sections.first())
+        assertTrue(planChanges(before, now, "back").changed.isEmpty())
+        assertEquals("🍎 Jabłoń, 🪻 Lawenda × 3", now.names(now.plants.filter { it.areaId == "front" }))
+    }
+
+    @Test
+    fun `the plan is compared with the last version of an earlier year`() {
+        val versions = listOf("2027-03-01", "2026-12-20", "2026-05-01", "2025-06-01").map { PlanVersion(it, LocalDate.parse(it)) }
+        assertEquals("2026-12-20", versions.toCompareWith(2027)?.id)
+        assertEquals("2027-03-01", versions.take(1).toCompareWith(2027)?.id)
+        assertNull(emptyList<PlanVersion>().toCompareWith(2027))
+    }
+
+    @Test
+    fun `an unrecognised plant goes by its temporary name`() {
+        val unknown = Plant("u", "front", "lavender-s", 1.0, 1.0, 1.0, toIdentify = true, temporaryName = "Fioletowe")
+        val garden = SAMPLE.copy(garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants + unknown))
+        assertEquals(listOf(unknown), garden.toIdentify)
+        assertEquals("🪻 Fioletowe", garden.nameOf(Subject("lavender-s", "u")))
+        val known = garden.copy(garden = garden.garden.copy(plants = SAMPLE.garden.plants + unknown.copy(toIdentify = false)))
+        assertEquals("🪻 Lawenda", known.labelOf(known.garden.plants.last()))
     }
 }

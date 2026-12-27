@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Home
@@ -32,8 +33,10 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -167,6 +170,10 @@ private fun SignedIn() {
                         is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
                         Screen.Journal -> JournalScreen(snapshot, all)
                         Screen.Shopping -> ShoppingScreen(snapshot)
+                        Screen.Trash -> TrashScreen(snapshot)
+                        Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
+                        Screen.PlanHistory -> PlanHistoryScreen(snapshot)
+                        is Screen.ComparePlans -> ComparePlansScreen(snapshot, screen.version)
                         is Screen.Seasons -> SeasonsScreen(snapshot, screen)
                         is Screen.BedHistory -> BedScreen(snapshot, screen.id)
                         Screen.Sightings -> SightingsScreen(snapshot)
@@ -334,11 +341,14 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
         if (loaded) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
             item { MoreItem(Icons.Rounded.AutoStories, "Dziennik ogrodu", "Zdjęcia, wykonane prace i obserwacje dzień po dniu") { ui.nav.open(Screen.Journal) } }
+            item { MoreItem(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano") { ui.nav.open(Screen.ToIdentify) } }
+            item { MoreItem(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach") { ui.nav.open(Screen.PlanHistory) } }
             item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
             item { MoreItem(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia") { ui.nav.open(Screen.Shopping) } }
             item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
             item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
             item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }
+            item { MoreItem(Icons.Rounded.Delete, "Kosz", "Przywróć usunięte rośliny i zdjęcia") { ui.nav.open(Screen.Trash) } }
         }
         item { Section("Ustawienia", Modifier.padding(horizontal = 16.dp)) }
         ui.app.session.gardenId?.let { id ->

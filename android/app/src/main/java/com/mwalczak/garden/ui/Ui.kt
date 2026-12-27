@@ -59,6 +59,14 @@ sealed interface Screen {
     @Serializable data class ProductCard(val id: String) : Screen
     /** What was done, seen and photographed in the garden, day by day. */
     @Serializable data object Journal : Screen
+    /** Deleted plants and photos, to bring them back. */
+    @Serializable data object Trash : Screen
+    /** Plants nobody has recognised yet. */
+    @Serializable data object ToIdentify : Screen
+    /** The plan as it was on other days. */
+    @Serializable data object PlanHistory : Screen
+    /** The version with this id, or the last one of an earlier year, next to the plan of today. */
+    @Serializable data class ComparePlans(val version: String? = null) : Screen
     /** What to buy for the garden. */
     @Serializable data object Shopping : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Signs) : Screen
@@ -92,6 +100,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
     var pointed by mutableStateOf<Subject?>(null)
     /** A plant is to be chosen to put on the plan when it opens. */
     var plantToAdd by mutableStateOf(false)
+    /** The same with a plant nobody has recognised. */
+    var unknownToAdd by mutableStateOf(false)
     /** The bed that is to get its place when the plan opens. */
     var bedToPlace by mutableStateOf<String?>(null)
     /** The species whose places are to be pointed out when the plan opens, and the section to point them out in. */
@@ -121,6 +131,11 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
 
     fun addPlant() {
         plantToAdd = true
+        home(Tab.Plan)
+    }
+
+    fun addUnknown() {
+        unknownToAdd = true
         home(Tab.Plan)
     }
 

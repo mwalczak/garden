@@ -166,6 +166,9 @@ narrowed to a section, and many put in one at once.
 *Dziennik ogrodu* joins, day by day, the work done, events, plant health, plantings, animals and photos (`data/Journal.kt`).
 Nothing is written there: each entry opens where it comes from.
 
+*Do identyfikacji* lists the plants that nobody has recognised, *Kosz* what was deleted, and *Historia planu* the saved plans.
+Two plans are compared with one camera (`PlanCamera`), so they always have the same scale.
+
 The sun at the top turns the **garden mode** on, for full sun: more contrast (`ui/Theme.kt`) and everything 15% larger, which
 `MainActivity` does by overriding the screen's density, so that it also works in sheets and dialogs. In it, short texts may take
 two lines (`shortText`) instead of being cut.

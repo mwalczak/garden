@@ -133,7 +133,14 @@ data class Plant(
     val notes: String? = null,
     /** Since when it is in the archive; null for one on the plan. */
     @Serializable(MomentAsDay::class) val archivedAt: LocalDate? = null,
+    /** Nobody has recognised it yet: its species is a guess, or `UNKNOWN_SPECIES`. */
+    val toIdentify: Boolean = false,
+    /** What it is called until then; kept afterwards. */
+    val temporaryName: String? = null,
 )
+
+/** The species the API gives plants that nobody has recognised. */
+const val UNKNOWN_SPECIES = "Nieznana roślina"
 
 /** The moon's main phases; each begins a gardening quarter. */
 @Serializable

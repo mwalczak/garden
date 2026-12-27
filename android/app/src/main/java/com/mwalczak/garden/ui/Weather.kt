@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,27 +38,8 @@ import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.describe
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.whole
-import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.YearMonth
-
-/** An answer with the question it is for; without either it is still on its way. */
-private data class Asked<K, V>(val question: K? = null, val answer: V? = null, val problem: String? = null)
-
-/** Asks each time the question changes. */
-@Composable
-private fun <K, V> ask(question: K, answer: suspend () -> V): Asked<K, V> {
-    val asked by produceState(Asked<K, V>(), question) {
-        value = try {
-            Asked(question, answer())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Asked(question, problem = e.message ?: "Pogoda jest teraz niedostępna.")
-        }
-    }
-    return if (asked.question == question) asked else Asked()
-}
 
 /** The weather now, today and tomorrow. */
 @Composable

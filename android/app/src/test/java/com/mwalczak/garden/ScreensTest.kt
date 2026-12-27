@@ -73,6 +73,15 @@ import com.mwalczak.garden.ui.outdoor
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.Photo
+import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.PlantKind
+import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.TrashKind
+import com.mwalczak.garden.data.TrashItem
+import com.mwalczak.garden.data.SavedPlan
+import com.mwalczak.garden.data.PlanVersion
+import com.mwalczak.garden.data.PlanContent
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.User
@@ -107,6 +116,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import kotlinx.serialization.json.contentOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -131,7 +141,22 @@ object FakeServer : Dispatcher() {
     var photos = SAMPLE.photos
     @Volatile var garden = SAMPLE.garden
     @Volatile var latestBuild = 1
+    @Volatile var trash = TRASH
+    private val TRASH get() = listOf(
+        TrashItem("t-rose", TrashKind.Plant, "Róża", "🌹", "Przed domem", notes = "Od babci.", deletedAt = LocalDate.now(), goneAt = LocalDate.now().plusDays(30)),
+        TrashItem("p2", TrashKind.Photo, "Jabłoń", "🍎", takenOn = LocalDate.of(2025, 6, 1), deletedAt = LocalDate.now().minusDays(3), goneAt = LocalDate.now().plusDays(27)),
+    )
+    private val VERSIONS = LocalDate.now().let { listOf(PlanVersion("v2", it, automatic = true, plants = 5), PlanVersion("v1", it.minusYears(1), "Przed sadzeniem", plants = 4)) }
+    /** Without some lavender, with a tomato elsewhere and a smaller section. */
+    private val OLD_PLAN = PlanContent(
+        SAMPLE.garden.areas, listOf(SAMPLE.garden.sections[0].let { s -> s.copy(places = s.places.map { it.copy(cells = it.cells.drop(4)) }) }),
+        SAMPLE.garden.plants.filter { it.id != "l3" }.map { if (it.id == "apple") it.copy(x = 7.0) else it } + Plant("old", "front", "rose-s", 15.0, 3.0, 2.0), SAMPLE.garden.species,
+    )
     val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
+
+    fun resetTrash() {
+        trash = TRASH
+    }
 
     private fun answer(body: String, code: Int = 200) =
         MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
@@ -184,6 +209,25 @@ object FakeServer : Dispatcher() {
             "/occurrences/" in path || "/products/" in path || "/treatments/" in path -> answer("{}")
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
+            path.endsWith("/trash") -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(trash))
+            "/trash/" in path -> {
+                trash = trash.filter { it.id !in path }
+                answer("", 204)
+            }
+            path.endsWith("/plan-versions") -> if (request.method == "POST") answer(json.encodeToString(VERSIONS[0]), 201) else answer(json.encodeToString(VERSIONS))
+            "/plan-versions/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SavedPlan(OLD_PLAN)))
+            "/plants/" in path && request.method == "PATCH" -> {
+                val change = json.parseToJsonElement(changes.last()).jsonObject
+                fun text(name: String) = change[name]?.jsonPrimitive?.contentOrNull
+                val plant = garden.plants.first { it.id in path }.let { it.copy(speciesId = text("species_id") ?: it.speciesId, toIdentify = text("to_identify").toBoolean(), temporaryName = text("temporary_name") ?: it.temporaryName) }
+                garden = garden.copy(plants = garden.plants.map { if (it.id == plant.id) plant else it })
+                answer(json.encodeToString(plant))
+            }
+            path.endsWith("/plants") && "to_identify" in bodies.last() -> {
+                val plant = json.decodeFromString<Plant>(bodies.last().replaceFirst("{", """{"id":"unknown","species_id":"unknown-s","""))
+                garden = garden.copy(plants = garden.plants + plant, species = garden.species + Species("unknown-s", "Nieznana roślina", "❓", PlantKind.Flower))
+                answer(json.encodeToString(plant), 201)
+            }
             path.endsWith("/plants") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new${requests.size}","""), 201)
             "/species/" in path && "section_ids" in changes.lastOrNull().orEmpty() -> answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = json.parseToJsonElement(changes.last()).jsonObject["section_ids"]!!.jsonArray.map { it.jsonPrimitive.content })))
             "/species/" in path && "plant_counts" in changes.lastOrNull().orEmpty() -> {
@@ -259,6 +303,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.photos = SAMPLE.photos
         FakeServer.garden = SAMPLE.garden
         FakeServer.latestBuild = 1
+        FakeServer.resetTrash()
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
         FakeServer.changes.clear()
@@ -395,6 +440,101 @@ class ScreensTest {
         await("Pień owinięty")
         tap("Pień owinięty")
         await("Zmień pracę")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a plant nobody recognises waits for its species`() {
+        await("Podlewanie")
+        tap("Więcej")
+        tap("Do identyfikacji")
+        await("Nic nie czeka na rozpoznanie.")
+        tap("Dodaj nieznaną roślinę")
+        await("Nazwa tymczasowa")
+        screen.onNode(hasSetTextAction()).performTextInput("Różowe przy płocie")
+        tap("Wskaż miejsce na planie")
+        await("Rośnie tutaj")
+        picture("unknown-place")
+        tap("Rośnie tutaj")
+        await("Data posadzenia nieznana")
+        val sent = json.parseToJsonElement(FakeServer.bodies.last()).jsonObject
+        assertTrue(sent["to_identify"]!!.jsonPrimitive.boolean)
+        assertEquals("Różowe przy płocie", sent["temporary_name"]!!.jsonPrimitive.content)
+        assertNull(sent["species_id"])
+        picture("unknown-panel")
+        // The same way it is found later.
+        tap("Rośliny")
+        await("❓ Do identyfikacji: 1")
+        tap("❓ Do identyfikacji: 1")
+        await("Bez zdjęć")
+        picture("unknown-list")
+        tap("Różowe przy płocie")
+        await("Rozpoznaj")
+        picture("unknown-plant")
+        tap("Rozpoznaj")
+        await("Co to za roślina?")
+        picture("unknown-recognise", "Co to za roślina?")
+        assertEquals(0, screen.onAllNodesWithText("Nieznana roślina").fetchSemanticsNodes().size)
+        tapLast("Lawenda")
+        await("Przed rozpoznaniem: Różowe przy płocie")
+        val change = json.parseToJsonElement(FakeServer.changes.last()).jsonObject
+        assertEquals(listOf("lavender-s", "false"), listOf("species_id", "to_identify").map { change[it]!!.jsonPrimitive.content })
+        assertEquals("PATCH /v1/gardens/g1/plants/unknown", FakeServer.requests.last { it.startsWith("PATCH") })
+        assertEquals(0, screen.onAllNodesWithText("Rozpoznaj").fetchSemanticsNodes().size)
+        tapIcon("Wstecz")
+        await("Nic nie czeka na rozpoznanie.")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `deleted plants and photos come back from the trash`() {
+        await("Podlewanie")
+        tap("Więcej")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Kosz"))
+        picture("more")
+        tap("Kosz")
+        await("Od babci.")
+        await("Zdjęcie z 1 czerwca 2025, Jabłoń")
+        await("Zniknie na zawsze ${LocalDate.now().plusDays(30).full()}")
+        picture("trash")
+        tap("Przywróć")
+        await("Roślina wróciła na plan.")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Od babci.", substring = true).fetchSemanticsNodes().isEmpty() }
+        assertTrue("POST /v1/gardens/g1/trash/t-rose/restore" in FakeServer.requests)
+        // Emptying asks first.
+        tap("Opróżnij")
+        await("Tego nie da się cofnąć.")
+        assertFalse("DELETE /v1/gardens/g1/trash" in FakeServer.requests)
+        tap("Anuluj")
+        screen.waitForIdle()
+        assertFalse("DELETE /v1/gardens/g1/trash" in FakeServer.requests)
+        tap("Opróżnij")
+        await("Tego nie da się cofnąć.")
+        tapLast("Opróżnij")
+        screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/trash" in FakeServer.requests }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `the plan of two years side by side`() {
+        await("Podlewanie")
+        tap("Więcej")
+        tap("Historia planu")
+        await("4 znaczniki · zapisany ręcznie")
+        picture("plan-history")
+        tap("Porównaj lata")
+        // The year before is compared with today by itself.
+        await("Przybyło: 🪻 Lawenda")
+        await("Ubyło: 🌹 Róża")
+        await("Inne miejsce lub rozmiar: 🍎 Jabłoń")
+        await("inny kształt: 1. Warzywnik")
+        picture("plan-compare")
+        tap("Wyróżnij zmienione rośliny")
+        picture("plan-compare-changes")
+        tapLast("Dzisiaj")
+        tapLast("Przed sadzeniem")
+        await("nic się nie zmieniło")
+        assertTrue(FakeServer.requests.none { !it.startsWith("GET") })
     }
 
     @Test

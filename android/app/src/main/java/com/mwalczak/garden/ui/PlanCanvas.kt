@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.mwalczak.garden.data.Bed
+import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.PlanView
@@ -199,6 +200,8 @@ fun PlanCanvas(
     beds: List<Bed> = emptyList(),
     selectedBed: String? = null,
     sections: List<GardenSection> = emptyList(),
+    /** What covers the ground, when it isn't as in the camera's area. */
+    zones: List<Cell>? = null,
     selectedSection: String? = null,
     /** While cells are being marked, one finger marks them, and only two move the plan. `Boolean`: the finger has just begun. */
     onMark: ((List<CellPosition>, Boolean) -> Unit)? = null,
@@ -210,7 +213,7 @@ fun PlanCanvas(
     onTap: (Plant?, Bed?, GardenSection?) -> Unit,
 ) {
     val area = camera.view.area
-    val ground = remember(area) { strips(area.zones) }
+    val ground = remember(area, zones) { strips(zones ?: area.zones) }
     val marked = remember(sections, area.id) { sections.map { it to it.cellsOn(area.id) }.filter { it.second.isNotEmpty() }.map { (s, cells) -> Marked(s, cells, border(cells), pieces(cells)) } }
     val mark by rememberUpdatedState(onMark)
     val drag by rememberUpdatedState(onDrag)

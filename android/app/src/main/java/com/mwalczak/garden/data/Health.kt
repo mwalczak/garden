@@ -235,8 +235,9 @@ fun Snapshot.nameOf(subject: Subject): String? =
 /** Tells a plant from others of its species by where it stands, in the same words as the web app. */
 fun Snapshot.plantName(subject: Subject): String {
     val species = species[subject.speciesId]
-    val name = species?.let { "${it.emoji} ${it.name}" } ?: "Roślina"
-    val plant = plants[subject.plantId] ?: return "$name, już nie na planie"
+    val plant = plants[subject.plantId] ?: return "${species?.let { "${it.emoji} ${it.name}" } ?: "Roślina"}, już nie na planie"
+    val name = labelOf(plant)
+    if (plant.toIdentify && plant.temporaryName != null && plant.archivedAt == null) return name
     val archived = plant.archivedAt != null
     val same = (if (archived) garden.archivedPlants else garden.plants).filter { it.speciesId == plant.speciesId }
     val place = area(plant.areaId)?.name.orEmpty()

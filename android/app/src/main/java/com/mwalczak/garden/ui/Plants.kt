@@ -63,6 +63,7 @@ import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.speciesRows
+import com.mwalczak.garden.data.toIdentify
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "Szukaj rośliny") = OutlinedTextField(
@@ -157,6 +158,10 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
                     for (a in snapshot.garden.areas) FilterChip(area == a.id, { area = a.id }, { Text(a.name) })
                 }
             }
+        }
+        val waiting = snapshot.toIdentify.size
+        if (waiting > 0 && search.isEmpty()) item {
+            OutlinedButton({ ui.nav.open(Screen.ToIdentify) }, Modifier.fillMaxWidth()) { Text("❓ Do identyfikacji: $waiting") }
         }
         if (rows.isEmpty()) item { Empty("Nie ma takiej rośliny.") }
         items(growing, { it.species.id }) { SpeciesItem(it) { ui.nav.open(Screen.Page(it.subject)) } }
