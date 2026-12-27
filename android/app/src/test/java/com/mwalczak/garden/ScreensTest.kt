@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.longClick
 import androidx.exifinterface.media.ExifInterface
 import android.os.Looper
 import android.view.MotionEvent
@@ -125,6 +127,7 @@ object FakeServer : Dispatcher() {
     /** What PATCH and PUT requests asked for. */
     val changes = CopyOnWriteArrayList<String>()
     var photos = SAMPLE.photos
+    @Volatile var garden = SAMPLE.garden
     @Volatile var latestBuild = 1
     val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
 
@@ -146,7 +149,7 @@ object FakeServer : Dispatcher() {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
             path == "/v1/gardens/g1" && request.method == "PATCH" -> answer("", 204)
             path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
-            path == "/v1/gardens/g1" -> answer(json.encodeToString(SAMPLE.garden))
+            path == "/v1/gardens/g1" -> answer(json.encodeToString(garden))
             path.endsWith("/areas/front/sections") || path.endsWith("/photos/batch") -> answer("", 204)
             path.endsWith("/sections") -> answer(request.body!!.utf8(), 201)
             "/sections/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.garden.sections[1].copy(name = "Rabata", places = emptyList())))
@@ -247,6 +250,7 @@ class TestApp : GardenApp(), Configuration.Provider {
     override fun onCreate() {
         FakeServer.pictures
         FakeServer.photos = SAMPLE.photos
+        FakeServer.garden = SAMPLE.garden
         FakeServer.latestBuild = 1
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
@@ -1203,6 +1207,68 @@ class ScreensTest {
         val bubble = screen.onNode(isRoot() and hasAnyDescendant(hasText("Strefa 2"))).fetchSemanticsNode().root as ViewRootForTest
         screen.runOnUiThread { bubble.view.rootView.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_OUTSIDE, 0f, 0f, 0)) }
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Strefa 2").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `holding a finger opens the section, a short touch the plant`() {
+        // Tomatoes cover the whole section.
+        val tomato = SAMPLE.garden.plants.first { it.id == "tomato" }
+        FakeServer.garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants + (1..4).flatMap { row -> (0..3).map { col -> tomato.copy(id = "t$row$col", x = col + 0.5, y = row + 0.5, spread = 1.5) } })
+        (RuntimeEnvironment.getApplication() as GardenApp).let { app -> kotlinx.coroutines.runBlocking { app.gardens.refresh() } }
+        await("Podlewanie")
+        tap("Plan")
+        tap("Za domem")
+        fun plan() = screen.onNodeWithContentDescription("Plan: Za domem", substring = true)
+        fun shown(text: String) = screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        /** Where a point of the area is, while the plan is as large as it fits. */
+        fun TouchInjectionScope.at(x: Float, y: Float) = (minOf(width / 6f, height / 8f) * 0.96f).let { Offset((width - 6 * it) / 2 + x * it, (height - 8 * it) / 2 + y * it) }
+        for (whole in listOf(false, true)) {
+            if (whole) {
+                tapIcon("Pełny ekran")
+                awaitIcon("Zamknij pełny ekran")
+            }
+            screen.waitForIdle()
+            plan().performTouchInput { down(at(2.5f, 2.5f)); advanceEventTime(700); move() }
+            // Before the finger is lifted.
+            await("Zmień granice")
+            plan().performTouchInput { up() }
+            screen.waitForIdle()
+            assertTrue(shown("Zmień granice"))
+            assertFalse(shown("Otwórz"))
+            picture("plan-held" + if (whole) "-whole" else "")
+            tapIcon("Zamknij")
+            if (whole) awaitIcon("Pełny ekran") else screen.waitUntil(10_000) { !shown("Zmień granice") }
+            if (whole) {
+                tapIcon("Pełny ekran")
+                awaitIcon("Zamknij pełny ekran")
+            }
+            screen.waitForIdle()
+            plan().performTouchInput { click(at(2.5f, 2.5f)) }
+            await("Otwórz")
+            assertFalse(shown("Zmień granice"))
+            screen.onAllNodesWithContentDescription("Zamknij").onFirst().performClick()
+            screen.waitUntil(10_000) { !shown("Otwórz") && !shown("Zmień granice") }
+        }
+    }
+
+    @Test
+    fun `moving and zooming the plan is not holding`() {
+        await("Podlewanie")
+        tap("Plan")
+        tap("Za domem")
+        fun plan() = screen.onNodeWithContentDescription("Plan: Za domem", substring = true)
+        fun none() = assertEquals(0, listOf("Zmień granice", "Otwórz").sumOf { screen.onAllNodesWithText(it).fetchSemanticsNodes().size })
+        screen.waitForIdle()
+        // One finger that begins to move and stops.
+        plan().performTouchInput { down(center); moveBy(Offset(0f, 60.dp.toPx())); advanceEventTime(900); move(); up() }
+        screen.waitForIdle()
+        none()
+        // Two fingers that haven't moved yet.
+        plan().performTouchInput { down(0, center); advanceEventTime(100); down(1, center + Offset(80.dp.toPx(), 0f)); advanceEventTime(900); move(); up(1); up(0) }
+        screen.waitForIdle()
+        none()
+        plan().performTouchInput { longClick(center) }
+        await("Zmień granice")
     }
 
     @Test

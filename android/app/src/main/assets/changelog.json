@@ -362,5 +362,15 @@
       "Nowy filtr „Pora roku” działa osobno albo razem z miesiącem, rokiem, strefą i rośliną",
       "Porę roku widać też przy dodawaniu, imporcie i oglądaniu zdjęć"
     ]
+  },
+  {
+    "id": 38,
+    "date": "2026-12-27",
+    "title": "Przytrzymanie palca otwiera strefę",
+    "items": [
+      "Przytrzymaj palec na planie, żeby otworzyć strefę pod nim, także na znaczniku rośliny i na pełnym ekranie",
+      "Krótkie dotknięcie znacznika otwiera tylko roślinę",
+      "Przesuwanie i powiększanie planu niczego przy tym nie otwiera"
+    ]
   }
 ]

@@ -70,6 +70,7 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.full
@@ -279,6 +280,16 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                     }
                 },
                 onDrag = if (editing) ::move else null,
+                // Also where plants cover the section, and when sections aren't drawn.
+                onHold = if (editing || place != null || placingBed != null) null else { x, y ->
+                    val section = saved.at(area.id, x, y)
+                    if (section != null) {
+                        selected = null
+                        selectedBed = null
+                        selectedSection = section.id
+                    }
+                    section != null
+                },
             ) { plant, bed, section ->
                 if (editing) selected = plant?.id
                 else if (place == null && placingBed == null) {

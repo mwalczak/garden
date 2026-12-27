@@ -36,9 +36,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
@@ -202,6 +204,8 @@ fun PlanCanvas(
     onMark: ((List<CellPosition>, Boolean) -> Unit)? = null,
     /** While plants are being moved: a plant dragged with one finger, where it is now. Without it no gesture moves plants. */
     onDrag: ((Plant) -> Unit)? = null,
+    /** A finger held at a point of the area, whatever is there; `false` when nothing answers to it, and it counts as a tap. */
+    onHold: ((Double, Double) -> Boolean)? = null,
     /** `Bed`: the smallest one around the point, when no plant is there; `GardenSection`: the one there, without a plant. */
     onTap: (Plant?, Bed?, GardenSection?) -> Unit,
 ) {
@@ -211,7 +215,9 @@ fun PlanCanvas(
     val mark by rememberUpdatedState(onMark)
     val drag by rememberUpdatedState(onDrag)
     val standing by rememberUpdatedState(plants)
+    val hold by rememberUpdatedState(onHold)
     val chosen by rememberUpdatedState(selected)
+    val haptics = LocalHapticFeedback.current
     // Small plants on top, so a tree never hides what grows under it.
     val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
@@ -221,6 +227,7 @@ fun PlanCanvas(
     Canvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
+            .pointerInput(Unit) { oneFingerTaps() }
             .pointerInput(camera, onMark == null, onDrag == null) {
                 if (mark != null) marking(camera) { cells, first -> mark?.invoke(cells, first) }
                 else if (drag != null) dragging(camera, { at ->
@@ -231,8 +238,8 @@ fun PlanCanvas(
                 }) { drag?.invoke(it) }
                 else detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) }
             }
-            .pointerInput(camera, plants, highlighted, beds, sections, onMark == null) {
-                if (mark == null) detectTapGestures { point ->
+            .pointerInput(camera, plants, highlighted, beds, sections, onMark == null, onHold == null) {
+                fun tap(point: Offset) {
                     val (x, y) = camera.at(point)
                     val candidates = if (highlighted == null) plants else plants.filter { it.id in highlighted }
                     val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
@@ -242,12 +249,20 @@ fun PlanCanvas(
                     }
                     if (number != null) {
                         named = number
-                        return@detectTapGestures
+                        return
                     }
                     // Within a bed the space between plants belongs to it.
                     val plant = plantAt(candidates, x, y, if (bed == null) 20.dp.toPx() / camera.scale.toDouble() else 0.0)
                     onTap(plant, bed.takeIf { plant == null }, if (plant == null) sections.at(area.id, x, y) else null)
                 }
+                if (mark == null) detectTapGestures(
+                    // Lifting the finger is not a tap then, and moving it does not move the plan.
+                    onLongPress = if (hold == null) null else { point ->
+                        val (x, y) = camera.at(point)
+                        if (hold?.invoke(x, y) == true) haptics.performHapticFeedback(HapticFeedbackType.LongPress) else tap(point)
+                    },
+                    onTap = ::tap,
+                )
             },
     ) {
         if (camera.scale == 0f) return@Canvas
@@ -343,6 +358,11 @@ private class Above(private val box: Rect) : PopupPositionProvider {
             (if (above >= 0) above else anchorBounds.top + box.bottom + gap).toInt(),
         )
     }
+}
+
+/** With a second finger down it is neither a tap nor holding, even before the fingers move. Goes before the gestures, to be the last to see them. */
+private suspend fun PointerInputScope.oneFingerTaps() = awaitPointerEventScope {
+    while (true) awaitPointerEvent().changes.let { all -> if (all.count { it.pressed } > 1) all.forEach { it.consume() } }
 }
 
 /** One finger on a plant moves it; next to plants it moves the plan, as two do anywhere. */

@@ -101,6 +101,7 @@ fun SectionsSheet(snapshot: Snapshot, shown: Boolean, onShown: (Boolean) -> Unit
                     Text("Pokaż strefy na planie", Modifier.weight(1f))
                     Switch(shown, onShown)
                 }
+                Text("Przytrzymaj palec na planie, żeby otworzyć strefę pod nim, także na znaczniku rośliny.", color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
             for (section in sections) {
                 Row(Modifier.fillMaxWidth().clickable { onPick(section) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
