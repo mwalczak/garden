@@ -5,6 +5,10 @@ import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,12 +24,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.PropaneTank
 import androidx.compose.material.icons.rounded.Shower
@@ -39,10 +47,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -67,6 +78,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -87,6 +100,7 @@ import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.marksToLink
 import com.mwalczak.garden.data.placesOf
+import com.mwalczak.garden.data.spots
 import com.mwalczak.garden.data.utilitiesNow
 import java.util.UUID
 import kotlin.math.hypot
@@ -159,18 +173,46 @@ private fun DrawScope.line(kind: WaterLineKind, points: List<Offset>, color: Col
     drawPath(path, Color.White, alpha, Stroke(width * 0.45f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 9.dp.toPx()))))
 }
 
-/** A drop with the circuit's number. */
-private fun DrawScope.badge(icons: UtilityIcons, circuit: WaterCircuit, at: Offset, alpha: Float = 1f) {
-    icons.paint.textSize = 12.sp.toPx()
-    val number = "${circuit.number}"
+/** How large the sign of a circuit is, `scale` times the usual. */
+private fun DrawScope.badgeSize(icons: UtilityIcons, circuit: WaterCircuit, scale: Float = 1f): Size {
+    icons.paint.textSize = 12.sp.toPx() * scale
     val height = icons.paint.textSize * 1.6f
+    return Size(height * 1.3f + icons.paint.measureText("${circuit.number}"), height)
+}
+
+/** A drop with the circuit's number. */
+private fun DrawScope.badge(icons: UtilityIcons, circuit: WaterCircuit, at: Offset, alpha: Float = 1f, scale: Float = 1f) {
+    val (width, height) = badgeSize(icons, circuit, scale)
+    val number = "${circuit.number}"
     val drop = height * 0.7f
-    val width = drop + icons.paint.measureText(number) + height * 0.6f
     val from = at - Offset(width / 2, height / 2)
     drawRoundRect(Color.White, from - Offset(1.5.dp.toPx(), 1.5.dp.toPx()), Size(width + 3.dp.toPx(), height + 3.dp.toPx()), CornerRadius(height), alpha = alpha)
     drawRoundRect(circuit.color, from, Size(width, height), CornerRadius(height / 2), alpha = alpha)
     icon(icons.drop, from + Offset(height * 0.25f + drop / 2, height / 2), drop, Color.White)
     drawContext.canvas.nativeCanvas.drawText(number, from.x + height * 0.3f + drop, at.y - (icons.paint.ascent() + icons.paint.descent()) / 2, icons.paint)
+}
+
+private class Badge(val line: WaterLine, val circuit: WaterCircuit, val at: Offset, val scale: Float)
+
+/**
+ * A sign for each line, within what it waters and off the points and other signs. Where there is no room it gets smaller, and at
+ * last covers something, but never moves out of its line.
+ */
+private fun DrawScope.placeBadges(icons: UtilityIcons, lines: List<WaterLine>, all: Utilities, camera: PlanCamera, spots: Map<String, List<LinePoint>>, points: List<Offset>): List<Badge> {
+    val radius = 14.dp.toPx()
+    val taken = points.mapTo(ArrayList()) { Rect(it, radius) }
+    return lines.mapNotNull { line ->
+        val circuit = all.circuit(line.circuitId) ?: return@mapNotNull null
+        val places = spots[line.id]?.map { camera.toScreen(it.x, it.y) }?.ifEmpty { null } ?: return@mapNotNull null
+        fun box(at: Offset, scale: Float) = badgeSize(icons, circuit, scale).let { Rect(at - Offset(it.width / 2, it.height / 2), it) }
+        fun within(box: Rect) = line.kind == WaterLineKind.Drip ||
+            listOf(box.topLeft, box.topRight, box.bottomLeft, box.bottomRight).all { corner -> camera.at(corner).let { (x, y) -> line.has(x, y) } } && line.points.none { camera.toScreen(it.x, it.y) in box }
+        val (at, scale) = listOf(1f, 0.85f, 0.7f).firstNotNullOfOrNull { scale ->
+            places.firstOrNull { at -> box(at, scale).let { box -> within(box) && taken.none { it.overlaps(box) } } }?.let { it to scale }
+        } ?: ((places.firstOrNull { at -> box(at, 0.7f).let { box -> taken.none { it.overlaps(box) } } } ?: places[0]) to 0.7f)
+        taken += box(at, scale)
+        Badge(line, circuit, at, scale)
+    }
 }
 
 /** What a touch of the plan adds. */
@@ -214,6 +256,8 @@ fun ColumnScope.UtilitiesPlan(
     var last by remember { mutableStateOf<String?>(null) }
     val points = all.points.filter { it.areaId == area.id && if (it.kind.water) water else power }
     val lines = if (water) all.lines.filter { it.areaId == area.id } else emptyList()
+    val spots = remember(lines) { lines.associate { it.id to it.spots() } }
+    val beds = snapshot.beds.filter { it.areaId == area.id }
     val point = points.firstOrNull { it.id == chosen }
     val line = lines.firstOrNull { it.id == chosen }
     val circuit = all.circuit(line?.circuitId ?: chosen).takeIf { water }
@@ -245,7 +289,10 @@ fun ColumnScope.UtilitiesPlan(
         vertex = null
         all.circuit(id)?.let { last = id }
     }
+    /** Only the panel is put away: the layer, what is chosen and the place on the plan stay. */
+    var folded by rememberSaveable { mutableStateOf(false) }
     fun edit() {
+        folded = false
         before = saved
         draft = saved
         ui.nav.editingPlan = true
@@ -336,22 +383,24 @@ fun ColumnScope.UtilitiesPlan(
         val linked = points.mapNotNullTo(HashSet()) { it.plantId }
         PlanCanvas(
             camera, snapshot.garden.plants.filter { it.areaId == area.id && it.id !in linked }, snapshot.species,
-            beds = snapshot.beds.filter { it.areaId == area.id }, sections = sections, quiet = true,
+            beds = beds, sections = sections, quiet = true,
             over = {
                 fun LinePoint.shown() = camera.toScreen(x, y)
                 // Patches first, so that they don't cover pipes.
                 val ordered = lines.sortedBy { it.kind != WaterLineKind.Watered }
                 fun faded(one: WaterLine) = circuit != null && one.circuitId != circuit.id
-                for (one in ordered) {
-                    line(one.kind, one.points.map { it.shown() }, all.circuit(one.circuitId).color, if (faded(one)) 0.3f else 1f, one.id == chosen || circuit != null && one.circuitId == circuit.id)
-                }
+                fun draw(one: WaterLine) = line(one.kind, one.points.map { it.shown() }, all.circuit(one.circuitId).color, if (faded(one)) 0.3f else 1f, one.id == chosen || circuit != null && one.circuitId == circuit.id)
+                for (one in ordered) if (one.kind == WaterLineKind.Watered) draw(one)
                 for (p in points) p.radius?.let {
                     val at = camera.toScreen(p.x, p.y)
                     drawCircle(WaterColor, it.toFloat() * camera.scale, at, alpha = 0.12f)
                     drawCircle(WaterColor, it.toFloat() * camera.scale, at, style = Stroke(1.5.dp.toPx(), pathEffect = dashes(5.dp.toPx())))
                 }
+                bedEdges(beds, camera)
+                for (one in ordered) if (one.kind == WaterLineKind.Drip) draw(one)
                 // It would cover the points that can be dragged.
-                for (one in ordered) if (!editing || one.id != chosen) all.circuit(one.circuitId)?.let { badge(icons, it, one.middle.shown(), if (faded(one)) 0.4f else 1f) }
+                val signed = ordered.filter { !editing || it.id != chosen }
+                for (sign in placeBadges(icons, signed, all, camera, spots, points.map { camera.toScreen(it.x, it.y) })) badge(icons, sign.circuit, sign.at, if (faded(sign.line)) 0.4f else 1f, sign.scale)
                 for (p in points) point(icons, p.kind, camera.toScreen(p.x, p.y), 13.dp.toPx(), p.id == chosen)
                 if (editing && line != null) {
                     for ((a, b) in line.pieces) (a.shown() + b.shown()).let { drawCircle(Color.White, 5.dp.toPx(), it / 2f); drawCircle(Clay, 5.dp.toPx(), it / 2f, style = Stroke(1.5.dp.toPx())) }
@@ -376,7 +425,8 @@ fun ColumnScope.UtilitiesPlan(
             }
         }
     }
-    Panel {
+    val layer = if (water && power) "Woda i prąd" else if (water) "Woda" else "Prąd"
+    FoldingPanel(if (!folded || editing) layer else point?.title ?: circuit?.title ?: line?.kind?.label ?: layer, folded && !editing, { folded = it }, foldable = !editing) {
         Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             val what = adding
             if (point != null || circuit != null || line != null || what != null) Heading(
@@ -413,14 +463,14 @@ fun ColumnScope.UtilitiesPlan(
                 }
                 point != null -> PointDetails(snapshot, point)
                 line != null || circuit != null -> LineDetails(snapshot, all, line, circuit)
-                !editing -> Legend(icons, points, lines, all.circuits.takeIf { water }.orEmpty(), onOff) { choose(it) }
+                !editing -> Overview(snapshot, all, icons, points, lines, all.circuits.takeIf { water }.orEmpty(), onOff) { choose(it) }
             }
             if (editing && what == null) when {
                 point != null -> {
                     Text(if (point.plantId == null) "Przeciągnij, żeby przesunąć." else "Stoi tam, gdzie jego znacznik na planie. Usunięcie stąd nie usuwa znacznika.", color = Muted, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({ describing = point }) { Text("Nazwa i opis") }
-                        TextButton({ change(all.without(point.id)); choose(null) }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+                        TextButton({ change(all.without(point.id)); choose(null) }) { Text("Usuń: ${point.kind.label.lowercase()}", color = MaterialTheme.colorScheme.error) }
                     }
                     if (point.plantId == null) Marks(snapshot, all, area, "Jest już na planie jako znacznik? Powiąż je:") { change(all.with(point.copy(plantId = it.id, x = it.x, y = it.y))) }
                 }
@@ -446,7 +496,7 @@ fun ColumnScope.UtilitiesPlan(
                     OutlinedButton({ numbering = circuit }) { Text("Numer i nazwa") }
                     TextButton({ change(all.without(circuit.id)); choose(null) }) { Text("Usuń obieg", color = MaterialTheme.colorScheme.error) }
                 }
-                else -> AddMenu(icons, water, power, all.circuits, { adding = it }, { numbering = WaterCircuit(UUID.randomUUID().toString(), all.freeNumber) }) { choose(it) }
+                else -> AddMenu(snapshot, all, icons, water, power, all.circuits, { adding = it }, { numbering = WaterCircuit(UUID.randomUUID().toString(), all.freeNumber) }) { choose(it) }
             }
         }
         if (changes != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -490,16 +540,46 @@ private fun LineMark(kind: WaterLineKind) = Canvas(Modifier.size(32.dp, 20.dp)) 
     line(kind, points, NoCircuit, 1f, strong = false)
 }
 
-/** What the signs mean, only of those on the area, and the circuits of the whole garden. */
+/** Below the plan; it can be put away by a touch or a drag of its handle, which stays. */
+@Composable
+private fun FoldingPanel(title: String, folded: Boolean, onFold: (Boolean) -> Unit, foldable: Boolean, content: @Composable () -> Unit) = Surface(color = Card, shadowElevation = 8.dp) {
+    Column(Modifier.fillMaxWidth()) {
+        if (foldable) {
+            val enough = with(LocalDensity.current) { 16.dp.toPx() }
+            var moved by remember { mutableFloatStateOf(0f) }
+            Column(
+                Modifier.fillMaxWidth()
+                    .draggable(rememberDraggableState { moved += it }, Orientation.Vertical, onDragStarted = { moved = 0f }, onDragStopped = { if (moved > enough) onFold(true) else if (moved < -enough) onFold(false) })
+                    .clickable(onClickLabel = if (folded) "Rozwiń panel" else "Zwiń panel", role = Role.Button) { onFold(!folded) }.padding(16.dp, 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.size(32.dp, 4.dp).background(Line, CircleShape))
+                Row(Modifier.heightIn(min = 36.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(if (folded) "Rozwiń" else "Zwiń", color = Green, style = MaterialTheme.typography.labelLarge)
+                    Icon(if (folded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Green)
+                }
+            }
+        }
+        if (!folded) Column(Modifier.fillMaxWidth().padding(16.dp, if (foldable) 0.dp else 12.dp, 16.dp, 12.dp), Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+/** The circuits of the whole garden, and what the signs mean, only of those on the area, when asked for. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Legend(icons: UtilityIcons, points: List<UtilityPoint>, lines: List<WaterLine>, circuits: List<WaterCircuit>, onOff: () -> Unit, onCircuit: (String) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Woda i prąd", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        TextButton(onOff) { Text("Wyłącz") }
+private fun Overview(snapshot: Snapshot, all: Utilities, icons: UtilityIcons, points: List<UtilityPoint>, lines: List<WaterLine>, circuits: List<WaterCircuit>, onOff: () -> Unit, onCircuit: (String) -> Unit) {
+    val empty = points.isEmpty() && lines.isEmpty()
+    var legend by rememberSaveable { mutableStateOf(false) }
+    if (empty) Text("Na tej części ogrodu nic jeszcze nie zaznaczono. Dotknij ołówka, żeby dodać na przykład kran.", color = Muted)
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        if (!empty) TextButton({ legend = !legend }, contentPadding = PaddingValues(0.dp)) {
+            Text("Legenda")
+            Icon(if (legend) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (legend) "Zwiń legendę" else "Rozwiń legendę")
+        }
+        TextButton(onOff, contentPadding = PaddingValues(0.dp)) { Text("Wyłącz warstwę") }
     }
-    if (points.isEmpty() && lines.isEmpty()) Text("Na tej części ogrodu nic jeszcze nie zaznaczono. Dotknij ołówka, żeby dodać na przykład kran.", color = Muted)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (legend) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
         fun Sign(label: String, mark: @Composable () -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             mark()
@@ -509,19 +589,27 @@ private fun Legend(icons: UtilityIcons, points: List<UtilityPoint>, lines: List<
         if (lines.any { it.kind == WaterLineKind.Drip }) Sign("Linia kroplująca") { LineMark(WaterLineKind.Drip) }
         if (lines.any { it.kind == WaterLineKind.Watered }) Sign("Obszar podlewania, orientacyjny") { LineMark(WaterLineKind.Watered) }
     }
-    Circuits(icons, circuits, onCircuit)
+    Circuits(snapshot, all, icons, circuits, onCircuit)
 }
 
+/** One under another by number, each with everything it waters. */
 @Composable
-private fun Circuits(icons: UtilityIcons, circuits: List<WaterCircuit>, onCircuit: (String) -> Unit) {
-    if (circuits.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        for (one in circuits) AssistChip({ onCircuit(one.id) }, { Text(one.title) }, leadingIcon = { CircuitMark(icons, one) })
+private fun Circuits(snapshot: Snapshot, all: Utilities, icons: UtilityIcons, circuits: List<WaterCircuit>, onCircuit: (String) -> Unit) = Column {
+    val places = remember(snapshot, all.lines) { all.lines.groupBy { it.circuitId }.mapValues { (_, lines) -> snapshot.placesOf(lines) } }
+    for (one in circuits) Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Pokaż na planie", role = Role.Button) { onCircuit(one.id) }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp),
+    ) {
+        CircuitMark(icons, one)
+        Column(Modifier.weight(1f)) {
+            Text(one.title, style = MaterialTheme.typography.titleSmall)
+            for (place in places[one.id].orEmpty()) Text(place, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddMenu(icons: UtilityIcons, water: Boolean, power: Boolean, circuits: List<WaterCircuit>, onAdd: (Adding) -> Unit, onNewCircuit: () -> Unit, onCircuit: (String) -> Unit) {
+private fun AddMenu(snapshot: Snapshot, all: Utilities, icons: UtilityIcons, water: Boolean, power: Boolean, circuits: List<WaterCircuit>, onAdd: (Adding) -> Unit, onNewCircuit: () -> Unit, onCircuit: (String) -> Unit) {
     Text("Dotknij czegoś na planie, żeby to zmienić, albo dodaj:")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (kind in UtilityKind.entries) if (if (kind.water) water else power) AssistChip({ onAdd(Adding.Point(kind)) }, { Text(kind.label) }, leadingIcon = { UtilityMark(icons, kind) })
@@ -530,7 +618,7 @@ private fun AddMenu(icons: UtilityIcons, water: Boolean, power: Boolean, circuit
             AssistChip(onNewCircuit, { Text("Nowy obieg") })
         }
     }
-    if (water) Circuits(icons, circuits, onCircuit)
+    if (water) Circuits(snapshot, all, icons, circuits, onCircuit)
 }
 
 /** Things already on the plan that can stand for a point, instead of a second sign in the same place. */
@@ -582,7 +670,10 @@ private fun LineDetails(snapshot: Snapshot, all: Utilities, line: WaterLine?, ci
     circuit.notes?.let { Text(it) }
     if (lines.isEmpty()) Text("Nie ma jeszcze żadnej linii ani obszaru.", color = Muted)
     if (pipes.isNotEmpty()) Text("Cały obieg: ${decimal(pipes.sumOf { it.length }.toFloat())} m linii kroplującej", style = MaterialTheme.typography.bodyMedium)
-    if (places.isNotEmpty()) Text("Podlewa: ${places.joinToString()}", style = MaterialTheme.typography.bodyMedium)
+    if (places.isNotEmpty()) Column {
+        Text("Podlewa:", style = MaterialTheme.typography.bodyMedium)
+        for (place in places) Text(place, style = MaterialTheme.typography.bodyMedium)
+    }
     val areas = lines.map { it.areaId }.distinct()
     if (areas.size > 1) Text("Części ogrodu: ${areas.mapNotNull { snapshot.area(it)?.name }.joinToString()}", style = MaterialTheme.typography.bodyMedium)
 }

@@ -2,6 +2,7 @@ package com.mwalczak.garden
 
 import java.time.Duration
 import java.time.Instant
+import com.mwalczak.garden.data.spots
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.moment
 import com.mwalczak.garden.data.Coming
@@ -798,5 +799,20 @@ class GardenTest {
         val time = LocalDate.of(2026, 12, 27).atTime(9, 5)
         assertEquals("9:05", time.moment(LocalDate.of(2026, 12, 27)))
         assertEquals("27 grudnia, 9:05", time.moment(LocalDate.of(2026, 12, 28)))
+    }
+
+    @Test
+    fun `the number of a circuit is written inside its outline, also of one like an L`() {
+        fun outline(vararg points: Pair<Double, Double>) = WaterLine("w", "front", "c", WaterLineKind.Watered, points.map { LinePoint(it.first, it.second) })
+        val l = outline(0.0 to 0.0, 6.0 to 0.0, 6.0 to 1.0, 1.0 to 1.0, 1.0 to 6.0, 0.0 to 6.0)
+        assertFalse(l.has(l.middle.x, l.middle.y))
+        val spots = l.spots()
+        assertTrue(spots.size > 3)
+        for ((x, y) in spots) assertTrue("$x $y", l.has(x, y))
+        // The best one is the farthest from the edges.
+        assertTrue(l.distance(spots[0].x, spots[0].y) >= 0.4)
+        val pipe = WaterLine("p", "front", "c", WaterLineKind.Drip, listOf(LinePoint(0.0, 0.0), LinePoint(10.0, 0.0)))
+        assertEquals(LinePoint(5.0, 0.0), pipe.spots().first())
+        assertTrue(pipe.spots().size > 3)
     }
 }

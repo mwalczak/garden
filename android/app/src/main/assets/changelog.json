@@ -581,5 +581,16 @@
       "Prognoza odświeża się sama co godzinę i po powrocie do aplikacji; bez zasięgu zostaje poprzednia",
       "Dotknij nazwy dnia pod datą, np. „Liść”, a wskazówki pokażą się w dymku; w szczegółach dnia już się nie powtarzają"
     ]
+  },
+  {
+    "id": 59,
+    "date": "2026-12-27",
+    "title": "Czytelniejszy plan",
+    "items": [
+      "Skrzynie mają grubszy obrys, widoczny też z warstwą „Woda i prąd” i przy całym ogrodzie na ekranie",
+      "Numer obiegu stoi wewnątrz podlewanego obszaru, także w kształcie litery L",
+      "Panel „Woda i prąd” zwiniesz w dół, a warstwa zostanie; obiegi są jeden pod drugim z pełnymi nazwami stref, a legenda rozwija się osobno",
+      "Obiekty na planie, np. kran albo robot koszący, i grzyby nie są już nazywane roślinami"
+    ]
   }
 ]

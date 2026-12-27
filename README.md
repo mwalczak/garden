@@ -169,11 +169,13 @@ photos from are only suggested.
 
 The magnifier searches the whole garden at once (`data/Search.kt`); a new kind of record is to be added there too.
 
+What isn't a plant isn't called one: words that depend on it come from `Sort` in `data/Sort.kt`.
+
 Species and photos can have a star, which is the user's own, and plants, photos and entries of the journal can have tags, shared by
 all who manage the garden (`data/Marks.kt`, `routes/marks.rs` in the API). Both are among the filters.
 
 Water and power are layers of the plan, switched on separately in *Warstwy* (`ui/Utilities.kt`). They are drawn over a grey plan
-(`quiet` of `PlanCanvas`), with a legend, and a chosen circuit stands out. Changes are kept on the screen until they are saved,
+(`quiet` of `PlanCanvas`), with a legend, and a chosen circuit stands out. The panel under the plan can be folded without the layer. A circuit's number is written inside its outline, where there is room (`WaterLine.spots`). Changes are kept on the screen until they are saved,
 all in one request, or given up. New lines are touched point by point; in a chosen one points are dragged, also new ones between
 them.
 

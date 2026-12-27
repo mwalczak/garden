@@ -69,12 +69,12 @@ import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Sort
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.UNKNOWN_SPECIES
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.decimal
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.line
 import com.mwalczak.garden.data.markCount
@@ -83,6 +83,7 @@ import com.mwalczak.garden.data.placeAround
 import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.snap
+import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.speciesRows
 import java.time.LocalDate
 import java.util.UUID
@@ -379,7 +380,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                     if (marking == null) FilledTonalIconButton({ edit() }) { Icon(Icons.Rounded.Edit, "Edytuj") }
                     FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
                     if (marking == null) FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Warstwy") }
-                    if (marking == null) FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Posadź roślinę") }
+                    if (marking == null) FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Dodaj na plan") }
                 }
             }
         }
@@ -466,7 +467,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         start(Placing(Species("", name ?: UNKNOWN_SPECIES, "❓", PlantKind.Flower), unknown = true, name = name))
     }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }, onUnknown = { choosing = false; namingUnknown = true }) { choosing = false; spread = 1.0; start(Placing(it)) }
-    if (leaving) Confirm("Porzucić zmiany?", "Przesunięte rośliny (${moved.size}) wrócą na swoje miejsca.", "Porzuć", { leaving = false }) { lock() }
+    if (leaving) Confirm("Porzucić zmiany?", "Przesunięte znaczniki (${moved.size}) wrócą na swoje miejsca.", "Porzuć", { leaving = false }) { lock() }
 }
 
 @Composable
@@ -486,10 +487,10 @@ fun Panel(content: @Composable () -> Unit) = Surface(color = Card, shadowElevati
 @Composable
 private fun EditingPanel(plant: Plant?, species: Species?, moved: Int, onSpread: (Double) -> Unit, undo: @Composable () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
     val ui = LocalUi.current
-    Text("Przeciągnij roślinę palcem na nowe miejsce. Dwa palce przesuwają plan.")
+    Text("Przeciągnij znacznik jednym palcem. Aby przesunąć plan, użyj dwóch palców.")
     if (plant != null) {
-        Text("${species?.emoji.orEmpty()} ${species?.name.orEmpty()}, średnica:", style = MaterialTheme.typography.bodyMedium)
-        Sizes(plant.spread, onSpread)
+        Text("${species?.emoji.orEmpty()} ${species?.name.orEmpty()}", style = MaterialTheme.typography.titleMedium)
+        Sizes(species?.sort, plant.spread, onSpread)
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Button(onSave, enabled = moved > 0 && !ui.busy) { Text("Zapisz") }
@@ -500,9 +501,13 @@ private fun EditingPanel(plant: Plant?, species: Species?, moved: Int, onSpread:
 }
 
 @Composable
-private fun Sizes(spread: Double, onSpread: (Double) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-    val sizes = if (SPREADS.any { it.first == spread }) SPREADS else SPREADS + (spread to "${spread.toString().replace('.', ',')} m")
-    for ((metres, label) in sizes) FilterChip(spread == metres, { onSpread(metres) }, { Text(label) })
+private fun Sizes(sort: Sort?, spread: Double, onSpread: (Double) -> Unit) = Column {
+    // Of a thing it is only how large its sign is, not how far a sprinkler reaches.
+    Text(if (sort == Sort.Plant) "Średnica rośliny" else "Średnica znacznika na planie", color = Muted, style = MaterialTheme.typography.bodyMedium)
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+        val sizes = if (SPREADS.any { it.first == spread }) SPREADS else SPREADS + (spread to "${spread.toString().replace('.', ',')} m")
+        for ((metres, label) in sizes) FilterChip(spread == metres, { onSpread(metres) }, { Text(label) })
+    }
 }
 
 @Composable
@@ -513,9 +518,9 @@ private fun PlacingPanel(placing: Placing, spread: Double, onSpread: (Double) ->
         if (placing.pointed.isNullOrEmpty()) "Przesuń plan tak, żeby $name trafiło na swoje miejsce."
         else "$name: wskazane miejsca: ${placing.pointed.size}. Przesuń plan na następne albo dotknij „Gotowe”.",
     )
-    Sizes(spread, onSpread)
+    Sizes(placing.species.sort, spread, onSpread)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onPlace, enabled = !ui.busy) { Text(if (placing.pointed != null || placing.unknown) "Rośnie tutaj" else "Posadź tutaj") }
+        Button(onPlace, enabled = !ui.busy) { Text(if (placing.pointed != null || placing.unknown) placing.species.sort.isHere else placing.species.sort.putHere) }
         if (placing.pointed != null) UndoButton(placing.pointed.isNotEmpty() && !ui.busy) { onUndo(placing.pointed.last()) }
         TextButton(onCancel) { Text(if (placing.pointed.isNullOrEmpty()) "Anuluj" else "Gotowe") }
     }
@@ -574,7 +579,7 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
         Column(Modifier.weight(1f)) {
             Text(plant.temporaryName?.takeIf { plant.toIdentify } ?: species?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
             if (plant.toIdentify) Text("❓ Do identyfikacji", style = MaterialTheme.typography.bodyMedium)
-            Text(listOfNotNull(plant.plantedOn?.let { "Posadzone ${it.full()}" } ?: "Data posadzenia nieznana", snapshot.garden.sectionOf(plant)?.title).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            Text(listOfNotNull((species?.sort ?: Sort.Plant).since(plant.plantedOn), snapshot.garden.sectionOf(plant)?.title).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
@@ -594,7 +599,7 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeciesPicker(
-    snapshot: Snapshot, onClose: () -> Unit, title: String = "Co sadzisz?", hint: String? = null,
+    snapshot: Snapshot, onClose: () -> Unit, title: String = "Co dodajesz na plan?", hint: String? = null,
     /** Offers a plant nobody has recognised. Without it, the choice is what a plant was recognised as. */ onUnknown: (() -> Unit)? = null, onPick: (Species) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
@@ -609,7 +614,7 @@ fun SpeciesPicker(
             LazyColumn(Modifier.weight(1f).imePadding()) {
                 items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species) } }
                 if (rows.none { it.species.name.equals(search.trim(), ignoreCase = true) }) {
-                    item { OutlinedButton({ adding = true }) { Text(if (search.isBlank()) "Nowa roślina na liście" else "Dodaj „${search.trim()}”") } }
+                    item { OutlinedButton({ adding = true }) { Text(if (search.isBlank()) "Nowa pozycja na liście" else "Dodaj „${search.trim()}”") } }
                 }
             }
         }

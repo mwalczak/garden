@@ -330,7 +330,7 @@ fun PlanCanvas(
             val place = bed.place ?: continue
             val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
             val from = Offset(min(a.x, b.x), min(a.y, b.y))
-            bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor.shown(), BedColor.shown())
+            bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor, BedColor.shown())
         }
         paint.colorFilter = if (quiet) GREY else null
         for (plant in ordered) {
@@ -465,7 +465,26 @@ private fun Color.quiet(): Color = lerp(Color.White, luminance().let { l -> (l.p
 /** The outline of a bed, through which the ground shows. */
 fun DrawScope.bedAt(from: Offset, size: Size, color: Color, fill: Color = BedColor) {
     drawRect(fill, from, size, alpha = 0.12f)
-    drawRect(color, from, size, style = Stroke(2.dp.toPx()))
+    bedEdge(from, size, color)
+}
+
+/** All of it is within the bed, with a light line around, so that two narrow ones side by side are told apart also from far away. */
+private fun DrawScope.bedEdge(from: Offset, size: Size, color: Color) {
+    val light = min(1.5.dp.toPx(), size.minDimension * 0.08f)
+    val width = min(3.5.dp.toPx(), size.minDimension * 0.2f)
+    fun edge(inset: Float, width: Float, color: Color) = drawRect(color, from + Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(width))
+    edge(light / 2, light, Color.White)
+    edge(light + width / 2, width, color)
+}
+
+/** The outlines once more, over what was drawn on the plan since. */
+fun DrawScope.bedEdges(beds: List<Bed>, camera: PlanCamera) {
+    for (bed in beds) {
+        val place = bed.place ?: continue
+        val (a, b) = camera.toScreen(place.x, place.y) to camera.toScreen(place.x + place.width, place.y + place.height)
+        val from = Offset(min(a.x, b.x), min(a.y, b.y))
+        bedEdge(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), BedColor)
+    }
 }
 
 fun DrawScope.mark(at: Offset, size: Float, species: Species, paint: Paint, alpha: Float = 1f) {

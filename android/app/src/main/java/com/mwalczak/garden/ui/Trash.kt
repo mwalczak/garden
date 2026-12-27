@@ -54,7 +54,7 @@ fun TrashScreen(snapshot: Snapshot) {
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text(
-                    "Usunięte rośliny i zdjęcia czekają tu 30 dni, a potem znikają na zawsze. Rośliny, których już nie masz, a chcesz je pamiętać, trzymaj w archiwum: tam zostają bez końca.",
+                    "Usunięte rośliny, obiekty i zdjęcia czekają tu 30 dni, a potem znikają na zawsze. To, czego już nie masz, a chcesz pamiętać, trzymaj w archiwum: tam zostają bez końca.",
                     color = Muted,
                 )
             }
@@ -67,8 +67,8 @@ fun TrashScreen(snapshot: Snapshot) {
                 Deleted(item, { deleting = item }) {
                     val back = when {
                         item.kind == TrashKind.Photo -> "Zdjęcie wróciło."
-                        item.archived -> "Roślina wróciła do archiwum."
-                        else -> "Roślina wróciła na plan."
+                        item.archived -> "Przywrócono do archiwum: ${item.title()}."
+                        else -> "Przywrócono na plan: ${item.title()}."
                     }
                     ui.act({ changes++; ui.say(back) }) { ui.app.gardens.restore(item.id) }
                 }
@@ -85,7 +85,7 @@ fun TrashScreen(snapshot: Snapshot) {
     }
 }
 
-private fun TrashItem.title() = if (kind == TrashKind.Photo) listOfNotNull("Zdjęcie z ${takenOn?.full()}", name).joinToString(", ") else name ?: "Roślina"
+private fun TrashItem.title() = if (kind == TrashKind.Photo) listOfNotNull("Zdjęcie z ${takenOn?.full()}", name).joinToString(", ") else name ?: "Znacznik z planu"
 
 @Composable
 private fun Deleted(item: TrashItem, onDelete: () -> Unit, onRestore: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {

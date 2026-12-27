@@ -369,8 +369,9 @@ dialog::backdrop { background: #1a2a1c88; }
 .add-event { padding-left: 0; color: var(--green); text-decoration: underline; }
 .page form, .entry form { display: grid; gap: 0.75rem; }
 .entry form + .buttons { margin-top: 0.5rem; }
-.plan .bed rect { fill: #8a5a2b; fill-opacity: 0.12; stroke: #8a5a2b; stroke-width: 2; stroke-dasharray: 6 3; }
-.plan .bed.selected rect { stroke: var(--clay); stroke-width: 3; stroke-dasharray: none; }
+.plan .bed rect { fill: #8a5a2b; fill-opacity: 0.12; stroke: #8a5a2b; stroke-width: 3.5; }
+.plan .bed .around { fill: none; stroke: #fff; stroke-width: 6.5; }
+.plan .bed.selected rect:not(.around) { stroke: var(--clay); stroke-width: 4.5; }
 .plan .bed-name { font-size: 11px; font-weight: 600; fill: #5e3a12; paint-order: stroke; stroke: #fffdf6; stroke-width: 3; }
 .plan .section path { fill-opacity: 0.16; }
 .plan .section.selected path { fill-opacity: 0.32; }

@@ -79,6 +79,25 @@ data class WaterLine(val id: String, val areaId: String, val circuitId: String? 
         }
 }
 
+/**
+ * Where its circuit can be written, the best place first: from the middle of a pipe to its ends, or inside an outline, the farthest
+ * from its edges, so that it isn't in the notch of one like an L.
+ */
+fun WaterLine.spots(): List<LinePoint> {
+    if (kind == WaterLineKind.Drip) return listOf(middle) + samples().sortedBy { hypot(it.x - middle.x, it.y - middle.y) }.chunked(2).map { it[0] }.take(SPOTS)
+    val (left, right) = points.minOf { it.x } to points.maxOf { it.x }
+    val (top, bottom) = points.minOf { it.y } to points.maxOf { it.y }
+    val step = maxOf(right - left, bottom - top) / 30
+    if (step == 0.0) return listOf(middle)
+    fun every(from: Double, to: Double) = generateSequence(from + step / 2) { it + step }.takeWhile { it < to }.toList()
+    val inside = every(top, bottom).flatMap { y -> every(left, right).map { x -> LinePoint(x, y) } }.filter { has(it.x, it.y) }.sortedByDescending { distance(it.x, it.y) }
+    val apart = ArrayList<LinePoint>()
+    for (one in inside) if (apart.size < SPOTS && apart.none { hypot(it.x - one.x, it.y - one.y) < step * 3 }) apart += one
+    return apart.ifEmpty { listOf(middle) }
+}
+
+private const val SPOTS = 12
+
 /** Water and power on the plan, over the plants and the ground, which it doesn't change. */
 @Serializable
 data class Utilities(val circuits: List<WaterCircuit> = emptyList(), val points: List<UtilityPoint> = emptyList(), val lines: List<WaterLine> = emptyList()) {

@@ -1,7 +1,7 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.Serializable
 import kotlin.math.floor
+import kotlinx.serialization.Serializable
 
 /** A square metre of an area, counted from 0 at the top left corner. */
 @Serializable
@@ -51,13 +51,13 @@ fun Garden.sectionsOf(species: Species): List<GardenSection> {
 /** How many plants of a species there are, as far as the user said, e.g. "50 roślin" or "liczba roślin: nie podano". */
 fun Garden.plantsText(species: Species): String {
     val known = species.plantCounts.sumOf { it.count }
-    if (known == 0) return "liczba roślin: nie podano"
+    if (known == 0) return "liczba ${species.sort.ofMany}: nie podano"
     val everywhere = sectionsOf(species).all { species.plantsIn(it) != null } && plants.none { it.speciesId == species.id && sectionOf(it) == null }
-    return if (everywhere) plantCount(known) else "co najmniej ${plantCount(known)}"
+    return if (everywhere) species.sort.count(known) else "co najmniej ${species.sort.count(known)}"
 }
 
 /** The number given for a section, or that nobody gave it. */
-fun Species.plantsText(section: GardenSection): String = "roślin: ${plantsIn(section) ?: "nie podano"}"
+fun Species.plantsText(section: GardenSection): String = "${sort.ofMany}: ${plantsIn(section) ?: "nie podano"}"
 
 /** The sections a species has photos from but isn't in, to be confirmed by the user. */
 fun Garden.sectionsFromPhotos(species: Species, photos: List<ShownPhoto>): List<GardenSection> {

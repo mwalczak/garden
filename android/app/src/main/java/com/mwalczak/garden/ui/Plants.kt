@@ -64,6 +64,7 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.sameName
+import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.toIdentify
 
@@ -121,7 +122,7 @@ private fun Archive(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
                 }
             }
             items(row.plants, { it.id }) { plant ->
-                val life = listOfNotNull(plant.plantedOn?.let { "Posadzona ${it.full()}" }, plant.archivedAt?.let { "w archiwum od ${it.full()}" })
+                val life = listOfNotNull(plant.plantedOn?.let { row.species.sort.since(it) }, plant.archivedAt?.let { "w archiwum od ${it.full()}" })
                 ArchiveItem(
                     row.species, snapshot.area(plant.areaId)?.name.orEmpty(), life.joinToString(", "),
                     row.photos.lastOrNull { it.photo.plantId == plant.id },

@@ -203,7 +203,9 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
         )}
         {beds.map((b) => b.place && (
           <g key={b.id} className={`bed${b.id === selectedBed ? ' selected' : ''}`}>
-            <rect x={b.place.x * scale} y={b.place.y * scale} width={b.place.width * scale} height={b.place.height * scale} rx="3" />
+            {['around', undefined].map((name) => b.place && (
+              <rect key={name ?? 'edge'} className={name} x={b.place.x * scale} y={b.place.y * scale} width={b.place.width * scale} height={b.place.height * scale} rx="3" />
+            ))}
           </g>
         ))}
         {drawn && <rect className="brush" x={drawn.x * scale} y={drawn.y * scale} width={drawn.width * scale} height={drawn.height * scale} fill="#fff" />}

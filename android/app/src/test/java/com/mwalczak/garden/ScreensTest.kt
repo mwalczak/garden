@@ -469,7 +469,7 @@ class ScreensTest {
         await("Moje rośliny")
         picture("outdoor-plants")
         tap("Plan")
-        awaitIcon("Posadź roślinę")
+        awaitIcon("Dodaj na plan")
         picture("outdoor-plan")
         tap("Galeria")
         await("Szukaj")
@@ -499,7 +499,7 @@ class ScreensTest {
     fun `a plant is added from the start`() {
         await("🌱 Roślina")
         tap("🌱 Roślina")
-        await("Co sadzisz?")
+        await("Co dodajesz na plan?")
     }
 
     @Test
@@ -599,7 +599,7 @@ class ScreensTest {
         await("Zniknie na zawsze ${LocalDate.now().plusDays(30).full()}")
         picture("trash")
         tap("Przywróć")
-        await("Roślina wróciła na plan.")
+        await("Przywrócono na plan: ")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Od babci.", substring = true).fetchSemanticsNodes().isEmpty() }
         assertTrue("POST /v1/gardens/g1/trash/t-rose/restore" in FakeServer.requests)
         // Emptying asks first.
@@ -1135,7 +1135,7 @@ class ScreensTest {
         tap("Zaplanuj na $next")
         await("Co rosło tu wcześniej")
         tap("Co rośnie")
-        await("Co sadzisz?")
+        await("Co dodajesz na plan?")
         screen.onAllNodesWithText("Pomidor").onLast().performClick()
         await("Ta sama uprawa była tu w ${next - 1}, ${next - 2}.")
         tap("Połącz z wpisem z kalendarza")
@@ -1288,7 +1288,7 @@ class ScreensTest {
         tapIcon("Menu")
         await("Przenieś do archiwum")
         tap("Przenieś do archiwum")
-        await("Z planu znikną wszystkie jej znaczniki (3).")
+        await("Z planu znikną wszystkie znaczniki (3).")
         screen.onAllNodesWithText("Przenieś").onFirst().performClick()
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
         assertEquals("""{"archived":true}""", FakeServer.changes.single())
@@ -1579,7 +1579,8 @@ class ScreensTest {
         tap("Rośliny")
         await("Bazylia")
         tap("Pomidor")
-        await("Zdrowie")
+        await("Gdzie rośnie")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Zdrowie"))
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dodaj"))
         // Not "Dodaj do strefy".
         screen.onAllNodesWithText("Dodaj")[0].performClick()
@@ -1602,9 +1603,9 @@ class ScreensTest {
         tap("Plan")
         await("Przed domem")
         picture("plan")
-        tapIcon("Posadź roślinę")
-        await("Co sadzisz?")
-        picture("choose", "Co sadzisz?")
+        tapIcon("Dodaj na plan")
+        await("Co dodajesz na plan?")
+        picture("choose", "Co dodajesz na plan?")
         screen.onNode(hasSetTextAction()).performTextInput("lawen")
         tap("Lawenda")
         await("Posadź tutaj")
@@ -1818,12 +1819,16 @@ class ScreensTest {
                 listOf(
                     line("w1", "c1", WaterLineKind.Drip, 1.0 to 10.5, 8.0 to 10.5, 8.0 to 8.5), line("w2", "c1", WaterLineKind.Watered, 17.0 to 0.5, 21.0 to 0.5, 21.0 to 3.0, 17.0 to 3.0),
                     line("w3", "c2", WaterLineKind.Drip, 12.0 to 11.0, 22.0 to 11.0),
+                    // Its middle is outside.
+                    line("w4", "c2", WaterLineKind.Watered, 10.0 to 0.5, 15.5 to 0.5, 15.5 to 1.7, 11.2 to 1.7, 11.2 to 6.0, 10.0 to 6.0),
                 ),
             ),
         )
         picture("layers", "Warstwy planu")
         tap("Woda: krany")
         closeLayers()
+        await("Obieg 1 · Rabaty")
+        tap("Legenda")
         await("Obszar podlewania, orientacyjny")
         await("Kran")
         // Power is switched on its own.
@@ -1835,6 +1840,22 @@ class ScreensTest {
         await("Punkt zasilania")
         tapIcon("Pokaż całość")
         picture("utilities")
+        tap("Legenda")
+        // Every circuit has its whole list of places, one under another.
+        await("1. Warzywnik")
+        await("Strefa 2")
+        picture("utilities-list")
+        // The panel can be put away without the layer.
+        tap("Zwiń")
+        await("Rozwiń")
+        assertEquals(0, screen.onAllNodesWithText("Obieg 2").fetchSemanticsNodes().size)
+        picture("utilities-folded")
+        onFront(5.0, 10.4)
+        // What is chosen names it.
+        await("Obieg 1 · Rabaty")
+        screen.onNodeWithText("Rozwiń").performTouchInput { swipe(center, center - Offset(0f, 300f)) }
+        await("Rzeczywista trasa przewodu, 9 m")
+        tapIcon("Zamknij")
         // The tap is where its mark is, whose notes it shows.
         onFront(15.0, 8.5)
         await("Kran główny")
@@ -1845,7 +1866,7 @@ class ScreensTest {
         // A pipe shows its whole circuit.
         onFront(5.0, 10.4)
         await("Rzeczywista trasa przewodu, 9 m")
-        await("Podlewa: 1. Warzywnik, Strefa 2")
+        await("Podlewa:")
         picture("utilities-circuit")
         onFront(19.0, 1.0)
         await("Orientacyjnie, bez trasy przewodu")
@@ -1853,9 +1874,37 @@ class ScreensTest {
         tap("Obieg 2")
         await("Cały obieg: 10 m linii kroplującej")
         tapIcon("Zamknij")
-        tap("Wyłącz")
-        awaitIcon("Posadź roślinę")
+        tap("Wyłącz warstwę")
+        awaitIcon("Dodaj na plan")
         assertTrue(FakeServer.changes.isEmpty())
+    }
+
+    @Test
+    fun `a thing on the plan is not called a plant`() {
+        gardenWithWater(Utilities())
+        screen.onNodeWithContentDescription("Zamknij arkusz").performSemanticsAction(SemanticsActions.OnClick)
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Warstwy planu").fetchSemanticsNodes().isEmpty() }
+        onFront(15.0, 8.5)
+        await("Kran z wodą")
+        assertEquals(0, screen.onAllNodesWithText("osadz", substring = true).fetchSemanticsNodes().size)
+        tap("Edytuj")
+        await("Średnica znacznika na planie")
+        await("Aby przesunąć plan, użyj dwóch palców.")
+        picture("thing-editing")
+        tap("Anuluj")
+        onFront(15.0, 8.5)
+        tap("Otwórz")
+        await("Pojedynczy obiekt")
+        await("Gdzie się znajduje")
+        picture("thing")
+        assertEquals(0, screen.onAllNodesWithText("roślin", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, screen.onAllNodesWithText("Zdrowie").fetchSemanticsNodes().size)
+        tapIcon("Menu")
+        tap("Usuń z planu")
+        await("Usunąć obiekt z planu?")
+        picture("thing-deleting", "Usunąć obiekt z planu?")
+        tapLast("Usuń")
+        await("Obiekt jest w koszu.")
     }
 
     @Test
@@ -1952,7 +2001,7 @@ class ScreensTest {
         awaitIcon("Edytuj")
         assertEquals(0, screen.onAllNodesWithText("Zmieniono", substring = true).fetchSemanticsNodes().size)
         tapIcon("Edytuj")
-        await("Przeciągnij roślinę")
+        await("Przeciągnij znacznik")
         screen.onNodeWithText("Zapisz").assertIsNotEnabled()
         // The bars give way to it.
         assertEquals(0, screen.onAllNodesWithText("Więcej").fetchSemanticsNodes().size)
@@ -1975,7 +2024,7 @@ class ScreensTest {
         await("Więcej")
         assertTrue(FakeServer.bodies.isEmpty())
         tapIcon("Edytuj")
-        await("Przeciągnij roślinę")
+        await("Przeciągnij znacznik")
         screen.waitForIdle()
         drag()
         await("Zmieniono: 1 znacznik")

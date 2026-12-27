@@ -66,7 +66,6 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.count
-import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.daysWithPhotos
 import com.mwalczak.garden.data.entries
@@ -77,17 +76,19 @@ import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.inOrder
 import com.mwalczak.garden.data.isWork
 import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.overdue
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
+import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.title
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
 
 /** The pager's first month; as far back as days can be picked. */
 private val START: YearMonth = YearMonth.of(1990, 1)
@@ -342,7 +343,7 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             { Text("🛡️", fontSize = 22.sp) }, "Koniec gwarancji: ${entry.equipment.name}", listOfNotNull(entry.day.relative(), entry.equipment.make).joinToString(" · "), modifier,
         ) { ui.nav.open(Screen.EquipmentCard(entry.equipment.id)) }
         is Entry.Planting -> Fact(
-            { Text(entry.species.emoji, fontSize = 22.sp) }, "Posadzono: ${entry.species.name}",
+            { Text(entry.species.emoji, fontSize = 22.sp) }, "${entry.species.sort.came}: ${entry.species.name}",
             "${entry.day.relative()} · ${markCount(entry.plants.size)}", modifier,
         ) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)

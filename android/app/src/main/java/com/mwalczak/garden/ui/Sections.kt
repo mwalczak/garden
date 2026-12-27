@@ -54,6 +54,7 @@ import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Sort
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.inSection
@@ -62,6 +63,7 @@ import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.sectionsOf
+import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.withoutPlace
 
 /** Photos shown under the plan; the gallery has the rest. */
@@ -170,7 +172,7 @@ fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Un
     var problem by remember { mutableStateOf<String?>(null) }
     val standing = remember(snapshot, species) { snapshot.garden.sectionsOf(snapshot.garden.plants.filter { it.speciesId == species.id }) }
     val saving = Saving(true, problem = problem) { problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.putSpeciesInSections(species.id, chosen) } }
-    EditSheet("W których strefach rośnie?", chosen.toSet(), onClose, saving) {
+    EditSheet(species.sort.whereInSections, chosen.toSet(), onClose, saving) {
         Column {
             Text("Miejsce na planie wskażesz osobno, kiedy zechcesz.", Modifier.padding(vertical = 4.dp), color = Muted)
             for (section in snapshot.garden.sections) {
@@ -185,7 +187,7 @@ fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Un
                     SectionDot(section)
                     Column {
                         Text(section.title)
-                        if (planted) Text("rośnie tam na planie", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        if (planted) Text(if (species.sort == Sort.Thing) "jest tam na planie" else "rośnie tam na planie", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -205,7 +207,7 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
         Column(Modifier.weight(1f)) {
             Text(section.title, style = MaterialTheme.typography.titleMedium)
             val what = listOfNotNull(markCount(plants.size).takeIf { plants.isNotEmpty() }, "bez miejsca na planie: ${unplaced.size}".takeIf { unplaced.isNotEmpty() })
-                .joinToString(" · ").ifEmpty { "Nic tu jeszcze nie rośnie" }.replaceFirstChar(Char::uppercase)
+                .joinToString(" · ").ifEmpty { "Nic tu jeszcze nie ma" }.replaceFirstChar(Char::uppercase)
             Text("$what · ${if (photos.isEmpty()) "bez zdjęć" else photoCount(photos.size)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
