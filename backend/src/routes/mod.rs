@@ -117,6 +117,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(places::find))
         .routes(routes!(weather::get))
         .routes(routes!(weather::years))
+        .routes(routes!(weather::forecast))
         .routes(routes!(areas::create))
         .routes(routes!(areas::update, areas::delete))
         .routes(routes!(areas::paint))

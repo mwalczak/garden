@@ -8,7 +8,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::NaiveDate;
-use garden_api::{AppState, auth, google::GoogleAuth, places::Places, pmo::Pmo, weather::Weather};
+use garden_api::{AppState, auth, forecast::Forecasts, google::GoogleAuth, places::Places, pmo::Pmo, weather::Weather};
 use http_body_util::BodyExt;
 use jsonwebtoken::{
     Algorithm, EncodingKey, Header, encode,
@@ -53,6 +53,7 @@ impl TestApp {
             pmo: pmo.map(Arc::new),
             places: Arc::new(Places::new(places_url).unwrap()),
             weather: Arc::new(Weather::new(places_url).unwrap()),
+            forecasts: Arc::new(Forecasts::new(places_url).unwrap()),
             photos: Arc::new(garden_api::photos::PhotoStore::new(photos.path()).unwrap()),
         });
         Self { router, db, photos }
@@ -2336,6 +2337,60 @@ async fn weather_of_past_days(db: PgPool) {
     }
     let jan = app.user("jan@example.com").await;
     assert_eq!(app.call(Method::GET, &weather, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn weather_now_and_in_the_coming_days(db: PgPool) {
+    let asked = Arc::new(Mutex::new(0));
+    let count = asked.clone();
+    let service = Router::new().route(
+        "/v1/forecast",
+        axum::routing::get(
+            move |axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>| async move {
+                assert_eq!((q["latitude"].as_str(), q["timezone"].as_str()), ("52.08", "Europe/Warsaw"));
+                *count.lock().unwrap() += 1;
+                Json(json!({
+                    "current": { "time": "2026-05-10T12:15", "temperature_2m": 14.2, "weather_code": 2 },
+                    "daily": {
+                        "time": ["2026-05-10", "2026-05-11"],
+                        "weather_code": [61, 7],
+                        "temperature_2m_min": [-1.0, 4.0],
+                        "temperature_2m_max": [16.5, null],
+                        "precipitation_sum": [2.5, 0.0],
+                        "precipitation_probability_max": [80, 5],
+                    },
+                }))
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let app = TestApp::with(db.clone(), None, &url);
+    let token = app.user("ola@example.com").await;
+    let (garden, ..) = app.garden(&token).await;
+    let path = format!("{garden}/weather/forecast");
+
+    // Nobody said where the garden is.
+    assert_eq!(app.get(&path, &token).await["forecast"], Value::Null);
+    let place =
+        json!({ "place": "Piaseczno", "latitude": 52.0814, "longitude": 21.02397, "time_zone": "Europe/Warsaw" });
+    app.call(Method::PATCH, &garden, &token, json!({ "location": place })).await;
+    let found = app.get(&path, &token).await["forecast"].clone();
+    assert_eq!(found["now"]["conditions"], "partly_cloudy");
+    assert_eq!(
+        found["days"][0],
+        json!({ "day": "2026-05-10", "temp_min": -1.0, "temp_max": 16.5, "precipitation": 2.5, "precipitation_chance": 80.0,
+                "conditions": "rain" })
+    );
+    // A code nobody knows, and a value that is missing.
+    assert_eq!((&found["days"][1]["conditions"], &found["days"][1]["temp_max"]), (&Value::Null, &Value::Null));
+    app.get(&path, &token).await;
+    assert_eq!(*asked.lock().unwrap(), 1);
+    let offline = TestApp::new(db);
+    assert_eq!(offline.call(Method::GET, &path, &token, Value::Null).await.0, StatusCode::SERVICE_UNAVAILABLE);
+    let jan = app.user("jan@example.com").await;
+    assert_eq!(app.call(Method::GET, &path, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test]

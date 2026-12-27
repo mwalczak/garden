@@ -2,6 +2,7 @@ pub mod auth;
 pub mod config;
 pub mod error;
 pub mod extract;
+pub mod forecast;
 pub mod google;
 mod http;
 pub mod models;
@@ -42,6 +43,8 @@ pub struct AppState {
     pub places: Arc<places::Places>,
     /// What the weather was where a garden is.
     pub weather: Arc<weather::Weather>,
+    /// What the weather is there now, and will be.
+    pub forecasts: Arc<forecast::Forecasts>,
     /// The files of plants' photos (`PHOTOS_DIR`).
     pub photos: Arc<photos::PhotoStore>,
 }

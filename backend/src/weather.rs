@@ -67,7 +67,7 @@ impl Kept {
     }
 }
 
-fn rounded(degrees: f64) -> f64 {
+pub fn rounded(degrees: f64) -> f64 {
     (degrees * 100.0).round() / 100.0
 }
 

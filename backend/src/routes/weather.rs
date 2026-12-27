@@ -10,6 +10,7 @@ use crate::{
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{Json, Query},
+    forecast,
     weather::{FIRST_DAY, SOURCE, WeatherDay, WeatherPeriod, yesterday},
 };
 
@@ -69,10 +70,17 @@ fn checked(from: NaiveDate, to: NaiveDate, most: i64) -> ApiResult<()> {
 }
 
 async fn days(state: &AppState, place: &Place, from: NaiveDate, to: NaiveDate) -> ApiResult<Vec<WeatherDay>> {
-    state.weather.days(&state.db, (place.latitude, place.longitude), &place.time_zone, from, to).await.map_err(|e| {
-        tracing::warn!(error = ?e, "fetching the weather failed");
-        ApiError::Unavailable("the weather is not available right now".to_owned())
-    })
+    state
+        .weather
+        .days(&state.db, (place.latitude, place.longitude), &place.time_zone, from, to)
+        .await
+        .map_err(unavailable)
+}
+
+#[allow(clippy::needless_pass_by_value)]
+fn unavailable(e: anyhow::Error) -> ApiError {
+    tracing::warn!(error = ?e, "fetching the weather failed");
+    ApiError::Unavailable("the weather is not available right now".to_owned())
 }
 
 /// The weather on past days where the garden is: temperatures, rain and snow. A day without data is left out, and a value
@@ -97,6 +105,35 @@ pub async fn get(
         }
     }
     Ok(Json(WeatherHistory { source: SOURCE, days: found }))
+}
+
+/// The weather now and in the coming days.
+#[derive(Serialize, ToSchema)]
+pub struct WeatherForecast {
+    /// Where the data comes from; show it with them.
+    pub source: &'static str,
+    /// `null` when the garden has no `location`.
+    pub forecast: Option<forecast::Forecast>,
+}
+
+/// The weather where the garden is now, and what it will be today and in the next two days.
+#[utoipa::path(
+    get, operation_id = "getWeatherForecast", path = "/v1/gardens/{garden_id}/weather/forecast", tag = "calendar",
+    params(("garden_id" = Uuid, Path)),
+    responses((status = 200, body = WeatherForecast), (status = 404, body = ErrorBody),
+              (status = 503, body = ErrorBody, description = "The weather service doesn't work right now"))
+)]
+pub async fn forecast(
+    State(state): State<AppState>,
+    EditableGarden(garden_id): EditableGarden,
+) -> ApiResult<Json<WeatherForecast>> {
+    let forecast = match place(&state, garden_id).await? {
+        Some(place) => {
+            Some(state.forecasts.at((place.latitude, place.longitude), &place.time_zone).await.map_err(unavailable)?)
+        }
+        None => None,
+    };
+    Ok(Json(WeatherForecast { source: forecast::SOURCE, forecast }))
 }
 
 /// Compare the weather of the same dates in several years.
