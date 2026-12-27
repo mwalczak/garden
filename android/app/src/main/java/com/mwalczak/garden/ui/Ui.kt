@@ -79,7 +79,7 @@ sealed interface Screen {
     @Serializable data class EquipmentCard(val id: String) : Screen
     /** What to buy for the garden. */
     @Serializable data object Shopping : Screen
-    @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Signs) : Screen
+    @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Year) : Screen
     /** What grew in a bed by year. */
     @Serializable data class BedHistory(val id: String) : Screen
     /** Animals seen in the garden. */
@@ -88,8 +88,8 @@ sealed interface Screen {
     @Serializable data class SightingForm(val id: String?, val opening: String = UUID.randomUUID().toString()) : Screen
 }
 
-/** First signs compared between years, conclusions for the next season, and what grew in the beds. */
-enum class SeasonsPart(val label: String, val add: String) { Signs("Oznaki", "Dodaj oznakę"), Notes("Wnioski", "Dodaj wniosek"), Crops("Płodozmian", "Dodaj miejsce") }
+/** A year in numbers, first signs compared between years, conclusions for the next season, and what grew in the beds. */
+enum class SeasonsPart(val label: String, val add: String? = null) { Year("Rok"), Signs("Oznaki", "Dodaj oznakę"), Notes("Wnioski", "Dodaj wniosek"), Crops("Płodozmian", "Dodaj miejsce") }
 
 enum class Tab(val label: String) { Start("Start"), Plan("Plan"), Plants("Rośliny"), Gallery("Galeria"), More("Więcej") }
 

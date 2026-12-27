@@ -356,7 +356,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
             item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
             item { MoreItem(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia") { ui.nav.open(Screen.Shopping) } }
             item { MoreItem(Icons.Rounded.Handyman, "Sprzęt i narzędzia", "Gwarancje, dokumenty, serwis i naprawy") { ui.nav.open(Screen.Equipment) } }
-            item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
+            item { MoreItem(Icons.Rounded.Eco, "Sezony", "Podsumowanie roku, pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
             item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
             item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }
             item { MoreItem(Icons.AutoMirrored.Rounded.Label, "Tagi", "Własne oznaczenia roślin, zdjęć i wpisów") { ui.nav.open(Screen.Tags) } }

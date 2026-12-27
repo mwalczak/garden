@@ -226,6 +226,16 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun weather(garden: String, from: LocalDate, to: LocalDate): WeatherHistory = get("/v1/gardens/$garden/weather?from=$from&to=$to")
 
+    /** Of any town, not only the garden's. */
+    suspend fun weather(place: Location, from: LocalDate, to: LocalDate): WeatherHistory = get(place.query("/v1/places/weather", "from" to "$from", "to" to "$to"))
+
+    suspend fun weatherForecast(place: Location): WeatherToCome = get(place.query("/v1/places/weather/forecast"))
+
+    private fun Location.query(path: String, vararg more: Pair<String, String>): String {
+        val all = listOf("latitude" to "$latitude", "longitude" to "$longitude", "time_zone" to timeZone, *more)
+        return all.fold("$url$path".toHttpUrl().newBuilder()) { to, (name, value) -> to.addQueryParameter(name, value) }.build().run { "$encodedPath?$encodedQuery" }
+    }
+
     suspend fun weatherForecast(garden: String): WeatherToCome = get("/v1/gardens/$garden/weather/forecast")
 
     suspend fun weatherYears(garden: String, from: LocalDate, to: LocalDate, years: Int): WeatherYears =

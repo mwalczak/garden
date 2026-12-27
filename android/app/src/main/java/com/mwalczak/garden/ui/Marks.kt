@@ -48,7 +48,7 @@ import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.tagsOf
 import com.mwalczak.garden.data.uses
 
-private val Gold = Color(0xFFE0A100)
+val Gold = Color(0xFFE0A100)
 
 /** The user's own star. */
 @Composable

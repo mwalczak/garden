@@ -35,6 +35,11 @@ class Session(context: Context) {
         get() = store.getBoolean("outdoor", false)
         set(value) = store.edit { putBoolean("outdoor", value) }
 
+    /** Towns whose weather, sun and moon are looked at often, besides the garden's own. */
+    var places: List<Place>
+        get() = store.getString("places", null)?.let { runCatching { json.decodeFromString<List<Place>>(it) }.getOrNull() }.orEmpty()
+        set(value) = store.edit { putString("places", json.encodeToString(value)) }
+
     fun start(token: String, user: User) {
         // Someone else's last garden is not theirs.
         val same = store.getString("last_user", null) == user.id
@@ -42,7 +47,7 @@ class Session(context: Context) {
             putString("token", token)
             putString("user", json.encodeToString(User.serializer(), user))
             putString("last_user", user.id)
-            if (!same) remove("garden")
+            if (!same) remove("garden").remove("places")
         }
         _user.value = user
     }

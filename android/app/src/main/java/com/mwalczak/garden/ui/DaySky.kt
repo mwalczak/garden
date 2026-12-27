@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,9 +21,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -53,8 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.Garden
-import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.Place
 import com.mwalczak.garden.data.RiseAndSet
@@ -130,7 +133,7 @@ fun Times(icon: String, name: String, times: RiseAndSet) = Text(
     softWrap = false,
 )
 
-/** Where the garden is and when it rests; every change is saved at once. */
+/** Whose weather, sun and moon are shown for a while, where the garden is, and when it rests; every change is saved at once. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SkySheet(garden: Garden, onClose: () -> Unit) {
@@ -140,6 +143,25 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     // A message behind the sheet would not be seen.
     fun save(change: suspend () -> Unit) = ui.act(onProblem = { problem = it }) { problem = null; change() }
+    /** Those with a star, besides the garden's town. */
+    var favourites by remember { mutableStateOf(ui.app.session.places) }
+    fun star(place: Place) {
+        favourites = if (place in favourites) favourites - place else favourites + place
+        ui.app.session.places = favourites
+    }
+    val seen by ui.app.weather.elsewhere.collectAsStateWithLifecycle()
+    val elsewhere = seen?.takeIf { it.garden == garden.id && it.place != garden.location }?.place
+    fun choose(place: Place) {
+        // Without a town the garden has nothing to go back to.
+        if (garden.location == null) save {
+            ui.app.gardens.move(place.location)
+            found = null
+            name = ""
+        } else {
+            if (place.isAt(garden.location)) ui.app.weather.back() else ui.app.weather.lookAt(garden.id, place.location)
+            onClose()
+        }
+    }
     fun search() {
         if (name.trim().length >= 2) save { found = ui.app.api.places(name.trim()) }
     }
@@ -158,6 +180,32 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
                     ?: "Wybierz miejscowość ogrodu albo większą w pobliżu.",
                 color = Muted,
             )
+            if (elsewhere != null) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, GreenSoft) {
+                Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                    Text("Oglądasz teraz: ${elsewhere.place}. Miejscowość ogrodu się nie zmieniła.")
+                    Button(
+                        {
+                            // The town the garden is leaving stays at hand.
+                            val left = garden.location?.let { Place(it.place, latitude = it.latitude, longitude = it.longitude, timeZone = it.timeZone) }
+                            save {
+                                ui.app.gardens.move(elsewhere)
+                                ui.app.weather.back()
+                                if (left != null && favourites.none { it.isAt(left.location) }) star(left)
+                            }
+                        },
+                        enabled = !ui.busy,
+                    ) { Text("Ustaw na stałe dla ogrodu") }
+                }
+            }
+            val others = favourites.filter { garden.location == null || !it.isAt(garden.location) }
+            if (garden.location != null || others.isNotEmpty()) Column {
+                Text("Ulubione", style = MaterialTheme.typography.titleMedium)
+                garden.location?.let { own ->
+                    PlaceRow(own.place, "miejscowość ogrodu", { ui.app.weather.back(); onClose() }) { Icon(Icons.Rounded.Star, "Zawsze w ulubionych", Modifier.padding(12.dp), tint = Gold) }
+                }
+                for (place in others) PlaceRow(place, true, { choose(place) }) { star(place) }
+                if (garden.location != null) Text("Dotknij miejscowości, a zobaczysz jej pogodę i godziny Słońca oraz Księżyca w wybranym dniu.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedTextField(
                 name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nazwa miejscowości") }, singleLine = true,
                 trailingIcon = { TextButton({ search() }, enabled = !ui.busy) { Text("Szukaj") } },
@@ -166,21 +214,12 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             found?.let { places ->
                 if (places.isEmpty()) Text("Nie ma takiej miejscowości. Sprawdź pisownię albo wpisz większą w pobliżu.", color = Muted)
-                for (place in places) {
-                    TextButton(
-                        {
-                            save {
-                                ui.app.gardens.move(Location(place.name, place.latitude, place.longitude, place.timeZone))
-                                found = null
-                                name = ""
-                            }
-                        },
-                        Modifier.fillMaxWidth(), enabled = !ui.busy, contentPadding = PaddingValues(4.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(place.name, color = Ink)
-                            Text(listOfNotNull(place.region, place.country).joinToString(), color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
+                Column {
+                    for (place in places) {
+                        // One saved before may have been written down differently since.
+                        val saved = favourites.firstOrNull { it.isAt(place.location) }
+                        val own = garden.location != null && place.isAt(garden.location)
+                        PlaceRow(place, if (own) null else saved != null, { choose(place) }) { star(saved ?: place) }
                     }
                 }
                 Text("Źródło: Open-Meteo, GeoNames", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -197,4 +236,22 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
             }
         }
     }
+}
+
+/** `starred` is null for the garden's town, always among favourites. */
+@Composable
+private fun PlaceRow(place: Place, starred: Boolean?, onClick: () -> Unit, onStar: () -> Unit) =
+    PlaceRow(place.name, listOfNotNull(place.region, place.country).joinToString(), onClick) {
+        if (starred == null) Icon(Icons.Rounded.Star, "Zawsze w ulubionych", Modifier.padding(12.dp), tint = Gold) else IconButton(onStar) {
+            if (starred) Icon(Icons.Rounded.Star, "Usuń z ulubionych: ${place.name}", tint = Gold) else Icon(Icons.Rounded.StarBorder, "Dodaj do ulubionych: ${place.name}", tint = Muted)
+        }
+    }
+
+@Composable
+private fun PlaceRow(name: String, about: String, onClick: () -> Unit, star: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(enabled = !LocalUi.current.busy, role = Role.Button, onClick = onClick).padding(4.dp, 8.dp)) {
+        Text(name)
+        if (about.isNotEmpty()) Text(about, color = Muted, style = MaterialTheme.typography.bodySmall)
+    }
+    star()
 }

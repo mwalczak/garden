@@ -1,5 +1,11 @@
 package com.mwalczak.garden
 
+import com.mwalczak.garden.data.yearsWritten
+import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.summaryOf
+import com.mwalczak.garden.data.EntryKind
+import com.mwalczak.garden.data.Equipment
+import com.mwalczak.garden.data.Treatment
 import java.time.Duration
 import java.time.Instant
 import com.mwalczak.garden.data.spots
@@ -814,5 +820,45 @@ class GardenTest {
         val pipe = WaterLine("p", "front", "c", WaterLineKind.Drip, listOf(LinePoint(0.0, 0.0), LinePoint(10.0, 0.0)))
         assertEquals(LinePoint(5.0, 0.0), pipe.spots().first())
         assertTrue(pipe.spots().size > 3)
+    }
+
+    @Test
+    fun `a year counts each thing once, and tells none from unknown`() {
+        val day = LocalDate.of(2025, 5, 10)
+        val mower = Equipment(
+            "m", "Kosiarka", EquipmentCategory.Machine, boughtOn = day, price = 1000.0,
+            entries = listOf(Equipment.Entry("e1", EntryKind.Maintenance, day, "Ostrzenie noża", 80.0), Equipment.Entry("e2", EntryKind.Maintenance, day, "Czyszczenie")),
+        )
+        val garden = SAMPLE.copy(
+            garden = SAMPLE.garden.copy(
+                species = listOf(Species("rose", "Róża", "🌹", PlantKind.Flower)), archivedPlants = emptyList(),
+                plants = List(3) { Plant("r${it + 1}", "front", "rose", 1.0, 1.0, 1.0, if (it < 2) day else null) },
+            ),
+            months = emptyList(),
+            tasks = listOf(
+                Task("spray", TaskKind.Spraying, plantId = "r1", dueOn = day, doneOn = day),
+                Task("other rose", TaskKind.Spraying, plantId = "r2", dueOn = day, doneOn = day),
+                Task("planting", TaskKind.Planting, speciesId = "rose", dueOn = day, doneOn = day),
+                Task("service", TaskKind.Other, "Ostrzenie", equipmentId = "m", dueOn = day, doneOn = day, cost = 80.0),
+                Task("fence", TaskKind.Other, "Płot", dueOn = day, doneOn = day.plusDays(1), cost = 20.5),
+                Task("open", TaskKind.Watering, dueOn = day),
+            ),
+            health = Health(uses = listOf(Treatment("u", doneOn = day, speciesId = "rose", plantId = "r1"))),
+            equipment = listOf(mower),
+        )
+        val year = garden.summaryOf(2025)
+        assertEquals(listOf("fence", "other rose", "service"), year.works!!.map { it.id })
+        assertEquals(1, year.treatments!!.size)
+        assertEquals(2, year.marks)
+        assertNull(year.plants)
+        assertEquals(1, year.undated)
+        assertEquals(1100.5, year.spent!!, 0.001)
+        assertEquals(1, year.unpriced)
+
+        val before = garden.summaryOf(2024)
+        assertEquals(listOf(null, null, null), listOf(before.workCount, before.marks, before.spent))
+        val after = garden.summaryOf(2026)
+        assertEquals(listOf<Any?>(0, 0, 0.0), listOf(after.workCount, after.marks, after.spent))
+        assertEquals(listOf(2026, 2025), garden.yearsWritten(LocalDate.of(2026, 1, 1)))
     }
 }

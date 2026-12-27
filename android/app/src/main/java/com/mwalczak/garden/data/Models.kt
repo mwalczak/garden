@@ -3,6 +3,7 @@ package com.mwalczak.garden.data
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -172,7 +173,12 @@ data class Place(
     val latitude: Double,
     val longitude: Double,
     val timeZone: String,
-)
+) {
+    val location get() = Location(name, latitude, longitude, timeZone)
+
+    /** Positions of gardens are rounded. */
+    fun isAt(location: Location) = name == location.place && abs(latitude - location.latitude) < 0.02 && abs(longitude - location.longitude) < 0.02
+}
 
 @Serializable
 data class Garden(

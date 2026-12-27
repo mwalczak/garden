@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +28,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.describe
@@ -45,8 +49,12 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DayPanel(garden: Garden, day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
-    val location = garden.location
-    val sky = rememberSky(garden, day)
+    val ui = LocalUi.current
+    val seen by ui.app.weather.elsewhere.collectAsStateWithLifecycle()
+    /** The town looked at instead of the garden's, which stays as it is. */
+    val elsewhere = seen?.takeIf { it.garden == garden.id && it.place != garden.location }?.place
+    val location = elsewhere ?: garden.location
+    val sky = rememberSky(if (elsewhere == null) garden else garden.copy(location = elsewhere), day)
     val dates = garden.yearlyDates.on(day).map { it.sign }
     var choosingPlace by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
@@ -57,8 +65,9 @@ fun DayPanel(garden: Garden, day: LocalDate, today: LocalDate, onDay: (LocalDate
         sky.quarter?.let { QuarterName(it, day) }
         for (sign in dates) Text("${sign.drawable} ${sign.name}", Modifier.clearAndSetSemantics { contentDescription = sign.name }, fontWeight = FontWeight.SemiBold)
         if (location != null) Text(
-            location.place, Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosingPlace = true }.padding(vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelLarge,
+            if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosingPlace = true }.padding(vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelLarge,
         )
+        if (elsewhere != null) TextButton({ ui.app.weather.back() }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(garden.location?.let { "Wróć do: ${it.place}" } ?: "Zakończ podgląd") }
         if (day != today) TextButton({ onDay(today) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Dzisiaj") }
     }
     Column(Modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.medium).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
@@ -79,13 +88,15 @@ fun DayPanel(garden: Garden, day: LocalDate, today: LocalDate, onDay: (LocalDate
             )
         }
         // The weather of other years can be compared once there is any of this one.
-        val history = location != null && day < today
+        val history = location != null && elsewhere == null && day < today
         if (more) {
             YearlyDates(garden, day)
             if (history) TextButton({ comparing = true }, contentPadding = PaddingValues(0.dp)) { Text("Pogoda w innych latach") }
         }
         if (dates.isNotEmpty() || history) TextButton({ more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
     }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(elsewhere, lifecycle) { if (elsewhere != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { ui.app.weather.keepElsewhereFresh() } }
     if (choosingPlace) SkySheet(garden) { choosingPlace = false }
     if (comparing) WeatherSheet(garden, day) { comparing = false }
 }
@@ -100,13 +111,14 @@ private fun WeatherOf(garden: Garden, place: Location, day: LocalDate, today: Lo
     Column {
         if (day < today) {
             val month = YearMonth.from(day)
-            val asked = ask(Triple(garden.id, place, month)) { ui.app.weather.month(garden.id, place, month) }
+            val asked = ask(Triple(garden.id, place, month)) { ui.app.weather.month(garden, place, month) }
             Said(asked.answer != null, asked.problem) {
                 Text(asked.answer?.firstOrNull { it.day == day }?.describe()?.joinToString(" · ") ?: "Brak danych o pogodzie tego dnia.")
             }
             Text(SOURCE, color = Muted, style = MaterialTheme.typography.bodySmall)
         } else {
-            val known by ui.app.weather.coming.collectAsStateWithLifecycle()
+            val own = place == garden.location
+            val known by (if (own) ui.app.weather.coming else ui.app.weather.elsewhere).collectAsStateWithLifecycle()
             val got = known?.takeIf { it.garden == garden.id && it.place == place }
             if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", color = Muted) else {
                 val forecast = got.forecast
@@ -123,7 +135,7 @@ private fun WeatherOf(garden: Garden, place: Location, day: LocalDate, today: Lo
             val scope = rememberCoroutineScope()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(listOfNotNull(SOURCE, got?.got?.let { "pobrano ${it.moment()}" }).joinToString(), Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
-                TextButton({ scope.launch { ui.app.weather.refresh() } }, enabled = got?.asking == false, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (got?.asking == true) "Pobieram…" else "Odśwież") }
+                TextButton({ scope.launch { if (own) ui.app.weather.refresh() else ui.app.weather.refreshElsewhere() } }, enabled = got?.asking == false, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (got?.asking == true) "Pobieram…" else "Odśwież") }
             }
         }
     }

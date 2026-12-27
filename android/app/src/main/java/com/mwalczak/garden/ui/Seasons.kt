@@ -23,6 +23,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +43,8 @@ import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.firstSigns
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.nameOf
+import com.mwalczak.garden.data.summaryOf
+import com.mwalczak.garden.data.yearsWritten
 import java.time.LocalDate
 import java.util.UUID
 
@@ -52,6 +55,7 @@ private const val NOTES_HINT = "Uwagi, do których warto zajrzeć, planując kol
 
 private const val CROPS_HINT = "Nazwij skrzynię, grządkę albo część szklarni i zapisuj, co w niej rosło. Przy planowaniu kolejnych nasadzeń zobaczysz wcześniejsze uprawy."
 private val SeasonsPart.hint get() = when (this) {
+    SeasonsPart.Year -> null
     SeasonsPart.Signs -> SIGNS_HINT
     SeasonsPart.Notes -> NOTES_HINT
     SeasonsPart.Crops -> CROPS_HINT
@@ -63,6 +67,12 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
     val ui = LocalUi.current
     var part by rememberSaveable { mutableStateOf(screen.part) }
     var marking by remember { mutableStateOf(false) }
+    var year by rememberSaveable { mutableIntStateOf(LocalDate.now().year) }
+    /** The result of the year that is open. */
+    var shown by rememberSaveable { mutableStateOf<YearPart?>(null) }
+    var editing by remember { mutableStateOf<TaskEdit?>(null) }
+    val years = remember(snapshot) { snapshot.yearsWritten() }
+    val (now, before) = remember(snapshot, year) { snapshot.summaryOf(year) to snapshot.summaryOf(year - 1) }
     val found = remember(snapshot.events) { firstSigns(snapshot.events) }
     val others = remember(snapshot.events) { snapshot.events.filter { !it.firstSign } }
     Scaffold(
@@ -70,9 +80,10 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = { PageBar("Sezony", ui.nav::back) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            part.add?.let { add -> ExtendedFloatingActionButton(
                 {
                     when (part) {
+                        SeasonsPart.Year -> {}
                         SeasonsPart.Signs -> ui.event = newEvent(LocalDate.now(), firstSign = true)
                         SeasonsPart.Notes -> ui.note = newNote()
                         SeasonsPart.Crops -> {
@@ -83,8 +94,8 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                 }, containerColor = Green, contentColor = Card,
             ) {
                 Icon(Icons.Rounded.Add, null)
-                Text(part.add, Modifier.padding(start = 8.dp))
-            }
+                Text(add, Modifier.padding(start = 8.dp))
+            } }
         },
     ) { inside ->
         // The last ones can be moved from under the button.
@@ -94,13 +105,15 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                     for ((i, one) in SeasonsPart.entries.withIndex()) {
                         SegmentedButton(
                             part == one, { part = one }, SegmentedButtonDefaults.itemShape(i, SeasonsPart.entries.size),
-                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
+                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {}, contentPadding = PaddingValues(4.dp),
                         ) { Text(one.label, maxLines = shortText) }
                     }
                 }
             }
-            item("hint") { Text(part.hint, Modifier.padding(vertical = 8.dp), color = Muted, style = MaterialTheme.typography.bodyMedium) }
-            if (part == SeasonsPart.Crops) {
+            part.hint?.let { hint -> item("hint") { Text(hint, Modifier.padding(vertical = 8.dp), color = Muted, style = MaterialTheme.typography.bodyMedium) } }
+            if (part == SeasonsPart.Year) {
+                yearSummary(snapshot, years, now, before, shown, { year = it }, { shown = it }) { editing = TaskEdit(it, null) }
+            } else if (part == SeasonsPart.Crops) {
                 items(snapshot.beds, { it.id }) { Box(Modifier.padding(vertical = 4.dp)) { BedCard(snapshot, it) } }
             } else if (part == SeasonsPart.Notes) {
                 for ((year, ofYear) in snapshot.seasonNotes.groupBy { it.year }.toSortedMap(reverseOrder())) {
@@ -122,6 +135,7 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
             }
         }
     }
+    editing?.let { TaskSheet(snapshot, it) { editing = null } }
     if (marking) EventPicker(others, LocalDate.now(), { marking = false }) { ui.event = it.copy(firstSign = true); marking = false }
 }
 

@@ -134,6 +134,7 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -204,7 +205,7 @@ object FakeServer : Dispatcher() {
         return when {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
             path == "/v1/gardens/g1" && request.method == "PATCH" -> answer("", 204)
-            path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"}]""")
+            path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"},{"name":"Reykjavík","country":"Islandia","latitude":64.14,"longitude":-21.9,"time_zone":"Atlantic/Reykjavik"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(garden))
             path.endsWith("/areas/front/sections") || path.endsWith("/photos/batch") -> answer("", 204)
             path.endsWith("/sections") -> answer(request.body!!.utf8(), 201)
@@ -972,7 +973,7 @@ class ScreensTest {
         }
         awaitIcon("Serwacy")
         screen.onNodeWithText("Środa, 13 maja", substring = true).assertIsDisplayed()
-        screen.onNodeWithContentDescription("Uprawa").assertIsDisplayed()
+        screen.onNodeWithText("Uprawa").assertIsDisplayed()
         picture("calendar-may")
     }
 
@@ -1056,6 +1057,54 @@ class ScreensTest {
     }
 
     @Test
+    fun `another town is looked at for a while, and kept among favourites`() {
+        FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        await("pobrano ")
+        val changes = FakeServer.requests.count { it == "PATCH /v1/gardens/g1" }
+        fun sun() = screen.onNode(hasContentDescription("Słońce: wschód", substring = true)).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
+        tapIcon("Następny dzień")
+        val here = sun()
+        tap("Piaseczno")
+        await("Ulubione")
+        screen.onNode(hasSetTextAction()).performTextInput("Rey")
+        tap("Szukaj")
+        await("Islandia")
+        tapIcon("Dodaj do ulubionych: Reykjavík")
+        picture("places", "Słońce i Księżyc")
+        tap("Islandia")
+        await("Reykjavík (podgląd)")
+        await("Wróć do: Piaseczno")
+        screen.waitUntil(10_000) { "GET /v1/places/weather/forecast" in FakeServer.requests }
+        await("Jutro od 0 do 4 °C")
+        val there = sun()
+        assertNotEquals(here, there)
+        picture("elsewhere")
+        // The same under the calendar, on the same day.
+        tap("Kalendarz")
+        await("Wróć do: Piaseczno")
+        screen.onNodeWithText("Wróć do: Piaseczno").performSemanticsAction(SemanticsActions.OnClick)
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Reykjavík", substring = true).fetchSemanticsNodes().isEmpty() }
+        await("Jutro od 0 do 4 °C")
+        assertEquals(here, sun())
+        assertEquals(changes, FakeServer.requests.count { it == "PATCH /v1/gardens/g1" })
+
+        // Only a button of its own moves the garden, and its former town stays at hand.
+        tap("Lista")
+        tap("Piaseczno")
+        await("Ulubione")
+        tap("Reykjavík")
+        await("Reykjavík (podgląd)")
+        tap("Reykjavík")
+        await("Oglądasz teraz: Reykjavík.")
+        picture("place-for-good", "Słońce i Księżyc")
+        tap("Ustaw na stałe dla ogrodu")
+        await("Miejscowość ogrodu: Reykjavík")
+        awaitIcon("Usuń z ulubionych: Piaseczno")
+        assertEquals(changes + 1, FakeServer.requests.count { it == "PATCH /v1/gardens/g1" })
+    }
+
+    @Test
     fun `the weather of a past day`() {
         await("Podlewanie")
         val app = screen.activity.application as GardenApp
@@ -1086,6 +1135,8 @@ class ScreensTest {
         await("Podlewanie")
         tap("Więcej")
         tap("Sezony")
+        await("Wykonane prace")
+        tap("Oznaki")
         await("Pierwszy krokus")
         await("6 dni wcześniej niż w 2019")
         picture("signs")
@@ -1117,6 +1168,23 @@ class ScreensTest {
         await("Wniosek na przyszły sezon")
         tap("Usuń")
         screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/season-notes/n1" in FakeServer.requests }
+    }
+
+    @Test
+    fun `a year in numbers, compared with the one before`() {
+        await("Podlewanie")
+        tap("Więcej")
+        tap("Sezony")
+        await("Wykonane prace")
+        picture("year")
+        val year = LocalDate.now().year
+        screen.onNodeWithContentDescription("Poprzedni rok").performClick()
+        await("${year - 2}: brak danych")
+        tap("Wykonane prace")
+        await("Naprawa płotu")
+        picture("year-works")
+        tap("Naprawa płotu")
+        await("Zmień pracę")
     }
 
     @Test
@@ -1557,7 +1625,7 @@ class ScreensTest {
         tap("Rośliny")
         await("Pomidor")
         tap("Pomidor")
-        await("Zdrowie")
+        await("Gdzie rośnie")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Cała historia zdrowia", substring = true))
         picture("plant-health")
         screen.onNodeWithText("Mszyce").performClick()
@@ -1662,7 +1730,7 @@ class ScreensTest {
         plan.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(80f, 0f), center + Offset(40f, 0f), center + Offset(80f, 0f)) }
         await(marked)
         tap("Zapisz strefę")
-        await("Nic tu jeszcze nie rośnie")
+        await("Nic tu jeszcze nie ma")
         val sent = json.parseToJsonElement(FakeServer.changes.single()).jsonObject
         assertTrue("PUT /v1/gardens/g1/areas/front/sections" in FakeServer.requests)
         assertEquals("3. Taras: ${sent["cells"]!!.jsonArray.size} m²", marked)
@@ -2008,7 +2076,7 @@ class ScreensTest {
         screen.waitForIdle()
         drag()
         await("Zmieniono: 1 znacznik")
-        await("Jabłoń, średnica:")
+        await("Średnica rośliny")
         picture("plan-editing")
         screen.onNodeWithText("2 m").performClick()
         // The size goes back alone, then the whole gesture.

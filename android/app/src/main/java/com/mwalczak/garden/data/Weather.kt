@@ -150,13 +150,19 @@ data class Coming(
 fun LocalDateTime.moment(today: LocalDate = LocalDate.now()): String =
     (if (toLocalDate() == today) "" else "${toLocalDate().dayAndMonth()}, ") + "%d:%02d".format(hour, minute)
 
-/** The forecast, kept in `dir`, and the past weather seen since the app was started, by month, so that going from day to day is quick. */
+/**
+ * The forecast, kept in `dir`, and the past weather seen since the app was started, by month, so that going from day to day is quick.
+ * Another town than the garden's can be looked at for a while, until `back`; that isn't kept.
+ */
 class WeatherStore(private val dir: File, private val api: Api) {
     private data class Key(val garden: String, val place: Location, val month: YearMonth, /** The current month grows by a day. */ val asked: LocalDate)
     private val months = ConcurrentHashMap<Key, List<WeatherDay>>()
     private val _coming = MutableStateFlow<Coming?>(null)
     /** Of the garden on screen. */
     val coming: StateFlow<Coming?> = _coming
+    private val _elsewhere = MutableStateFlow<Coming?>(null)
+    /** Of the town looked at instead of the garden's. */
+    val elsewhere: StateFlow<Coming?> = _elsewhere
 
     private fun file(garden: String) = File(dir, "weather-$garden.json")
 
@@ -166,23 +172,44 @@ class WeatherStore(private val dir: File, private val api: Api) {
             val saved = withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Coming>(file(garden).readText()) }.getOrNull() }
             _coming.value = saved?.takeIf { it.isOf(garden, place) } ?: Coming(garden, place)
         }
+        _coming.keepFresh(::refresh)
+    }
+
+    /** The same for the town looked at. */
+    suspend fun keepElsewhereFresh() = _elsewhere.keepFresh(::refreshElsewhere)
+
+    fun lookAt(garden: String, place: Location) {
+        _elsewhere.value = Coming(garden, place)
+    }
+
+    fun back() {
+        _elsewhere.value = null
+    }
+
+    private suspend fun StateFlow<Coming?>.keepFresh(refresh: suspend () -> Unit) {
         while (true) {
-            if (_coming.value?.olderThan(FRESH) != false) refresh()
-            val now = _coming.value
+            if (value?.olderThan(FRESH) != false) refresh()
+            val now = value
             val left = if (now == null || now.failed) RETRY else FRESH - Duration.between(Instant.ofEpochMilli(now.at ?: 0), Instant.now())
             delay(left.toMillis().coerceIn(1_000, FRESH.toMillis()))
         }
     }
 
     /** Gets a new forecast now. What is known stays if that fails. */
-    suspend fun refresh() {
-        val asked = _coming.value?.takeIf { !it.asking } ?: return
-        fun change(update: (Coming) -> Coming) = _coming.update { if (it?.isOf(asked.garden, asked.place) == true) update(it) else it }
+    suspend fun refresh() = _coming.refresh({ api.weatherForecast(it.garden) }) { new ->
+        withContext(Dispatchers.IO) { runCatching { file(new.garden).writeText(json.encodeToString(Coming.serializer(), new)) } }
+    }
+
+    suspend fun refreshElsewhere() = _elsewhere.refresh({ api.weatherForecast(it.place) })
+
+    private suspend fun MutableStateFlow<Coming?>.refresh(ask: suspend (Coming) -> WeatherToCome, keep: suspend (Coming) -> Unit = {}) {
+        val asked = value?.takeIf { !it.asking } ?: return
+        fun change(update: (Coming) -> Coming) = update { if (it?.isOf(asked.garden, asked.place) == true) update(it) else it }
         change { it.copy(asking = true) }
         try {
-            val new = Coming(asked.garden, asked.place, forecast = api.weatherForecast(asked.garden).forecast, at = System.currentTimeMillis())
+            val new = Coming(asked.garden, asked.place, forecast = ask(asked).forecast, at = System.currentTimeMillis())
             change { new }
-            withContext(Dispatchers.IO) { runCatching { file(asked.garden).writeText(json.encodeToString(Coming.serializer(), new)) } }
+            keep(new)
         } catch (e: Exception) {
             change { it.copy(asking = false, failed = e !is CancellationException) }
             if (e is CancellationException) throw e
@@ -191,14 +218,17 @@ class WeatherStore(private val dir: File, private val api: Api) {
 
     suspend fun forget() {
         _coming.value = null
+        back()
         withContext(Dispatchers.IO) { dir.listFiles { f -> f.name.startsWith("weather-") }.orEmpty().forEach { it.delete() } }
     }
 
     private fun Coming.isOf(garden: String, place: Location) = this.garden == garden && this.place == place
 
-    suspend fun month(garden: String, place: Location, month: YearMonth): List<WeatherDay> {
-        val key = Key(garden, place, month, LocalDate.now())
-        return months[key] ?: api.weather(garden, month.atDay(1), month.atEndOfMonth()).days.also { months[key] = it }
+    /** Of the garden's town or another one. */
+    suspend fun month(garden: Garden, place: Location, month: YearMonth): List<WeatherDay> {
+        val key = Key(garden.id, place, month, LocalDate.now())
+        val (from, to) = month.atDay(1) to month.atEndOfMonth()
+        return months[key] ?: (if (place == garden.location) api.weather(garden.id, from, to) else api.weather(place, from, to)).days.also { months[key] = it }
     }
 
     private companion object {

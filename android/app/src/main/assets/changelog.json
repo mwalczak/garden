@@ -592,5 +592,26 @@
       "Panel „Woda i prąd” zwiniesz w dół, a warstwa zostanie; obiegi są jeden pod drugim z pełnymi nazwami stref, a legenda rozwija się osobno",
       "Obiekty na planie, np. kran albo robot koszący, i grzyby nie są już nazywane roślinami"
     ]
+  },
+  {
+    "id": 60,
+    "date": "2026-12-27",
+    "title": "Podsumowanie roku",
+    "items": [
+      "„Sezony” zaczynają się od podsumowania wybranego roku: wykonane prace, zabiegi, nowe nasadzenia i wydatki",
+      "Każdy wynik stoi obok wyniku z poprzedniego roku; dotknij go, a zobaczysz wpisy, z których powstał",
+      "Liczba roślin jest osobno od liczby znaczników, a „brak danych” to co innego niż zero"
+    ]
+  },
+  {
+    "id": 61,
+    "date": "2026-12-27",
+    "title": "Ulubione miejscowości w „Słońce i Księżyc”",
+    "items": [
+      "Oznacz gwiazdką miejscowości, do których często zaglądasz; miejscowość ogrodu jest zawsze pierwsza",
+      "Dotknij miejscowości, a zobaczysz jej pogodę oraz godziny Słońca i Księżyca w wybranym dniu; miejscowość ogrodu się nie zmieni",
+      "Przycisk „Wróć do” obok nazwy od razu przywraca miejscowość ogrodu, na tym samym dniu",
+      "Na stałe zmienisz ją osobnym przyciskiem „Ustaw na stałe dla ogrodu”"
+    ]
   }
 ]

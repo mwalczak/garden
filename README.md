@@ -57,6 +57,9 @@ to scale and keep track of what was planted and what needs doing.
   public link doesn't show them. Days with photos are framed in the calendar.
 - **First signs**: events marked as the first of their kind in a season (the first crocus, the first frost). Those of the same
   name are compared between years: how many days earlier or later each was (`frontend/src/seasons.ts`, Android `data/Seasons.kt`).
+- **A year in numbers** (Android, `data/YearSummary.kt`): work done, treatments, new plantings and expenses of a year beside those of
+  the year before, worked out from what is written elsewhere, so nothing is stored. Work that is also a treatment or a planting of
+  the same day counts once, and so does a cost written both with a tool and with work. Nothing written until then is "no data", not 0.
 - **Season notes**: conclusions for the next season about a plant, a species, an event or the whole garden, each with the year it
   was drawn from. They are read together when the next season is planned, have no date, make no tasks, and stay when what they
   are about is deleted. The public link doesn't show them.
@@ -81,8 +84,10 @@ to scale and keep track of what was planted and what needs doing.
   (CC BY 4.0, free for non-commercial use), which is worked out by weather models, not measured in the garden. The API
   (`backend/src/weather.rs`) sends it only the position rounded to about 1 km, and keeps the answers in the table `weather`,
   shared by gardens of the same place. The last week is asked for again, since it is still being corrected. A value that isn't
-  known is `null`, never 0. The public link doesn't show the weather. The weather now and in the next two days
+  known is `null`, never 0. The public link doesn't show the weather. The weather now and in the coming week
   (`backend/src/forecast.rs`) comes from the forecast of the same service and is kept for ten minutes, only in memory; the app keeps the last one it got and asks again every hour.
+  Any signed-in user can ask for the weather of another town (`/v1/places/weather`), which the app shows for a while without
+  moving the garden; the towns looked at often are kept on the phone.
 - **Photo**: a picture of one plant, or of a species in general, with the day it was taken, so growth can be followed over
   the years. The API turns it upright, scales it down to 1920 px, enough for the screen of a phone, adds a thumbnail and drops
   the metadata (such as the location). The apps scale it down before sending too, to spare the connection. When its plant is removed, the photo stays with the species. A photo of neither shows the garden in general. It
