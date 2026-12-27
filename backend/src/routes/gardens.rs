@@ -95,14 +95,19 @@ pub struct Location {
     pub time_zone: String,
 }
 
+pub(super) fn check_position(latitude: f64, longitude: f64, time_zone: &str) -> ApiResult<()> {
+    if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
+        return Err(ApiError::bad_request("latitude must be from -90 to 90 and longitude from -180 to 180"));
+    }
+    if time_zone.parse::<chrono_tz::Tz>().is_err() {
+        return Err(ApiError::bad_request("time_zone is not a known time zone, such as Europe/Warsaw"));
+    }
+    Ok(())
+}
+
 impl Location {
     fn checked(self) -> ApiResult<Self> {
-        if !(-90.0..=90.0).contains(&self.latitude) || !(-180.0..=180.0).contains(&self.longitude) {
-            return Err(ApiError::bad_request("latitude must be from -90 to 90 and longitude from -180 to 180"));
-        }
-        if self.time_zone.parse::<chrono_tz::Tz>().is_err() {
-            return Err(ApiError::bad_request("time_zone is not a known time zone, such as Europe/Warsaw"));
-        }
+        check_position(self.latitude, self.longitude, &self.time_zone)?;
         let round = |degrees: f64| (degrees * 100.0).round() / 100.0;
         Ok(Self {
             place: text("place", &self.place, 100)?,

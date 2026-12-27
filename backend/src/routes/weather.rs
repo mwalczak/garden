@@ -4,10 +4,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::calendar::Range;
+use super::{calendar::Range, gardens::check_position};
 use crate::{
     AppState,
-    auth::EditableGarden,
+    auth::{EditableGarden, Principal},
     error::{ApiError, ApiResult, ErrorBody},
     extract::{Json, Query},
     forecast,
@@ -77,6 +77,16 @@ async fn days(state: &AppState, place: &Place, from: NaiveDate, to: NaiveDate) -
         .map_err(unavailable)
 }
 
+/// Those of the days that are over.
+async fn past(state: &AppState, place: &Place, from: NaiveDate, to: NaiveDate) -> ApiResult<Vec<WeatherDay>> {
+    let to = to.min(yesterday(&place.time_zone));
+    if from <= to && to >= FIRST_DAY { days(state, place, from, to).await } else { Ok(Vec::new()) }
+}
+
+async fn coming(state: &AppState, place: &Place) -> ApiResult<forecast::Forecast> {
+    state.forecasts.at((place.latitude, place.longitude), &place.time_zone).await.map_err(unavailable)
+}
+
 #[allow(clippy::needless_pass_by_value)]
 fn unavailable(e: anyhow::Error) -> ApiError {
     tracing::warn!(error = ?e, "fetching the weather failed");
@@ -97,14 +107,11 @@ pub async fn get(
     Query(Range { from, to }): Query<Range>,
 ) -> ApiResult<Json<WeatherHistory>> {
     checked(from, to, MAX_DAYS)?;
-    let mut found = Vec::new();
-    if let Some(place) = place(&state, garden_id).await? {
-        let to = to.min(yesterday(&place.time_zone));
-        if from <= to && to >= FIRST_DAY {
-            found = days(&state, &place, from, to).await?;
-        }
-    }
-    Ok(Json(WeatherHistory { source: SOURCE, days: found }))
+    let days = match place(&state, garden_id).await? {
+        Some(place) => past(&state, &place, from, to).await?,
+        None => Vec::new(),
+    };
+    Ok(Json(WeatherHistory { source: SOURCE, days }))
 }
 
 /// The weather now and in the coming days.
@@ -116,7 +123,7 @@ pub struct WeatherForecast {
     pub forecast: Option<forecast::Forecast>,
 }
 
-/// The weather where the garden is now, and what it will be today and in the next two days.
+/// The weather where the garden is now, and what it will be in the week from today.
 #[utoipa::path(
     get, operation_id = "getWeatherForecast", path = "/v1/gardens/{garden_id}/weather/forecast", tag = "calendar",
     params(("garden_id" = Uuid, Path)),
@@ -128,12 +135,63 @@ pub async fn forecast(
     EditableGarden(garden_id): EditableGarden,
 ) -> ApiResult<Json<WeatherForecast>> {
     let forecast = match place(&state, garden_id).await? {
-        Some(place) => {
-            Some(state.forecasts.at((place.latitude, place.longitude), &place.time_zone).await.map_err(unavailable)?)
-        }
+        Some(place) => Some(coming(&state, &place).await?),
         None => None,
     };
     Ok(Json(WeatherForecast { source: forecast::SOURCE, forecast }))
+}
+
+/// A town found with `/v1/places`, for its weather without moving the garden there.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Elsewhere {
+    #[param(example = 52.08)]
+    pub latitude: f64,
+    #[param(example = 21.02)]
+    pub longitude: f64,
+    /// Its name in the IANA database.
+    #[param(example = "Europe/Warsaw")]
+    pub time_zone: String,
+}
+
+impl Elsewhere {
+    fn checked(self) -> ApiResult<Place> {
+        let Self { latitude, longitude, time_zone } = self;
+        check_position(latitude, longitude, &time_zone)?;
+        Ok(Place { latitude, longitude, time_zone })
+    }
+}
+
+/// The weather on past days in any town, at most 62 of them. Otherwise like that of a garden.
+#[utoipa::path(
+    get, operation_id = "getWeatherOfPlace", path = "/v1/places/weather", tag = "calendar", params(Elsewhere, Range),
+    responses((status = 200, body = WeatherHistory), (status = 400, body = ErrorBody),
+              (status = 503, body = ErrorBody, description = "The weather service doesn't work right now"))
+)]
+pub async fn elsewhere(
+    State(state): State<AppState>,
+    _user: Principal,
+    Query(place): Query<Elsewhere>,
+    Query(Range { from, to }): Query<Range>,
+) -> ApiResult<Json<WeatherHistory>> {
+    let place = place.checked()?;
+    checked(from, to, MAX_PERIOD_DAYS)?;
+    Ok(Json(WeatherHistory { source: SOURCE, days: past(&state, &place, from, to).await? }))
+}
+
+/// The weather in any town now and in the coming days.
+#[utoipa::path(
+    get, operation_id = "getWeatherForecastOfPlace", path = "/v1/places/weather/forecast", tag = "calendar", params(Elsewhere),
+    responses((status = 200, body = WeatherForecast), (status = 400, body = ErrorBody),
+              (status = 503, body = ErrorBody, description = "The weather service doesn't work right now"))
+)]
+pub async fn forecast_elsewhere(
+    State(state): State<AppState>,
+    _user: Principal,
+    Query(place): Query<Elsewhere>,
+) -> ApiResult<Json<WeatherForecast>> {
+    let forecast = coming(&state, &place.checked()?).await?;
+    Ok(Json(WeatherForecast { source: forecast::SOURCE, forecast: Some(forecast) }))
 }
 
 /// Compare the weather of the same dates in several years.

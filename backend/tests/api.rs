@@ -2400,6 +2400,18 @@ async fn weather_of_past_days(db: PgPool) {
         (&periods[1]["frost_days"], &periods[1]["snow_days"], &periods[1]["days"]),
         (&json!(1), &Value::Null, &json!(31))
     );
+    // Another town can be looked at without moving the garden.
+    let elsewhere = "/v1/places/weather?latitude=52.0814&longitude=21.02397&time_zone=Europe/Warsaw";
+    let there = format!("{elsewhere}&from=2025-01-01&to=2025-01-03");
+    assert_eq!(app.get(&there, &app.user("jan@example.com").await).await, found);
+    assert_eq!(app.call(Method::GET, &there, "", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    for wrong in [
+        format!("{elsewhere}&from=2025-01-01&to=2025-06-01"),
+        there.replace("52.0814", "152"),
+        there.replace("Warsaw", "Nowhere"),
+    ] {
+        assert_eq!(app.call(Method::GET, &wrong, &token, Value::Null).await.0, StatusCode::BAD_REQUEST, "{wrong}");
+    }
     // Days to come have no weather yet.
     let ahead = app.get(&format!("{garden}/weather?from=2999-01-01&to=2999-01-03"), &token).await;
     assert_eq!(ahead["days"], json!([]));
@@ -2466,6 +2478,9 @@ async fn weather_now_and_in_the_coming_days(db: PgPool) {
     // A code nobody knows, and a value that is missing.
     assert_eq!((&found["days"][1]["conditions"], &found["days"][1]["temp_max"]), (&Value::Null, &Value::Null));
     app.get(&path, &token).await;
+    let elsewhere = "/v1/places/weather/forecast?latitude=52.0814&longitude=21.02397&time_zone=Europe/Warsaw";
+    assert_eq!(app.get(elsewhere, &token).await["forecast"], found);
+    assert_eq!(app.call(Method::GET, elsewhere, "", Value::Null).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(*asked.lock().unwrap(), 1);
     let offline = TestApp::new(db);
     assert_eq!(offline.call(Method::GET, &path, &token, Value::Null).await.0, StatusCode::SERVICE_UNAVAILABLE);
