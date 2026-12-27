@@ -198,7 +198,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             }
             val forecasts = snapshot.health.forecasts.filter { if (plant != null) it.plantId == plant.id else plants.any { p -> p.id == it.plantId } }
             for (f in forecasts) wide("forecast ${f.key}") { ForecastCard(snapshot, f) }
-            for (r in records.take(3)) wide("record ${r.key}") { RecordRow(snapshot, r, showPlant = plant == null) }
+            for (r in records.take(3)) wide("record ${r.id}") { RecordRow(snapshot, r, showPlant = plant == null) }
             wide("health end") {
                 if (records.isEmpty()) {
                     Text("Bez szkodników i chorób w historii.", color = Muted)

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.WbSunny
@@ -171,6 +172,8 @@ private fun SignedIn() {
                         Screen.Shopping -> ShoppingScreen(snapshot)
                         Screen.Equipment -> EquipmentScreen(snapshot, all)
                         is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
+                        Screen.Search -> SearchScreen(snapshot, all)
+                        is Screen.SectionCard -> SectionCardScreen(snapshot, all, screen.id)
                         Screen.Tags -> TagsScreen(snapshot)
                         Screen.Trash -> TrashScreen(snapshot)
                         Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
@@ -247,6 +250,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                         }
                     },
                     actions = {
+                        FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
                         FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
                         // Here it covers nothing.
                         FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }

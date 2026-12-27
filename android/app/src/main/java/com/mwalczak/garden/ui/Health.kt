@@ -66,7 +66,6 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Step
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.TREATMENT_ICON
-import com.mwalczak.garden.data.Treatment
 import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.UNKNOWN_PROBLEM
 import com.mwalczak.garden.data.beforeAndAfter
@@ -84,14 +83,9 @@ import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.steps
 import com.mwalczak.garden.data.summary
+import com.mwalczak.garden.data.words
 
 val Forecast.key get() = "$plantId $problemId $season"
-val HealthRecord.key get() = when (this) {
-    is HealthRecord.Seen -> occurrence.id
-    is HealthRecord.Prevention -> check.id
-    is HealthRecord.Used -> treatment.id
-}
-
 private val FilterSaver = Saver<HistoryFilter, String>(
     save = { json.encodeToString(HistoryFilter.serializer(), it) }, restore = { json.decodeFromString(HistoryFilter.serializer(), it) },
 )
@@ -185,7 +179,7 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
     }
     for ((year, inYear) in records.groupBy { it.year }) {
         item("year $year") { Text(year?.toString() ?: "Data nieznana", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium) }
-        items(inYear, { it.key }) { RecordRow(snapshot, it, photos = photos) }
+        items(inYear, { it.id }) { RecordRow(snapshot, it, photos = photos) }
     }
 }
 
@@ -223,17 +217,6 @@ private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: His
         }
     }
 }
-
-/** What the records are searched by. */
-private fun Snapshot.words(record: HealthRecord): String = when (record) {
-    is HealthRecord.Seen -> record.occurrence.let { o ->
-        listOfNotNull(health.problemName(o.problemId), placeOf(o), o.symptoms) + o.treatments.flatMap { words(it) } + o.checks.mapNotNull { it.notes }
-    }
-    is HealthRecord.Prevention -> listOfNotNull(health.problemName(record.check.problemId), plantName(Subject(record.check.speciesId.orEmpty(), record.check.plantId)), record.check.notes)
-    is HealthRecord.Used -> words(record.treatment) + placeOf(record.treatment)
-}.joinToString(" ")
-
-private fun Snapshot.words(treatment: Treatment) = listOfNotNull(health.products.firstOrNull { it.id == treatment.productId }?.name, treatment.method, treatment.notes)
 
 /** A choice from a list that opens; `none` is the one that stands for no choice. */
 @Composable
@@ -379,7 +362,7 @@ private fun LazyListScope.problems(snapshot: Snapshot) {
 }
 
 @Composable
-private fun ProblemRow(snapshot: Snapshot, problem: Problem) {
+fun ProblemRow(snapshot: Snapshot, problem: Problem) {
     val ui = LocalUi.current
     val seen = snapshot.health.occurrences.filter { it.problemId == problem.id }
     Line(problem.kind.icon, problem.name, listOf(problem.kind.label), Modifier.clickable { ui.form = HealthForm.OfProblem(problem) }) {

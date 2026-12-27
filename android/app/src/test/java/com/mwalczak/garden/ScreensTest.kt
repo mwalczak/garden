@@ -2493,6 +2493,49 @@ class ScreensTest {
     }
 
     @Test
+    fun `the whole garden is searched from one field, which stays as it was`() {
+        await("Podlewanie")
+        tapIcon("Szukaj w ogrodzie")
+        await("co najmniej dwie litery")
+        screen.onNode(hasSetTextAction()).performTextInput("lawend")
+        await("Wyniki: ")
+        picture("search")
+        await("Rośliny (1)")
+        await("Strefy i skrzynie (1)")
+        // The bed where it grew leads to its history.
+        tap("Skrzynia przy tarasie")
+        awaitIcon("Wstecz")
+        await("Dwa krzaki obok siebie")
+        tapIcon("Wstecz")
+        await("Rośliny (1)")
+        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Rośliny (1)")))
+        list.performScrollToNode(hasText("Lawenda wąskolistna"))
+        tap("Okryć lawendę")
+        await("Zapisz")
+        tapLast("Anuluj")
+        await("Lawenda wąskolistna")
+
+        // Without Polish letters, in any order; more than a few of one kind are shown when asked for.
+        screen.onNode(hasSetTextAction()).performTextReplacement("jablon")
+        await("Prace (")
+        picture("search-works")
+        tapIcon("Zdjęcie: ")
+        awaitIcon("Wstecz")
+        tapIcon("Wstecz")
+        await("Prace (")
+        screen.onNode(hasSetTextAction()).performTextReplacement("nadmiar xyz")
+        await("Nic takiego nie ma w tym ogrodzie.")
+
+        screen.onNode(hasSetTextAction()).performTextReplacement("warzywnik")
+        tap("1. Warzywnik")
+        await("Co tu rośnie")
+        await("Pomidor")
+        picture("section-card")
+        tap("Pokaż na planie")
+        await("Zmień granice")
+    }
+
+    @Test
     fun `tags on plants, photos and entries of the journal`() {
         await("Podlewanie")
         tap("Rośliny")

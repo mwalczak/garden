@@ -183,7 +183,7 @@ data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos:
         }
 }
 
-private fun plain(text: String) = java.text.Normalizer.normalize(text.lowercase(POLISH).replace('ł', 'l'), java.text.Normalizer.Form.NFD)
+fun plain(text: String) = java.text.Normalizer.normalize(text.lowercase(POLISH).replace('ł', 'l'), java.text.Normalizer.Form.NFD)
     .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
 
 /** The same but for case, accents and spaces around. */

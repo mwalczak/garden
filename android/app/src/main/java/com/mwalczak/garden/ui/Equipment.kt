@@ -122,7 +122,7 @@ private fun StateBadge(one: Equipment, today: LocalDate) = when {
 }
 
 @Composable
-private fun EquipmentRow(one: Equipment, photos: List<ShownPhoto>, today: LocalDate, modifier: Modifier = Modifier) {
+fun EquipmentRow(one: Equipment, photos: List<ShownPhoto>, today: LocalDate, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val cover = remember(photos, one.id) { photos.firstOrNull { it.photo.equipmentId == one.id } }
     Row(modifier.fillMaxWidth().clickable { ui.nav.open(Screen.EquipmentCard(one.id)) }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {

@@ -1,6 +1,8 @@
 package com.mwalczak.garden
 
 import com.mwalczak.garden.ui.tied
+import com.mwalczak.garden.data.Module
+import com.mwalczak.garden.data.Index
 import com.mwalczak.garden.data.WaterLineKind
 import com.mwalczak.garden.data.WaterLine
 import com.mwalczak.garden.data.WaterCircuit
@@ -315,7 +317,7 @@ class GardenTest {
     fun `history of plants' health`() {
         val today = LocalDate.now()
         val health = SAMPLE.health
-        fun ids(filter: HistoryFilter) = health.history(filter).map { it.key }
+        fun ids(filter: HistoryFilter) = health.history(filter).map { it.id }
         assertEquals(listOf("u1", "o2", "c2", "o1", "o3"), ids(HistoryFilter()))
         assertEquals(listOf("c2", "o1"), ids(HistoryFilter(Subject("apple-s", "apple"))))
         assertEquals(listOf("o2"), ids(HistoryFilter(productId = "soap")))
@@ -759,5 +761,23 @@ class GardenTest {
         val linked = SAMPLE.copy(utilities = Utilities(points = listOf(UtilityPoint("u1", UtilityKind.Tap, plantId = "apple", areaId = "back", x = 0.0, y = 0.0), UtilityPoint("u2", UtilityKind.Tank, plantId = "rose", areaId = "front", x = 4.0, y = 9.0))))
         // The rose is in the archive.
         assertEquals(listOf(listOf("front", 4.0, 3.0)), linked.utilitiesNow().points.map { listOf(it.areaId, it.x, it.y) })
+    }
+
+    @Test
+    fun `everything in the garden is found by its words`() {
+        val index = Index(SAMPLE, shownPhotos(SAMPLE, emptyList()))
+        fun found(query: String) = index.find(query).mapValues { (_, all) -> all.map { it.key } }
+        assertEquals(emptyMap<Module, List<String>>(), found(" l "))
+        assertEquals(listOf("lavender-s"), found("LAWEND")[Module.Plants])
+        // A note of a plant, not of its species.
+        assertEquals(mapOf(Module.Plants to listOf("apple")), found("dziadka"))
+        assertEquals(mapOf(Module.Photos to listOf("e1")), found("trawie szron"))
+        assertEquals(listOf("o2"), found("zwiniete liscie")[Module.Health])
+        assertEquals(listOf("nettle"), found("skrzyp pokrzyw")[Module.Products].orEmpty() + found("pokrzyw")[Module.Products].orEmpty())
+        // Named so before those that only mention it; the retired one is still found.
+        assertEquals(setOf(Module.Works, Module.Equipment, Module.Shopping), found("sekator").keys)
+        assertEquals(listOf("i2"), found("sekator")[Module.Shopping])
+        assertEquals(listOf("z1"), found("strefa 1")[Module.Sections])
+        assertEquals(listOf("s2"), found("jez")[Module.Journal])
     }
 }

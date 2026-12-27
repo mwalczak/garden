@@ -39,8 +39,8 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.compared
 import com.mwalczak.garden.data.dayAndMonth
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.firstSigns
+import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.nameOf
 import java.time.LocalDate
 import java.util.UUID
@@ -130,7 +130,7 @@ fun newNote(subject: Subject = Subject(""), event: GardenEvent? = null) =
 
 /** Touching it opens it to change. `linked`: with what it is about, and a way there. */
 @Composable
-private fun NoteRow(snapshot: Snapshot, note: SeasonNote, linked: Boolean) {
+fun NoteRow(snapshot: Snapshot, note: SeasonNote, linked: Boolean) {
     val ui = LocalUi.current
     val event = snapshot.events.firstOrNull { it.id == note.eventId }
     Column {

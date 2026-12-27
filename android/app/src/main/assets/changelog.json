@@ -561,5 +561,15 @@
       "W filtrach roślin i Galerii są ulubione i tagi, a w Dzienniku tagi",
       "W zakładce „Więcej” pod „Tagi” zmienisz nazwę tagu albo go usuniesz; oznaczone rzeczy zostaną"
     ]
+  },
+  {
+    "id": 57,
+    "date": "2026-12-27",
+    "title": "Szukaj w całym ogrodzie",
+    "items": [
+      "Lupa u góry szuka z jednego pola roślin, stref, zdjęć, prac, wpisów, problemów, środków, sprzętu i zakupów, także bez polskich znaków",
+      "Dotknięcie wyniku otwiera szczegóły, a po powrocie znajdziesz to samo wyszukiwanie w tym samym miejscu",
+      "Strefa ma swoją stronę z roślinami i zdjęciami"
+    ]
   }
 ]

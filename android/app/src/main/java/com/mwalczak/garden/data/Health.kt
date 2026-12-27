@@ -90,6 +90,9 @@ data class Product(
     @Serializable
     data class Batch(val id: String, val madeOn: Day, val amount: Double? = null, val unit: String? = null, val notes: String? = null)
 
+    /** What it is searched by. */
+    val words get() = listOfNotNull(name, category.label, activeSubstance, purpose, ingredients, recipe, notes).joinToString(" ")
+
     fun expired(today: LocalDate) = expiresOn != null && expiresOn < today
     fun available(today: LocalDate) = usedUpOn == null && !expired(today)
 
@@ -264,19 +267,23 @@ sealed interface HealthRecord {
     val year: Int?
     /** The day, or as much of it as is known, to sort by. */
     val order: String
+    val id: String
 
     data class Seen(val occurrence: Occurrence) : HealthRecord {
         override val year get() = occurrence.noticedOn?.year ?: occurrence.noticedYear
         override val order get() = occurrence.noticedOrder
+        override val id get() = occurrence.id
     }
     data class Prevention(val check: PlantCheck) : HealthRecord {
         override val year get() = check.checkedOn.year
         override val order get() = "${check.checkedOn}"
+        override val id get() = check.id
     }
     /** A product used without any problem. */
     data class Used(val treatment: Treatment) : HealthRecord {
         override val year get() = treatment.doneOn.year
         override val order get() = "${treatment.doneOn}"
+        override val id get() = treatment.id
     }
 }
 
@@ -299,6 +306,17 @@ fun Health.history(filter: HistoryFilter): List<HealthRecord> {
     }.map { HealthRecord.Used(it) }
     return (seen + prevention + used).sortedByDescending { it.order }
 }
+
+/** What the records are searched by. */
+fun Snapshot.words(record: HealthRecord): String = when (record) {
+    is HealthRecord.Seen -> record.occurrence.let { o ->
+        listOfNotNull(health.problemName(o.problemId), placeOf(o), o.symptoms) + o.treatments.flatMap { words(it) } + o.checks.mapNotNull { it.notes }
+    }
+    is HealthRecord.Prevention -> listOfNotNull(health.problemName(record.check.problemId), plantName(Subject(record.check.speciesId.orEmpty(), record.check.plantId)), record.check.notes)
+    is HealthRecord.Used -> words(record.treatment) + placeOf(record.treatment)
+}.joinToString(" ")
+
+private fun Snapshot.words(treatment: Treatment) = listOfNotNull(health.products.firstOrNull { it.id == treatment.productId }?.name, treatment.method, treatment.notes)
 
 /** How it went so far, e.g. "2 zabiegi, poprawa". */
 fun Occurrence.summary(): String = listOfNotNull(

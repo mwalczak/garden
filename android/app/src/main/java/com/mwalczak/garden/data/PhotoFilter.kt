@@ -35,9 +35,7 @@ val MONTHS: List<String> = Month.entries.map { it.getDisplayName(TextStyle.FULL_
 
 /** Photos of the garden that fit, the oldest first; never labels of products or tools. */
 fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPhoto> {
-    val names by lazy { garden.sections.associate { it.id to it.title } }
-    val work by lazy { tasks.associate { it.id to it.heading().first } }
-    val happened by lazy { events.associate { it.id to it.name } }
+    val words by lazy { photoWords() }
     return all.filter { (photo) ->
         !photo.ofThing &&
             (filter.year == null || photo.takenOn.year == filter.year) &&
@@ -46,8 +44,16 @@ fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPho
             (filter.section == null || photo.sectionId == filter.section.takeIf { it != NO_SECTION }) &&
             (filter.species == null || photo.speciesId == if (filter.species == NO_PLANT) "" else filter.species) &&
             (!filter.favourite || isFavourite(Marked(MarkKind.Photo, photo.id))) && hasTags(filter.tags, Marked(MarkKind.Photo, photo.id)) &&
-            (filter.search.isBlank() || matches(listOfNotNull(species[photo.speciesId]?.name, photo.notes, names[photo.sectionId], work[photo.taskId], happened[photo.eventId]).joinToString(" "), filter.search.trim()))
+            (filter.search.isBlank() || matches(words(photo), filter.search.trim()))
     }
+}
+
+/** What a photo is searched by. */
+fun Snapshot.photoWords(): (Photo) -> String {
+    val names = garden.sections.associate { it.id to it.title }
+    val work = tasks.associate { it.id to it.heading().first }
+    val happened = events.associate { it.id to it.name }
+    return { photo -> listOfNotNull(species[photo.speciesId]?.name, photo.notes, names[photo.sectionId], work[photo.taskId], happened[photo.eventId]).joinToString(" ") }
 }
 
 /** An active part of a filter: what it is called, and the filter without it. */

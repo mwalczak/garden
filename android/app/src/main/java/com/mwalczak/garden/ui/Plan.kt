@@ -156,9 +156,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         water = waterShown
         power = powerShown
     }
-    LaunchedEffect(ui.nav.pointed, ui.nav.plantToAdd, ui.nav.unknownToAdd, ui.nav.bedToPlace, ui.nav.speciesToPlace) {
+    LaunchedEffect(ui.nav.pointed, ui.nav.plantToAdd, ui.nav.unknownToAdd, ui.nav.bedToPlace, ui.nav.speciesToPlace, ui.nav.pointedSection) {
         // Something else is looked for on the plan.
-        if (ui.nav.pointed != null || ui.nav.plantToAdd || ui.nav.unknownToAdd || ui.nav.bedToPlace != null || ui.nav.speciesToPlace != null) showUtilities(false, false)
+        if (ui.nav.pointed != null || ui.nav.plantToAdd || ui.nav.unknownToAdd || ui.nav.bedToPlace != null || ui.nav.speciesToPlace != null || ui.nav.pointedSection != null) showUtilities(false, false)
     }
     LaunchedEffect(ui.nav.pointed) {
         val subject = ui.nav.pointed ?: return@LaunchedEffect
@@ -202,6 +202,16 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         selectedBed = null
         selectedSection = null
         pointed = null
+    }
+    LaunchedEffect(ui.nav.pointedSection) {
+        val section = saved.firstOrNull { it.id == ui.nav.pointedSection }
+        ui.nav.pointedSection = null
+        if (section == null) return@LaunchedEffect
+        stop()
+        clear()
+        section.places.firstOrNull { it.cells.isNotEmpty() }?.let { areaId = it.areaId }
+        sectionsShown = true
+        selectedSection = section.id
     }
     /** Unlocks moving plants; the one given, or one touched, can also get another size. */
     fun edit(plant: String? = null) {

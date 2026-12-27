@@ -167,6 +167,8 @@ are dragged, and saved or given up together; "Cofnij" takes back the last change
 species' page it is put in sections, one row for each, and its places on the plan are pointed out separately; sections it has
 photos from are only suggested.
 
+The magnifier searches the whole garden at once (`data/Search.kt`); a new kind of record is to be added there too.
+
 Species and photos can have a star, which is the user's own, and plants, photos and entries of the journal can have tags, shared by
 all who manage the garden (`data/Marks.kt`, `routes/marks.rs` in the API). Both are among the filters.
 

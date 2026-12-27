@@ -83,7 +83,7 @@ fun LazyListScope.products(snapshot: Snapshot, photos: List<ShownPhoto>, stock: 
     val products = snapshot.health.products
     val inCategory = products.filter {
         (stock.category == null || it.category == stock.category) &&
-            matches(listOfNotNull(it.name, it.category.label, it.activeSubstance, it.purpose, it.ingredients, it.recipe, it.notes).joinToString(" "), stock.search.trim())
+            matches(it.words, stock.search.trim())
     }
     val shown = inCategory.filter { stock.all || it.available(today) }
     item("products") {
@@ -114,7 +114,7 @@ private fun StateBadge(product: Product, today: LocalDate) = when {
 }
 
 @Composable
-private fun ProductRow(snapshot: Snapshot, photos: List<ShownPhoto>, product: Product, today: LocalDate) {
+fun ProductRow(snapshot: Snapshot, photos: List<ShownPhoto>, product: Product, today: LocalDate) {
     val ui = LocalUi.current
     val cover = remember(photos, product) { photos.coverOf(product) }
     val uses = snapshot.health.usesOf(product.id).size

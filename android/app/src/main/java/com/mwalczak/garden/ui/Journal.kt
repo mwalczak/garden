@@ -105,13 +105,13 @@ private fun Tagged(snapshot: Snapshot, of: Marked?, entry: @Composable () -> Uni
     if (of != null) TagButton(snapshot, of, "Tagi wpisu")
 }
 
-/** Photos of the garden side by side; each opens among all of them. */
+/** Photos of the garden side by side; each opens among all that fit `filter`. */
 @Composable
-fun PhotoRow(photos: List<ShownPhoto>, modifier: Modifier = Modifier) {
+fun PhotoRow(photos: List<ShownPhoto>, modifier: Modifier = Modifier, filter: PhotoFilter = PhotoFilter()) {
     val ui = LocalUi.current
     if (photos.isNotEmpty()) LazyRow(modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(photos, { it.photo.id }) { shown ->
-            Thumb(shown, Modifier.size(96.dp, 122.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, filter = PhotoFilter())) }
+            Thumb(shown, Modifier.size(96.dp, 122.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, filter = filter)) }
         }
     }
 }

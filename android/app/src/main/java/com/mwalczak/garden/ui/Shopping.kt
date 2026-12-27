@@ -64,7 +64,7 @@ fun ShoppingScreen(snapshot: Snapshot) {
 
 /** The box marks it bought or puts it back on the list, the rest opens it. */
 @Composable
-private fun ShoppingRow(item: ShoppingItem, modifier: Modifier) {
+fun ShoppingRow(item: ShoppingItem, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val bought = item.boughtOn != null
     Row(modifier.fillMaxWidth().clickable { ui.shopping = item }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

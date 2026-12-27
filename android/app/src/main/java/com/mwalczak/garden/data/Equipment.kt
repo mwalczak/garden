@@ -1,9 +1,9 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.math.RoundingMode
 import java.time.LocalDate
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 @Serializable
 enum class EquipmentCategory(val label: String, val icon: String) {
@@ -72,6 +72,8 @@ data class Equipment(
     data class Document(val id: String, val kind: DocumentKind, val name: String, val pdf: Boolean)
 
     val title get() = "${category.icon} $name"
+    /** What it is searched by. */
+    val words get() = listOfNotNull(name, manufacturer, model, keptIn, notes).joinToString(" ")
     val make get() = listOfNotNull(manufacturer, model).joinToString(" ").ifEmpty { null }
 
     /** The end of the warranty is near, so faults are to be reported. */
@@ -102,7 +104,7 @@ fun Snapshot.historyOf(one: Equipment): List<EquipmentRecord> =
 /** Those that fit, in the order of their names; the retired ones last. */
 fun Snapshot.equipmentLike(search: String, category: EquipmentCategory?, status: EquipmentStatus?): List<Equipment> = equipment.filter {
     (category == null || it.category == category) && (status == null || it.status == status) &&
-        matches(listOfNotNull(it.name, it.manufacturer, it.model, it.keptIn, it.notes).joinToString(" "), search.trim())
+        matches(it.words, search.trim())
 }.sortedWith(compareBy<Equipment> { it.status == EquipmentStatus.Retired }.thenComparing({ it.name }, java.text.Collator.getInstance(POLISH)))
 
 /** E.g. "1299,50 zł" or "40 zł". */

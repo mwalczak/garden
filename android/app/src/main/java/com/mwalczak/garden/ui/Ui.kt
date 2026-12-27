@@ -59,6 +59,10 @@ sealed interface Screen {
     @Serializable data class ProductCard(val id: String) : Screen
     /** What was done, seen and photographed in the garden, day by day. */
     @Serializable data object Journal : Screen
+    /** The whole garden searched from one field. */
+    @Serializable data object Search : Screen
+    /** What grows in a section, and its photos. */
+    @Serializable data class SectionCard(val id: String) : Screen
     /** The garden's own tags. */
     @Serializable data object Tags : Screen
     /** Deleted plants and photos, to bring them back. */
@@ -104,6 +108,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
     val planAlone get() = current == Screen.Home && tab == Tab.Plan && (wholePlan || editingPlan)
     /** The plant to show on the plan when it opens. */
     var pointed by mutableStateOf<Subject?>(null)
+    /** The section to show on the plan when it opens. */
+    var pointedSection by mutableStateOf<String?>(null)
     /** A plant is to be chosen to put on the plan when it opens. */
     var plantToAdd by mutableStateOf(false)
     /** The same with a plant nobody has recognised. */
@@ -152,6 +158,11 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
 
     fun placeSpecies(id: String, section: String?) {
         speciesToPlace = id to section
+        home(Tab.Plan)
+    }
+
+    fun showSection(id: String) {
+        pointedSection = id
         home(Tab.Plan)
     }
 
