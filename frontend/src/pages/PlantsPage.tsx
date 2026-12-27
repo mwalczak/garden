@@ -6,6 +6,8 @@ import { useGarden } from '../garden'
 import { findPlant, kindOf, placeOf, plantName, speciesName } from '../health'
 import { count, PLANT_KINDS } from '../labels'
 import { SeasonNotes } from '../SeasonNotes'
+import { SpeciesSectionsDialog } from '../Sections'
+import { sectionName, sectionsOf } from '../sections'
 import { ConfirmButton, Dialog, Loading, useAction, useToast } from '../ui'
 
 const specimens = (n: number) => count(n, 'sztuka', 'sztuki', 'sztuk')
@@ -23,10 +25,12 @@ export function PlantsPage() {
   const asked = findPlant(garden, params.get('roslina'))
   const [history, setHistory] = useState<Subject | null>(asked ? { plant: asked } : null)
   const [notesOf, setNotesOf] = useState<Species | null>(null)
+  const [placing, setPlacing] = useState<Species | null>(null)
   const inArchive = params.get('widok') === 'archiwum'
 
   const of = (plants: Plant[], species: Species) => plants.filter((p) => p.species_id === species.id)
-  const planted = garden.species.filter((s) => of(garden.plants, s).length > 0)
+  // In a section it grows in the garden too, also without a place on the plan.
+  const planted = garden.species.filter((s) => of(garden.plants, s).length > 0 || (!s.archived_at && s.section_ids.length > 0))
   const unplanted = garden.species.filter((s) => !s.archived_at && !planted.includes(s))
   const archived = garden.species.filter((s) => s.archived_at || of(garden.archived_plants, s).length > 0)
 
@@ -94,13 +98,16 @@ export function PlantsPage() {
           <ul className="plant-list">
             {planted.map((s) => {
               const plants = of(garden.plants, s)
+              const sections = sectionsOf(garden, s)
               return (
-                <Row key={s.id} species={s} about={`${specimens(plants.length)} na planie`}>
+                <Row key={s.id} species={s} about={plants.length > 0 ? `${specimens(plants.length)} na planie` : 'bez miejsca na planie'}>
+                  {sections.length > 0 && <p>Gdzie rośnie: {sections.map(sectionName).join(', ')}</p>}
                   <div className="buttons">
                     <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
-                    <Link className="button" to={`..?gatunek=${s.id}`} relative="path">Pokaż na planie</Link>
+                    {plants.length > 0 && <Link className="button" to={`..?gatunek=${s.id}`} relative="path">Pokaż na planie</Link>}
+                    <button onClick={() => setPlacing(s)}>Strefy</button>
                     <button onClick={() => setNotesOf(s)}>Wnioski na sezon</button>
-                    <ConfirmButton confirm={`Przenieść: ${specimens(plants.length)}?`} disabled={busy} onConfirm={() => archiveSpecies(s)}>Przenieś do archiwum cały gatunek</ConfirmButton>
+                    <ConfirmButton confirm={plants.length > 0 ? `Przenieść: ${specimens(plants.length)}?` : 'Przenieść do archiwum?'} disabled={busy} onConfirm={() => archiveSpecies(s)}>Przenieś do archiwum cały gatunek</ConfirmButton>
                   </div>
                   <ul className="entries">
                     {plants.map((p) => (
@@ -121,6 +128,7 @@ export function PlantsPage() {
                   <li key={s.id} className="entry">
                     <span className="entry-icon">{s.emoji}</span>
                     <span>{s.name}</span>
+                    <button onClick={() => setPlacing(s)}>Dodaj do strefy</button>
                     <button disabled={busy} onClick={() => archiveSpecies(s)}>Przenieś do archiwum</button>
                   </li>
                 ))}
@@ -129,6 +137,7 @@ export function PlantsPage() {
           )}
         </>
       )}
+      {placing && <SpeciesSectionsDialog species={placing} onClose={() => setPlacing(null)} />}
       {notesOf && (
         <Dialog title={speciesName(garden, notesOf.id)} onClose={() => setNotesOf(null)}>
           <SeasonNotes about={{ species_id: notesOf.id }} />

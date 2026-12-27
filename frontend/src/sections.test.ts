@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Garden, Section } from './api'
-import { cellsOn, firstCell, markCells, outline, pieces, sectionAt, sectionName, suggestedSection } from './sections'
+import { cellsOn, firstCell, markCells, outline, pieces, sectionAt, sectionName, sectionsOf, suggestedSection, withoutPlant } from './sections'
 
 const cell = (row: number, col: number) => ({ row, col })
 const section = (id: string, number: number, cells: [number, number][]): Section => ({ id, number, name: null, places: [{ area_id: 'front', cells: cells.map(([r, c]) => cell(r, c)) }] })
@@ -38,4 +38,14 @@ test('a chosen plant suggests its section, and never undoes what the user picked
   expect(suggestedSection(garden, 'a', 'in-a', null)).toBe(null)
   expect(suggestedSection(garden, 'a', 'in-a', 'out')).toBe(null)
   expect(suggestedSection(garden, 'b', 'in-a', null)).toBe('b')
+})
+
+test('a species grows where its plants stand and where it was put, and stays there without a plant', () => {
+  const plant = { id: 'p', species_id: 'rose', area_id: 'front', x: 3.5, y: 3.5, archived_at: null }
+  const rose = { id: 'rose', section_ids: ['b', 'a'] }
+  const garden = { sections, plants: [plant], archived_plants: [], species: [{ id: 'rose', section_ids: [] as string[] }] } as unknown as Garden
+  const grows = (g: Garden, species: { id: string; section_ids: string[] }) => sectionsOf(g, species).map((s) => s.id)
+  expect([grows(garden, rose), grows(garden, garden.species[0]!)]).toEqual([['a', 'b'], ['b']])
+  const after = withoutPlant(garden, 'p')
+  expect([after.plants.length, after.species[0]!.section_ids]).toEqual([0, ['b']])
 })

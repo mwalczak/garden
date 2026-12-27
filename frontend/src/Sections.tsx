@@ -1,11 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import type { Garden, Photo, Plant, Section } from './api'
+import type { Garden, Photo, Plant, Section, Species } from './api'
 import { useGarden } from './garden'
 import { speciesName } from './health'
 import { plantCount } from './labels'
 import { Photos } from './Photos'
-import { cellsOn, sectionColor, sectionName, sectionOf } from './sections'
+import { cellsOn, sectionColor, sectionName, sectionOf, sectionsOf } from './sections'
 import { ConfirmButton, Dialog, Field, useAction } from './ui'
 
 /** Photos shown next to the plan; the gallery has the rest. */
@@ -81,17 +81,19 @@ export function SectionDetails({ section, onMark, onPick }: { section: Section; 
     load().catch(() => {})
   }, [load])
   const plants = plantsIn(garden, section)
+  const unplaced = garden.species.filter((s) => !s.archived_at && s.section_ids.includes(section.id) && !plants.some((p) => p.species_id === s.id))
   return (
     <div className="details">
       <h2>{sectionName(section)}</h2>
-      {plants.length === 0 ? <p className="hint">W tej strefie jeszcze nic nie rośnie.</p> : (
+      {plants.length === 0 && unplaced.length === 0 ? <p className="hint">W tej strefie jeszcze nic nie rośnie.</p> : (
         <>
-          <p className="kind">{plantCount(plants.length)}</p>
+          {plants.length > 0 && <p className="kind">{plantCount(plants.length)}</p>}
           <div className="species" role="group" aria-label="Rośliny w strefie">
             {bySpecies(plants).map((same) => (
               <button key={same[0]!.id} onClick={() => onPick(same[0]!)}>{speciesName(garden, same[0]!.species_id)} {same.length > 1 && <small>{same.length}</small>}</button>
             ))}
           </div>
+          {unplaced.length > 0 && <p>Bez miejsca na planie: {unplaced.map((s) => `${s.emoji} ${s.name}`).join(', ')}</p>}
         </>
       )}
       {photos.length === 0 && <p className="hint">Nie ma jeszcze zdjęć tej strefy.</p>}
@@ -102,11 +104,49 @@ export function SectionDetails({ section, onMark, onPick }: { section: Section; 
         <button onClick={onMark}>Zmień granice</button>
         <ConfirmButton confirm="Usunąć strefę? Rośliny i zdjęcia zostaną." disabled={busy} onConfirm={() => run(async () => {
           await calls.deleteSection(section.id)
-          change((g) => ({ ...g, sections: g.sections.filter((s) => s.id !== section.id) }))
+          change((g) => ({
+            ...g,
+            sections: g.sections.filter((s) => s.id !== section.id),
+            species: g.species.map((s) => ({ ...s, section_ids: s.section_ids.filter((id) => id !== section.id) })),
+          }))
         })}>Usuń strefę</ConfirmButton>
       </div>
       {renaming && <SectionDialog section={section} onClose={() => setRenaming(false)} onSaved={() => setRenaming(false)} />}
     </div>
+  )
+}
+
+/** Puts a species in sections without a place on the plan. */
+export function SpeciesSectionsDialog({ species, onClose }: { species: Species; onClose: () => void }) {
+  const { garden, change, calls } = useGarden()
+  const { busy, run } = useAction()
+  const [chosen, setChosen] = useState(species.section_ids)
+  // Where its plants stand it grows anyway.
+  const standing = sectionsOf(garden, { ...species, section_ids: [] })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    void run(async () => {
+      const saved = await calls.updateSpecies(species.id, { section_ids: chosen })
+      change((g) => ({ ...g, species: g.species.map((s) => (s.id === saved.id ? saved : s)) }))
+      onClose()
+    })
+  }
+  return (
+    <Dialog title={`${species.emoji} ${species.name}: strefy`} onClose={onClose}>
+      <form onSubmit={submit}>
+        {garden.sections.map((s) => {
+          const planted = standing.includes(s)
+          return (
+            <label key={s.id} className="check">
+              <input type="checkbox" checked={planted || chosen.includes(s.id)} disabled={planted} onChange={(e) => setChosen(e.target.checked ? [...chosen, s.id] : chosen.filter((id) => id !== s.id))} />
+              {sectionName(s)} {planted && <small>rośnie tam na planie</small>}
+            </label>
+          )
+        })}
+        {garden.sections.length === 0 && <p className="hint">Najpierw dodaj strefę: na planie wybierz „Strefy”.</p>}
+        <button className="primary" disabled={busy || garden.sections.length === 0}>Zapisz</button>
+      </form>
+    </Dialog>
   )
 }
 

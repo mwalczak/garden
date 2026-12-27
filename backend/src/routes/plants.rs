@@ -254,7 +254,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
 }
 
 /// Remove a plant for good, from the plan or the archive. Tasks about it stay in the calendar, and its photos and health
-/// history stay with its species. To keep them with the plant, archive it instead.
+/// history stay with its species, which also stays in the section the plant stood in. To keep them with the plant, archive it
+/// instead.
 #[utoipa::path(
     delete, operation_id = "deletePlant", path = "/v1/gardens/{garden_id}/plants/{id}", tag = "plants",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -265,11 +266,25 @@ pub async fn delete(
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
-    remove(&mut *state.db.acquire().await?, garden_id, id).await?;
+    let mut tx = state.db.begin().await?;
+    remove(&mut tx, garden_id, id).await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The species stays in the section the plant stood in: only its place on the plan is gone.
 async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
+    sqlx::query(
+        r#"INSERT INTO species_sections (garden_id, species_id, section_id)
+           SELECT p.garden_id, p.species_id, c.section_id FROM plants p
+           JOIN section_cells c ON c.area_id = p.area_id AND c."row" = floor(p.y) AND c.col = floor(p.x)
+           WHERE p.garden_id = $1 AND p.id = $2 AND p.archived_at IS NULL
+           ON CONFLICT DO NOTHING"#,
+    )
+    .bind(garden_id)
+    .bind(id)
+    .execute(&mut *db)
+    .await?;
     let deleted =
         sqlx::query("DELETE FROM plants WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
     if deleted.rows_affected() == 0 {

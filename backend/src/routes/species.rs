@@ -28,6 +28,10 @@ pub struct Species {
     pub notes: Option<String>,
     /// When it was put in the archive; `null` for a species in use.
     pub archived_at: Option<DateTime<Utc>>,
+    /// The sections it was put in, by number, whether or not its plants are on the plan there. It grows in the sections its
+    /// plants stand in too, which aren't repeated here.
+    #[sqlx(default)]
+    pub section_ids: Vec<Uuid>,
 }
 
 /// List the garden's species, by name, also those in the archive.
@@ -44,10 +48,54 @@ pub async fn list(
 }
 
 pub async fn load_all(db: &mut PgConnection, garden_id: Uuid) -> sqlx::Result<Vec<Species>> {
-    sqlx::query_as("SELECT * FROM species WHERE garden_id = $1 ORDER BY lower(name)")
-        .bind(garden_id)
-        .fetch_all(db)
-        .await
+    sqlx::query_as(
+        "SELECT s.*, ARRAY(SELECT g.section_id FROM species_sections g JOIN sections n ON n.id = g.section_id
+                           WHERE g.species_id = s.id ORDER BY n.number) AS section_ids
+         FROM species s WHERE s.garden_id = $1 ORDER BY lower(s.name)",
+    )
+    .bind(garden_id)
+    .fetch_all(db)
+    .await
+}
+
+/// Puts a species in these sections, and takes it out of the others.
+async fn set_sections(db: &mut PgConnection, garden_id: Uuid, id: Uuid, sections: &[Uuid]) -> ApiResult<()> {
+    let unknown: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM unnest($2::uuid[]) section
+                        WHERE NOT EXISTS (SELECT 1 FROM sections WHERE garden_id = $1 AND id = section))",
+    )
+    .bind(garden_id)
+    .bind(sections)
+    .fetch_one(&mut *db)
+    .await?;
+    if unknown {
+        return Err(ApiError::not_found("section"));
+    }
+    sqlx::query("DELETE FROM species_sections WHERE species_id = $1 AND section_id <> ALL($2)")
+        .bind(id)
+        .bind(sections)
+        .execute(&mut *db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO species_sections (garden_id, species_id, section_id)
+         SELECT $1, $2, section FROM unnest($3::uuid[]) section ON CONFLICT DO NOTHING",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .bind(sections)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+async fn sections_of(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar(
+        "SELECT g.section_id FROM species_sections g JOIN sections n ON n.id = g.section_id
+         WHERE g.species_id = $1 ORDER BY n.number",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await
 }
 
 /// Refuses `adding` more species when the garden would have too many.
@@ -66,6 +114,9 @@ pub struct CreateSpecies {
     pub emoji: String,
     pub kind: PlantKind,
     pub notes: Option<String>,
+    /// The sections it grows in.
+    #[serde(default)]
+    pub section_ids: Vec<Uuid>,
 }
 
 /// Add a species to the garden's list.
@@ -80,13 +131,15 @@ pub async fn create(
     EditableGarden(garden_id): EditableGarden,
     Json(body): Json<CreateSpecies>,
 ) -> ApiResult<(StatusCode, Json<Species>)> {
-    let mut db = state.db.acquire().await?;
-    check_room(&mut db, garden_id, 1).await?;
-    Ok((StatusCode::CREATED, Json(insert(&mut db, garden_id, body).await?)))
+    let mut tx = state.db.begin().await?;
+    check_room(&mut tx, garden_id, 1).await?;
+    let species = insert(&mut tx, garden_id, body).await?;
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(species)))
 }
 
 async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateSpecies) -> ApiResult<Species> {
-    let species = sqlx::query_as(
+    let mut species: Species = sqlx::query_as(
         "INSERT INTO species (id, garden_id, name, emoji, kind, notes) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
     )
     .bind(Uuid::now_v7())
@@ -95,8 +148,10 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateSpecies) -> 
     .bind(text("emoji", &body.emoji, 16)?)
     .bind(body.kind)
     .bind(notes(body.notes)?)
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await?;
+    set_sections(db, garden_id, species.id, &body.section_ids).await?;
+    species.section_ids = sections_of(db, species.id).await?;
     Ok(species)
 }
 
@@ -111,6 +166,8 @@ pub struct UpdateSpecies {
     /// `true` moves the species to the archive, with its history; refused while plants of it are on the plan. `false`
     /// brings it back, without its archived plants.
     pub archived: Option<bool>,
+    /// The whole new list of sections it grows in, which needs no plant on the plan; empty for none.
+    pub section_ids: Option<Vec<Uuid>>,
 }
 
 /// Change a species, archive it or bring it back. All its plants change with it.
@@ -142,7 +199,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
             .execute(&mut *db)
             .await?;
     }
-    let species: Species = sqlx::query_as(
+    let mut species: Species = sqlx::query_as(
         "UPDATE species SET name = COALESCE($3, name), emoji = COALESCE($4, emoji), kind = COALESCE($5, kind),
            notes = CASE WHEN $6 THEN $7 ELSE notes END,
            archived_at = CASE WHEN $8 THEN COALESCE(archived_at, now()) WHEN NOT $8 THEN NULL ELSE archived_at END,
@@ -166,12 +223,16 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
         )
         .bind(garden_id)
         .bind(id)
-        .fetch_one(db)
+        .fetch_one(&mut *db)
         .await?;
         if planted {
             return Err(ApiError::conflict("archive the plants on the plan first"));
         }
     }
+    if let Some(sections) = body.section_ids {
+        set_sections(db, garden_id, id, &sections).await?;
+    }
+    species.section_ids = sections_of(db, id).await?;
     Ok(species)
 }
 

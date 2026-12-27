@@ -1,4 +1,4 @@
-import type { CellPosition, Garden, Plant, Section } from './api'
+import type { CellPosition, Garden, Plant, Section, Species } from './api'
 import { findPlant } from './health'
 
 const COLORS = ['#c2410c', '#1d4ed8', '#7e22ce', '#0f766e', '#be185d', '#a16207', '#0369a1', '#4d7c0f']
@@ -16,6 +16,23 @@ export const sectionAt = (sections: Section[], areaId: string, { x, y }: { x: nu
 /** The section a plant on the plan stands in. */
 export const sectionOf = (garden: Garden, plant: Plant | undefined) =>
   plant && !plant.archived_at ? sectionAt(garden.sections, plant.area_id, plant) : undefined
+
+/** The sections a species grows in, by number: where its plants stand, and where it was put without a place on the plan. */
+export function sectionsOf(garden: Garden, species: Pick<Species, 'id' | 'section_ids'>): Section[] {
+  const ids = new Set([...species.section_ids, ...garden.plants.filter((p) => p.species_id === species.id).map((p) => sectionOf(garden, p)?.id)])
+  return garden.sections.filter((s) => ids.has(s.id))
+}
+
+/** The garden without a plant, whose species stays in the section it stood in, as in the API. */
+export function withoutPlant(garden: Garden, id: string): Garden {
+  const plant = garden.plants.find((p) => p.id === id)
+  const section = sectionOf(garden, plant)?.id
+  return {
+    ...garden,
+    plants: garden.plants.filter((p) => p.id !== id),
+    species: garden.species.map((s) => (section && s.id === plant?.species_id && !s.section_ids.includes(section) ? { ...s, section_ids: [...s.section_ids, section] } : s)),
+  }
+}
 
 /** The section of a photo once another plant was chosen for it; what the user picked stays when the plant suggests nothing. */
 export function suggestedSection(garden: Garden, section: string | null, before: string | null | undefined, now: string | null | undefined): string | null {

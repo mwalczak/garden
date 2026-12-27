@@ -32,7 +32,7 @@ another language.
 |---|---|
 | **Garden** | `GET /v1/gardens` lists the user's gardens, with `role`: `owner`, or `member` of someone else's. If there are several and the user didn't say which, ask. |
 | **Area** | A rectangle in metres, e.g. the front yard. Its square metres can be painted with zones (lawn, flowerbed, path…). |
-| **Section** | A numbered part of the garden of any shape, such as "1. Warzywnik": `number`, `name` (may be `null`) and its square metres (`places`), whatever covers them. A plant is in the section of the square metre its centre is on: `row` = `y` and `col` = `x`, rounded down. |
+| **Section** | A numbered part of the garden of any shape, such as "1. Warzywnik": `number`, `name` (may be `null`) and its square metres (`places`), whatever covers them. A plant is in the section of the square metre its centre is on: `row` = `y` and `col` = `x`, rounded down. A species can be put in sections too (`section_ids`), without any place on the plan. |
 | **Species** | The garden's own list of plants to choose from: `name`, `emoji`, `kind`, `notes` (how to care for it). A name can be used once per garden, whatever the letter case. |
 | **Plant** | One specimen on the plan: a species at (`x`, `y`) on an area, `spread` (diameter), `planted_on`, `notes`. |
 | **Archive** | Plants and species no longer in the garden, with `archived_at`. They keep their photos and history, and can be brought back. |
@@ -159,6 +159,9 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - `GET G/sections`, `POST G/sections {"name": "Warzywnik"}` (it gets the lowest free `number`, or give one), `PATCH` and `DELETE
   G/sections/{id}`. `PUT G/areas/{id}/sections {"section_id": …, "rects": […], "cells": […]}` puts square metres in a section,
   given as for zones; `"section_id": null` takes them out. A square metre is in one section at most. Zones and plants stay as they are.
+- `PATCH G/species/{id} {"section_ids": [...]}`: the whole new list of sections a species grows in, for plants whose place on the
+  plan isn't known. It grows in the sections its plants stand in as well, without repeating them there. A species whose plant is
+  deleted from the plan stays in that plant's section.
 - `POST G/photos` as a form (`multipart/form-data`) with `file` (JPEG, PNG or WebP), `taken_on`, one of `plant_id`,
   `species_id`, `occurrence_id`, `check_id` or `product_id` (its label), and optionally `notes`. Take the day from the photo's metadata or ask; don't guess it.
   `PATCH` and `DELETE G/photos/{id}`, and many at once with `delete` and `update` in `POST G/photos/batch`.

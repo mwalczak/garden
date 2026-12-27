@@ -11,7 +11,7 @@ import { paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
 import { useSendPhotos } from '../Photos'
 import { SectionDetails, SectionPalette, SectionsLegend } from '../Sections'
-import { markCells, sectionName, sectionOf } from '../sections'
+import { markCells, sectionName, sectionOf, withoutPlant } from '../sections'
 import { SpeciesForm } from '../SpeciesForm'
 import { TaskForm } from '../TaskForm'
 import { ConfirmButton, Dialog, Field, useAction, useToast } from '../ui'
@@ -97,7 +97,7 @@ export function PlanPage() {
     })
   }
   const removePlant = (id: string) => {
-    change((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== id) }))
+    change((g) => withoutPlant(g, id))
     void save(() => calls.deletePlant(id))
   }
   const place = (x: number, y: number) => {

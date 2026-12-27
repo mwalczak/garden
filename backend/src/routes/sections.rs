@@ -235,7 +235,7 @@ pub async fn update(
     Ok(Json(section))
 }
 
-/// Delete a section. What covers its square metres, the plants on them and its photos stay.
+/// Delete a section. What covers its square metres, the plants on them and its photos stay; species are no longer in it.
 #[utoipa::path(
     delete, operation_id = "deleteSection", path = "/v1/gardens/{garden_id}/sections/{id}", tag = "sections",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),

@@ -1578,6 +1578,70 @@ async fn numbered_sections_and_their_photos(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn species_in_sections_without_a_place_on_the_plan(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let status = async |method: Method, path: &str, body: Value| app.call(method, path, &ola, body).await.0;
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(app.post(&format!("{garden}/sections"), &ola, json!({})).await["id"].clone());
+    }
+    let [first, second, third] = ids.try_into().unwrap();
+    let one = format!("{garden}/species/{species}");
+    let kept = async || {
+        let all = app.get(&format!("{garden}/species"), &ola).await;
+        all.as_array().unwrap().iter().find(|s| s["id"] == json!(species)).unwrap()["section_ids"].clone()
+    };
+    assert_eq!(kept().await, json!([]));
+
+    // By number, each once; other changes leave them.
+    let (_, put) = app.call(Method::PATCH, &one, &ola, json!({ "section_ids": [&second, &first, &second] })).await;
+    assert_eq!(put["section_ids"], json!([first, second]));
+    let (_, noted) = app.call(Method::PATCH, &one, &ola, json!({ "notes": "x" })).await;
+    assert_eq!(noted["section_ids"], json!([first, second]));
+    let (_, less) = app.call(Method::PATCH, &one, &ola, json!({ "section_ids": [&second] })).await;
+    assert_eq!((&less["section_ids"], kept().await), (&json!([second]), json!([second])));
+    let mint = json!({ "name": "Mięta polna", "emoji": "🌿", "kind": "herb", "section_ids": [&first] });
+    assert_eq!(app.post(&format!("{garden}/species"), &ola, mint).await["section_ids"], json!([first]));
+
+    // Nothing is saved with a section that isn't there, or is in another garden.
+    let jan = app.user("jan@example.com").await;
+    let (jans, ..) = app.garden(&jan).await;
+    let jans = app.post(&format!("{jans}/sections"), &jan, json!({})).await["id"].clone();
+    for wrong in [jans, json!(area)] {
+        let body = json!({ "notes": "y", "section_ids": [&first, wrong] });
+        assert_eq!(status(Method::PATCH, &one, body).await, StatusCode::NOT_FOUND);
+    }
+    let rose = json!({ "name": "Róża zwykła", "emoji": "🌹", "kind": "flower", "section_ids": [area] });
+    assert_eq!(status(Method::POST, &format!("{garden}/species"), rose).await, StatusCode::NOT_FOUND);
+    let all = app.get(&garden, &ola).await["species"].clone();
+    assert!(all.as_array().unwrap().iter().all(|s| s["notes"] != "y" && s["name"] != "Róża zwykła"));
+
+    // Without its place on the plan, the species stays in the section; only in the archive a plant takes it along.
+    let marks = json!({ "section_id": third, "cells": [{ "row": 1, "col": 2 }] });
+    assert_eq!(status(Method::PUT, &format!("{garden}/areas/{area}/sections"), marks).await, StatusCode::NO_CONTENT);
+    let plant = json!({ "area_id": area, "species_id": species, "x": 2.5, "y": 1.5, "spread": 0.5 });
+    let archived = app.post(&format!("{garden}/plants"), &ola, plant.clone()).await["id"].clone();
+    let archived = format!("{garden}/plants/{}", archived.as_str().unwrap());
+    assert_eq!(status(Method::PATCH, &archived, json!({ "archived": true })).await, StatusCode::OK);
+    assert_eq!(status(Method::DELETE, &archived, Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(kept().await, json!([second]));
+    let removed = app.post(&format!("{garden}/plants"), &ola, plant).await["id"].clone();
+    assert_eq!(kept().await, json!([second]));
+    let removed = format!("{garden}/plants/{}", removed.as_str().unwrap());
+    assert_eq!(status(Method::DELETE, &removed, Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(kept().await, json!([second, third]));
+
+    let link = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1;
+    let public = app.get(&format!("/v1/public/{}", link["public_token"].as_str().unwrap()), "").await;
+    assert!(public["species"].as_array().unwrap().iter().all(|s| s["section_ids"] == json!([])));
+    let gone = format!("{garden}/sections/{}", second.as_str().unwrap());
+    assert_eq!(status(Method::DELETE, &gone, Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(kept().await, json!([third]));
+}
+
+#[sqlx::test]
 async fn conclusions_for_the_next_season(db: PgPool) {
     let app = TestApp::new(db);
     let ola = app.user("ola@example.com").await;
