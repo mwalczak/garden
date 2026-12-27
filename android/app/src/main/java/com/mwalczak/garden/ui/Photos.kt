@@ -1,5 +1,9 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.material3.OutlinedButton
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -60,11 +64,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.PendingPhoto
+import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -259,7 +266,22 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
     var section by remember { mutableStateOf(snapshot.suggestedSection(snapshot.health.occurrence(screen.about?.occurrenceId)?.sectionId, null, screen.subject)) }
     // A photo of work done long ago is most likely from that day.
     val done = remember { snapshot.tasks.firstOrNull { it.id == screen.about?.taskId }?.doneOn }
-    var drafts by remember { mutableStateOf(screen.drafts.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }) }
+    fun dated(new: List<Draft>) = new.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }
+    var drafts by rememberSaveable(stateSaver = saver<List<Draft>>()) { mutableStateOf(dated(screen.drafts)) }
+    /** Those that are in the garden already, or are repeated here, to be decided on before anything is saved. */
+    var copies by remember { mutableStateOf<List<Copy>>(emptyList()) }
+    /** Copies to be added all the same. */
+    var added by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { picked ->
+        val new = ArrayList<Draft>()
+        if (picked.isNotEmpty()) ui.act({ drafts = dated(new) }) {
+            for (uri in picked) runCatching { Pictures.draft(context, uri) }.onSuccess { new += it }
+            check(new.isNotEmpty()) { "Nie udało się odczytać tych zdjęć." }
+        }
+    }
+    // Takes a while the first time.
+    LaunchedEffect(Unit) { if (drafts.any { it.picked }) ui.app.lookAlikes.prepare() }
     var notes by rememberSaveable { mutableStateOf(screen.note) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var event by remember { mutableStateOf<GardenEvent?>(null) }
@@ -268,41 +290,63 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
         // Ids made when photos are saved don't tell the order, so the newest days stand for "recently".
         allPhotos.asReversed().filter { it.photo.ofPlant }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
     }
+    fun save(photos: List<Draft>, message: String) {
+        val of = subject
+        if (photos.isNotEmpty()) {
+            val garden = snapshot.garden.id
+            val text = notes.trim().ifEmpty { null }
+            val new = snapshot.filled(event, photos.first().takenOn, text, of)
+            ui.app.savePhotos(photos.map {
+                PendingPhoto(
+                    it.id, garden, of.speciesId, of.plantId, it.takenOn!!, text,
+                    occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
+                    eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section, equipmentId = screen.about?.equipmentId,
+                ) to it.file
+            })
+        }
+        // Back to where the photo was started from, or to the plant when it was chosen here.
+        if (screen.subject == null && photos.isNotEmpty()) (if (of.speciesId.isEmpty()) ui.nav.home(Tab.Gallery) else ui.nav.replace(Screen.Page(of, gallery = true))) else ui.nav.back()
+        ui.say(message)
+    }
+    /** Saves the photos, or asks first about those that are there already. One just taken can't be. */
+    fun check() {
+        val all = drafts
+        var known = true
+        var found = emptyList<Copy>()
+        if (all.none { it.picked }) return save(all, "Zapisano.")
+        ui.act({
+            copies = found
+            added = emptySet()
+            if (found.isEmpty()) save(all, (if (all.size == 1) "Zapisano." else addedAndSkipped(all.size, 0)) + if (known) "" else " Bez połączenia nie udało się sprawdzić, czy zdjęcia się nie powtarzają.")
+        }) {
+            known = ui.app.lookAlikes.prepare()
+            found = ui.app.lookAlikes.copies(all.filter { it.picked }).map { (draft, same, twin) -> Copy(draft.id, draft.file, draft.takenOn, same, twin?.file) }
+        }
+    }
     Scaffold(
         Modifier.imePadding(), containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = { PageBar(if (drafts.size == 1) "Dodaj zdjęcie" else "Dodaj zdjęcia", ui.nav::back) },
+        topBar = { PageBar(if (drafts.size <= 1) "Dodaj zdjęcie" else "Dodaj zdjęcia", ui.nav::back) },
         bottomBar = {
-            Button(
-                {
-                    val of = subject
-                    val garden = snapshot.garden.id
-                    val text = notes.trim().ifEmpty { null }
-                    val new = snapshot.filled(event, drafts.first().takenOn, text, of)
-                    ui.app.savePhotos(drafts.map {
-                        PendingPhoto(
-                            it.id, garden, of.speciesId, of.plantId, it.takenOn!!, text,
-                            occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
-                            eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section, equipmentId = screen.about?.equipmentId,
-                        ) to it.file
-                    })
-                    // Back to where the photo was started from, or to the plant when it was chosen here.
-                    if (screen.subject == null) (if (of.speciesId.isEmpty()) ui.nav.home(Tab.Gallery) else ui.nav.replace(Screen.Page(of, gallery = true))) else ui.nav.back()
-                    ui.say("Zapisano.")
-                },
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp),
-                enabled = undated == 0 && event.ready,
-            ) { Text("Zapisz", Modifier.padding(6.dp)) }
+            if (drafts.isEmpty()) OutlinedButton(ui.nav::back, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp)) { Text("Anuluj", Modifier.padding(6.dp)) }
+            else Button({ check() }, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp), enabled = undated == 0 && event.ready && !ui.busy) { Text("Zapisz", Modifier.padding(6.dp)) }
         },
     ) { inside ->
         Column(Modifier.padding(inside).fillMaxSize(), Arrangement.spacedBy(12.dp)) {
-            LazyRow(
+            if (drafts.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Text("Nie wybrano żadnego zdjęcia.", color = Muted)
+                Button({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !ui.busy) { Text("Wybierz inne zdjęcia") }
+            }
+            else LazyRow(
                 Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             ) {
                 items(drafts, { it.id }) { draft ->
                     Column(if (drafts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        coil3.compose.AsyncImage(draft.file, "Podgląd zdjęcia", Modifier.weight(1f).fillMaxWidth())
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            coil3.compose.AsyncImage(draft.file, "Podgląd zdjęcia", Modifier.fillMaxSize())
+                            RemoveButton { drafts = drafts.filter { it.id != draft.id } }
+                        }
                         if (drafts.size > 1) DayButton(draft.takenOn, "Podaj datę", pastOnly = true) { day -> drafts = drafts.map { if (it.id == draft.id) it.copy(takenOn = day) else it } }
                         if (drafts.size > 1) draft.takenOn?.let { Text(it.season.label, color = Muted, style = MaterialTheme.typography.bodyMedium) }
                     }
@@ -326,5 +370,16 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
         section = snapshot.suggestedSection(section, subject, it)
         subject = it
         choosing = false
+    }
+    if (copies.isNotEmpty()) {
+        val repeated = copies.mapTo(HashSet()) { it.key }
+        CopiesSheet(
+            snapshot, copies, added, drafts.count { it.id !in repeated || it.id in added }, { copies = emptyList() },
+            onAdd = { copy, add -> added = if (add) added + copy.key else added - copy.key }, onDate = { _, _ -> },
+        ) { skipAll ->
+            val left = drafts.filter { it.id !in repeated || !skipAll && it.id in added }
+            copies = emptyList()
+            save(left, addedAndSkipped(left.size, drafts.size - left.size))
+        }
     }
 }

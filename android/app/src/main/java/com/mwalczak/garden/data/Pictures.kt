@@ -6,18 +6,18 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 
 /** A picture taken or picked, before it is saved as a photo of a plant. `takenOn` is null when the file doesn't say. */
 @Serializable
-data class Draft(val id: String, val path: String, val takenOn: Day?) {
+data class Draft(val id: String, val path: String, val takenOn: Day?, /** From the phone's gallery, so it may be in the garden already. */ val picked: Boolean = false) {
     val file get() = File(path)
 }
 
@@ -47,7 +47,7 @@ object Pictures {
         val file = File(dir(context), "$id.jpg")
         file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         picture.recycle()
-        Draft(id, file.path, day)
+        Draft(id, file.path, day, picked = takenOn == null)
     }
 
     /** The day written by the camera. */

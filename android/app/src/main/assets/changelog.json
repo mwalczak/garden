@@ -539,5 +539,16 @@
       "Gdy wskazujesz na planie kolejne miejsca rośliny, „Cofnij” usuwa ostatnio dodane",
       "Powiększenie, położenie planu i wcześniejsze zmiany zostają"
     ]
+  },
+  {
+    "id": 55,
+    "date": "2026-12-27",
+    "title": "Zdjęcia bez powtórzeń",
+    "items": [
+      "Przed zapisaniem aplikacja porównuje wybrane zdjęcia z całą galerią ogrodu i między sobą, a powtórzenia pokazuje obok siebie",
+      "Przy każdym wybierzesz „Pomiń” albo „Dodaj mimo to”, możesz też pominąć wszystkie naraz",
+      "Przycisk × na miniaturze usuwa zdjęcie z wyboru; oryginał zostaje w telefonie, a opisy i daty reszty się nie zmieniają",
+      "Po zapisaniu widać, ile zdjęć dodano, a ile pominięto"
+    ]
   }
 ]

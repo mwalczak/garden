@@ -87,8 +87,8 @@ import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.season
-import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.subject
+import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.title
 import java.time.LocalDate
 import java.time.YearMonth
@@ -101,7 +101,8 @@ fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject
     val ui = LocalUi.current
     val import = ui.app.photoImport
     val garden = snapshot.garden.id
-    val state = import.state.collectAsStateWithLifecycle().value?.takeIf { it.gardenId == garden && (it.photos.isNotEmpty() || it.reading > 0 || it.saving != null) }
+    val all = import.state.collectAsStateWithLifecycle().value
+    val state = all?.takeIf { it.gardenId == garden && (it.photos.isNotEmpty() || it.reading > 0 || it.saving != null) }
     var leaving by remember { mutableStateOf(false) }
     fun leave() {
         // What is being saved goes on without the screen.
@@ -120,12 +121,13 @@ fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject
     }
     // The last of them is saved: on to where they can be seen.
     var saved by remember { mutableStateOf(false) }
-    if (state?.saving != null) saved = true
+    if (all != null && all.gardenId == garden && (all.saving != null || all.skipped > 0)) saved = true
     LaunchedEffect(state == null) {
         if (state != null || !saved) return@LaunchedEffect
+        val (added, skipped) = import.state.value.let { (it?.added ?: 0) to (it?.skipped ?: 0) }
         import.clear()
         if (first != null && first.speciesId.isNotEmpty()) ui.nav.replace(Screen.Page(first, gallery = true)) else ui.nav.home(Tab.Gallery)
-        ui.say("Zapisano. Zdjęcia wysyłają się w tle.")
+        ui.say(addedAndSkipped(added, skipped))
     }
     if (leaving) Confirm("Zakończyć import?", "Zdjęcia, których nie udało się jeszcze zapisać, zostają w telefonie.", "Zakończ", { leaving = false }) {
         import.clear()
@@ -220,8 +222,9 @@ private fun Preview(snapshot: Snapshot, state: ImportState) {
     ) {
         item("notes", { GridItemSpan(maxLineSpan) }) {
             Column {
+                if (state.added + state.skipped > 0) Text("Do tej pory: ${addedAndSkipped(state.added, state.skipped)}", color = Muted)
                 val twice = state.photos.count { it.duplicate }
-                if (twice > 0) Text("Możliwe duplikaty: ${photoCount(twice)}. Nie są zaznaczone, więc się nie zapiszą.", color = Clay)
+                if (twice > 0) Text("Możliwe duplikaty: ${photoCount(twice)}. Zapytamy o nie przed zapisaniem.", color = Clay)
                 val failed = state.photos.count { it.failed }
                 if (failed > 0) Text("Nie udało się zapisać: ${photoCount(failed)}.", color = Clay)
                 if (state.unreadable > 0) Text("Nie udało się odczytać: ${photoCount(state.unreadable)}.", color = Clay)
@@ -239,14 +242,14 @@ private fun Preview(snapshot: Snapshot, state: ImportState) {
                     TextButton({ import.choose(uris, !chosen) }) { Text(if (chosen) "Odznacz" else "Zaznacz") }
                 }
             }
-            items(photos, { it.uri.toString() }) { photo -> Tile(photo, { import.choose(setOf(photo.uri), it) }) { opened = photo.uri } }
+            items(photos, { it.uri.toString() }) { photo -> Tile(photo, { import.choose(setOf(photo.uri), it) }, { import.remove(photo.uri) }.takeIf { state.saving == null }) { opened = photo.uri } }
         }
     }
     state.photos.firstOrNull { it.uri == opened }?.let { Closer(snapshot, it) { opened = null } }
 }
 
 @Composable
-private fun Tile(photo: Candidate, onChoose: (Boolean) -> Unit, onOpen: () -> Unit) = Column {
+private fun Tile(photo: Candidate, onChoose: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: () -> Unit) = Column {
     val day = photo.takenOn?.full() ?: "bez daty"
     Box(
         Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)
@@ -259,6 +262,7 @@ private fun Tile(photo: Candidate, onChoose: (Boolean) -> Unit, onOpen: () -> Un
             Modifier.align(Alignment.TopStart).padding(4.dp).size(26.dp).background(if (photo.chosen) Color.White else Ink.copy(alpha = 0.4f), CircleShape),
             tint = if (photo.chosen) Green else Color.White,
         )
+        if (onRemove != null) RemoveButton(onRemove)
         IconButton(onOpen, Modifier.align(Alignment.BottomEnd).size(40.dp)) {
             Icon(Icons.Rounded.ZoomIn, "Powiększ", Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), tint = Color.White)
         }
@@ -282,9 +286,9 @@ private fun Closer(snapshot: Snapshot, photo: Candidate, onClose: () -> Unit) {
             }
             photo.same?.let {
                 val of = if (it.photo.speciesId.isEmpty()) "" else ", " + snapshot.plantOrSpecies(Subject(it.photo.speciesId, it.photo.plantId))
-                Text("Po prawej zdjęcie z tego dnia, które już jest w ogrodzie$of.", color = Clay)
+                Text("Po prawej zdjęcie, które już jest w ogrodzie, z ${it.photo.takenOn.full()}$of.", color = Clay)
             }
-            if (photo.repeated) Text("Takie samo zdjęcie jest już wśród wybranych.", color = Clay)
+            if (photo.twin != null) Text("Takie samo zdjęcie jest już wśród wybranych.", color = Clay)
             DayButton(photo.takenOn, "Podaj datę", pastOnly = true) { if (it != null) import.date(setOf(photo.uri), it) }
             Button({ import.choose(setOf(photo.uri), !photo.chosen); onClose() }, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text(if (photo.chosen) "Pomiń to zdjęcie" else "Zaznacz do zapisania")
@@ -314,6 +318,10 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
     }
     val chosen = state.photos.filter { it.chosen }
     val undated = chosen.filter { it.takenOn == null }
+    val copies = state.photos.filter { it.duplicate }.map { Copy(it.uri.toString(), it.uri, it.takenOn, it.same, it.twin) }
+    /** Duplicates are being decided on, before anything is saved. */
+    var deciding by remember { mutableStateOf(false) }
+    fun save() = import.saveChosen(subject, task?.id, event?.id, snapshot.filled(event, chosen.mapNotNull { it.takenOn }.minOrNull(), null, subject), sectionId)
     Surface(color = Card, shadowElevation = 8.dp) {
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(16.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
             val saving = state.saving
@@ -330,13 +338,22 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
             if (undated.isNotEmpty()) {
                 DayButton(null, "Podaj datę: ${photoCount(undated.size)}", Modifier.fillMaxWidth(), pastOnly = true) { if (it != null) import.date(undated.mapTo(HashSet()) { p -> p.uri }, it) }
             }
-            Button({ import.saveChosen(subject, task?.id, event?.id, snapshot.filled(event, chosen.mapNotNull { it.takenOn }.minOrNull(), null, subject), sectionId) }, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty() && undated.isEmpty() && event.ready && state.reading == 0) {
-                Text(if (undated.isEmpty()) "Zapisz: ${photoCount(chosen.size)}" else "Najpierw podaj brakujące daty")
+            Button({ if (copies.isEmpty()) save() else deciding = true }, Modifier.fillMaxWidth(), enabled = (chosen.isNotEmpty() || copies.isNotEmpty()) && undated.isEmpty() && event.ready && state.reading == 0) {
+                Text(if (undated.isNotEmpty()) "Najpierw podaj brakujące daty" else if (chosen.isEmpty() && copies.isNotEmpty()) "Sprawdź duplikaty: ${photoCount(copies.size)}" else "Zapisz: ${photoCount(chosen.size)}")
             }
         }
     }
     val recent = remember(allPhotos) { allPhotos.asReversed().filter { it.photo.ofPlant }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4) }
     if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, recent, none = true) { set(it); choosing = false }
+    if (deciding && copies.isNotEmpty()) CopiesSheet(
+        snapshot, copies, chosen.mapTo(HashSet()) { it.uri.toString() }, chosen.size, { deciding = false },
+        onAdd = { copy, add -> import.choose(setOf(copy.key.toUri()), add) }, onDate = { copy, day -> import.date(setOf(copy.key.toUri()), day) },
+    ) { skipAll ->
+        deciding = false
+        if (skipAll) import.choose(copies.mapTo(HashSet()) { it.key.toUri() }, false)
+        import.skipDuplicates()
+        save()
+    }
     if (linking) TaskPicker(snapshot, chosen.firstNotNullOfOrNull { it.takenOn } ?: LocalDate.now(), { linking = false }) {
         taskId = it?.id
         // Photos are in one entry of the calendar at most.

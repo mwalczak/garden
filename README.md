@@ -173,7 +173,8 @@ all in one request, or given up. New lines are touched point by point; in a chos
 them.
 
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
-stored in the file. They are saved on the phone first and sent when there is a connection.
+stored in the file. They are saved on the phone first and sent when there is a connection. Photos picked from the phone are first
+compared with all of the garden's by what they look like (`data/LookAlikes.kt`), and the user decides about each copy.
 
 *Importuj zdjęcia z telefonu* in the menu brings many at once, picked one by one (which needs no permission) or as a whole
 album. They are looked through first, and saved in groups, each of one plant, of work in the calendar or of the garden in

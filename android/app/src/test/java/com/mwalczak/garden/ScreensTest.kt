@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -2325,12 +2326,24 @@ class ScreensTest {
         val drafts = listOf(LocalDate.now().minusYears(1), null).mapIndexed { i, day ->
             Draft("draft$i", File(app.cacheDir, "draft$i.jpg").apply { writeBytes(FakeServer.pictures[i]) }.path, day)
         }
-        screen.runOnUiThread {
+        fun begin(key: String) = screen.runOnUiThread {
             screen.activity.setContent {
                 val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
-                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { SaveScreen(SAMPLE, shownPhotos(SAMPLE, emptyList()), Screen.Save(drafts, null)) } }
+                key(key) { GardenTheme { CompositionLocalProvider(LocalUi provides ui) { SaveScreen(SAMPLE, shownPhotos(SAMPLE, emptyList()), Screen.Save(drafts, null)) } } }
             }
         }
+        begin("first")
+        await("W pliku nie ma daty")
+        screen.onNode(hasSetTextAction() and hasText("Opis zdjęć")).performTextInput("Pąki")
+        // One taken out, then the other: what was written stays, and others can be picked.
+        screen.onAllNodesWithContentDescription("Usuń z wyboru")[0].performClick()
+        await("Dodaj zdjęcie")
+        tapIcon("Usuń z wyboru")
+        await("Wybierz inne zdjęcia")
+        await("Pąki")
+        picture("save-none")
+        assertTrue(app.uploads.pending.value.isEmpty() && File(drafts[0].path).exists())
+        begin("again")
         await("W pliku nie ma daty")
         tap("Cały ogród")
         await("Szukaj rośliny")
@@ -2387,6 +2400,70 @@ class ScreensTest {
         // The work is about the apple tree.
         await("🍎 Jabłoń")
         picture("import-chosen")
+
+        // One is taken out, and the rest of the choices stay.
+        val tiles = { screen.onAllNodesWithContentDescription("Usuń z wyboru") }
+        assertEquals(4, tiles().fetchSemanticsNodes().size)
+        tiles()[1].performClick()
+        await("Zapisz: 1 zdjęcie")
+        assertEquals(3, tiles().fetchSemanticsNodes().size)
+        await("🍎 Jabłoń")
+        // Nothing is saved before the question about the copy.
+        tap("Zapisz: 1 zdjęcie")
+        await("To zdjęcie jest już w galerii. Czy na pewno chcesz je dodać ponownie?")
+        await("W galerii, ")
+        picture("copies", "Powtórzenia: 1 zdjęcie")
+        assertTrue(app.uploads.pending.value.isEmpty())
+        tap("Dodaj mimo to")
+        await("Zapisz: 2 zdjęcia")
+        tap("Pomiń")
+        tapLast("Zapisz: 1 zdjęcie")
+        screen.waitUntil(20_000) { app.photoImport.state.value?.let { it.saving == null && it.photos.size == 1 } == true }
+        await("Do tej pory: Dodano: 1 zdjęcie, pominięto: 1 zdjęcie.")
+        // The last one is not wanted either.
+        tapIcon("Usuń z wyboru")
+        await("Dodano: 1 zdjęcie, pominięto: 1 zdjęcie.")
+    }
+
+    /** Like none of the garden's. */
+    private fun newPicture(): ByteArray {
+        val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).apply {
+            drawColor(Color.rgb(240, 200, 60))
+            drawRect(0f, 0f, 300f, 400f, Paint().apply { color = Color.rgb(150, 30, 90) })
+        }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    @Test
+    fun `a picked photo that is in the garden already is asked about`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val day = LocalDate.now().minusDays(20)
+        val drafts = listOf(FakeServer.pictures[2], newPicture(), newPicture(), FakeServer.pictures[4]).mapIndexed { i, picture ->
+            Draft("picked$i", File(app.cacheDir, "picked$i.jpg").apply { writeBytes(picture) }.path, day.plusDays(i.toLong()), picked = true)
+        }
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { SaveScreen(SAMPLE, shownPhotos(SAMPLE, emptyList()), Screen.Save(drafts, null)) } }
+            }
+        }
+        await("Dodaj zdjęcia")
+        screen.onNode(hasSetTextAction() and hasText("Opis zdjęć")).performTextInput("Wiosna")
+        picture("save-many")
+        tap("Zapisz")
+        await("Powtórzenia: 3 zdjęcia")
+        await("To zdjęcie jest już w galerii.")
+        picture("copies-picked", "Powtórzenia: 3 zdjęcia")
+        await("Zapisz: 1 zdjęcie")
+        screen.onAllNodesWithText("Dodaj mimo to").onFirst().performClick()
+        await("Zapisz: 2 zdjęcia")
+        assertTrue(app.uploads.pending.value.isEmpty())
+        tap("Pomiń wszystkie duplikaty")
+        await("Dodano: 1 zdjęcie, pominięto: 3 zdjęcia.")
+        screen.waitUntil(20_000) { app.uploads.pending.value.isEmpty() }
+        assertEquals(1, FakeServer.requests.count { it == "POST /v1/gardens/g1/photos" })
     }
 
     @Test
@@ -2394,22 +2471,27 @@ class ScreensTest {
         await("Podlewanie")
         val app = screen.activity.application as GardenApp
         val taken = LocalDate.now().minusDays(9)
-        // The same picture as the garden's photo of that day, another one of that day, and no picture at all.
-        val files = listOf(4, 0).map { i ->
+        // The same picture as the garden's photo of that day, as one of years ago, two of the same new one, and no picture at all.
+        val files = listOf(FakeServer.pictures[4], FakeServer.pictures[0], newPicture(), newPicture()).mapIndexed { i, picture ->
             File(app.cacheDir, "read$i.jpg").apply {
-                writeBytes(FakeServer.pictures[i])
+                writeBytes(picture)
                 ExifInterface(this).run { setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "${taken.toString().replace('-', ':')} 12:00:00"); saveAttributes() }
             }
         } + File(app.cacheDir, "broken.jpg").apply { writeText("?") }
         app.photoImport.add("g1", files.map(Uri::fromFile))
         screen.waitUntil(20_000) { app.photoImport.state.value?.reading == 0 }
         val state = app.photoImport.state.value!!
-        assertEquals(listOf(taken, taken), state.photos.map { it.takenOn })
-        assertEquals(listOf("f5", null), state.photos.map { it.same?.photo?.id })
-        assertEquals(listOf(false, true), state.photos.map { it.chosen })
+        assertEquals(List(4) { taken }, state.photos.map { it.takenOn })
+        assertEquals(listOf("f5", "f1", null, null), state.photos.map { it.same?.photo?.id })
+        assertEquals(listOf(null, null, null, state.photos[2].uri), state.photos.map { it.twin })
+        assertEquals(listOf(false, false, true, false), state.photos.map { it.chosen })
         assertEquals(1, state.unreadable)
+        // The repeated one takes the place of the one taken out.
+        app.photoImport.remove(state.photos[2].uri)
+        assertEquals(listOf(false, false, true), app.photoImport.state.value!!.photos.map { it.chosen })
+        app.photoImport.skipDuplicates()
         app.photoImport.saveChosen(Subject("apple-s", "apple"), "t4")
-        screen.waitUntil(20_000) { app.photoImport.state.value?.let { it.saving == null && it.photos.size == 1 } == true && app.uploads.pending.value.isEmpty() }
+        screen.waitUntil(20_000) { app.photoImport.state.value?.let { it.saving == null && it.photos.isEmpty() && it.added == 1 && it.skipped == 2 } == true && app.uploads.pending.value.isEmpty() }
         assertEquals(1, FakeServer.requests.count { it == "POST /v1/gardens/g1/photos" })
     }
 
