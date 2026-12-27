@@ -61,6 +61,8 @@ With `G` = `/v1/gardens/{garden_id}`:
   (`?size=small` for a thumbnail).
 - `GET G/occurrences?plant_id=…&species_id=…&problem_id=…&product_id=…&diagnosis=…&from=…&to=…&open=true` (all optional):
   pests and diseases with their treatments and checks. A season is a year: `from=2026-01-01&to=2026-12-31`.
+- `GET G/utilities`: water and power on the plan: `points` (`tap`, `source`, `tank`, `sprinkler`, `power`), drip `circuits` with their
+  own numbers, and `lines`: `drip` is where a drip line really runs, `watered` only the outline of what it more or less waters.
 - `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
 - `GET G/equipment`: tools and machines, with their `status`, warranty, history (`entries`), papers and photos. A task with an
   `equipment_id` belongs to the history of that tool once it is done; plan a service of a tool in the same way.
@@ -198,6 +200,11 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Conclusions for the next season: `GET G/season-notes`, `POST G/season-notes {"year": 2026, "text": "Posadzić pomidory w większych
   odstępach", "plant_id": …}` (or `species_id`, `event_id`, or none), `PATCH` and `DELETE G/season-notes/{id}`. `year` is the season
   it was learnt in. Read them before planning a season; they are not tasks.
+- Water and power: `PATCH G/utilities {"circuits": [{"id": …, "number": 1, "name": "Szklarnia i skrzynie"}], "points": [{"kind": "tap",
+  "name": …, "area_id": …, "x": 3, "y": 4.5}], "lines": [{"area_id": …, "circuit_id": …, "kind": "drip", "points": [{"x": 1, "y": 2},
+  {"x": 6, "y": 2}]}], "delete": […]}`, all or nothing. Send only what changes, but each item whole, with its `id`: what you leave out
+  of it is cleared. Choose UUIDs for new circuits to use them in `lines`. A tap or tank that is already a mark on the plan gets a point
+  with its `plant_id` instead of a place. A sprinkler may have a `radius`. Don't guess where a pipe runs: ask, or draw what is `watered`.
 - Crop rotation: `GET G/beds` gives the beds (raised beds, patches, parts of a greenhouse) with their `crops`. `POST G/beds {"name":
   "Skrzynia przy tarasie", "area_id": …, "place": {"x": 1, "y": 2, "width": 1.2, "height": 0.8}}` (metres; `place` may be left out),
   `PATCH` and `DELETE G/beds/{id}`, which deletes the history too. `POST G/beds/{id}/crops {"species_id": …, "year": 2026, "stage":

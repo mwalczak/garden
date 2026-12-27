@@ -37,6 +37,12 @@ to scale and keep track of what was planted and what needs doing.
 - **Trash**: deleted plants and photos can be brought back for 30 days, with their place and what was about them
   (`backend/src/routes/trash.rs`); then the server deletes them, with the photos' files. What is deleted with its area isn't
   kept. Only the Android app shows it.
+- **Water and power** (`backend/src/routes/utilities.rs`): a layer over the plan with taps and other sources, tanks, sprinklers,
+  power sockets, and drip lines. A **circuit** has a number of its own, apart from sections, and any number of lines on any areas. A
+  `drip` line is where the pipe really runs, a `watered` one the outline of the ground it more or less waters. A tap or tank
+  already on the plan as a mark is linked with its point, which is then where the mark is, and goes to the archive or the
+  trash and back with it. One request saves many changes together or none. Plants, zones and sections are never changed by
+  it. The public link and the web app don't show it.
 - **Plan versions**: what the plan looked like (`backend/src/routes/plan_versions.rs`). The server keeps the last state of each month
   in which it changed, and people can save one any time. The Android app compares two of them side by side; looking at them
   never changes the plan. There are none from before December 2026.

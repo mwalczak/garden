@@ -162,8 +162,8 @@ pub async fn lock_size(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiR
 
 /// Rename or resize an area.
 ///
-/// The top left corner stays where it is. Making the area smaller is refused while plants stand or beds
-/// reach outside the new size.
+/// The top left corner stays where it is. Making the area smaller is refused while plants stand or beds, taps
+/// or drip lines reach outside the new size.
 #[utoipa::path(
     patch, operation_id = "updateArea", path = "/v1/gardens/{garden_id}/areas/{id}", tag = "areas",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)), request_body = UpdateArea,
@@ -201,6 +201,21 @@ pub async fn update(
             .await?;
     if beds > 0 {
         return Err(ApiError::conflict(format!("{beds} beds reach outside the new size; move them first")));
+    }
+    let utilities: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM utility_points WHERE area_id = $1 AND (x > $2 OR y > $3))
+              + (SELECT count(*) FROM water_lines WHERE area_id = $1 AND EXISTS (
+                   SELECT 1 FROM jsonb_to_recordset(points) AS p (x float8, y float8) WHERE p.x > $2 OR p.y > $3))",
+    )
+    .bind(id)
+    .bind(f64::from(width))
+    .bind(f64::from(height))
+    .fetch_one(&mut *tx)
+    .await?;
+    if utilities > 0 {
+        return Err(ApiError::conflict(format!(
+            "{utilities} points or lines of water and power are outside the new size; move them first"
+        )));
     }
     for cut in [
         r#"DELETE FROM area_zones WHERE area_id = $1 AND (col >= $2 OR "row" >= $3)"#,

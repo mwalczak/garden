@@ -26,6 +26,7 @@ mod species;
 mod tasks;
 mod trash;
 mod treatments;
+mod utilities;
 mod weather;
 mod yearly_dates;
 
@@ -72,7 +73,7 @@ People sign in with Google (`POST /v1/auth/google`) and get a session token, sen
 with every other `/v1` request. A user has **gardens**, visible to them and the **members** they invite by e-mail; with its public link, anyone can view a garden. A garden has **areas** (rectangles \
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
-what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Sections** are its numbered parts, of any shape, such as a vegetable garden. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. Deleted plants and photos stay in the **trash** for 30 days. **Plan versions** are what the plan looked like before. **Occurrences** \
+what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Sections** are its numbered parts, of any shape, such as a vegetable garden. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Utilities** are water and power on the plan, with drip **circuits**. **Photos** show how plants grow over the years. Deleted plants and photos stay in the **trash** for 30 days. **Plan versions** are what the plan looked like before. **Occurrences** \
 of pests and diseases (**problems**) on plants or in sections have their **treatments**, with the user's own **products**, and **checks**. The **shopping list** is what to buy for the garden. **Equipment** is the tools and machines with their service and papers. **Sightings** are animals seen in the garden.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
@@ -89,6 +90,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "plants", description = "Plants placed on the plan"),
         (name = "plan versions", description = "What the plan looked like, to compare years"),
         (name = "trash", description = "Plants and photos deleted in the last 30 days, to bring them back"),
+        (name = "utilities", description = "Water and power on the plan: taps, tanks, sprinklers, sockets, and drip circuits"),
         (name = "beds", description = "Places where crops change from year to year, and what grew there"),
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
         (name = "health", description = "Pests and diseases of plants, what was done about them, and the user's products"),
@@ -143,6 +145,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(trash::list, trash::empty))
         .routes(routes!(trash::restore))
         .routes(routes!(trash::delete))
+        .routes(routes!(utilities::get, utilities::save))
         .routes(routes!(beds::list, beds::create))
         .routes(routes!(beds::update, beds::delete))
         .routes(routes!(beds::create_crop))

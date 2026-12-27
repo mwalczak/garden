@@ -102,7 +102,9 @@ pub async fn put_plant(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiR
         "INSERT INTO trash (id, garden_id, kind, content, species, links)
          SELECT p.id, p.garden_id, 'plant', to_jsonb(p), to_jsonb(s), jsonb_strip_nulls(jsonb_build_object({},
            'forecast_decisions', (SELECT jsonb_agg(to_jsonb(d)) FROM forecast_decisions d
-                                  WHERE d.garden_id = $1 AND d.plant_id = $2)))
+                                  WHERE d.garden_id = $1 AND d.plant_id = $2),
+           'utility_points', (SELECT jsonb_agg(to_jsonb(u)) FROM utility_points u
+                              WHERE u.garden_id = $1 AND u.plant_id = $2)))
          FROM plants p JOIN species s ON s.id = p.species_id WHERE p.garden_id = $1 AND p.id = $2",
         about.join(", ")
     )))
@@ -271,6 +273,15 @@ async fn restore_plant(
              WHERE EXISTS (SELECT 1 FROM problems p WHERE p.id = d.problem_id) ON CONFLICT DO NOTHING",
         )
         .bind(decisions)
+        .execute(&mut *db)
+        .await?;
+    }
+    if let Some(points) = links.get("utility_points") {
+        sqlx::query(
+            "INSERT INTO utility_points SELECT * FROM jsonb_populate_recordset(NULL::utility_points, $1)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(points)
         .execute(&mut *db)
         .await?;
     }

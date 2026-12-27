@@ -2765,3 +2765,103 @@ async fn equipment_with_history_and_papers(db: PgPool) {
     let left = app.get(&at("tasks?open=false"), &ola).await;
     assert_eq!((&left[0]["id"], &left[0]["equipment_id"]), (&json!(mowing), &Value::Null));
 }
+
+#[sqlx::test]
+async fn water_and_power_on_the_plan(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let path = format!("{garden}/utilities");
+    let save = async |body: Value| app.call(Method::PATCH, &path, &ola, body).await;
+    let refused = async |body: Value| save(body).await.0;
+    assert_eq!(app.get(&path, &ola).await, json!({ "circuits": [], "points": [], "lines": [] }));
+
+    // The tap is already on the plan, and its point follows it.
+    let mark = json!({ "area_id": area, "species_id": species, "x": 1.5, "y": 1, "notes": "kran" });
+    let mark = app.post(&format!("{garden}/plants"), &ola, mark).await;
+    let plant = format!("{garden}/plants/{}", mark["id"].as_str().unwrap());
+    let id = |n: u32| format!("01a2ad16-0000-7000-8000-{n:012}");
+    let circuit = |n: u32, number: i32| json!({ "id": id(n), "number": number, "name": " Szklarnia " });
+    let line = json!({ "id": id(20), "area_id": area, "circuit_id": id(1), "kind": "drip",
+                       "points": [{ "x": 0, "y": 0 }, { "x": 2.5, "y": 1 }] });
+    let sprinkler =
+        json!({ "id": id(11), "kind": "sprinkler", "area_id": area, "x": 2, "y": 2, "radius": 1.5, "name": "" });
+    let (status, saved) = save(json!({
+        "circuits": [circuit(1, 2), circuit(2, 1)],
+        "points": [{ "id": id(10), "kind": "tap", "plant_id": mark["id"] }, sprinkler, { "kind": "power", "area_id": area, "x": 0, "y": 3 }],
+        "lines": [line, { "area_id": area, "kind": "watered", "points": [{ "x": 0, "y": 0 }, { "x": 2, "y": 0 }, { "x": 2, "y": 2 }] }],
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!((&saved["circuits"][0]["id"], &saved["circuits"][0]["name"]), (&json!(id(2)), &json!("Szklarnia")));
+    let (tap, points) = (&saved["points"][0], saved["points"].as_array().unwrap());
+    assert_eq!((&tap["area_id"], &tap["x"], &tap["y"], points.len()), (&json!(area), &json!(1.5), &json!(1.0), 3));
+    assert_eq!((&points[1]["radius"], &points[1]["name"]), (&json!(1.5), &Value::Null));
+    assert_eq!((&saved["lines"][0]["points"][1]["x"], &saved["lines"][1]["circuit_id"]), (&json!(2.5), &Value::Null));
+    assert_eq!(app.get(&path, &ola).await, saved);
+    app.call(Method::PATCH, &plant, &ola, json!({ "x": 3 })).await;
+    assert_eq!(app.get(&path, &ola).await["points"][0]["x"], 3.0);
+
+    // Two swap their numbers at once; what isn't sent stays.
+    let (_, swapped) = save(json!({ "circuits": [circuit(1, 1), circuit(2, 2)] })).await;
+    assert_eq!((&swapped["circuits"][0]["id"], &swapped["lines"]), (&json!(id(1)), &saved["lines"]));
+
+    // All together or not at all.
+    let near = |x: f64| json!({ "id": id(12), "kind": "tank", "area_id": area, "x": x, "y": 1 });
+    assert_eq!(
+        refused(json!({ "delete": [id(1)], "points": [near(1.0), near(500.0)] })).await,
+        StatusCode::BAD_REQUEST
+    );
+    for (body, status) in [
+        (json!({ "circuits": [circuit(3, 1)] }), StatusCode::CONFLICT),
+        (json!({ "circuits": [circuit(3, 0)] }), StatusCode::BAD_REQUEST),
+        (json!({ "points": [{ "kind": "tap", "plant_id": mark["id"] }] }), StatusCode::CONFLICT),
+        (json!({ "points": [{ "kind": "tap", "plant_id": id(99) }] }), StatusCode::NOT_FOUND),
+        (json!({ "points": [{ "kind": "tap", "area_id": area }] }), StatusCode::BAD_REQUEST),
+        (
+            json!({ "points": [{ "kind": "tap", "area_id": area, "x": 1, "y": 1, "radius": 2 }] }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({ "lines": [{ "area_id": area, "kind": "watered", "points": [{ "x": 0, "y": 0 }, { "x": 1, "y": 1 }] }] }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({ "lines": [{ "area_id": area, "circuit_id": id(99), "kind": "drip", "points": line["points"] }] }),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        assert_eq!(refused(body.clone()).await, status, "{body}");
+    }
+    assert_eq!(app.get(&path, &ola).await, swapped);
+    // Another garden neither sees it nor takes it over.
+    let theirs = format!("{jans}/utilities");
+    assert_eq!(app.call(Method::GET, &path, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    let steal = json!({ "circuits": [circuit(1, 1)], "delete": [id(11)] });
+    assert_eq!(app.call(Method::PATCH, &theirs, &jan, steal).await.0, StatusCode::CONFLICT);
+    assert_eq!(app.get(&path, &ola).await, swapped);
+
+    // Drawn too far for a smaller area.
+    let area = format!("{garden}/areas/{}", area.as_str());
+    let shrink = app.call(Method::PATCH, &area, &ola, json!({ "height": 2 })).await;
+    assert_eq!(shrink.0, StatusCode::CONFLICT, "{}", shrink.1);
+
+    // The mark goes to the archive or the trash with its point, and comes back with it. Deleting the point leaves the mark.
+    let points = async || app.get(&path, &ola).await["points"].as_array().unwrap().len();
+    app.call(Method::PATCH, &plant, &ola, json!({ "archived": true })).await;
+    assert_eq!(points().await, 2);
+    app.call(Method::PATCH, &plant, &ola, json!({ "archived": false })).await;
+    app.call(Method::DELETE, &plant, &ola, Value::Null).await;
+    assert_eq!(points().await, 2);
+    let back = format!("{garden}/trash/{}/restore", mark["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::POST, &back, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&path, &ola).await["points"][0]["plant_id"], mark["id"]);
+    let (_, left) = save(json!({ "delete": [id(10), id(1), id(98)] })).await;
+    assert_eq!((left["points"].as_array().unwrap().len(), &left["lines"][0]["circuit_id"]), (2, &Value::Null));
+    assert_eq!(app.get(&format!("{garden}/plants"), &ola).await.as_array().unwrap().len(), 1);
+
+    assert_eq!(app.call(Method::DELETE, &area, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    let empty = app.get(&path, &ola).await;
+    assert_eq!((&empty["points"], &empty["lines"]), (&json!([]), &json!([])));
+}
