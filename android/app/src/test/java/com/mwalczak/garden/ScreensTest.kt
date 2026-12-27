@@ -106,6 +106,7 @@ import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
@@ -270,6 +271,7 @@ object FakeServer : Dispatcher() {
                 val counts = json.decodeFromJsonElement<List<PlantCount>>(json.parseToJsonElement(changes.last()).jsonObject["plant_counts"]!!)
                 answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = counts.map { it.sectionId }, plantCounts = counts)))
             }
+            path.endsWith("/species") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-s","""), 201)
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
             path.endsWith("/months/${SAMPLE.months.single().month}/done") -> {
                 val tick = json.parseToJsonElement(request.body!!.utf8()).jsonObject
@@ -481,17 +483,34 @@ class ScreensTest {
         tapIcon("Dziennik ogrodu")
         await("Gnojówka z pokrzywy: użyto")
         picture("journal")
-        tap("Cały ogród")
+        tap("Filtry")
+        await("Filtry dziennika")
+        tap("Dowolna strefa")
         await("1. Warzywnik")
         tapLast("Strefa 2")
+        await("Strefa 2")
+        picture("journal-filters", "Filtry dziennika")
+        tap("Pokaż wyniki")
         await("Posadzono: Lawenda")
         assertEquals(0, screen.onAllNodesWithText("Gnojówka", substring = true).fetchSemanticsNodes().size)
-        tap("Strefa 2")
-        await("1. Warzywnik")
-        tapLast("Cały ogród")
-        tap("Wszystkie lata")
-        tapLast("${LocalDate.now().year - 1}")
+        tapIcon("Usuń filtr: Strefa 2")
+        await("Gnojówka z pokrzywy: użyto")
+        // A season of every year, then of one.
+        val then = LocalDate.now().minusYears(1)
+        tap("Filtry")
+        await("Filtry dziennika")
+        tapLast(then.season.label)
+        tapLast("${then.year}")
+        tap("Pokaż wyniki")
+        await("Filtry (2)")
         await("Pień owinięty")
+        picture("journal-season")
+        screen.onNode(hasSetTextAction()).performTextInput("nic takiego")
+        await("Nic nie pasuje do wyszukiwania i filtrów.")
+        screen.onNodeWithText("Wyczyść filtry").performClick()
+        await("Wszystkie: ")
+        screen.onNode(hasSetTextAction()).performTextInput("pien")
+        await("Wyniki: 1 dzień")
         tap("Pień owinięty")
         await("Zmień pracę")
     }
@@ -1126,6 +1145,74 @@ class ScreensTest {
     }
 
     @Test
+    fun `something new on the list for a photo being changed`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        tap("Jabłoń")
+        await("Zdjęcia")
+        tapIcon("Zdjęcie: ")
+        await("po posadzeniu")
+        tapIcon("Zmień datę i notatkę")
+        await("Edytuj zdjęcie")
+        screen.onNode(hasSetTextAction()).performTextReplacement("Pod jabłonią")
+        fun choose() {
+            screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
+            await("Dodaj nową pozycję")
+            screen.onNode(hasSetTextAction() and hasText("Szukaj rośliny")).performTextInput("Grzyb")
+            await("Dodaj „Grzyb”")
+        }
+        choose()
+        picture("photo-new-plant", "Dodaj „Grzyb”")
+        tap("Dodaj „Grzyb”")
+        await("Nowa pozycja na liście")
+        // Given up, it leads back to the photo as it was.
+        tapLast("Anuluj")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Szukaj rośliny").fetchSemanticsNodes().isEmpty() }
+        screen.onNode(hasSetTextAction()).assertTextContains("Pod jabłonią")
+        choose()
+        tap("Dodaj „Grzyb”")
+        await("Nowa pozycja na liście")
+        // One that is there already is offered instead.
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("pomidor")
+        await("Na liście jest już: 🍅 Pomidor.")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("Grzyb")
+        picture("new-plant", "Nowa pozycja na liście")
+        tapLast("Zapisz")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Szukaj rośliny").fetchSemanticsNodes().isEmpty() && screen.onAllNodesWithText("Rodzaj").fetchSemanticsNodes().isEmpty() }
+        await("🍄 Grzyb")
+        assertTrue(FakeServer.bodies.last().let { "\"kind\":\"fungus\"" in it && "\"name\":\"Grzyb\"" in it })
+        screen.onNode(hasSetTextAction()).assertTextContains("Pod jabłonią")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
+        assertTrue(FakeServer.changes.single().let { "\"species_id\":\"new-s\"" in it && "Pod jabłonią" in it })
+        assertFalse("POST /v1/gardens/g1/plants" in FakeServer.requests)
+    }
+
+    @Test
+    fun `plants by kind, and back from one of them`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Szukaj rośliny")
+        tap("Filtry")
+        await("Filtry roślin")
+        tapLast("Warzywo")
+        picture("plants-filters", "Filtry roślin")
+        tap("Pokaż wyniki")
+        await("Filtry (1)")
+        picture("plants-filtered")
+        assertEquals(0, screen.onAllNodesWithText("Jabłoń").fetchSemanticsNodes().size)
+        tap("Pomidor")
+        await("Gdzie rośnie")
+        tapIcon("Wstecz")
+        await("Filtry (1)")
+        screen.onNode(hasSetTextAction()).performTextInput("lawenda")
+        await("Nic nie pasuje do wyszukiwania i filtrów.")
+        tap("Wyczyść filtry")
+        await("Lawenda")
+        await("Jabłoń")
+    }
+
+    @Test
     fun `the archive of plants`() {
         await("Podlewanie")
         tap("Rośliny")
@@ -1189,8 +1276,9 @@ class ScreensTest {
         tap("Środki")
         await("Szare mydło")
         screen.onAllNodesWithText("Topsin").fetchSemanticsNodes().let { assertEquals(0, it.size) }
-        tap("Tylko dostępne")
+        tap("Pokaż też zużyte i po terminie (2)")
         await("Po terminie")
+        awaitIcon("Filtry, aktywne: 1")
         picture("products")
         tap("Problemy")
         await("1 wystąpienie")
@@ -1962,6 +2050,29 @@ class ScreensTest {
     }
 
     @Test
+    fun `from a section to its photos and back`() {
+        await("Podlewanie")
+        tap("Plan")
+        await("Przed domem")
+        tapIcon("Warstwy")
+        await("Strefa 2")
+        tap("Strefa 2")
+        await("Zmień granice")
+        tap("Zdjęcia")
+        await("Wyniki: 1 zdjęcie")
+        awaitIcon("Usuń filtr: Strefa 2")
+        screen.onNode(hasSetTextAction()).performTextInput("lawen")
+        tapIcon("Zdjęcie: ")
+        awaitIcon("Zmień datę i notatkę")
+        tapIcon("Wstecz")
+        awaitIcon("Usuń filtr: Strefa 2")
+        screen.onNode(hasSetTextAction()).assertTextContains("lawen")
+        tapIcon("Wstecz")
+        await("Zmień granice")
+        await("Strefa 2")
+    }
+
+    @Test
     fun `the number of a section on the plan shows its name`() {
         await("Podlewanie")
         tap("Plan")
@@ -2299,7 +2410,7 @@ class ScreensTest {
         await("Podlewanie")
         tap("Galeria")
         awaitIcon("Importuj zdjęcia z telefonu")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lawenda"))
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lawenda", substring = true))
         picture("photos")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wszystkie: ", substring = true))
         openFilters()

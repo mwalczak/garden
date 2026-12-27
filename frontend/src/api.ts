@@ -5,7 +5,7 @@ import { shrink } from './shrink'
 export type Zone =
   | 'grass' | 'foil' | 'gravel' | 'path' | 'patio' | 'flowerbed' | 'water' | 'greenhouse' | 'shed' | 'house'
   | 'stairs' | 'street' | 'neighbor' | 'disabled'
-export type PlantKind = 'flower' | 'tree' | 'shrub' | 'vegetable' | 'fruit' | 'herb' | 'grass' | 'structure'
+export type PlantKind = 'flower' | 'tree' | 'shrub' | 'vegetable' | 'fruit' | 'herb' | 'grass' | 'fungus' | 'structure'
 export type TaskKind =
   | 'watering' | 'fertilizing' | 'pruning' | 'weeding' | 'spraying' | 'sowing' | 'planting' | 'harvesting'
   | 'protecting' | 'other'

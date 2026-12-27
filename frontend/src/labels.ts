@@ -25,6 +25,7 @@ export const PLANT_KINDS: Record<PlantKind, { label: string; color: string }> = 
   fruit: { label: 'Owoc', color: '#b8394a' },
   herb: { label: 'Zioło', color: '#7a5bb0' },
   grass: { label: 'Trawa', color: '#b59a2c' },
+  fungus: { label: 'Grzyby', color: '#a0522d' },
   structure: { label: 'Obiekt', color: '#6f6a60' },
 }
 

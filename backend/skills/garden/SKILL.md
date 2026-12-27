@@ -42,7 +42,8 @@ another language.
 | **Occurrence** | A problem seen on one plant: `noticed_on`, `symptoms`, `severity` (`mild`, `moderate`, `severe`), `diagnosis` (`undetermined` without a `problem_id`, otherwise `suspected` or `confirmed`), with its `treatments` and `checks`. |
 | **Product** | A plant protection product the user has: `active_substance`, `purpose`, `amount` and `unit`, `expires_on`, `used_up_on`. |
 
-`kind` of a species: `flower`, `tree`, `shrub`, `vegetable`, `fruit`, `herb`, `grass`, `structure` (a rock, a bench).
+`kind` of a species: `flower`, `tree`, `shrub`, `vegetable`, `fruit`, `herb`, `grass`, `fungus` (a general name such as "Grzyb" is enough),
+`structure` (a rock, a bench).
 `kind` of a task: `watering`, `fertilizing`, `pruning`, `weeding`, `spraying`, `sowing`, `planting`, `harvesting`,
 `protecting` (winter covers), `other`.
 

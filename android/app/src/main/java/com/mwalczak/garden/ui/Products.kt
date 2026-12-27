@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ import com.mwalczak.garden.data.coverOf
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plain
@@ -71,7 +73,7 @@ private val Product.icon get() = if (homemade) HOMEMADE_ICON else category.icon
 
 /** Which products the list shows: at first those that can be used. */
 @Serializable
-data class Stock(val category: ProductCategory? = null, val all: Boolean = false)
+data class Stock(val category: ProductCategory? = null, val all: Boolean = false, val search: String = "")
 
 val StockSaver = Saver<Stock, String>(save = { json.encodeToString(Stock.serializer(), it) }, restore = { json.decodeFromString(Stock.serializer(), it) })
 
@@ -79,24 +81,26 @@ val StockSaver = Saver<Stock, String>(save = { json.encodeToString(Stock.seriali
 fun LazyListScope.products(snapshot: Snapshot, photos: List<ShownPhoto>, stock: Stock, onStock: (Stock) -> Unit) {
     val today = LocalDate.now()
     val products = snapshot.health.products
-    val inCategory = products.filter { stock.category == null || it.category == stock.category }
+    val inCategory = products.filter {
+        (stock.category == null || it.category == stock.category) &&
+            matches(listOfNotNull(it.name, it.category.label, it.activeSubstance, it.purpose, it.ingredients, it.recipe, it.notes).joinToString(" "), stock.search.trim())
+    }
     val shown = inCategory.filter { stock.all || it.available(today) }
     item("products") {
         Section("Moje środki")
-        if (products.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val hidden = inCategory.count { !it.available(today) }
-            FilterChip(!stock.all, { onStock(stock.copy(all = !stock.all)) }, { Text("Tylko dostępne" + if (!stock.all && hidden > 0) " (ukryte: $hidden)" else "") })
-            Pick("Wszystkie kategorie", "Wszystkie kategorie", ProductCategory.entries.map { it to it.many }, stock.category) { onStock(stock.copy(category = it)) }
+        if (products.isEmpty()) EmptyList("Zapisz, co masz w domu: nawozy, środki na mszyce i choroby grzybowe, a także własne preparaty z przepisem, np. gnojówkę z pokrzywy.")
+        else FilterBar(
+            stock.search, { onStock(stock.copy(search = it.take(100))) },
+            // Hiding what can't be used is the usual state, so showing it is the filter.
+            listOfNotNull(stock.category?.let { Criterion(it.many) { onStock(stock.copy(category = null)) } }, if (stock.all) Criterion("Także niedostępne") { onStock(stock.copy(all = false)) } else null),
+            { words -> onStock(Stock(search = if (words) "" else stock.search)) }, shown.size, title = "Filtry środków",
+        ) {
+            Chips("Kategoria", ProductCategory.entries.map { it to it.many }, stock.category, clearable = true) { onStock(stock.copy(category = it)) }
+            FilterChip(stock.all, { onStock(stock.copy(all = !stock.all)) }, { Text("Także zużyte i po terminie") })
         }
-        if (shown.isEmpty()) {
-            EmptyList(
-                when {
-                    products.isEmpty() -> "Zapisz, co masz w domu: nawozy, środki na mszyce i choroby grzybowe, a także własne preparaty z przepisem, np. gnojówkę z pokrzywy."
-                    inCategory.isEmpty() -> "Nic nie masz w tej kategorii."
-                    else -> "Nie masz teraz dostępnych środków."
-                },
-            )
-        }
+        val hidden = inCategory.size - shown.size
+        if (hidden > 0) TextButton({ onStock(stock.copy(all = true)) }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż też zużyte i po terminie ($hidden)") }
+        else if (shown.isEmpty() && products.isNotEmpty()) NothingFits({ onStock(Stock()) })
     }
     items(shown, { it.id }) { ProductRow(snapshot, photos, it, today) }
 }

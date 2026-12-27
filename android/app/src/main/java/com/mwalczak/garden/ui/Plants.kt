@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,24 +37,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mwalczak.garden.data.Plant
-import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.PlanView
+import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.PlantFilter
+import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.SpeciesRow
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.archiveRows
+import com.mwalczak.garden.data.fits
 import com.mwalczak.garden.data.full
-import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.markCount
+import com.mwalczak.garden.data.matches
+import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.sameName
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.toIdentify
 
@@ -67,6 +72,8 @@ fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = 
     shape = MaterialTheme.shapes.large,
     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Card, unfocusedContainerColor = Card, unfocusedBorderColor = Line),
 )
+
+private val PlantFilterSaver = Saver<PlantFilter, String>(save = { json.encodeToString(PlantFilter.serializer(), it) }, restore = { json.decodeFromString(PlantFilter.serializer(), it) })
 
 /** Everything that grows in the garden, with its latest photo, and the archive of what no longer does. */
 @Composable
@@ -94,14 +101,13 @@ private fun Archive(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
         Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (rows.isNotEmpty() || search.isNotEmpty()) item { SearchField(search, onSearch) }
-        if (rows.isEmpty()) {
-            item {
-                Empty(
-                    if (search.isNotEmpty()) "Nie ma takiej rośliny w archiwum."
-                    else "Archiwum jest puste. Roślinę, której już nie masz, przeniesiesz tu z jej menu, razem ze zdjęciami i całą historią.",
-                )
-            }
+        if (rows.isNotEmpty() || search.isNotEmpty()) item {
+            SearchField(search, onSearch)
+            Found(rows.size, ::positions, search.isNotBlank())
+        }
+        if (rows.isEmpty()) item {
+            if (search.isNotEmpty()) NothingFits({ onSearch("") }, "Nie ma takiej rośliny w archiwum.")
+            else EmptyList("Archiwum jest puste. Roślinę, której już nie masz, przeniesiesz tu z jej menu, razem ze zdjęciami i całą historią.")
         }
         for (row in rows) {
             row.species.archivedAt?.let { since ->
@@ -137,27 +143,38 @@ private fun ArchiveItem(species: Species, what: String, since: String, latest: S
 @Composable
 private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String, onSearch: (String) -> Unit) {
     val ui = LocalUi.current
-    var area by rememberSaveable { mutableStateOf<String?>(null) }
-    val rows = remember(snapshot, photos, area, search) { speciesRows(snapshot, photos, area, search) }
+    var wanted by rememberSaveable(stateSaver = PlantFilterSaver) { mutableStateOf(PlantFilter()) }
+    val filter = wanted.copy(area = wanted.area?.takeIf { snapshot.area(it) != null }, section = wanted.section?.takeIf { snapshot.section(it) != null })
+    val rows = remember(snapshot, photos, filter, search) { speciesRows(snapshot, photos, filter.area, search).filter { snapshot.garden.fits(it.species, filter) } }
     val (growing, unused) = rows.partition { it.grows }
     LazyColumn(
         Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        item { SearchField(search, onSearch) }
-        if (snapshot.garden.areas.size > 1) {
-            item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                    FilterChip(area == null, { area = null }, { Text("Wszędzie") })
-                    for (a in snapshot.garden.areas) FilterChip(area == a.id, { area = a.id }, { Text(a.name) })
-                }
+        fun clear(words: Boolean) {
+            wanted = PlantFilter()
+            if (words) onSearch("")
+        }
+        item {
+            val criteria = listOfNotNull(
+                filter.kind?.let { Criterion(it.label) { wanted = filter.copy(kind = null) } },
+                snapshot.area(filter.area)?.let { Criterion(it.name) { wanted = filter.copy(area = null) } },
+                snapshot.section(filter.section)?.let { Criterion(it.title) { wanted = filter.copy(section = null) } },
+            )
+            FilterBar(search, onSearch, criteria, ::clear, rows.size, hint = "Szukaj rośliny", title = "Filtry roślin") {
+                val kinds = snapshot.garden.species.filter { it.archivedAt == null }.map { it.kind }.toSet()
+                Chips("Rodzaj", PlantKind.entries.filter { it in kinds }.map { it to it.label }, filter.kind, clearable = true) { wanted = filter.copy(kind = it) }
+                if (snapshot.garden.areas.size > 1) Chips("Część ogrodu", snapshot.garden.areas.map { it.id to it.name }, filter.area, clearable = true) { wanted = filter.copy(area = it) }
+                SectionPick(snapshot, filter.section) { wanted = filter.copy(section = it) }
             }
         }
         val waiting = snapshot.toIdentify.size
-        if (waiting > 0 && search.isEmpty()) item {
+        if (waiting > 0 && search.isEmpty() && filter == PlantFilter()) item {
             OutlinedButton({ ui.nav.open(Screen.ToIdentify) }, Modifier.fillMaxWidth()) { Text("❓ Do identyfikacji: $waiting") }
         }
-        if (rows.isEmpty()) item { Empty("Nie ma takiej rośliny.") }
+        if (rows.isEmpty()) item {
+            if (search.isNotBlank() || filter != PlantFilter()) NothingFits({ clear(true) }) else EmptyList("Nie ma tu jeszcze roślin. Pierwszą dodasz na planie albo na ekranie „Start”.")
+        }
         items(growing, { it.species.id }) { SpeciesItem(it) { ui.nav.open(Screen.Page(it.subject)) } }
         if (unused.isNotEmpty()) {
             item { Section("Jeszcze nieposadzone") }
@@ -198,6 +215,7 @@ fun SubjectPicker(
 ) {
     var search by remember { mutableStateOf("") }
     var species by remember { mutableStateOf(first) }
+    var adding by remember { mutableStateOf(false) }
     val rows = remember(snapshot, search) {
         speciesRows(snapshot, emptyList(), null, search).filter { !onePlant || it.plants.isNotEmpty() }.sortedByDescending { it.plants.isNotEmpty() }
     }
@@ -207,6 +225,8 @@ fun SubjectPicker(
             if (chosen == null) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
                 SearchField(search, { search = it })
+                // Only what isn't on the list yet is offered by its name. A place on the plan is asked for elsewhere.
+                if (!onePlant) AddButton(if (search.isBlank() || rows.any { sameName(it.species.name, search) }) "Dodaj nową pozycję" else "Dodaj „${search.trim()}”") { adding = true }
                 if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text(WHOLE_GARDEN) }
                 LazyColumn(Modifier.weight(1f).imePadding()) {
                     val recent = recent.filter { snapshot.species[it.speciesId]?.archivedAt == null && snapshot.plants[it.plantId]?.archivedAt == null }
@@ -223,7 +243,7 @@ fun SubjectPicker(
                             if (row.plants.size > 1) species = row.species else onPick(Subject(row.species.id, row.plants.singleOrNull()?.id))
                         }
                     }
-                    if (rows.isEmpty()) item { Empty("Nie ma takiej rośliny na liście.") }
+                    if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -238,6 +258,8 @@ fun SubjectPicker(
             }
         }
     }
+    // Given up, it leads back to the form that asked for a plant.
+    if (adding) NewSpeciesSheet(snapshot, if (rows.any { sameName(it.species.name, search) }) "" else search.trim(), onClose) { onPick(Subject(it.id)) }
 }
 
 /** The plants of one species, pointed out on the plan of the areas they grow in. */
@@ -261,24 +283,39 @@ fun SpeciesOnPlan(snapshot: Snapshot, speciesId: String, modifier: Modifier = Mo
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private val PlantKind.emoji get() = when (this) {
+    PlantKind.Flower -> "🌸"
+    PlantKind.Tree -> "🌳"
+    PlantKind.Shrub -> "🌿"
+    PlantKind.Vegetable -> "🥬"
+    PlantKind.Fruit -> "🍓"
+    PlantKind.Herb -> "🌱"
+    PlantKind.Grass -> "🌾"
+    PlantKind.Fungus -> "🍄"
+    PlantKind.Structure -> "🪨"
+}
+
+/** Adds something to the garden's list of plants, without a place on the plan. One that is there already can be taken instead. */
 @Composable
-fun NewSpeciesSheet(name: String, onClose: () -> Unit, onCreated: (Species) -> Unit) {
+fun NewSpeciesSheet(snapshot: Snapshot, name: String, onClose: () -> Unit, onDone: (Species) -> Unit) {
     val ui = LocalUi.current
     var text by remember { mutableStateOf(name) }
-    var kind by remember { mutableStateOf(PlantKind.Flower) }
-    val emojis = remember { mapOf(
-        PlantKind.Flower to "🌸", PlantKind.Tree to "🌳", PlantKind.Shrub to "🌿", PlantKind.Vegetable to "🥬",
-        PlantKind.Fruit to "🍓", PlantKind.Herb to "🌱", PlantKind.Grass to "🌾", PlantKind.Structure to "🪨",
-    ) }
+    // A mushroom is rarely known by more than that.
+    var kind by remember { mutableStateOf(if (matches(name, "grzyb")) PlantKind.Fungus else PlantKind.Flower) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val saving = Saving(text.isNotBlank(), problem = problem) {
+    val same = snapshot.garden.species.firstOrNull { it.archivedAt == null && sameName(it.name, text) }
+    val saving = Saving(text.isNotBlank() && same == null, problem = problem) {
         problem = null
         var created: Species? = null
-        ui.act({ onClose(); created?.let(onCreated) }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), emojis.getValue(kind), kind) }
+        ui.act({ created?.let(onDone) }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), kind.emoji, kind) }
     }
-    EditSheet("Nowa roślina na liście", listOf(text, kind), onClose, saving) {
+    EditSheet("Nowa pozycja na liście", listOf(text, kind), onClose, saving) {
         TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
-        Chips("Rodzaj", PlantKind.entries.map { it to "${emojis[it]} ${it.label}" }, kind) { if (it != null) kind = it }
+        if (same != null) {
+            Mistake("Na liście jest już: ${same.emoji} ${same.name}.")
+            OutlinedButton({ onDone(same) }) { Text("Wybierz tę, która już jest") }
+        }
+        Chips("Rodzaj", PlantKind.entries.map { it to "${it.emoji} ${it.label}" }, kind) { if (it != null) kind = it }
+        Text("Wystarczy ogólna nazwa. Miejsce na planie wskażesz, jeśli zechcesz.", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }

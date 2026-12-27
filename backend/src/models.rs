@@ -37,6 +37,8 @@ pub enum PlantKind {
     Fruit,
     Herb,
     Grass,
+    /// Not a plant, but it grows. Its species needn't be known: "a mushroom" will do.
+    Fungus,
     /// Not a plant: a rock, a bench, a compost bin.
     Structure,
 }

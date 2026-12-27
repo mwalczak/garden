@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -98,15 +97,17 @@ fun EquipmentScreen(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDa
                 return@LazyColumn
             }
             item("filters") {
-                OutlinedTextField(
-                    search, { search = it.take(100) }, Modifier.fillMaxWidth(), placeholder = { Text("Szukaj sprzętu") }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pick("Kategoria", "Wszystkie kategorie", EquipmentCategory.entries.map { it to "${it.icon} ${it.label}" }, category) { category = it }
-                    Pick("Status", "Dowolny status", EquipmentStatus.entries.map { it to it.label }, status) { status = it }
+                val criteria = listOfNotNull(category?.let { Criterion("${it.icon} ${it.label}") { category = null } }, status?.let { Criterion(it.label) { status = null } })
+                fun clear(words: Boolean) {
+                    category = null
+                    status = null
+                    if (words) search = ""
                 }
-                if (shown.isEmpty()) Text("Nic nie pasuje.", Modifier.padding(vertical = 16.dp), color = Muted)
+                FilterBar(search, { search = it.take(100) }, criteria, ::clear, shown.size, title = "Filtry sprzętu") {
+                    Chips("Kategoria", EquipmentCategory.entries.map { it to "${it.icon} ${it.label}" }, category, clearable = true) { category = it }
+                    Chips("Status", EquipmentStatus.entries.map { it to it.label }, status, clearable = true) { status = it }
+                }
+                if (shown.isEmpty()) NothingFits({ clear(true) })
             }
             items(shown, { it.id }) { EquipmentRow(it, photos, today, Modifier.animateItem()) }
         }

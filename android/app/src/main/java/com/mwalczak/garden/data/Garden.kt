@@ -10,6 +10,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
 
 // What the screens show, worked out from a snapshot of the garden.
 
@@ -185,11 +186,21 @@ data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos:
 private fun plain(text: String) = java.text.Normalizer.normalize(text.lowercase(POLISH).replace('ł', 'l'), java.text.Normalizer.Form.NFD)
     .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
 
+/** The same but for case, accents and spaces around. */
+fun sameName(a: String, b: String): Boolean = plain(a.trim()) == plain(b.trim())
+
 /** Any word order, ignoring case and accents. */
 fun matches(name: String, search: String): Boolean {
     val words = plain(name)
     return plain(search).split(' ').all { it in words }
 }
+
+/** Which plants to show; all that is set must fit at once. */
+@Serializable
+data class PlantFilter(val area: String? = null, val section: String? = null, val kind: PlantKind? = null)
+
+fun Garden.fits(species: Species, filter: PlantFilter): Boolean =
+    (filter.kind == null || species.kind == filter.kind) && (filter.section == null || sectionsOf(species).any { it.id == filter.section })
 
 fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, search: String): List<SpeciesRow> {
     val plants = snapshot.garden.plants.groupBy { it.speciesId }

@@ -24,44 +24,60 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.JournalDay
 import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
+import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.journal
 import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.partsOf
+import com.mwalczak.garden.data.speciesIn
+import com.mwalczak.garden.data.stillThere
 
 /** The garden's journal: it is made of what was written down elsewhere, and leads there. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun JournalScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
     val ui = LocalUi.current
-    var section by rememberSaveable { mutableStateOf<String?>(null) }
-    var year by rememberSaveable { mutableStateOf<Int?>(null) }
+    var wanted by rememberSaveable(stateSaver = PhotoFilterSaver) { mutableStateOf(PhotoFilter()) }
     var editing by remember { mutableStateOf<TaskEdit?>(null) }
-    val days = remember(snapshot, photos, section) { snapshot.journal(photos, section) }
-    val years = remember(days) { days.map { it.day.year }.distinct() }
-    val shown = days.filter { year == null || it.day.year == year }
+    val filter = remember(snapshot, wanted) { snapshot.stillThere(wanted) }
+    val shown = remember(snapshot, photos, filter) { snapshot.journal(photos, filter) }
     Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Dziennik ogrodu", ui.nav::back) }) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+            if (shown.isEmpty() && !filter.any) {
+                item("nothing") { EmptyList("Dziennik wypełni się sam zdjęciami, wykonanymi pracami i obserwacjami.") }
+                return@LazyColumn
+            }
             item("filters") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val sections = snapshot.garden.sections
-                    if (sections.isNotEmpty()) Pick("Cały ogród", "Cały ogród", sections.map { it.id to it.title }, section) { section = it }
-                    // The chosen year stays on the list when the section has nothing from it.
-                    Pick("Wszystkie lata", "Wszystkie lata", (years + listOfNotNull(year)).distinct().sortedDescending().map { it to "$it" }, year) { year = it }
-                }
+                val criteria = snapshot.partsOf(filter.copy(search = "")).map { Criterion(it.label) { wanted = it.without.copy(search = filter.search) } }
+                FilterBar(
+                    filter.search, { wanted = filter.copy(search = it) }, criteria, { words -> wanted = PhotoFilter(search = if (words) "" else filter.search) }, shown.size,
+                    title = "Filtry dziennika", said = { count(it, "dzień", "dni", "dni") },
+                ) { JournalFilters(snapshot, photos, filter) { wanted = it } }
             }
-            if (shown.isEmpty()) item("nothing") {
-                Text(
-                    if (section == null && year == null) "Dziennik wypełni się sam zdjęciami, wykonanymi pracami i obserwacjami." else "Nic nie pasuje do wybranych filtrów.",
-                    Modifier.padding(vertical = 16.dp), color = Muted,
-                )
-            }
+            if (shown.isEmpty()) item("nothing") { NothingFits({ wanted = PhotoFilter() }) }
             items(shown, { "${it.day}" }) { Day(snapshot, it) { task -> editing = TaskEdit(task, null) } }
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
+}
+
+/** Each works apart from the others, so that a season can be compared from year to year. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun JournalFilters(snapshot: Snapshot, photos: List<ShownPhoto>, filter: PhotoFilter, onFilter: (PhotoFilter) -> Unit) {
+    val all = remember(snapshot, photos) { snapshot.journal(photos) }
+    val plants = remember(all) { snapshot.speciesIn(all, photos) }
+    val years = remember(all) { all.map { it.day.year }.distinct() }
+    Chips("Pora roku", Season.entries.map { it to it.label }, filter.season, clearable = true) { onFilter(filter.copy(season = it)) }
+    if (years.isNotEmpty()) Chips("Rok", years.map { it to "$it" }, filter.year, clearable = true) { onFilter(filter.copy(year = it)) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionPick(snapshot, filter.section) { onFilter(filter.copy(section = it)) }
+        PlantPick(snapshot, "Wpisy o której roślinie?", filter.species, plants, all.size, { count(it, "dzień", "dni", "dni") }) { onFilter(filter.copy(species = it)) }
+    }
 }
 
 @Composable

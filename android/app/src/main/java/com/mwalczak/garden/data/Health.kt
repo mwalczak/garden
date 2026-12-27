@@ -1,8 +1,8 @@
 package com.mwalczak.garden.data
 
+import java.time.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import java.time.LocalDate
 
 // Pests and diseases of plants, and what was done about them.
 
@@ -255,7 +255,7 @@ fun Snapshot.plantName(subject: Subject): String {
 @Serializable
 data class HistoryFilter(
     val subject: Subject? = null, val problemId: String? = null, val productId: String? = null, val year: Int? = null,
-    val sectionId: String? = null, val status: OccurrenceStatus? = null,
+    val sectionId: String? = null, val status: OccurrenceStatus? = null, /** Used by the list itself, as it needs the names. */ val search: String = "",
 )
 
 /** Something in the history of plants' health. */

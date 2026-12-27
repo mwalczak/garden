@@ -3,7 +3,6 @@ package com.mwalczak.garden.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -24,17 +23,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -52,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -85,7 +78,7 @@ fun GardenPhotosScreen(snapshot: Snapshot, all: List<ShownPhoto>, section: Strin
 @Composable
 fun GalleryTab(snapshot: Snapshot, all: List<ShownPhoto>, modifier: Modifier) = Gallery(snapshot, all, PhotoFilter(), modifier) {}
 
-private val PhotoFilterSaver = Saver<PhotoFilter, String>(
+val PhotoFilterSaver = Saver<PhotoFilter, String>(
     save = { json.encodeToString(PhotoFilter.serializer(), it) }, restore = { json.decodeFromString(PhotoFilter.serializer(), it) },
 )
 
@@ -98,7 +91,6 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
     /** Photos chosen to be compared, or to be put in a section when `marking`; null when a photo just opens. */
     var chosen by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var marking by rememberSaveable { mutableStateOf(false) }
-    var filtering by remember { mutableStateOf(false) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(chosen != null) { chosen = null }
     val filter = remember(snapshot, wanted) { snapshot.stillThere(wanted) }
@@ -160,25 +152,15 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                             ) { Text("Do strefy") }
                         }
                     }
-                    val parts = snapshot.partsOf(filter)
-                    // The words looked for are in sight anyway.
-                    val active = parts.size - if (filter.search.isBlank()) 0 else 1
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SearchField(filter.search, { show(filter.copy(search = it)) }, Modifier.weight(1f), "Szukaj")
-                        OutlinedButton(
-                            { filtering = true }, Modifier.says(if (active > 0) "Filtry, aktywne: $active" else "Filtry"), contentPadding = TIGHT,
-                            colors = if (active > 0) ButtonDefaults.outlinedButtonColors(containerColor = GreenSoft) else ButtonDefaults.outlinedButtonColors(),
-                        ) { Text(if (active > 0) "Filtry ($active)" else "Filtry") }
-                    }
-                    Text(if (parts.isEmpty()) "Wszystkie: ${photoCount(listed.size)}" else "Wyniki: ${photoCount(listed.size)}", Modifier.padding(top = 6.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
-                    if (active > 0) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        for (part in parts) InputChip(true, { show(part.without) }, { Text(part.label) }, trailingIcon = { Icon(Icons.Rounded.Close, "Usuń filtr: ${part.label}", Modifier.size(18.dp)) })
-                        TextButton({ show(PhotoFilter()) }) { Text("Wyczyść wszystkie") }
-                    }
+                    val criteria = snapshot.partsOf(filter.copy(search = "")).map { Criterion(it.label) { show(it.without.copy(search = filter.search)) } }
+                    FilterBar(
+                        filter.search, { show(filter.copy(search = it)) }, criteria, { words -> show(PhotoFilter(search = if (words) "" else filter.search)) }, listed.size,
+                        title = "Filtry zdjęć", said = ::photoCount,
+                    ) { PhotoFilters(snapshot, all, filter, ::show) }
                 }
             }
             if (years.isEmpty()) item("none", { GridItemSpan(maxLineSpan) }) {
-                if (filter.any) Empty("Żadne zdjęcie nie pasuje do tych filtrów.") { Button({ show(PhotoFilter()) }) { Text("Wyczyść filtry") } } else Empty("Nie ma tu jeszcze zdjęć.")
+                if (filter.any) NothingFits({ show(PhotoFilter()) }, "Żadne zdjęcie nie pasuje do tych filtrów.") else EmptyList("Nie ma tu jeszcze zdjęć.")
             }
             for ((year, months) in years) {
                 item("$year", { GridItemSpan(maxLineSpan) }) {
@@ -210,82 +192,72 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                     else -> chosen = picked + id
                                 }
                             }
-                            Text(snapshot.species[shown.photo.speciesId]?.name ?: "Ogród", color = Muted, maxLines = shortText, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            Text(snapshot.species[shown.photo.speciesId]?.let { "${it.emoji} ${it.name}" } ?: "Ogród", color = Muted, maxLines = shortText, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
         }
     }
-    if (filtering) FilterSheet(snapshot, all, filter, listed.size, { filtering = false }, ::show)
 }
 
-private val TIGHT = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-
-/** A short label said in full. */
-private fun Modifier.says(whole: String) = semantics { contentDescription = whole }
-
-/** What to filter by, with only what the photos have. Each choice works at once, so `found` tells how many photos are left. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** What to filter by, with only what the photos have. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterSheet(snapshot: Snapshot, all: List<ShownPhoto>, filter: PhotoFilter, found: Int, onClose: () -> Unit, onFilter: (PhotoFilter) -> Unit) {
+private fun PhotoFilters(snapshot: Snapshot, all: List<ShownPhoto>, filter: PhotoFilter, onFilter: (PhotoFilter) -> Unit) {
     val photos = remember(snapshot, all) { snapshot.photosOf(all, PhotoFilter()) }
     val days = remember(photos) { photos.map { it.photo.takenOn } }
-    var choosing by remember { mutableStateOf(false) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
-            Text("Filtry zdjęć", style = MaterialTheme.typography.titleLarge)
-            Chips("Pora roku", Season.entries.map { it to it.label }, filter.season, clearable = true) { onFilter(filter.copy(season = it)) }
-            // Within the season, if one is chosen.
-            val months = days.filter { filter.season == null || it.season == filter.season }.map { it.monthValue }.distinct().sorted()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pick("Dowolny miesiąc", "Dowolny miesiąc", months.map { it to MONTHS[it - 1] }, filter.month) { onFilter(filter.copy(month = it)) }
-                Pick("Dowolny rok", "Dowolny rok", days.map { it.year }.distinct().sortedDescending().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
-                if (snapshot.garden.sections.isNotEmpty()) {
-                    Pick("Dowolna strefa", "Dowolna strefa", snapshot.garden.sections.map { it.id to it.title } + (NO_SECTION to "Bez strefy"), filter.section) { onFilter(filter.copy(section = it)) }
-                }
-                FilterChip(
-                    filter.species != null, { choosing = true },
-                    { Text(if (filter.species == NO_PLANT) "Bez rośliny" else snapshot.species[filter.species]?.let { "${it.emoji} ${it.name}" } ?: "Dowolna roślina", maxLines = shortText, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
-                )
-            }
-            FilterChip(filter.unmarked, { onFilter(if (filter.unmarked) filter.copy(section = null, species = null) else filter.copy(section = NO_SECTION, species = NO_PLANT)) }, { Text("Bez oznaczeń (bez strefy i rośliny)") })
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceBetween) {
-                Button(onClose) { Text("Pokaż wyniki ($found)") }
-                TextButton({ onFilter(PhotoFilter(search = filter.search)) }, enabled = filter.copy(search = "").any) { Text("Wyczyść") }
-            }
-        }
+    Chips("Pora roku", Season.entries.map { it to it.label }, filter.season, clearable = true) { onFilter(filter.copy(season = it)) }
+    // Within the season, if one is chosen.
+    val months = days.filter { filter.season == null || it.season == filter.season }.map { it.monthValue }.distinct().sorted()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pick("Dowolny miesiąc", "Dowolny miesiąc", months.map { it to MONTHS[it - 1] }, filter.month) { onFilter(filter.copy(month = it)) }
+        Pick("Dowolny rok", "Dowolny rok", days.map { it.year }.distinct().sortedDescending().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
+        SectionPick(snapshot, filter.section, listOf(NO_SECTION to "Bez strefy")) { onFilter(filter.copy(section = it)) }
+        PlantPick(snapshot, "Zdjęcia której rośliny?", filter.species, photos.groupingBy { it.photo.speciesId }.eachCount(), photos.size, ::photoCount) { onFilter(filter.copy(species = it)) }
     }
-    if (choosing) PlantFilterSheet(snapshot, photos, { choosing = false }) { choosing = false; onFilter(filter.copy(species = it)) }
+    FilterChip(filter.unmarked, { onFilter(if (filter.unmarked) filter.copy(section = null, species = null) else filter.copy(section = NO_SECTION, species = NO_PLANT)) }, { Text("Bez oznaczeń (bez strefy i rośliny)") })
 }
 
-/** Chooses a plant that has photos, or those of no plant. */
+/** Chooses one of the plants that have something, with how much; those of no plant are counted under "". */
+@Composable
+fun PlantPick(snapshot: Snapshot, title: String, chosen: String?, counts: Map<String, Int>, total: Int, said: (Int) -> String, onPick: (String?) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    FilterChip(
+        chosen != null, { choosing = true },
+        { Text(if (chosen == NO_PLANT) "Bez rośliny" else snapshot.species[chosen]?.let { "${it.emoji} ${it.name}" } ?: "Dowolna roślina", maxLines = shortText, overflow = TextOverflow.Ellipsis) },
+        trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null) },
+    )
+    if (choosing) PlantFilterSheet(snapshot, title, counts, total, said, { choosing = false }) { choosing = false; onPick(it) }
+}
+
+/** Chooses a plant that has something, or no plant. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlantFilterSheet(snapshot: Snapshot, photos: List<ShownPhoto>, onClose: () -> Unit, onPick: (String?) -> Unit) {
+private fun PlantFilterSheet(
+    snapshot: Snapshot, title: String, counts: Map<String, Int>, total: Int, said: (Int) -> String, onClose: () -> Unit, onPick: (String?) -> Unit,
+) {
     var search by remember { mutableStateOf("") }
-    val counts = remember(photos) { photos.groupingBy { it.photo.speciesId }.eachCount() }
     val species = remember(snapshot, counts, search) { snapshot.species.values.filter { it.id in counts && matches(it.name, search) }.sortedWith(byName) }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
         Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Zdjęcia której rośliny?", style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge)
             SearchField(search, { search = it })
             LazyColumn(Modifier.weight(1f).imePadding()) {
                 if (search.isBlank()) item {
-                    PlantChoice("Dowolna roślina", photos.size) { onPick(null) }
-                    PlantChoice("Bez rośliny", counts[""] ?: 0) { onPick(NO_PLANT) }
+                    PlantChoice("Dowolna roślina", said(total)) { onPick(null) }
+                    if ("" in counts) PlantChoice("Bez rośliny", said(counts.getValue(""))) { onPick(NO_PLANT) }
                 }
-                items(species, { it.id }) { PlantChoice("${it.emoji} ${it.name}", counts[it.id] ?: 0) { onPick(it.id) } }
+                items(species, { it.id }) { PlantChoice("${it.emoji} ${it.name}", said(counts.getValue(it.id))) { onPick(it.id) } }
             }
         }
     }
 }
 
 @Composable
-private fun PlantChoice(name: String, photos: Int, onClick: () -> Unit) = Row(
+private fun PlantChoice(name: String, found: String, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically,
 ) {
     Text(name)
-    Text(photoCount(photos), color = Muted, style = MaterialTheme.typography.bodyMedium)
+    Text(found, color = Muted, style = MaterialTheme.typography.bodyMedium)
 }

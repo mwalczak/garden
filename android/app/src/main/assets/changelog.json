@@ -517,5 +517,17 @@
       "Sprzęt, środki, zakupy i zwierzęta dodajesz tym samym przyciskiem „Dodaj”",
       "Formularze mają obok siebie „Zapisz” i „Anuluj”, mówią pod polem, czego brakuje, i pytają, zanim porzucisz zmiany"
     ]
+  },
+  {
+    "id": 53,
+    "date": "2026-12-27",
+    "title": "Takie same filtry wszędzie i grzyby",
+    "items": [
+      "Dziennik, Galeria, Rośliny, środki, sprzęt i historia zdrowia mają to samo pole szukania i przycisk „Filtry” z liczbą wyników",
+      "W Dzienniku wybierzesz osobno rok i porę roku, np. wszystkie wiosny, a także strefę i roślinę",
+      "Gdy nic nie pasuje, jednym przyciskiem wyczyścisz filtry; po powrocie ze zdjęcia lub karty wszystko zostaje, jak było",
+      "Przypisując zdjęcie do rośliny, dodasz od razu nową pozycję na liście, bez miejsca na planie",
+      "Jest nowy rodzaj „Grzyby” 🍄; wystarczy ogólna nazwa „Grzyb”"
+    ]
   }
 ]

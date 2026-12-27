@@ -1,18 +1,18 @@
 package com.mwalczak.garden.data
 
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** The API's format, also used for files on the phone. */
 @OptIn(ExperimentalSerializationApi::class)
@@ -63,6 +63,7 @@ enum class PlantKind(val label: String, val color: Long) {
     @SerialName("fruit") Fruit("Owoc", 0xFFB8394A),
     @SerialName("herb") Herb("Zioło", 0xFF7A5BB0),
     @SerialName("grass") Grass("Trawa", 0xFFB59A2C),
+    @SerialName("fungus") Fungus("Grzyby", 0xFFA0522D),
     @SerialName("structure") Structure("Obiekt", 0xFF6F6A60),
 }
 

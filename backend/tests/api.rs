@@ -2551,13 +2551,13 @@ async fn deleted_plants_and_photos_come_back(db: PgPool) {
         call(Method::DELETE, &at(&format!("photos/{lost}")), Value::Null).await;
         assert_eq!(call(Method::DELETE, &at(&format!("plants/{plant}")), Value::Null).await, StatusCode::NO_CONTENT);
     }
-    let fresh = id(&app.post(&at("species"), &ola, json!({ "name": "Ułudka", "emoji": "🌼", "kind": "flower" })).await);
+    let fresh = id(&app.post(&at("species"), &ola, json!({ "name": "Grzyb", "emoji": "🍄", "kind": "fungus" })).await);
     let bloom = json!({ "area_id": area, "species_id": fresh, "x": 4, "y": 4 });
     let bloom = id(&app.post(&at("plants"), &ola, bloom).await);
     for path in [at(&format!("plants/{bloom}")), at(&format!("species/{fresh}"))] {
         assert_eq!(call(Method::DELETE, &path, Value::Null).await, StatusCode::NO_CONTENT);
     }
-    assert_eq!(app.get(&at("trash"), &ola).await[0]["name"], json!("Ułudka"));
+    assert_eq!(app.get(&at("trash"), &ola).await[0]["name"], json!("Grzyb"));
     assert_eq!(restore(&bloom).await, StatusCode::NO_CONTENT);
     let back = app.get(&at("plants"), &ola).await;
     assert_eq!((&back[0]["id"], &back[0]["species_id"]), (&json!(bloom), &json!(fresh)));

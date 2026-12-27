@@ -66,6 +66,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Step
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.TREATMENT_ICON
+import com.mwalczak.garden.data.Treatment
 import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.UNKNOWN_PROBLEM
 import com.mwalczak.garden.data.beforeAndAfter
@@ -75,6 +76,7 @@ import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.placeOf
@@ -173,15 +175,12 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
         }
     }
     val everything = health.history(HistoryFilter())
-    if (everything.isNotEmpty()) item("filters") { Filters(snapshot, everything, filter, onFilter) }
-    val records = health.history(filter)
+    val records = health.history(filter).filter { filter.search.isBlank() || matches(snapshot.words(it), filter.search.trim()) }
+    if (everything.isNotEmpty()) item("filters") { Filters(snapshot, everything, filter, records.size, onFilter) }
     if (records.isEmpty()) {
         item("nothing") {
-            Text(
-                if (everything.isNotEmpty() && filter != HistoryFilter(of)) "Nic nie pasuje do wybranych filtrów."
-                else "Nic tu jeszcze nie ma. Zapisz, gdy zauważysz na roślinie albo w całej strefie szkodnika lub chorobę, żeby za rok wiedzieć, co pomogło.",
-                Modifier.padding(vertical = 8.dp), color = Muted,
-            )
+            if (everything.isNotEmpty() && filter != HistoryFilter(of)) NothingFits({ onFilter(HistoryFilter()) })
+            else EmptyList("Nic tu jeszcze nie ma. Zapisz, gdy zauważysz na roślinie albo w całej strefie szkodnika lub chorobę, żeby za rok wiedzieć, co pomogło.")
         }
     }
     for ((year, inYear) in records.groupBy { it.year }) {
@@ -192,7 +191,7 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: HistoryFilter, onFilter: (HistoryFilter) -> Unit) {
+private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: HistoryFilter, found: Int, onFilter: (HistoryFilter) -> Unit) {
     val health = snapshot.health
     val subjects = (records.map { r ->
         when (r) {
@@ -202,19 +201,43 @@ private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: His
         }
     }.filter { it.plantId != null } + listOfNotNull(filter.subject)).distinct()
     fun nameOf(s: Subject) = if (s.plantId != null) snapshot.plantName(s) else snapshot.species[s.speciesId]?.let { "${it.emoji} ${it.name}, wszystkie" }.orEmpty()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pick("Roślina", "Wszystkie", subjects.map { it to nameOf(it) }, filter.subject) { onFilter(filter.copy(subject = it)) }
-        if (snapshot.garden.sections.isNotEmpty()) Pick("Strefa", "Wszystkie", snapshot.garden.sections.map { it.id to it.title }, filter.sectionId) { onFilter(filter.copy(sectionId = it)) }
-        Pick("Status", "Dowolny", OccurrenceStatus.entries.map { it to it.label }, filter.status) { onFilter(filter.copy(status = it)) }
-        Pick("Problem", "Wszystkie", health.problems.map { it.id to it.name }, filter.problemId) { onFilter(filter.copy(problemId = it)) }
-        if (health.products.isNotEmpty()) Pick("Środek", "Dowolny", health.products.map { it.id to it.name }, filter.productId) { onFilter(filter.copy(productId = it)) }
-        Pick("Sezon", "Wszystkie", records.mapNotNull { it.year }.distinct().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
+    val criteria = listOfNotNull(
+        filter.subject?.let { Criterion(nameOf(it)) { onFilter(filter.copy(subject = null)) } },
+        filter.sectionId?.let { Criterion(snapshot.section(it)?.title.orEmpty()) { onFilter(filter.copy(sectionId = null)) } },
+        filter.status?.let { Criterion(it.label) { onFilter(filter.copy(status = null)) } },
+        filter.problemId?.let { Criterion(health.problemName(it)) { onFilter(filter.copy(problemId = null)) } },
+        filter.productId?.let { id -> Criterion(health.products.firstOrNull { it.id == id }?.name.orEmpty()) { onFilter(filter.copy(productId = null)) } },
+        filter.year?.let { Criterion("$it") { onFilter(filter.copy(year = null)) } },
+    )
+    FilterBar(
+        filter.search, { onFilter(filter.copy(search = it)) }, criteria, { words -> onFilter(HistoryFilter(search = if (words) "" else filter.search)) }, found,
+        title = "Filtry historii", said = { count(it, "wpis", "wpisy", "wpisów") },
+    ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pick("Roślina", "Wszystkie", subjects.map { it to nameOf(it) }, filter.subject) { onFilter(filter.copy(subject = it)) }
+            SectionPick(snapshot, filter.sectionId) { onFilter(filter.copy(sectionId = it)) }
+            Pick("Status", "Dowolny", OccurrenceStatus.entries.map { it to it.label }, filter.status) { onFilter(filter.copy(status = it)) }
+            Pick("Problem", "Wszystkie", health.problems.map { it.id to it.name }, filter.problemId) { onFilter(filter.copy(problemId = it)) }
+            if (health.products.isNotEmpty()) Pick("Środek", "Dowolny", health.products.map { it.id to it.name }, filter.productId) { onFilter(filter.copy(productId = it)) }
+            Pick("Sezon", "Wszystkie", records.mapNotNull { it.year }.distinct().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
+        }
     }
 }
 
+/** What the records are searched by. */
+private fun Snapshot.words(record: HealthRecord): String = when (record) {
+    is HealthRecord.Seen -> record.occurrence.let { o ->
+        listOfNotNull(health.problemName(o.problemId), placeOf(o), o.symptoms) + o.treatments.flatMap { words(it) } + o.checks.mapNotNull { it.notes }
+    }
+    is HealthRecord.Prevention -> listOfNotNull(health.problemName(record.check.problemId), plantName(Subject(record.check.speciesId.orEmpty(), record.check.plantId)), record.check.notes)
+    is HealthRecord.Used -> words(record.treatment) + placeOf(record.treatment)
+}.joinToString(" ")
+
+private fun Snapshot.words(treatment: Treatment) = listOfNotNull(health.products.firstOrNull { it.id == treatment.productId }?.name, treatment.method, treatment.notes)
+
 /** A choice from a list that opens; `none` is the one that stands for no choice. */
 @Composable
-fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>, chosen: T?, onPick: (T?) -> Unit) {
+fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>, chosen: T?, icon: @Composable (T) -> Unit = {}, onPick: (T?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         FilterChip(
@@ -224,7 +247,7 @@ fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>,
         )
         DropdownMenu(open, { open = false }, containerColor = Card) {
             if (none != null) DropdownMenuItem({ Text(none) }, { open = false; onPick(null) })
-            for ((value, name) in options) DropdownMenuItem({ Text(name) }, { open = false; onPick(value) })
+            for ((value, name) in options) DropdownMenuItem({ Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { icon(value); Text(name) } }, { open = false; onPick(value) })
         }
     }
 }

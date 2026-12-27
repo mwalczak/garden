@@ -63,9 +63,9 @@ import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantKind
-import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
@@ -76,8 +76,8 @@ import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.line
-import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.markCount
+import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.placeAround
 import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.sectionOf
@@ -578,5 +578,5 @@ fun SpeciesPicker(
             }
         }
     }
-    if (adding) NewSpeciesSheet(search.trim(), { adding = false }, onPick)
+    if (adding) NewSpeciesSheet(snapshot, search.trim(), { adding = false }, onPick)
 }

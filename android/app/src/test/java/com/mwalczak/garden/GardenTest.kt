@@ -93,6 +93,11 @@ import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.PlantFilter
+import com.mwalczak.garden.data.PlantKind
+import com.mwalczak.garden.data.speciesIn
+import com.mwalczak.garden.data.fits
+import com.mwalczak.garden.data.sameName
 import com.mwalczak.garden.data.journal
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.json
@@ -349,10 +354,39 @@ class GardenTest {
         assertEquals(listOf("t4"), days.first { it.day == today.minusDays(39) }.entries.map { it.key })
         assertEquals(listOf("w1"), days.first { it.day == today.minusDays(39) }.photos.map { it.photo.id })
         assertEquals(1, days.sumOf { it.sightings.size })
-        val vegetables = SAMPLE.journal(photos, "z1").flatMap { it.entries }
+        val vegetables = SAMPLE.journal(photos, PhotoFilter(section = "z1")).flatMap { it.entries }
         assertTrue(vegetables.any { it is Entry.Event && it.productId == "nettle" } && vegetables.any { it is Entry.Event && it.occurrenceId == "o2" })
         assertTrue(vegetables.none { it is Entry.Event && it.occurrenceId == "o1" })
-        assertEquals(listOf("f6"), SAMPLE.journal(photos, "z2").flatMap { it.photos }.map { it.photo.id })
+        assertEquals(listOf("f6"), SAMPLE.journal(photos, PhotoFilter(section = "z2")).flatMap { it.photos }.map { it.photo.id })
+    }
+
+    @Test
+    fun `the journal by season, year, plant and words`() {
+        val photos = shownPhotos(SAMPLE, emptyList())
+        val all = SAMPLE.journal(photos)
+        for (season in Season.entries) {
+            val every = SAMPLE.journal(photos, PhotoFilter(season = season))
+            assertEquals(all.filter { it.day.season == season }, every)
+            // The year is chosen apart from the season.
+            val years = every.map { it.day.year }.distinct()
+            for (year in years) assertEquals(every.filter { it.day.year == year }, SAMPLE.journal(photos, PhotoFilter(season = season, year = year)))
+        }
+        val apple = SAMPLE.journal(photos, PhotoFilter(species = "apple-s"))
+        assertTrue(apple.flatMap { it.photos }.all { it.photo.speciesId == "apple-s" } && apple.all { it.sightings.isEmpty() })
+        assertTrue(apple.flatMap { it.entries }.any { it.key == "t4" } && apple.flatMap { it.entries }.none { it.key == "y3" })
+        assertEquals(apple.size, SAMPLE.speciesIn(all, photos)["apple-s"])
+        // Without Polish letters too.
+        assertEquals(listOf("y1"), SAMPLE.journal(photos, PhotoFilter(search = "agrowloknina")).flatMap { it.entries }.map { it.key })
+        assertTrue(SAMPLE.journal(photos, PhotoFilter(search = "szron")).flatMap { it.photos }.any { it.photo.id == "e1" })
+    }
+
+    @Test
+    fun `plants by kind and section`() {
+        fun shown(filter: PlantFilter) = SAMPLE.garden.species.filter { SAMPLE.garden.fits(it, filter) }.map { it.name }
+        assertTrue(shown(PlantFilter()).size == SAMPLE.garden.species.size)
+        assertTrue(shown(PlantFilter(kind = PlantKind.Tree)).let { "Jabłoń" in it && "Pomidor" !in it })
+        assertTrue(shown(PlantFilter(section = "z2")).let { "Lawenda" in it && "Jabłoń" !in it })
+        assertTrue(sameName(" grzyb", "Grzyb") && !sameName("Grzyb", "Grzyby"))
     }
 
     @Test

@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
+import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.MONTHS
 import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.OccurrenceStatus
-import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.POLISH
 import com.mwalczak.garden.data.PickedDocument
 import com.mwalczak.garden.data.PlantCheck
@@ -185,7 +185,7 @@ fun WhereFields(snapshot: Snapshot, options: List<Where>, where: Where, onWhere:
     if (possible.size > 1) Chips("Gdzie", possible.map { it to it.label }, where) { if (it != null) onWhere(it) }
     when (where) {
         Where.Plant -> OutlinedButton(onPlant, Modifier.fillMaxWidth()) { Text(plant) }
-        Where.Section -> Pick("Wybierz strefę", null, sections.map { it.id to it.title }, section, onSection)
+        Where.Section -> Pick("Wybierz strefę", null, sections.map { it.id to it.title }, section, { id -> snapshot.section(id)?.let { SectionDot(it) } }, onSection)
         Where.Garden -> {}
     }
 }
