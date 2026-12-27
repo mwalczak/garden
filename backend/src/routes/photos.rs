@@ -9,7 +9,7 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::sections;
+use super::{sections, trash};
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -288,7 +288,7 @@ async fn check_section(
     sections::check(db, garden_id, id).await
 }
 
-async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Photo>> {
+pub async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Photo>> {
     sqlx::query_as("SELECT * FROM photos WHERE garden_id = $1 AND id = $2")
         .bind(garden_id)
         .bind(id)
@@ -409,7 +409,8 @@ pub async fn image(
 ) -> ApiResult<impl IntoResponse> {
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM photos WHERE garden_id = $1 AND id = $2)
-           OR EXISTS (SELECT 1 FROM sightings WHERE garden_id = $1 AND photo_id = $2)",
+           OR EXISTS (SELECT 1 FROM sightings WHERE garden_id = $1 AND photo_id = $2)
+           OR EXISTS (SELECT 1 FROM trash WHERE garden_id = $1 AND id = $2)",
     )
     .bind(garden_id)
     .bind(id)
@@ -549,7 +550,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     .ok_or_else(|| ApiError::not_found("photo"))
 }
 
-/// Delete a photo for good.
+/// Delete a photo. It stays in the trash for 30 days.
 #[utoipa::path(
     delete, operation_id = "deletePhoto", path = "/v1/gardens/{garden_id}/photos/{id}", tag = "photos",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -560,15 +561,14 @@ pub async fn delete(
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
-    remove(&mut *state.db.acquire().await?, garden_id, id).await?;
-    state.photos.remove(garden_id, id).await;
+    let mut tx = state.db.begin().await?;
+    remove(&mut tx, garden_id, id).await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
-    let deleted =
-        sqlx::query("DELETE FROM photos WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
-    if deleted.rows_affected() == 0 {
+    if trash::put_photos(db, garden_id, &[id]).await? == 0 {
         return Err(ApiError::not_found("photo"));
     }
     Ok(())
@@ -576,7 +576,7 @@ async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<(
 
 #[derive(Deserialize, ToSchema)]
 pub struct PhotoBatch {
-    /// Photos to delete. Done first.
+    /// Photos to delete, which stay in the trash for 30 days. Done first.
     #[serde(default)]
     pub delete: Vec<Uuid>,
     #[serde(default)]
@@ -622,8 +622,5 @@ pub async fn batch(
         updated.push(change(&mut tx, garden_id, item.id, item.change).await.map_err(|e| e.at("update", i))?);
     }
     tx.commit().await?;
-    for id in body.delete {
-        state.photos.remove(garden_id, id).await;
-    }
     Ok(Json(PhotoBatchResult { updated }))
 }

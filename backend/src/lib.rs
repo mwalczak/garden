@@ -22,6 +22,9 @@ use sqlx::PgPool;
 
 pub use routes::{app, openapi};
 
+/// How often `housekeeping` works.
+const HOUSEKEEPING: std::time::Duration = std::time::Duration::from_secs(3 * 60 * 60);
+
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
 
 #[derive(Clone)]
@@ -47,4 +50,18 @@ pub struct AppState {
     pub forecasts: Arc<forecast::Forecasts>,
     /// The files of plants' photos (`PHOTOS_DIR`).
     pub photos: Arc<photos::PhotoStore>,
+}
+
+/// Empties the trash of what has been there long enough and keeps the history of plans, as long as the server runs.
+pub async fn housekeeping(state: AppState) {
+    let mut times = tokio::time::interval(HOUSEKEEPING);
+    loop {
+        times.tick().await;
+        if let Err(e) = routes::purge_trash(&state.db, &state.photos).await {
+            tracing::error!(error = %e, "the trash was not purged");
+        }
+        if let Err(e) = routes::save_changed_plans(&state.db).await {
+            tracing::error!(error = %e, "versions of plans were not saved");
+        }
+    }
 }

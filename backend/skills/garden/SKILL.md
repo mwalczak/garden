@@ -19,7 +19,7 @@ another language.
 
 - **Read before you write.** Get the current records first and use their ids; don't guess ids or names.
 - **Ask first** before deleting anything the user didn't name, deleting an area or a garden (its plants or everything
-  in it go too, and nothing can be undone), sharing the garden or removing people from it.
+  in it go too, and can't be undone), sharing the garden or removing people from it.
 - For a big change, show the user a short summary of what you will change, then do it in one batch.
 - **Don't invent facts about their garden.** Planting dates, what was watered or where a plant stands come from the
   user. General care advice is yours to give; say it is general advice.
@@ -159,6 +159,12 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
   health history and the work done stay with it, and its open tasks are hidden. `{"archived": false}` puts it back on the plan.
   The same works for many in `plants/batch`, and for a species (`PATCH G/species/{id}`) once none of its plants are on the plan.
   Plants and species in the archive aren't in the garden: leave them out when you count or plan work.
+- A deleted plant or photo stays in the trash for 30 days: `GET G/trash`, `POST G/trash/{id}/restore` brings it back with its place
+  and what was about it. `DELETE G/trash/{id}` and `DELETE G/trash` (all of it) can't be undone: ask first.
+- A plant nobody has recognised: `"to_identify": true` with a `temporary_name`, and without `species_id` when there is no guess. Once
+  the user knows what it is, `PATCH G/plants/{id} {"species_id": …, "to_identify": false}` changes only that plant.
+- The plan as it was: `GET G/plan-versions`, `GET G/plan-versions/{id}`. `POST G/plan-versions {"name": …}` saves today's, which is
+  worth offering before a big change of the plan.
 
 - `POST G/tasks/{id}/complete {"done_on": "…"}`, `POST G/tasks/{id}/reopen`
 - `PUT G/areas/{id}/zones {"zone": "grass", "rects": [{"row": 0, "col": 0, "rows": 4, "cols": 10}]}` paints square

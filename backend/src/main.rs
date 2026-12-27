@@ -80,6 +80,7 @@ async fn serve() -> Result<()> {
     if state.google.is_none() {
         tracing::warn!("GOOGLE_CLIENT_ID is not set; nobody can sign in");
     }
+    tokio::spawn(garden_api::housekeeping(state.clone()));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", config.port)).await?;
     tracing::info!(port = config.port, "listening");
     axum::serve(listener, garden_api::app(state)).with_graceful_shutdown(shutdown()).await?;

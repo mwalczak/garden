@@ -5,6 +5,7 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use super::trash;
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -255,32 +256,30 @@ pub async fn delete(
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let mut tx = state.db.begin().await?;
-    let photos = remove(&mut tx, garden_id, id).await?;
+    remove(&mut tx, garden_id, id).await?;
     tx.commit().await?;
-    for photo in photos {
-        state.photos.remove(garden_id, photo).await;
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Gives the photos it had, to remove their files once it is sure.
-async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<Vec<Uuid>> {
+/// Its photos go to the trash, but for those of plants.
+async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
     sqlx::query("UPDATE photos SET task_id = NULL WHERE garden_id = $1 AND task_id = $2 AND species_id IS NOT NULL")
         .bind(garden_id)
         .bind(id)
         .execute(&mut *db)
         .await?;
-    let photos = sqlx::query_scalar("DELETE FROM photos WHERE garden_id = $1 AND task_id = $2 RETURNING id")
+    let photos: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM photos WHERE garden_id = $1 AND task_id = $2")
         .bind(garden_id)
         .bind(id)
         .fetch_all(&mut *db)
         .await?;
+    trash::put_photos(&mut *db, garden_id, &photos).await?;
     let deleted =
         sqlx::query("DELETE FROM tasks WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::not_found("task"));
     }
-    Ok(photos)
+    Ok(())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -428,9 +427,8 @@ pub async fn batch(
     check_batch(&[body.delete.len(), body.update.len(), body.complete.len(), body.create.len()])?;
     let mut tx = state.db.begin().await?;
     lock_for_batch(&mut tx, garden_id).await?;
-    let mut photos = Vec::new();
     for (i, id) in body.delete.into_iter().enumerate() {
-        photos.extend(remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?);
+        remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?;
     }
     let mut updated = Vec::with_capacity(body.update.len());
     for (i, item) in body.update.into_iter().enumerate() {
@@ -445,8 +443,5 @@ pub async fn batch(
         created.push(insert(&mut tx, garden_id, item).await.map_err(|e| e.at("create", i))?);
     }
     tx.commit().await?;
-    for photo in photos {
-        state.photos.remove(garden_id, photo).await;
-    }
     Ok(Json(TaskBatchResult { updated, completed, created }))
 }

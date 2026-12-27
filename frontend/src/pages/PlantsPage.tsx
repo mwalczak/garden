@@ -82,7 +82,7 @@ export function PlantsPage() {
                     {plants.map((p) => (
                       <PlantRow key={p.id} garden={garden} plant={p} onHistory={() => setHistory({ plant: p })}>
                         <button disabled={busy} onClick={() => act(() => calls.archivePlants([p.id], false), 'Roślina wróciła na plan.')}>Przywróć</button>
-                        <ConfirmButton confirm="Usunąć na zawsze?" disabled={busy} onConfirm={() => act(() => calls.deletePlant(p.id), 'Usunięto. Zdjęcia zostały przy gatunku.')}>Usuń</ConfirmButton>
+                        <ConfirmButton confirm="Usunąć? Przez 30 dni można przywrócić z kosza w aplikacji na telefon." disabled={busy} onConfirm={() => act(() => calls.deletePlant(p.id), 'Usunięto. Zdjęcia zostały przy gatunku.')}>Usuń</ConfirmButton>
                       </PlantRow>
                     ))}
                   </ul>

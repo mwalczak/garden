@@ -481,7 +481,7 @@ function PlantDetails({ plant, onUpdate, onArchive, onRemove, onSection }: {
         <Link className="button" to={`zdrowie?nowe=${plant.id}`}>Dodaj szkodnika lub chorobę</Link>
         <Link className="button" to={`zdrowie?roslina=${plant.id}`}>Historia zdrowia</Link>
         <button onClick={onArchive}>Przenieś do archiwum</button>
-        <ConfirmButton confirm="Usunąć na zawsze?" onConfirm={onRemove}>Usuń z planu</ConfirmButton>
+        <ConfirmButton confirm="Usunąć? Przez 30 dni można przywrócić z kosza w aplikacji na telefon." onConfirm={onRemove}>Usuń z planu</ConfirmButton>
       </div>
       <p className="hint">Archiwum zachowuje zdjęcia i całą historię, a roślinę można z niego przywrócić.</p>
       {planning && (

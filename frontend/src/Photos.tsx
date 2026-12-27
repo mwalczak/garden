@@ -107,7 +107,7 @@ export function Photos({ photos, busy, act, caption, choice }: PhotosProps) {
           <Picture photo={open} />
           <PhotoForm photo={open} busy={busy} onSubmit={async (body, event) => (await act(async () => calls.updatePhoto(open.id, { ...body, ...(event !== undefined && await saveChoice(calls, event, linksOf(subjectOf({ ...open, ...body })), body.taken_on ?? open.taken_on, body.notes ?? null)) }))) && close()} />
           <div className="dialog-foot">
-            <ConfirmButton confirm="Na pewno usunąć?" disabled={busy} onConfirm={async () => (await act(() => calls.deletePhoto(open.id))) && close()}>
+            <ConfirmButton confirm="Usunąć? Przez 30 dni można przywrócić z kosza w aplikacji na telefon." disabled={busy} onConfirm={async () => (await act(() => calls.deletePhoto(open.id))) && close()}>
               Usuń zdjęcie
             </ConfirmButton>
           </div>

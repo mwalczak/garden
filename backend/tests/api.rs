@@ -1121,6 +1121,9 @@ async fn photos(db: PgPool) {
     let batch = json!({ "delete": [older["id"]], "update": [{ "id": id, "taken_on": "2023-06-01" }] });
     let done = app.post(&format!("{garden}/photos/batch"), &ola, batch).await;
     assert_eq!(done["updated"][0]["taken_on"], "2023-06-01");
+    // The deleted one waits in the trash.
+    assert_eq!(app.photo_files(), 4);
+    app.call(Method::DELETE, &format!("{garden}/trash"), &ola, Value::Null).await;
     assert_eq!(app.photo_files(), 2);
 
     assert_eq!(app.call(Method::DELETE, &garden, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
@@ -1274,9 +1277,12 @@ async fn photos_of_tasks(db: PgPool) {
     // The photos go with their task, but for those of plants.
     assert_eq!(app.photo_files(), 8);
     let (status, _) = app.call(Method::DELETE, &format!("{tasks}/{fence}"), &ola, Value::Null).await;
-    assert_eq!((status, app.photo_files()), (StatusCode::NO_CONTENT, 4));
+    assert_eq!((status, app.photo_files()), (StatusCode::NO_CONTENT, 8));
+    app.call(Method::DELETE, &format!("{garden}/trash"), &ola, Value::Null).await;
+    assert_eq!(app.photo_files(), 4);
     app.post(&format!("{tasks}/batch"), &ola, json!({ "delete": [next] })).await;
-    assert_eq!((count("?of_tasks=true").await, count("").await, app.photo_files()), (0, 1, 2));
+    assert_eq!((count("?of_tasks=true").await, count("").await, app.photo_files()), (0, 1, 4));
+    assert_eq!(app.get(&format!("{garden}/trash"), &ola).await.as_array().unwrap().len(), 1);
 }
 
 #[sqlx::test]
@@ -2424,4 +2430,207 @@ async fn photos_wait_for_room_in_memory() {
     let stuck = store.receive(std::future::pending::<Result<(), _>>()).await;
     assert_eq!(stuck.unwrap_err().into_response().status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(store.receive(read()).await.is_ok());
+}
+
+#[sqlx::test]
+async fn plants_to_identify(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let plants = format!("{garden}/plants");
+    let place = json!({ "area_id": area, "x": 2, "y": 3, "planted_on": "2025-04-01" });
+    let (status, _) = app.call(Method::POST, &plants, &ola, place.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a species is needed");
+    let mut waiting = place;
+    (waiting["to_identify"], waiting["temporary_name"]) = (json!(true), json!(" Różowe przy płocie "));
+    let first = app.post(&plants, &ola, waiting.clone()).await;
+    let second = app.post(&plants, &ola, waiting).await;
+    assert_eq!((&first["to_identify"], &first["temporary_name"]), (&json!(true), &json!("Różowe przy płocie")));
+    assert_eq!(first["species_id"], second["species_id"]);
+    let all = app.get(&format!("{garden}/species"), &ola).await;
+    let unknown = all.as_array().unwrap().iter().find(|s| s["id"] == first["species_id"]).unwrap();
+    assert_eq!(unknown["name"], "Nieznana roślina");
+    let id = first["id"].as_str().unwrap();
+    let texts = [("plant_id", id), ("taken_on", "2026-05-02")];
+    app.send_photo(&garden, &ola, &texts, Some(&turned_jpeg(40, 30))).await;
+    let task = json!({ "kind": "watering", "plant_id": id, "due_on": "2026-05-03" });
+    app.post(&format!("{garden}/tasks"), &ola, task).await;
+
+    // Only the chosen one becomes a known plant, where it stood, with what is about it.
+    let known = json!({ "species_id": species, "to_identify": false });
+    let (status, known) = app.call(Method::PATCH, &format!("{plants}/{id}"), &ola, known).await;
+    assert_eq!((status, &known["to_identify"]), (StatusCode::OK, &json!(false)), "{known}");
+    for kept in ["x", "y", "area_id", "planted_on", "temporary_name"] {
+        assert_eq!(known[kept], first[kept]);
+    }
+    let photos = app.get(&format!("{garden}/photos?plant_id={id}"), &ola).await;
+    assert_eq!(photos[0]["species_id"], json!(species));
+    assert_eq!(app.get(&format!("{garden}/tasks?plant_id={id}"), &ola).await.as_array().unwrap().len(), 1);
+    let left = app.get(&plants, &ola).await;
+    let left: Vec<_> = left.as_array().unwrap().iter().filter(|p| p["to_identify"] == json!(true)).collect();
+    assert_eq!((left.len(), &left[0]["id"]), (1, &second["id"]));
+
+    // What it was called for now isn't on the public link.
+    let (_, link) = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await;
+    let shown = app.get(&format!("/v1/public/{}", link["public_token"].as_str().unwrap()), "").await;
+    assert!(!shown.to_string().contains("Różowe"), "{shown}");
+}
+
+#[sqlx::test]
+async fn deleted_plants_and_photos_come_back(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let count = |v: Value| v.as_array().unwrap().len();
+    let call = async |method: Method, path: &str, body: Value| app.call(method, path, &ola, body).await.0;
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1, "notes": "od sąsiadki" });
+    let rose = id(&app.post(&at("plants"), &ola, plant.clone()).await);
+    let other = id(&app.post(&at("plants"), &ola, plant).await);
+    let section = id(&app.post(&at("sections"), &ola, json!({})).await);
+    let mark = json!({ "section_id": section, "cells": [{ "row": 1, "col": 1 }] });
+    assert_eq!(call(Method::PUT, &at(&format!("areas/{area}/sections")), mark).await, StatusCode::NO_CONTENT);
+    let file = turned_jpeg(40, 30);
+    let photo = |day| [("plant_id", rose.clone()), ("section_id", section.clone()), ("taken_on", day)];
+    let send = async |texts: &[(&str, &str)]| id(&app.send_photo(&garden, &ola, texts, Some(&file)).await.1);
+    let of_rose = photo("2026-05-01".to_owned());
+    let of_rose: Vec<(&str, &str)> = of_rose.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (kept, lost) = (send(&of_rose).await, send(&of_rose).await);
+    let task = json!({ "kind": "pruning", "plant_id": rose, "due_on": "2027-03-01" });
+    app.post(&at("tasks"), &ola, task).await;
+    let seen = json!({ "plant_id": rose, "diagnosis": "undetermined", "symptoms": "plamy" });
+    app.post(&at("occurrences"), &ola, seen).await;
+    let plan = app.get(&garden, &ola).await;
+    let about = async || {
+        let of = format!("plant_id={rose}");
+        let photos = count(app.get(&at(&format!("photos?{of}")), &ola).await);
+        let tasks = count(app.get(&at(&format!("tasks?{of}")), &ola).await);
+        (photos, tasks, count(app.get(&at(&format!("occurrences?{of}")), &ola).await))
+    };
+    assert_eq!(about().await, (2, 1, 1));
+
+    // A photo and then its plant are deleted.
+    assert_eq!(call(Method::DELETE, &at(&format!("photos/{lost}")), Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(call(Method::DELETE, &at(&format!("plants/{rose}")), Value::Null).await, StatusCode::NO_CONTENT);
+    let trash = app.get(&at("trash"), &ola).await;
+    assert_eq!(
+        (&trash[0]["id"], &trash[0]["kind"], &trash[0]["area"]),
+        (&json!(rose), &json!("plant"), &json!("Przód"))
+    );
+    assert_eq!((&trash[1]["id"], &trash[1]["taken_on"]), (&json!(lost), &json!("2026-05-01")));
+    assert_eq!((&trash[0]["name"], &trash[0]["notes"]), (&trash[1]["name"], &json!("od sąsiadki")));
+    let time = |v: &Value| v.as_str().unwrap().parse::<chrono::DateTime<chrono::Utc>>().unwrap();
+    assert_eq!((time(&trash[0]["gone_at"]) - time(&trash[0]["deleted_at"])).num_days(), 30);
+    assert_eq!(app.picture(&at(&format!("photos/{lost}/image")), &ola).await.0, StatusCode::OK);
+    assert_eq!(app.get(&at(&format!("photos/{kept}/image")), &ola).await, Value::Null);
+    assert_eq!(about().await, (0, 0, 0));
+
+    // Only this garden's people can bring them back.
+    assert_eq!(app.get(&format!("{jans}/trash"), &jan).await, json!([]));
+    for (path, expected) in [(format!("{jans}/trash/{rose}/restore"), 404), (at(&format!("trash/{rose}/restore")), 404)]
+    {
+        assert_eq!(app.call(Method::POST, &path, &jan, Value::Null).await.0.as_u16(), expected);
+    }
+    // The photo comes back before its plant, and finds it afterwards.
+    let restore = async |id: &str| call(Method::POST, &at(&format!("trash/{id}/restore")), Value::Null).await;
+    assert_eq!(restore(&lost).await, StatusCode::NO_CONTENT);
+    assert_eq!(about().await, (0, 0, 0));
+    assert_eq!(restore(&rose).await, StatusCode::NO_CONTENT);
+    assert_eq!(restore(&rose).await, StatusCode::NOT_FOUND);
+    assert_eq!(about().await, (2, 1, 1));
+    let again = app.get(&garden, &ola).await;
+    assert_eq!((&again["plants"], &again["species"]), (&plan["plants"], &plan["species"]));
+    let photos = app.get(&at(&format!("photos?section_id={section}")), &ola).await;
+    assert_eq!(count(photos), 2);
+    assert_eq!(app.get(&at("trash"), &ola).await, json!([]));
+
+    // A plant comes back with its species, when that is gone too, and not to an area that is gone.
+    for plant in [&rose, &other] {
+        call(Method::DELETE, &at(&format!("photos/{lost}")), Value::Null).await;
+        assert_eq!(call(Method::DELETE, &at(&format!("plants/{plant}")), Value::Null).await, StatusCode::NO_CONTENT);
+    }
+    let fresh = id(&app.post(&at("species"), &ola, json!({ "name": "Ułudka", "emoji": "🌼", "kind": "flower" })).await);
+    let bloom = json!({ "area_id": area, "species_id": fresh, "x": 4, "y": 4 });
+    let bloom = id(&app.post(&at("plants"), &ola, bloom).await);
+    for path in [at(&format!("plants/{bloom}")), at(&format!("species/{fresh}"))] {
+        assert_eq!(call(Method::DELETE, &path, Value::Null).await, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(app.get(&at("trash"), &ola).await[0]["name"], json!("Ułudka"));
+    assert_eq!(restore(&bloom).await, StatusCode::NO_CONTENT);
+    let back = app.get(&at("plants"), &ola).await;
+    assert_eq!((&back[0]["id"], &back[0]["species_id"]), (&json!(bloom), &json!(fresh)));
+    assert_eq!(call(Method::DELETE, &at(&format!("areas/{area}")), Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(restore(&other).await, StatusCode::CONFLICT);
+
+    // Gone for good: by hand, and by itself after 30 days.
+    assert_eq!(app.photo_files(), 4);
+    assert_eq!(call(Method::DELETE, &at(&format!("trash/{lost}")), Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.photo_files(), 2);
+    call(Method::DELETE, &at(&format!("photos/{kept}")), Value::Null).await;
+    let store = garden_api::photos::PhotoStore::new(app.photos.path()).unwrap();
+    garden_api::routes::purge_trash(&app.db, &store).await.unwrap();
+    assert_eq!(count(app.get(&at("trash"), &ola).await), 3);
+    sqlx::query("UPDATE trash SET deleted_at = now() - interval '30 days' WHERE id::text <> $1")
+        .bind(&other)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    assert_eq!(count(app.get(&at("trash"), &ola).await), 1);
+    assert_eq!(restore(&kept).await, StatusCode::NOT_FOUND);
+    garden_api::routes::purge_trash(&app.db, &store).await.unwrap();
+    assert_eq!(app.photo_files(), 0);
+    assert_eq!(call(Method::DELETE, &at("trash"), Value::Null).await, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&at("trash"), &ola).await, json!([]));
+}
+
+#[sqlx::test]
+async fn versions_of_the_plan(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let versions = format!("{garden}/plan-versions");
+    let list = async || app.get(&versions, &ola).await;
+    let save = async || garden_api::routes::save_changed_plans(&app.db).await.unwrap();
+    save().await;
+    assert_eq!(list().await, json!([]), "nothing is planted yet");
+
+    // By itself: once a month at most, and only when something changed.
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    let rose = app.post(&format!("{garden}/plants"), &ola, plant.clone()).await["id"].as_str().unwrap().to_owned();
+    save().await;
+    let first = list().await;
+    assert_eq!((&first[0]["automatic"], &first[0]["plants"]), (&json!(true), &json!(1)));
+    save().await;
+    assert_eq!(list().await, first);
+    app.post(&format!("{garden}/plants"), &ola, plant).await;
+    save().await;
+    let changed = list().await;
+    assert_eq!((&changed[0]["id"], &changed[0]["plants"], &changed[1]), (&first[0]["id"], &json!(2), &Value::Null));
+    sqlx::query("UPDATE plan_versions SET saved_on = saved_on - 40").execute(&app.db).await.unwrap();
+    save().await;
+    assert_eq!(list().await.as_array().unwrap().len(), 1, "the plan is still the same");
+
+    // By hand, any time. A version stays as it was when the plan changes.
+    let (status, saved) = app.call(Method::POST, &versions, &ola, json!({ "name": " Wiosna " })).await;
+    assert_eq!((status, &saved["name"], &saved["automatic"]), (StatusCode::CREATED, &json!("Wiosna"), &json!(false)));
+    let moved = json!({ "x": 5 });
+    app.call(Method::PATCH, &format!("{garden}/plants/{rose}"), &ola, moved).await;
+    save().await;
+    let all = list().await;
+    assert_eq!(all.as_array().unwrap().len(), 3);
+    let one = format!("{versions}/{}", saved["id"].as_str().unwrap());
+    let old = app.get(&one, &ola).await;
+    let now = app.get(&garden, &ola).await;
+    assert_eq!((&old["plan"]["areas"], &old["plan"]["sections"]), (&now["areas"], &now["sections"]));
+    assert_eq!((old["plan"]["plants"][0]["x"].as_f64(), &now["plants"][0]["x"]), (Some(1.0), &json!(5.0)));
+    assert_eq!(old["plan"]["species"][0]["id"], json!(species));
+    let latest = app.get(&format!("{versions}/{}", all[0]["id"].as_str().unwrap()), &ola).await;
+    assert_eq!(latest["plan"]["plants"][0]["x"].as_f64(), Some(5.0));
+
+    let jan = app.user("jan@example.com").await;
+    assert_eq!(app.call(Method::GET, &one, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.call(Method::DELETE, &one, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&garden, &ola).await["plants"], now["plants"]);
 }

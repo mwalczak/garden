@@ -5,16 +5,18 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::areas::lock_size;
+use super::{areas::lock_size, trash};
 use crate::{
     AppState,
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json, Query},
-    models::{check_batch, double_option, lock_for_batch, notes},
+    models::{check_batch, double_option, lock_for_batch, notes, optional},
 };
 
 const MAX_PLANTS: i64 = 10_000;
+const MAX_NAME: usize = 100;
+const UNKNOWN_SPECIES: &str = "Nieznana roślina";
 
 /// A plant on the plan: a circle of diameter `spread` centred at (`x`, `y`), in metres from the area's top left
 /// corner.
@@ -30,6 +32,11 @@ pub struct Plant {
     pub notes: Option<String>,
     /// When it was put in the archive; `null` while it is on the plan.
     pub archived_at: Option<DateTime<Utc>>,
+    /// Nobody has recognised it yet. Its species is a guess, or "Nieznana roślina".
+    pub to_identify: bool,
+    /// What the user calls it until then. It stays once the plant is recognised.
+    #[schema(example = "Różowe przy płocie")]
+    pub temporary_name: Option<String>,
 }
 
 fn check_place(x: f64, y: f64, spread: f64, (width, height): (i32, i32)) -> ApiResult<()> {
@@ -78,7 +85,7 @@ pub async fn list(
 }
 
 /// Refuses `adding` more plants when the garden would have too many.
-async fn check_room(db: &mut PgConnection, garden_id: Uuid, adding: usize) -> ApiResult<()> {
+pub async fn check_room(db: &mut PgConnection, garden_id: Uuid, adding: usize) -> ApiResult<()> {
     let count: i64 =
         sqlx::query_scalar("SELECT count(*) FROM plants WHERE garden_id = $1").bind(garden_id).fetch_one(db).await?;
     if count + adding as i64 > MAX_PLANTS {
@@ -90,13 +97,19 @@ async fn check_room(db: &mut PgConnection, garden_id: Uuid, adding: usize) -> Ap
 #[derive(Deserialize, ToSchema)]
 pub struct CreatePlant {
     pub area_id: Uuid,
-    pub species_id: Uuid,
+    /// May be left out with `to_identify`: the plant is then put under the species "Nieznana roślina".
+    pub species_id: Option<Uuid>,
     pub x: f64,
     pub y: f64,
     /// Default 1.
     pub spread: Option<f64>,
     pub planted_on: Option<NaiveDate>,
     pub notes: Option<String>,
+    /// Nobody has recognised the plant yet.
+    #[serde(default)]
+    pub to_identify: bool,
+    /// What to call it until then, up to 100 characters.
+    pub temporary_name: Option<String>,
 }
 
 /// Put a plant on the plan.
@@ -119,7 +132,7 @@ pub async fn create(
 }
 
 /// What is on the plan is not in the archive, so neither is its species.
-async fn restore_species(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<()> {
+pub async fn restore_species(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<()> {
     // Waits for the species being archived just now.
     sqlx::query("SELECT 1 FROM species WHERE garden_id = $1 AND id = $2 FOR KEY SHARE")
         .bind(garden_id)
@@ -137,23 +150,47 @@ async fn restore_species(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sq
     Ok(())
 }
 
+/// The species of plants nobody has recognised, added to the garden's list when needed.
+async fn unknown_species(db: &mut PgConnection, garden_id: Uuid) -> sqlx::Result<Uuid> {
+    sqlx::query(
+        "INSERT INTO species (id, garden_id, name, emoji, kind) VALUES ($1, $2, $3, '❓', 'flower') ON CONFLICT DO NOTHING",
+    )
+    .bind(Uuid::now_v7())
+    .bind(garden_id)
+    .bind(UNKNOWN_SPECIES)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query_scalar("SELECT id FROM species WHERE garden_id = $1 AND lower(name) = lower($2)")
+        .bind(garden_id)
+        .bind(UNKNOWN_SPECIES)
+        .fetch_one(db)
+        .await
+}
+
 /// Run it in a transaction, which keeps the area's size locked.
 async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> ApiResult<Plant> {
     let spread = body.spread.unwrap_or(1.0);
     check_place(body.x, body.y, spread, lock_size(&mut *db, garden_id, body.area_id).await?)?;
+    let species_id = match body.species_id {
+        Some(id) => id,
+        None if body.to_identify => unknown_species(&mut *db, garden_id).await?,
+        None => return Err(ApiError::bad_request("species_id is needed, unless the plant is to be identified")),
+    };
     let plant: Plant = sqlx::query_as(
-        "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+        "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes, to_identify, temporary_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
     .bind(body.area_id)
-    .bind(body.species_id)
+    .bind(species_id)
     .bind(body.x)
     .bind(body.y)
     .bind(spread)
     .bind(body.planted_on)
     .bind(notes(body.notes)?)
+    .bind(body.to_identify)
+    .bind(optional("temporary_name", body.temporary_name, MAX_NAME)?)
     .fetch_one(&mut *db)
     .await?;
     restore_species(db, garden_id, plant.species_id).await?;
@@ -177,6 +214,12 @@ pub struct UpdatePlant {
     /// `true` moves the plant to the archive: it leaves the plan, and keeps its photos, tasks and health history. Its open
     /// tasks are left out of the lists meanwhile. `false` puts it back where it was, and its species with it.
     pub archived: Option<bool>,
+    /// `true`: nobody knows what plant it is. Once somebody does, send `false` with its `species_id`: only this plant changes, and
+    /// it keeps its place, photos and history.
+    pub to_identify: Option<bool>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub temporary_name: Option<Option<String>>,
 }
 
 /// Move or change a plant, archive it or bring it back.
@@ -213,7 +256,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
            y = CASE WHEN $13 = false THEN LEAST(COALESCE($5, y), $15) ELSE COALESCE($5, y) END,
            archived_at = CASE WHEN $13 THEN COALESCE(archived_at, now()) WHEN NOT $13 THEN NULL ELSE archived_at END,
            spread = COALESCE($6, spread), planted_on = CASE WHEN $7 THEN $8 ELSE planted_on END,
-           notes = CASE WHEN $9 THEN $10 ELSE notes END, area_id = $11, updated_at = now()
+           notes = CASE WHEN $9 THEN $10 ELSE notes END, area_id = $11, updated_at = now(),
+           to_identify = COALESCE($16, to_identify), temporary_name = CASE WHEN $17 THEN $18 ELSE temporary_name END
          WHERE garden_id = $1 AND id = $2 AND area_id = $12 RETURNING *",
     )
     .bind(garden_id)
@@ -232,6 +276,9 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     // The area may have shrunk in the meantime.
     .bind(f64::from(size.0))
     .bind(f64::from(size.1))
+    .bind(body.to_identify)
+    .bind(body.temporary_name.is_some())
+    .bind(optional("temporary_name", body.temporary_name.flatten(), MAX_NAME)?)
     .fetch_optional(&mut *db)
     .await?
     .ok_or_else(|| ApiError::not_found("plant"))?;
@@ -254,9 +301,9 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     Ok(plant)
 }
 
-/// Remove a plant for good, from the plan or the archive. Tasks about it stay in the calendar, and its photos and health
-/// history stay with its species, which also stays in the section the plant stood in. To keep them with the plant, archive it
-/// instead.
+/// Delete a plant from the plan or the archive. It stays in the trash for 30 days. Tasks about it stay in the calendar, and its
+/// photos and health history stay with its species, which also stays in the section the plant stood in. To keep them with
+/// the plant, archive it instead.
 #[utoipa::path(
     delete, operation_id = "deletePlant", path = "/v1/gardens/{garden_id}/plants/{id}", tag = "plants",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),
@@ -268,35 +315,14 @@ pub async fn delete(
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let mut tx = state.db.begin().await?;
-    remove(&mut tx, garden_id, id).await?;
+    trash::put_plant(&mut tx, garden_id, id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The species stays in the section the plant stood in: only its place on the plan is gone.
-async fn remove(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> ApiResult<()> {
-    sqlx::query(
-        r#"INSERT INTO species_sections (garden_id, species_id, section_id)
-           SELECT p.garden_id, p.species_id, c.section_id FROM plants p
-           JOIN section_cells c ON c.area_id = p.area_id AND c."row" = floor(p.y) AND c.col = floor(p.x)
-           WHERE p.garden_id = $1 AND p.id = $2 AND p.archived_at IS NULL
-           ON CONFLICT DO NOTHING"#,
-    )
-    .bind(garden_id)
-    .bind(id)
-    .execute(&mut *db)
-    .await?;
-    let deleted =
-        sqlx::query("DELETE FROM plants WHERE garden_id = $1 AND id = $2").bind(garden_id).bind(id).execute(db).await?;
-    if deleted.rows_affected() == 0 {
-        return Err(ApiError::not_found("plant"));
-    }
-    Ok(())
-}
-
 #[derive(Deserialize, ToSchema)]
 pub struct PlantBatch {
-    /// Plants to take off the plan. Done first.
+    /// Plants to delete, which stay in the trash for 30 days. Done first.
     #[serde(default)]
     pub delete: Vec<Uuid>,
     #[serde(default)]
@@ -339,7 +365,7 @@ pub async fn batch(
     let mut tx = state.db.begin().await?;
     lock_for_batch(&mut tx, garden_id).await?;
     for (i, id) in body.delete.into_iter().enumerate() {
-        remove(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?;
+        trash::put_plant(&mut tx, garden_id, id).await.map_err(|e| e.at("delete", i))?;
     }
     let mut updated = Vec::with_capacity(body.update.len());
     for (i, item) in body.update.into_iter().enumerate() {

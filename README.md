@@ -31,6 +31,15 @@ to scale and keep track of what was planted and what needs doing.
   the work done, its health history and its planting in the calendar; its open tasks are hidden. It can be brought back to
   where it was. A species can be archived once none of its plants are on the plan; planting or bringing back a plant brings
   back its species. The public link shows nothing of the archive.
+- **To identify**: a plant nobody has recognised yet, with a temporary name. Its species is a guess or "Nieznana roślina", which
+  the API adds to the list when needed. Once recognised, only that plant gets another species; it keeps its place, photos and
+  history. The Android app lists all that wait.
+- **Trash**: deleted plants and photos can be brought back for 30 days, with their place and what was about them
+  (`backend/src/routes/trash.rs`); then the server deletes them, with the photos' files. What is deleted with its area isn't
+  kept. Only the Android app shows it.
+- **Plan versions**: what the plan looked like (`backend/src/routes/plan_versions.rs`). The server keeps the last state of each month
+  in which it changed, and people can save one any time. The Android app compares two of them side by side; looking at them
+  never changes the plan. There are none from before December 2026.
 - **Task**: care work with a due date, for the whole garden, an area, a species or one plant. Completing a task with
   `repeat_days` plans the next one that many days after it was done.
 - **Calendar**: plantings and tasks in a range of dates, with overdue tasks and the coming repeats. A task that is done stays
