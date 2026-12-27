@@ -1933,6 +1933,183 @@ async fn plant_health(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn homemade_products_and_their_use(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let refused = async |path: &str, body: Value, message: &str| {
+        let (status, body) = app.call(Method::POST, &at(path), &ola, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path}: {body}");
+        assert!(body["message"].as_str().unwrap().contains(message), "{path}: {body}");
+    };
+    let brew = json!({ "name": "Gnojówka z pokrzywy", "category": "fertilizer", "homemade": true, "amount": 2, "unit": "l",
+        "ingredients": "1 kg pokrzywy, 10 l wody", "recipe": "Zalać i mieszać co dzień.", "preparation_time": "2 tygodnie" });
+    let brew = app.post(&at("products"), &ola, brew).await;
+    assert_eq!((&brew["homemade"], &brew["batches"]), (&json!(true), &json!([])));
+    let bought = app.post(&at("products"), &ola, json!({ "name": "Kupiony", "opened_on": "2026-05-01" })).await;
+    assert_eq!((&bought["category"], &bought["opened_on"]), (&json!("protection"), &json!("2026-05-01")));
+
+    // What was left counts, but only while it is still there.
+    let batch = |amount: f64, on: &str| json!({ "product_id": brew["id"], "made_on": on, "amount": amount, "unit": "l", "expires_on": "2099-01-01" });
+    refused("product-batches", json!({ "product_id": bought["id"], "made_on": "2026-05-01" }), "homemade").await;
+    app.post(&at("product-batches"), &ola, batch(10.0, "2026-05-01")).await;
+    let shown = async || app.get(&at("health"), &ola).await["products"][0].clone();
+    assert_eq!(shown().await["amount"], json!(12.0));
+    let path = format!("products/{}", brew["id"].as_str().unwrap());
+    let (_, used) = app.call(Method::PATCH, &at(&path), &ola, json!({ "used_up_on": "2026-06-01" })).await;
+    assert_eq!((&used["recipe"], used["batches"].as_array().unwrap().len()), (&brew["recipe"], 1));
+    let second = app.post(&at("product-batches"), &ola, batch(8.0, "2026-07-01")).await;
+    let product = shown().await;
+    assert_eq!((&product["amount"], &product["used_up_on"]), (&json!(8.0), &Value::Null));
+    assert_eq!(product["batches"][1]["made_on"], json!("2026-07-01"));
+    let second = format!("product-batches/{}", second["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &at(&second), &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+
+    // Used without any problem: on a plant, in a section, or in the whole garden.
+    let plant = app.post(&at("plants"), &ola, json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 })).await;
+    let section = app.post(&at("sections"), &ola, json!({ "number": 1, "name": "Warzywnik" })).await;
+    let done = |more: Value| {
+        let mut all = json!({ "done_on": "2026-05-20" });
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        all
+    };
+    refused("treatments", done(json!({ "method": "Podlanie" })), "occurrence_id or a product_id").await;
+    let both = json!({ "product_id": brew["id"], "plant_id": plant["id"], "section_id": section["id"] });
+    refused("treatments", done(both), "section_id").await;
+    let on_plant =
+        app.post(&at("treatments"), &ola, done(json!({ "product_id": brew["id"], "plant_id": plant["id"] }))).await;
+    assert_eq!((&on_plant["species_id"], &on_plant["occurrence_id"]), (&json!(species), &Value::Null));
+    let in_section = done(json!({ "product_id": brew["id"], "section_id": section["id"], "effect": "helped" }));
+    assert_eq!(app.post(&at("treatments"), &ola, in_section).await["effect"], json!("helped"));
+    app.post(&at("treatments"), &ola, done(json!({ "product_id": brew["id"] }))).await;
+    let health = app.get(&at("health"), &ola).await;
+    assert_eq!((health["uses"].as_array().unwrap().len(), &health["occurrences"]), (3, &json!([])));
+    let events = app.get(&at("calendar?from=2026-05-01&to=2026-05-31"), &ola).await["health"].clone();
+    assert_eq!((&events[0]["treatment"], &events[0]["problem"]), (&json!("Gnojówka z pokrzywy"), &Value::Null));
+    assert_eq!((&events[1]["section_id"], &events[2]["species_id"]), (&section["id"], &Value::Null));
+    assert_eq!(app.call(Method::DELETE, &at(&path), &ola, Value::Null).await.0, StatusCode::CONFLICT);
+    assert_eq!(app.call(Method::DELETE, &garden, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+}
+
+#[sqlx::test]
+async fn problems_of_a_section_and_without_a_day(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let section = app.post(&at("sections"), &ola, json!({ "number": 1 })).await;
+    let plant = app.post(&at("plants"), &ola, json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 })).await;
+    let seen = |more: Value| {
+        let mut all = json!({ "section_id": section["id"], "diagnosis": "undetermined" });
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        all
+    };
+    for (body, message) in [
+        (seen(json!({ "plant_id": plant["id"] })), "plant_id or a section_id"),
+        (seen(json!({ "noticed_on": "2025-05-01", "noticed_year": 2025 })), "or else"),
+        (seen(json!({ "noticed_month": 5 })), "needs a noticed_year"),
+        (seen(json!({ "noticed_month": 13, "noticed_year": 2025 })), "from 1 to 12"),
+    ] {
+        let (status, body) = app.call(Method::POST, &at("occurrences"), &ola, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body["message"].as_str().unwrap().contains(message), "{body}");
+    }
+    app.post(&at("occurrences"), &ola, seen(json!({ "noticed_on": "2025-03-01" }))).await;
+    app.post(&at("occurrences"), &ola, seen(json!({ "noticed_year": 2025, "noticed_month": 5, "status": "watched" })))
+        .await;
+    app.post(&at("occurrences"), &ola, seen(json!({ "noticed_year": 2025 }))).await;
+    let unknown = app.post(&at("occurrences"), &ola, seen(json!({}))).await;
+    assert_eq!(
+        (&unknown["species_id"], &unknown["noticed_on"], &unknown["status"]),
+        (&Value::Null, &Value::Null, &json!("active"))
+    );
+    let months = |v: Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|o| (o["noticed_year"].clone(), o["noticed_month"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let (no, year) = (Value::Null, json!(2025));
+    let all = months(app.get(&at("occurrences"), &ola).await);
+    assert_eq!(
+        all,
+        [(no.clone(), no.clone()), (year.clone(), no.clone()), (no.clone(), no.clone()), (year.clone(), json!(5))]
+    );
+    assert_eq!(months(app.get(&at("occurrences?from=2025-04-01&to=2025-12-31"), &ola).await), [(year, json!(5))]);
+
+    // The status is the user's, and follows the checks.
+    let path = format!("occurrences/{}", unknown["id"].as_str().unwrap());
+    let change = async |body: Value| {
+        let (status, body) = app.call(Method::PATCH, &at(&path), &ola, body).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let status = async || app.get(&at(&path), &ola).await["status"].clone();
+    let check = async |day: &str, result: &str| {
+        let body = json!({ "occurrence_id": unknown["id"], "checked_on": day, "result": result });
+        format!("checks/{}", app.post(&at("checks"), &ola, body).await["id"].as_str().unwrap())
+    };
+    change(json!({ "status": "watched" })).await;
+    check("2026-05-01", "improved").await;
+    assert_eq!(status().await, json!("watched"));
+    let last = check("2026-05-20", "resolved").await;
+    assert_eq!(app.get(&at(&path), &ola).await["resolved_on"], json!("2026-05-20"));
+    // An older one says nothing about today.
+    check("2026-05-10", "worse").await;
+    assert_eq!(status().await, json!("resolved"));
+    assert_eq!(app.get(&at("occurrences?open=true"), &ola).await.as_array().unwrap().len(), 3);
+    app.call(Method::DELETE, &at(&last), &ola, Value::Null).await;
+    assert_eq!(status().await, json!("active"));
+    let ended = change(json!({ "status": "resolved" })).await;
+    assert_eq!((&ended["status"], &ended["resolved_on"]), (&json!("resolved"), &Value::Null));
+
+    // Its photos are of the section. It can turn out to be about one plant, seen on a day that is known after all.
+    let file = turned_jpeg(40, 20);
+    let form = [("taken_on", "2026-05-10"), ("occurrence_id", unknown["id"].as_str().unwrap())];
+    let (sent, photo) = app.send_photo(&garden, &ola, &form, Some(&file)).await;
+    assert_eq!((sent, &photo["section_id"], &photo["species_id"]), (StatusCode::CREATED, &section["id"], &Value::Null));
+    let moved = change(json!({ "plant_id": plant["id"], "noticed_on": "2026-04-30" })).await;
+    assert_eq!((&moved["section_id"], &moved["species_id"]), (&Value::Null, &json!(species)));
+    assert_eq!(app.get(&at("photos?all=true"), &ola).await[0]["plant_id"], plant["id"]);
+    let back = change(json!({ "section_id": section["id"], "noticed_year": 2024 })).await;
+    assert_eq!(
+        (&back["plant_id"], &back["noticed_on"], &back["noticed_year"]),
+        (&Value::Null, &Value::Null, &json!(2024))
+    );
+    // The history outlives the section.
+    let section = format!("sections/{}", section["id"].as_str().unwrap());
+    assert_eq!(app.call(Method::DELETE, &at(&section), &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&at("occurrences"), &ola).await.as_array().unwrap().len(), 4);
+}
+
+#[sqlx::test]
+async fn shopping_list(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, ..) = app.garden(&ola).await;
+    let list = format!("{garden}/shopping-items");
+    let soil = json!({ "name": " Ziemia ", "kind": "accessory", "amount": 2.5, "unit": "worki", "notes": "Kwaśna" });
+    let soil = app.post(&list, &ola, soil).await;
+    assert_eq!((&soil["name"], &soil["amount"], &soil["bought_on"]), (&json!("Ziemia"), &json!(2.5), &Value::Null));
+    app.post(&list, &ola, json!({ "name": "Lawenda", "kind": "plant" })).await;
+    let (status, _) = app.call(Method::POST, &list, &ola, json!({ "name": "x", "kind": "plant", "amount": -1 })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let item = format!("{list}/{}", soil["id"].as_str().unwrap());
+    let names =
+        async || app.get(&list, &ola).await.as_array().unwrap().iter().map(|i| i["name"].clone()).collect::<Vec<_>>();
+    app.call(Method::PATCH, &item, &ola, json!({ "bought_on": "2026-05-01" })).await;
+    assert_eq!(names().await, ["Lawenda", "Ziemia"]);
+    let (_, again) = app.call(Method::PATCH, &item, &ola, json!({ "bought_on": null, "amount": 1 })).await;
+    assert_eq!((&again["bought_on"], &again["amount"], &again["notes"]), (&Value::Null, &json!(1.0), &json!("Kwaśna")));
+    assert_eq!(names().await, ["Ziemia", "Lawenda"]);
+    assert_eq!(app.call(Method::GET, &list, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(app.call(Method::DELETE, &item, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(names().await, ["Lawenda"]);
+}
+
+#[sqlx::test]
 async fn problems_expected_back(db: PgPool) {
     let app = TestApp::new(db);
     let ola = app.user("ola@example.com").await;

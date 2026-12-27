@@ -4,7 +4,7 @@ import type { Bed, Calendar, Garden, GardenEvent, HealthEvent, NewTask, NewYearl
 import { addDays, addMonths, longDay, monthGrid, monthOf, monthTitle, relativeDay, today, yearBefore, yearlyOn } from '../dates'
 import { EVENT_ICON, EventDialog, newEvent, SIGN_ICON } from '../Events'
 import { useGarden } from '../garden'
-import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, plantName, plantOrSpecies } from '../health'
+import { about, DIAGNOSES, EVENT_ICONS, eventName, kindOf, placeOfHealth, plantOrSpecies } from '../health'
 import { count, repeatLabel, TASK_KINDS } from '../labels'
 import { LastYear, loadMemories, type Memories } from '../LastYear'
 import { MonthWorks } from '../MonthWorks'
@@ -211,7 +211,7 @@ export function CalendarPage() {
                   <span className="entry-icon">{EVENT_ICONS[e.kind]}</span>
                   <span>
                     {eventName(e)}
-                    <small>{plantName(garden, e.plant_id, e.species_id)}{e.kind === 'noticed' && e.problem && `, ${DIAGNOSES[e.diagnosis!].toLocaleLowerCase('pl')}`}</small>
+                    <small>{placeOfHealth(garden, e)}{e.kind === 'noticed' && e.problem && `, ${DIAGNOSES[e.diagnosis!].toLocaleLowerCase('pl')}`}</small>
                   </span>
                   <Link to={`../zdrowie?${e.occurrence_id ? `wystapienie=${e.occurrence_id}` : `roslina=${e.plant_id ?? ''}`}`} relative="path">Historia</Link>
                 </li>

@@ -172,28 +172,42 @@ export type ProblemKind = 'pest' | 'disease' | 'other'
 export type Diagnosis = 'undetermined' | 'suspected' | 'confirmed'
 export type Severity = 'mild' | 'moderate' | 'severe'
 export type CheckResult = 'improved' | 'unchanged' | 'worse' | 'resolved' | 'no_symptoms' | 'symptoms'
+export type ProductCategory = 'fertilizer' | 'protection' | 'other'
+export type OccurrenceStatus = 'active' | 'watched' | 'resolved'
+export type TreatmentEffect = 'helped' | 'partly' | 'no_effect'
 export interface NewProduct {
   name: string
+  category: ProductCategory
   active_substance: string | null
   purpose: string | null
   amount: number | null
   unit: string | null
   expires_on: string | null
+  opened_on: string | null
   used_up_on: string | null
   notes: string | null
 }
-export interface Product extends NewProduct { id: string }
+/** A homemade one has its recipe, and `batches`: when it was made. */
+export interface Product extends NewProduct {
+  id: string
+  homemade: boolean
+  ingredients: string | null
+  recipe: string | null
+  preparation_time: string | null
+  batches: { id: string; made_on: string; amount: number | null; unit: string | null; notes: string | null }[]
+}
 export interface NewProblem { name: string; kind: ProblemKind; notes: string | null }
 export interface Problem extends NewProblem { id: string }
 export interface NewTreatment {
-  occurrence_id: string
+  /** `null`: a product used without any problem, on what the next three say; nothing for the whole garden. */
+  occurrence_id: string | null
   done_on: string
   method: string | null
   product_id: string | null
   dose: string | null
   notes: string | null
 }
-export interface Treatment extends NewTreatment { id: string }
+export interface Treatment extends NewTreatment { id: string; effect: TreatmentEffect | null; species_id: string | null; plant_id: string | null; section_id: string | null }
 export interface CheckFindings { checked_on: string; result: CheckResult; severity: Severity | null; notes: string | null }
 /** Of an occurrence, or a preventive one of a plant for a problem of past seasons. */
 export interface NewCheck extends CheckFindings {
@@ -217,11 +231,16 @@ export interface NewOccurrence {
   symptoms: string | null
   severity: Severity | null
 }
-/** A problem seen on one plant. `plant_id` is null once the plant is off the plan. */
-export interface Occurrence extends Omit<NewOccurrence, 'plant_id'> {
+/** A problem seen on one plant or in a section. `plant_id` is null once the plant is off the plan. Without a day, `noticed_year` and `noticed_month` tell what is known. */
+export interface Occurrence extends Omit<NewOccurrence, 'plant_id' | 'noticed_on'> {
   id: string
-  species_id: string
+  species_id: string | null
   plant_id: string | null
+  section_id: string | null
+  noticed_on: string | null
+  noticed_year: number | null
+  noticed_month: number | null
+  status: OccurrenceStatus
   resolved_on: string | null
   treatments: Treatment[]
   checks: Check[]
@@ -263,6 +282,8 @@ export interface Health {
   problems: Problem[]
   occurrences: Occurrence[]
   preventive_checks: Check[]
+  /** Products used without any problem. */
+  uses: Treatment[]
   forecasts: Forecast[]
   reminders: Task[]
   photos: Photo[]
@@ -271,8 +292,9 @@ export interface HealthEvent {
   date: string
   kind: 'noticed' | 'treatment' | 'check'
   occurrence_id: string | null
-  species_id: string
+  species_id: string | null
   plant_id: string | null
+  section_id: string | null
   problem_id: string | null
   problem: string | null
   diagnosis: Diagnosis | null
@@ -500,7 +522,7 @@ export const api = {
       updateProblem: (id: string, body: NewProblem) => call<Problem>('PATCH', `${base}/problems/${id}`, body),
       deleteProblem: (id: string) => call<void>('DELETE', `${base}/problems/${id}`),
       createOccurrence: (body: NewOccurrence) => call<Occurrence>('POST', `${base}/occurrences`, body),
-      updateOccurrence: (id: string, body: Partial<NewOccurrence>) => call<Occurrence>('PATCH', `${base}/occurrences/${id}`, body),
+      updateOccurrence: (id: string, body: Partial<NewOccurrence & Pick<Occurrence, 'status'>>) => call<Occurrence>('PATCH', `${base}/occurrences/${id}`, body),
       deleteOccurrence: (id: string) => call<void>('DELETE', `${base}/occurrences/${id}`),
       createTreatment: (body: NewTreatment) => call<Treatment>('POST', `${base}/treatments`, body),
       updateTreatment: (id: string, body: Omit<NewTreatment, 'occurrence_id'>) => call<Treatment>('PATCH', `${base}/treatments/${id}`, body),

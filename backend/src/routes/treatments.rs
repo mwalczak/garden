@@ -4,19 +4,26 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use super::{events::subject, sections};
 use crate::{
     AppState,
     auth::EditableGarden,
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
-    models::{check_room, delete_from, double_option, notes, optional},
+    models::{TreatmentEffect, check_room, delete_from, double_option, notes, optional},
 };
 
-/// Something really done about an occurrence. A recommendation is not a treatment.
+/// Something really done about an occurrence, or a product used without any, such as a fertilizer. A recommendation is not a
+/// treatment.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Treatment {
     pub id: Uuid,
-    pub occurrence_id: Uuid,
+    /// `null` for a product used without any problem. Then the next three say on what; all `null`: the whole garden.
+    pub occurrence_id: Option<Uuid>,
+    pub species_id: Option<Uuid>,
+    /// `null` once the plant is taken off the plan.
+    pub plant_id: Option<Uuid>,
+    pub section_id: Option<Uuid>,
     pub done_on: NaiveDate,
     /// A natural or mechanical method, or how the product was used. There is a method, a product, or both.
     #[schema(example = "Spłukanie wodą")]
@@ -25,18 +32,28 @@ pub struct Treatment {
     /// How much was used.
     #[schema(example = "2 ml na 1 l wody")]
     pub dose: Option<String>,
+    /// Whether it helped, once the user can say.
+    pub effect: Option<TreatmentEffect>,
     pub notes: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct CreateTreatment {
-    pub occurrence_id: Uuid,
+    /// What it was done about. Leave it out for a product used without any problem.
+    pub occurrence_id: Option<Uuid>,
+    /// Without an occurrence: the plant it was used on.
+    pub plant_id: Option<Uuid>,
+    /// Without an occurrence: the species it was used on. Not needed with `plant_id`.
+    pub species_id: Option<Uuid>,
+    /// Without an occurrence: the section it was used in, instead of a plant or a species.
+    pub section_id: Option<Uuid>,
     /// The day it was done, in the user's time zone.
     pub done_on: NaiveDate,
     /// Needed without a `product_id`.
     pub method: Option<String>,
     pub product_id: Option<Uuid>,
     pub dose: Option<String>,
+    pub effect: Option<TreatmentEffect>,
     pub notes: Option<String>,
 }
 
@@ -58,11 +75,23 @@ pub async fn create(
     if method.is_none() && body.product_id.is_none() {
         return Err(ApiError::bad_request(NO_METHOD));
     }
+    if body.occurrence_id.is_none() && body.product_id.is_none() {
+        return Err(ApiError::bad_request("give an occurrence_id or a product_id"));
+    }
+    let about = body.plant_id.or(body.species_id);
+    if [body.occurrence_id, about, body.section_id].iter().flatten().count() > 1 {
+        return Err(ApiError::bad_request("give an occurrence_id, a plant or species, or a section_id"));
+    }
     let mut db = state.db.acquire().await?;
     check_room(&mut db, garden_id, "treatments").await?;
+    let (plant_id, species_id) = subject(&mut db, garden_id, body.plant_id, body.species_id).await?;
+    if let Some(section) = body.section_id {
+        sections::check(&mut db, garden_id, section).await?;
+    }
     let treatment = sqlx::query_as(
-        "INSERT INTO treatments (id, garden_id, occurrence_id, done_on, method, product_id, dose, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+        "INSERT INTO treatments (id, garden_id, occurrence_id, done_on, method, product_id, dose, notes,
+           effect, species_id, plant_id, section_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
@@ -72,6 +101,10 @@ pub async fn create(
     .bind(body.product_id)
     .bind(optional("dose", body.dose, 200)?)
     .bind(notes(body.notes)?)
+    .bind(body.effect)
+    .bind(species_id)
+    .bind(plant_id)
+    .bind(body.section_id)
     .fetch_one(&mut *db)
     .await?;
     Ok((StatusCode::CREATED, Json(treatment)))
@@ -89,6 +122,9 @@ pub struct UpdateTreatment {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub dose: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<TreatmentEffect>)]
+    pub effect: Option<Option<TreatmentEffect>>,
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
@@ -109,7 +145,8 @@ pub async fn update(
     sqlx::query_as(
         "UPDATE treatments SET done_on = COALESCE($3, done_on), method = CASE WHEN $4 THEN $5 ELSE method END,
            product_id = CASE WHEN $6 THEN $7 ELSE product_id END, dose = CASE WHEN $8 THEN $9 ELSE dose END,
-           notes = CASE WHEN $10 THEN $11 ELSE notes END, updated_at = now()
+           notes = CASE WHEN $10 THEN $11 ELSE notes END, effect = CASE WHEN $12 THEN $13 ELSE effect END,
+           updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -123,10 +160,14 @@ pub async fn update(
     .bind(optional("dose", body.dose.flatten(), 200)?)
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
+    .bind(body.effect.is_some())
+    .bind(body.effect.flatten())
     .fetch_optional(&state.db)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(db) if db.constraint() == Some("treatments_how_check") => {
+        sqlx::Error::Database(db)
+            if matches!(db.constraint(), Some("treatments_how_check" | "treatments_subject_check")) =>
+        {
             ApiError::bad_request(NO_METHOD)
         }
         _ => e.into(),

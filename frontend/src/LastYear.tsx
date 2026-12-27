@@ -4,7 +4,7 @@ import type { Calendar, GardenEvent, Photo, Task } from './api'
 import { fullDay, yearBefore } from './dates'
 import { EVENT_ICON } from './Events'
 import { useGarden } from './garden'
-import { about, EVENT_ICONS, eventName, kindOf, plantName, plantOrSpecies } from './health'
+import { about, EVENT_ICONS, eventName, kindOf, placeOfHealth, plantOrSpecies } from './health'
 import { count } from './labels'
 import { SmallPicture } from './Photos'
 
@@ -54,7 +54,7 @@ export function LastYear({ memories, onOpen }: { memories: Memories; onOpen: (en
       )),
     ),
     ...health.map((e, i) =>
-      row(`health-${i}`, EVENT_ICONS[e.kind], eventName(e), plantName(garden, e.plant_id, e.species_id), photos.find((p) => p.occurrence_id && p.occurrence_id === e.occurrence_id), (content) => (
+      row(`health-${i}`, EVENT_ICONS[e.kind], eventName(e), placeOfHealth(garden, e), photos.find((p) => p.occurrence_id && p.occurrence_id === e.occurrence_id), (content) => (
         <Link to={`../zdrowie?${e.occurrence_id ? `wystapienie=${e.occurrence_id}` : `roslina=${e.plant_id ?? ''}`}`} relative="path">{content}</Link>
       )),
     ),

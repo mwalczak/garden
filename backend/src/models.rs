@@ -99,6 +99,47 @@ pub enum Severity {
     Severe,
 }
 
+/// How a problem is going.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum OccurrenceStatus {
+    Active,
+    /// Dealt with, and looked at from time to time.
+    Watched,
+    Resolved,
+}
+
+/// Whether a treatment helped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum TreatmentEffect {
+    Helped,
+    Partly,
+    NoEffect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum ProductCategory {
+    Fertilizer,
+    /// Against pests and diseases.
+    Protection,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum ShoppingKind {
+    Plant,
+    /// For the plants: a fertilizer or a plant protection product.
+    Product,
+    Accessory,
+}
+
 /// What a check showed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(type_name = "text", rename_all = "snake_case")]

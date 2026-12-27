@@ -4,11 +4,11 @@ import type { Check, Forecast, Health, NewOccurrence, NewProblem, Occurrence, Ph
 import { fullDay, relativeDay, today } from '../dates'
 import { useGarden } from '../garden'
 import {
-  amountOf, CHECK_ICON, DIAGNOSES, EVENT_ICONS, history, type HistoryRecord, isAvailable, isExpired, plantName, PROBLEM_ICONS, PROBLEM_KINDS, problemIcon, problemName, RESULTS, SEVERITIES,
-  state, steps, summary, treatmentName, UNKNOWN_PROBLEM,
+  amountOf, CATEGORIES, CHECK_ICON, DIAGNOSES, EFFECTS, EVENT_ICONS, history, type HistoryRecord, isAvailable, isExpired, noticed, placeOfHealth, placeOfProblem, plantName, PROBLEM_ICONS, PROBLEM_KINDS, problemIcon, problemName, RESULTS, SEVERITIES,
+  STATUSES, steps, summary, treatmentName, UNKNOWN_PROBLEM,
 } from '../health'
 import { CheckForm, OccurrenceForm, ProblemForm, ProductForm, ReminderForm, TreatmentForm } from '../HealthForms'
-import { count } from '../labels'
+import { count, keys } from '../labels'
 import { PhotoPicker, Photos, useSendPhotos } from '../Photos'
 import { ConfirmButton, Dialog, Failed, Field, Loading, useAction } from '../ui'
 
@@ -128,8 +128,8 @@ function History({ health, busy, act, onAdd }: Shared & { onAdd: () => void }) {
   const [params, setParams] = useSearchParams()
   const [plant, problem, product, year] = ['roslina', 'problem', 'srodek', 'rok'].map((name) => params.get(name))
   const records = history(health, { plant, problem, product, year })
-  const all = [...health.occurrences, ...health.preventive_checks]
-  const years = [...new Set([...health.occurrences.map((o) => o.noticed_on.slice(0, 4)), ...health.preventive_checks.map((c) => c.checked_on.slice(0, 4))])].sort().reverse()
+  const all = [...health.occurrences, ...health.preventive_checks, ...health.uses]
+  const years = [...new Set(history(health, {}).map((r) => r.date.slice(0, 4)).filter(Boolean))].sort().reverse()
   const plants = [...new Set([...all.map((r) => r.plant_id), plant ?? null])].filter((id) => id !== null)
   const filter = (name: string, label: string, everything: string, options: [string, string][]) => (
     <Field label={label}>
@@ -204,10 +204,11 @@ function History({ health, busy, act, onAdd }: Shared & { onAdd: () => void }) {
         )}
         {bySeason(records).map(([season, inSeason]) => (
           <section key={season} className="season">
-            <h3>{season}</h3>
+            <h3>{season || 'Data nieznana'}</h3>
             <ul className="entries">
               {inSeason.map((r) => (r.occurrence
                 ? <OccurrenceRow key={r.occurrence.id} occurrence={r.occurrence} health={health} />
+                : 'use' in r ? <UseRow key={r.use.id} use={r.use} health={health} busy={busy} act={act} />
                 : <PreventiveRow key={r.check.id} check={r.check} health={health} busy={busy} act={act} />))}
             </ul>
           </section>
@@ -262,8 +263,8 @@ function OccurrenceRow({ occurrence: o, health }: { occurrence: Occurrence; heal
       <span className="entry-icon">{problemIcon(health, o.problem_id)}</span>
       <span>
         <Link to={`?wystapienie=${o.id}`}>{problemName(health, o.problem_id)}</Link>
-        <small>{plantName(garden, o.plant_id, o.species_id)}</small>
-        <small>{relativeDay(o.noticed_on)}, {summary(o)}</small>
+        <small>{placeOfProblem(garden, o)}</small>
+        <small>{noticed(o, true)}, {summary(o)}</small>
       </span>
       <Status occurrence={o} />
     </li>
@@ -271,12 +272,28 @@ function OccurrenceRow({ occurrence: o, health }: { occurrence: Occurrence; heal
 }
 
 function Status({ occurrence: o }: { occurrence: Occurrence }) {
-  const now = state(o, today())
   return (
     <span className="states">
       {o.problem_id && <span className="state">{DIAGNOSES[o.diagnosis]}</span>}
-      {now && <span className={now === 'open' ? 'state bad' : 'state good'}>{now === 'open' ? 'Trwa' : 'Ustąpił'}</span>}
+      <span className={{ active: 'state bad', watched: 'state', resolved: 'state good' }[o.status]}>{STATUSES[o.status]}</span>
     </span>
+  )
+}
+
+/** A product used without any problem. */
+function UseRow({ use, health, busy, act }: Pick<Shared, 'health' | 'busy' | 'act'> & { use: Treatment }) {
+  const { garden, calls } = useGarden()
+  return (
+    <li className="entry">
+      <span className="entry-icon">{EVENT_ICONS.treatment}</span>
+      <span>
+        Użyto: {treatmentName(health, use)}
+        <small>{placeOfHealth(garden, use)}</small>
+        <small>{[relativeDay(use.done_on), use.dose && `dawka: ${use.dose}`, use.effect && EFFECTS[use.effect]].filter(Boolean).join(', ')}</small>
+        {use.notes && <small className="note">{use.notes}</small>}
+      </span>
+      <ConfirmButton confirm="Na pewno usunąć?" disabled={busy} onConfirm={() => void act(() => calls.deleteTreatment(use.id))}>Usuń</ConfirmButton>
+    </li>
   )
 }
 
@@ -346,11 +363,16 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
           <Status occurrence={o} />
         </header>
         <p>
-          {plantName(garden, o.plant_id, o.species_id)}
+          {placeOfProblem(garden, o)}
           {o.plant_id && <small className="links"><Link to={`?roslina=${o.plant_id}`}>Historia rośliny</Link> <Link to={`..?gatunek=${o.species_id}`} relative="path">Na planie</Link></small>}
           {o.problem_id && <small className="links"><Link to={`?problem=${o.problem_id}`}>Ten sam problem na innych roślinach i w innych latach</Link></small>}
         </p>
         {about && <p className="hint care">{about}</p>}
+        <div className="buttons" role="group" aria-label="Stan">
+          {keys(STATUSES).map((s) => (
+            <button key={s} aria-pressed={s === o.status} disabled={busy} onClick={() => void act(() => calls.updateOccurrence(o.id, { status: s }))}>{STATUSES[s]}</button>
+          ))}
+        </div>
         <div className="buttons">
           <button className="primary" onClick={() => setOpen({ form: 'treatment' })}>Zapisz zabieg</button>
           <button className="primary" onClick={() => setOpen({ form: 'check' })}>Zapisz kontrolę</button>
@@ -359,7 +381,7 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
           <button onClick={() => setOpen({ form: 'edit' })}>{o.problem_id ? 'Zmień lub popraw rozpoznanie' : 'Ustal rozpoznanie'}</button>
         </div>
         <ul className="entries">
-          <TimelineRow icon={EVENT_ICONS.noticed} title="Zauważono" day={o.noticed_on} notes={o.symptoms} details={[o.severity && `nasilenie: ${SEVERITIES[o.severity].toLocaleLowerCase('pl')}`]}>
+          <TimelineRow icon={EVENT_ICONS.noticed} title="Zauważono" day={noticed(o)} notes={o.symptoms} details={[o.severity && `nasilenie: ${SEVERITIES[o.severity].toLocaleLowerCase('pl')}`]}>
             {photos(null)}
           </TimelineRow>
           {steps(o).map((s) => (s.kind === 'treatment' ? (
@@ -367,8 +389,8 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
               key={s.treatment.id}
               icon={EVENT_ICONS.treatment}
               title={s.treatment.product_id ? <>Zabieg: {product(s.treatment.product_id)}</> : `Zabieg: ${treatmentName(health, s.treatment)}`}
-              day={s.date}
-              details={[s.treatment.product_id && s.treatment.method, s.treatment.dose && `dawka: ${s.treatment.dose}`]}
+              day={fullDay(s.date)}
+              details={[s.treatment.product_id && s.treatment.method, s.treatment.dose && `dawka: ${s.treatment.dose}`, s.treatment.effect && EFFECTS[s.treatment.effect]]}
               notes={s.treatment.notes}
               onEdit={() => setOpen({ form: 'change', treatment: s.treatment })}
             />
@@ -377,7 +399,7 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
               key={s.check.id}
               icon={EVENT_ICONS.check}
               title={`Kontrola: ${RESULTS[s.check.result].toLocaleLowerCase('pl')}`}
-              day={s.date}
+              day={fullDay(s.date)}
               details={[s.check.severity && `nasilenie: ${SEVERITIES[s.check.severity].toLocaleLowerCase('pl')}`]}
               notes={s.check.notes}
               onEdit={() => setOpen({ form: 'change', check: s.check })}
@@ -400,12 +422,12 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
           <OccurrenceForm
             garden={garden}
             health={health}
-            initial={{ ...o, plant_id: o.plant_id ?? '' }}
+            initial={{ ...o, plant_id: o.plant_id ?? '', noticed_on: o.noticed_on ?? undefined }}
             editing={o}
             busy={busy}
             onSubmit={(body, problem) => save(async () => {
-              const { plant_id, ...rest } = { ...body, problem_id: await problemId(calls, health, body, problem) }
-              await calls.updateOccurrence(o.id, plant_id && plant_id !== o.plant_id ? { ...rest, plant_id } : rest)
+              const { plant_id, noticed_on, ...rest } = { ...body, problem_id: await problemId(calls, health, body, problem) }
+              await calls.updateOccurrence(o.id, { ...rest, ...(plant_id && plant_id !== o.plant_id && { plant_id }), ...(noticed_on && { noticed_on }) })
             })}
           />
           <div className="dialog-foot">
@@ -451,7 +473,7 @@ function OccurrenceDetails({ occurrence: o, health, busy, act, send }: Shared & 
         <Dialog title="Dodaj zdjęcia" onClose={close}>
           <p className="hint">Trafią do dnia zauważenia. Zdjęcia do porównania dodaj, zapisując kontrolę.</p>
           <PhotoPicker label="Zdjęcia objawów" files={files} onChange={setFiles} />
-          <div><button className="primary" disabled={busy || files.length === 0} onClick={() => save(() => send(files, o.noticed_on, { occurrence_id: o.id }))}>Wyślij</button></div>
+          <div><button className="primary" disabled={busy || files.length === 0} onClick={() => save(() => send(files, o.noticed_on ?? today(), { occurrence_id: o.id }))}>Wyślij</button></div>
         </Dialog>
       )}
       {open?.form === 'change' && ('check' in open ? <EditCheck check={open.check} busy={busy} act={act} onClose={close} /> : (
@@ -480,7 +502,7 @@ function TimelineRow({ icon, title, day, details, notes, onEdit, children }: {
       <span className="entry-icon">{icon}</span>
       <span>
         {title}
-        <small>{[fullDay(day), ...details].filter(Boolean).join(', ')}</small>
+        <small>{[day, ...details].filter(Boolean).join(', ')}</small>
         {notes && <small className="note">{notes}</small>}
         {children}
       </span>
@@ -498,7 +520,7 @@ function Products({ health, busy, act, send }: Shared) {
   const hidden = health.products.length - shown.length
   const existing = editing === 'new' || !editing ? undefined : editing
   const labels = health.photos.filter((p) => existing && p.product_id === existing.id)
-  const uses = (id: string) => health.occurrences.flatMap((o) => o.treatments).filter((t) => t.product_id === id).length
+  const uses = (id: string) => [...health.occurrences.flatMap((o) => o.treatments), ...health.uses].filter((t) => t.product_id === id).length
   return (
     <section>
       <header className="section-head">
@@ -515,8 +537,8 @@ function Products({ health, busy, act, send }: Shared) {
             <span className="entry-icon">{EVENT_ICONS.treatment}</span>
             <span>
               {p.name}
-              <small>{[p.purpose, p.active_substance].filter(Boolean).join(', ')}</small>
-              <small>{[amountOf(p), p.expires_on && `ważny do ${fullDay(p.expires_on)}`].filter(Boolean).join(', ')}</small>
+              <small>{[p.homemade ? 'Własny preparat' : CATEGORIES[p.category], p.purpose, p.active_substance].filter(Boolean).join(', ')}</small>
+              <small>{[amountOf(p), p.expires_on && `ważny do ${fullDay(p.expires_on)}`, p.opened_on && `otwarty ${fullDay(p.opened_on)}`].filter(Boolean).join(', ')}</small>
               {uses(p.id) > 0 && <small><Link to={`?srodek=${p.id}`}>Użyty: {count(uses(p.id), 'raz', 'razy', 'razy')}</Link></small>}
             </span>
             {p.used_up_on ? <span className="state">Zużyty</span> : isExpired(p, now) && <span className="state bad">Po terminie</span>}
@@ -527,6 +549,13 @@ function Products({ health, busy, act, send }: Shared) {
       {editing && (
         <Dialog title={existing?.name ?? 'Nowy środek'} onClose={() => setEditing(null)}>
           <Photos photos={labels} busy={busy} act={act} />
+          {existing?.homemade && (
+            <div className="recipe">
+              {([['Składniki', existing.ingredients], ['Przygotowanie', existing.recipe], ['Czas przygotowania', existing.preparation_time]] as const).map(([label, text]) => text && (
+                <p key={label} className="note"><strong>{label}</strong><br />{text}</p>
+              ))}
+            </div>
+          )}
           <ProductForm
             initial={existing}
             busy={busy}
@@ -572,7 +601,7 @@ function Problems({ health, busy, act }: Shared) {
               <span>
                 {p.name}
                 <small>{PROBLEM_KINDS[p.kind]}</small>
-                {times.length > 0 && <small><Link to={`?problem=${p.id}`}>{count(times.length, 'wystąpienie', 'wystąpienia', 'wystąpień')}</Link>, ostatnio {relativeDay(times.at(-1)!.noticed_on)}</small>}
+                {times.length > 0 && <small><Link to={`?problem=${p.id}`}>{count(times.length, 'wystąpienie', 'wystąpienia', 'wystąpień')}</Link>, ostatnio {noticed(times.at(-1)!, true)}</small>}
               </span>
               <button className="quiet" onClick={() => setEditing(p)}>Zmień</button>
             </li>

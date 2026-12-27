@@ -5,7 +5,10 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::{occurrences::species_of_plant, tasks};
+use super::{
+    occurrences::{follow_checks, species_of_plant},
+    tasks,
+};
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -118,7 +121,7 @@ pub async fn create(
         (None, Some(plant), Some(_)) => Some(species_of_plant(&mut tx, garden_id, plant).await?),
         _ => return Err(ApiError::bad_request("give an occurrence_id, or else both plant_id and problem_id")),
     };
-    let check = sqlx::query_as(
+    let check: Check = sqlx::query_as(
         "INSERT INTO checks (id, garden_id, occurrence_id, species_id, plant_id, problem_id, checked_on, result, severity, notes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
     )
@@ -134,6 +137,9 @@ pub async fn create(
     .bind(notes(body.notes)?)
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(occurrence) = body.occurrence_id {
+        follow_checks(&mut tx, garden_id, occurrence, Some(check.id)).await?;
+    }
     if let Some(task) = body.task_id {
         tasks::finish(&mut tx, garden_id, task, body.checked_on).await?;
     }
@@ -184,6 +190,9 @@ pub async fn update(
     let result = body.result.unwrap_or(check.result);
     check_result(result, check.occurrence_id.is_none())?;
     sqlx::query("UPDATE checks SET result = $2 WHERE id = $1").bind(id).bind(result).execute(&mut *tx).await?;
+    if let Some(occurrence) = check.occurrence_id {
+        follow_checks(&mut tx, garden_id, occurrence, Some(id)).await?;
+    }
     tx.commit().await?;
     Ok(Json(Check { result, ..check }))
 }
@@ -199,6 +208,19 @@ pub async fn delete(
     EditableGarden(garden_id): EditableGarden,
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
-    delete_from(&mut *state.db.acquire().await?, "checks", "check", garden_id, id).await?;
+    let mut tx = state.db.begin().await?;
+    // The one that said it is over.
+    let closing: Option<Uuid> = sqlx::query_scalar(
+        "SELECT occurrence_id FROM checks WHERE garden_id = $1 AND id = $2 AND occurrence_id IS NOT NULL AND result = 'resolved'",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    delete_from(&mut tx, "checks", "check", garden_id, id).await?;
+    if let Some(occurrence) = closing {
+        follow_checks(&mut tx, garden_id, occurrence, None).await?;
+    }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

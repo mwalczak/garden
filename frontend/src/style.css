@@ -196,6 +196,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .entry > :nth-child(2) { flex: 1; min-width: 0; }
 .entry small { display: block; }
 .entry .note { white-space: pre-line; color: var(--ink); }
+.recipe .note { white-space: pre-line; }
 .entry-icon { width: 1.15rem; text-align: center; }
 .entry.late small:not(.note) { color: var(--clay); }
 .entry.later { color: var(--muted); }

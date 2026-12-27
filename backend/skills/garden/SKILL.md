@@ -61,7 +61,9 @@ With `G` = `/v1/gardens/{garden_id}`:
   (`?size=small` for a thumbnail).
 - `GET G/occurrences?plant_id=…&species_id=…&problem_id=…&product_id=…&diagnosis=…&from=…&to=…&open=true` (all optional):
   pests and diseases with their treatments and checks. A season is a year: `from=2026-01-01&to=2026-12-31`.
-- `GET G/products?available=true`: what the user has that is neither used up nor expired. `GET G/problems`: the list of
+- `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
+- `GET G/products?available=true`: what the user has that is neither used up nor expired. Homemade ones have `ingredients`,
+  `recipe` and `batches`. `GET G/problems`: the list of
   pests and diseases.
 - `GET G/calendar?from=…&to=…` (at most 400 days): plantings, tasks, overdue tasks, coming repeats, and what happened to
   plant health.
@@ -121,14 +123,18 @@ clearly asks for that ("zapisz to", "dodaj do historii"). The whole way, as far 
 4. **Save what the user asked for.** Find the plant with `GET G/plants?species_id=…` and ask which one if several fit. Find
    the problem in `GET G/problems` or add it with `POST G/problems {"name": "Mszyce", "kind": "pest"}`. Then `POST
    G/occurrences {"plant_id": "…", "problem_id": "…", "diagnosis": "suspected", "noticed_on": "2026-05-10", "symptoms": "…",
-   "severity": "mild"}`. Use `confirmed` only when the user or a sure sign confirms it. To correct a diagnosis later,
+   "severity": "mild"}`, or `section_id` instead of `plant_id` when it concerns a whole section. Never make up a day: when only
+   the year or the month is known, give `"noticed_year": 2025, "noticed_month": 5` instead of `noticed_on`, and when nothing is,
+   none of them. Use `confirmed` only when the user or a sure sign confirms it. To correct a diagnosis later,
    `PATCH G/occurrences/{id}`. Send the photo to `POST G/photos` with `occurrence_id`.
 5. **A recommendation is not a treatment.** Record one only when the user says they did it: `POST G/treatments
    {"occurrence_id": "…", "done_on": "…", "method": "Spłukanie wodą"}`, or with `product_id` and `dose`.
+   Later `effect` says whether it helped (`helped`, `partly`, `no_effect`). A product used without any problem, such as a
+   fertilizer, has no `occurrence_id`, but a `plant_id`, `species_id` or `section_id`, or none for the whole garden.
 6. **Checks**: `POST G/checks {"occurrence_id": "…", "checked_on": "…", "result": "improved", "severity": "mild"}`; results are
    `improved`, `unchanged`, `worse`, `resolved`. To remind the user of one, if they want it, plan a task: `{"kind": "other",
    "notes": "Kontrola (Mszyce).", "due_on": "…", "occurrence_id": "…"}`. A check with that `task_id` marks it as done. Past events
-   need no tasks.
+   need no tasks. The occurrence's `status` (`active`, `watched`, `resolved`) follows the last check, and can be set by hand.
 
 `GET G/forecasts` proposes looking at a plant a little before a problem is expected back: it was confirmed on that plant at a
 similar time in two seasons in a row. Tell the user on what it is based (`based_on`) and let them decide: `POST
@@ -139,10 +145,13 @@ when nothing was found: `POST G/checks {"plant_id": "…", "problem_id": "…", 
 
 `GET G/health` has all of the above at once.
 
+When the user made a homemade product again, record it: `POST G/product-batches {"product_id": "…", "made_on": "…", "amount": 10,
+"unit": "l", "expires_on": "…"}`. A new one is a product with `"homemade": true` and its recipe.
+
 ## One record at a time
 
 `POST G/species`, `PATCH G/species/{id}`, `DELETE G/species/{id}`, and the same for `plants`, `tasks`,
-`areas`, `products`, `problems`, `occurrences`, `treatments` and `checks`. A species with plants on the plan, photos or a
+`areas`, `products`, `shopping-items`, `problems`, `occurrences`, `treatments` and `checks`. A species with plants on the plan, photos or a
 history of pests and diseases can't be deleted, nor can a problem or a product that is in the history: set the product's
 `used_up_on` instead. Also:
 

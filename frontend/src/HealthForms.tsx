@@ -1,10 +1,10 @@
 import { type FormEvent, useState } from 'react'
 import type {
   Check, CheckFindings, CheckResult, Diagnosis, Garden, Health, NewOccurrence, NewProblem, NewProduct, NewTreatment, Occurrence, Problem, ProblemKind, Product,
-  Severity, Treatment,
+  ProductCategory, Severity, Treatment,
 } from './api'
 import { addDays, today } from './dates'
-import { DIAGNOSES, isAvailable, OCCURRENCE_RESULTS, plantName, PREVENTIVE_RESULTS, PROBLEM_KINDS, RESULTS, SEVERITIES } from './health'
+import { CATEGORIES, DIAGNOSES, isAvailable, noticed, OCCURRENCE_RESULTS, placeOfProblem, plantName, PREVENTIVE_RESULTS, PROBLEM_KINDS, RESULTS, SEVERITIES } from './health'
 import { keys } from './labels'
 import { PhotoPicker } from './Photos'
 import { Field } from './ui'
@@ -40,7 +40,7 @@ export function OccurrenceForm({ garden, health, initial, editing, busy, onSubmi
   const [problem, setProblem] = useState(initial.problem_id ?? '')
   const [newProblem, setNewProblem] = useState<{ name: string; kind: ProblemKind }>({ name: '', kind: 'pest' })
   const [sure, setSure] = useState<Diagnosis>(initial.problem_id ? initial.diagnosis ?? 'suspected' : 'suspected')
-  const [noticedOn, setNoticedOn] = useState(initial.noticed_on ?? today())
+  const [noticedOn, setNoticedOn] = useState(initial.noticed_on ?? (editing ? '' : today()))
   const [symptoms, setSymptoms] = useState(initial.symptoms ?? '')
   const [severity, setSeverity] = useState(initial.severity ?? null)
   const [photos, setPhotos] = useState<File[]>([])
@@ -64,7 +64,7 @@ export function OccurrenceForm({ garden, health, initial, editing, busy, onSubmi
       <Field label="Roślina">
         <select required={!editing} value={plant} onChange={(e) => setPlant(e.target.value)}>
           {/* An edited one may be about a plant that is no longer on the plan. */}
-          {!initial.plant_id && <option value="">{editing ? 'już nie na planie' : 'Wybierz roślinę z planu'}</option>}
+          {!initial.plant_id && <option value="">{editing ? placeOfProblem(garden, editing) : 'Wybierz roślinę z planu'}</option>}
           {plants.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
       </Field>
@@ -94,8 +94,9 @@ export function OccurrenceForm({ garden, health, initial, editing, busy, onSubmi
         </div>
       )}
       <div className="row">
-        <Field label="Zauważone">
-          <input type="date" required value={noticedOn} onChange={(e) => setNoticedOn(e.target.value)} />
+        {/* One of an unknown day stays so, unless a day is chosen. */}
+        <Field label={editing && !editing.noticed_on ? `Zauważone (${noticed(editing)})` : 'Zauważone'}>
+          <input type="date" required={!editing || editing.noticed_on !== null} value={noticedOn} onChange={(e) => setNoticedOn(e.target.value)} />
         </Field>
         <SeverityField value={severity} onChange={setSeverity} />
       </div>
@@ -236,6 +237,8 @@ export function ProductForm({ initial, busy, onSubmit }: {
   onSubmit: (body: NewProduct, photos: File[]) => void
 }) {
   const [name, setName] = useState(initial?.name ?? '')
+  const [category, setCategory] = useState<ProductCategory>(initial?.category ?? 'protection')
+  const [openedOn, setOpenedOn] = useState(initial?.opened_on ?? '')
   const [substance, setSubstance] = useState(initial?.active_substance ?? '')
   const [purpose, setPurpose] = useState(initial?.purpose ?? '')
   const [amount, setAmount] = useState(initial?.amount?.toString() ?? '')
@@ -248,11 +251,13 @@ export function ProductForm({ initial, busy, onSubmit }: {
     e.preventDefault()
     onSubmit({
       name: name.trim(),
+      category,
       active_substance: text(substance),
       purpose: text(purpose),
       amount: amount === '' ? null : Number(amount),
       unit: amount === '' ? null : text(unit),
       expires_on: expiresOn || null,
+      opened_on: openedOn || null,
       used_up_on: usedUp,
       notes: text(notes),
     }, photos)
@@ -261,6 +266,11 @@ export function ProductForm({ initial, busy, onSubmit }: {
     <form onSubmit={submit}>
       <Field label="Nazwa">
         <input required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="Rodzaj">
+        <select value={category} onChange={(e) => setCategory(e.target.value as ProductCategory)}>
+          {keys(CATEGORIES).map((c) => <option key={c} value={c}>{CATEGORIES[c]}</option>)}
+        </select>
       </Field>
       <Field label="Substancja czynna">
         <input maxLength={300} value={substance} onChange={(e) => setSubstance(e.target.value)} />
@@ -278,6 +288,9 @@ export function ProductForm({ initial, busy, onSubmit }: {
         </Field>
         <Field label="Ważny do">
           <input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+        </Field>
+        <Field label="Otwarty">
+          <input type="date" value={openedOn} onChange={(e) => setOpenedOn(e.target.value)} />
         </Field>
       </div>
       <Field label="Notatki">

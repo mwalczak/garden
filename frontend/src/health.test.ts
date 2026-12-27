@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Check, Garden, Health, Occurrence, Product } from './api'
-import { history, isAvailable, plantName, state, steps, summary } from './health'
+import { history, isAvailable, noticed, noticedKey, plantName, steps, summary } from './health'
 
 const plant = (id: string, species_id: string, area_id: string, x = 1) => ({ id, species_id, area_id, x, y: 2.5, spread: 1, planted_on: null, notes: null, archived_at: null })
 const garden: Garden = {
@@ -14,11 +14,12 @@ const garden: Garden = {
 const check = (id: string, checked_on: string, result: Check['result'], about: Partial<Check> = {}): Check =>
   ({ id, checked_on, result, occurrence_id: null, species_id: null, plant_id: null, problem_id: null, severity: null, notes: null, ...about })
 const occurrence = (id: string, noticed_on: string, more: Partial<Occurrence> = {}): Occurrence => ({
-  id, noticed_on, species_id: 'rose', plant_id: 'r1', problem_id: 'aphids', diagnosis: 'confirmed', symptoms: null, severity: null, resolved_on: null, treatments: [], checks: [], ...more,
+  id, noticed_on, species_id: 'rose', plant_id: 'r1', problem_id: 'aphids', diagnosis: 'confirmed', symptoms: null, severity: null, resolved_on: null, section_id: null, noticed_year: null, noticed_month: null, status: 'active', treatments: [], checks: [], ...more,
 })
-const washed = { id: 't1', occurrence_id: 'b', done_on: '2026-05-12', method: 'Spłukanie', product_id: null, dose: null, notes: null }
+const washed = { id: 't1', occurrence_id: 'b', done_on: '2026-05-12', method: 'Spłukanie', product_id: null, dose: null, notes: null, effect: null, species_id: null, plant_id: null, section_id: null }
 const health: Health = {
   products: [], problems: [], forecasts: [], reminders: [], photos: [],
+  uses: [{ id: 'u', occurrence_id: null, done_on: '2026-05-05', method: null, product_id: 'soap', dose: null, notes: null, effect: null, species_id: 'rose', plant_id: null, section_id: null }],
   occurrences: [
     occurrence('a', '2025-05-10'),
     occurrence('b', '2026-05-10', { treatments: [washed, { ...washed, id: 't2', done_on: '2026-05-20', product_id: 'soap' }], checks: [check('c1', '2026-05-15', 'improved')] }),
@@ -36,11 +37,11 @@ test('plants of one species are told apart only when needed', () => {
 })
 
 test('history by plant, problem, product and season', () => {
-  const ids = (filter: Parameters<typeof history>[1]) => history(health, filter).map((r) => r.occurrence?.id ?? r.check?.id)
-  expect(ids({})).toEqual(['c', 'b', 'p', 'a'])
+  const ids = (filter: Parameters<typeof history>[1]) => history(health, filter).map((r) => ('use' in r ? r.use.id : r.occurrence?.id ?? r.check?.id))
+  expect(ids({})).toEqual(['c', 'b', 'u', 'p', 'a'])
   expect(ids({ plant: 'r1', year: '2026' })).toEqual(['b', 'p'])
   expect(ids({ problem: 'aphids' })).toEqual(['b', 'p', 'a'])
-  expect(ids({ product: 'soap' })).toEqual(['b'])
+  expect(ids({ product: 'soap' })).toEqual(['b', 'u'])
 })
 
 test('an occurrence tells what was done and how it goes', () => {
@@ -49,14 +50,15 @@ test('an occurrence tells what was done and how it goes', () => {
   expect(steps(b!).map((s) => s.date)).toEqual(['2026-05-12', '2026-05-15', '2026-05-20'])
 })
 
-test('an old occurrence nobody closed is not still going on', () => {
-  expect(health.occurrences.map((o) => state(o, '2026-06-30'))).toEqual([null, 'open', 'open'])
-  expect(state(occurrence('d', '2026-06-01', { resolved_on: '2026-06-10' }), '2026-06-30')).toBe('resolved')
+test('a problem of an unknown day tells what is known', () => {
+  const some = [{ noticed_on: '2025-05-10' }, { noticed_on: null, noticed_year: 2025, noticed_month: 5 }, { noticed_on: null, noticed_year: 2025 }, { noticed_on: null }].map((o) => occurrence('d', '', o))
+  expect(some.map((o) => noticed(o))).toEqual(['10 maja 2025', 'maj 2025', '2025', 'data nieznana'])
+  expect(some.map(noticedKey)).toEqual(['2025-05-10', '2025-05', '2025', ''])
 })
 
 test('expired and used up products are not available', () => {
   const product = (more: Partial<Product>): Product =>
-    ({ id: 'x', name: 'x', active_substance: null, purpose: null, amount: null, unit: null, expires_on: null, used_up_on: null, notes: null, ...more })
+    ({ id: 'x', name: 'x', category: 'protection', opened_on: null, homemade: false, ingredients: null, recipe: null, preparation_time: null, batches: [], active_substance: null, purpose: null, amount: null, unit: null, expires_on: null, used_up_on: null, notes: null, ...more })
   const available = [{}, { expires_on: '2026-05-01' }, { expires_on: '2026-04-30' }, { used_up_on: '2026-01-01' }].map((p) => isAvailable(product(p), '2026-05-01'))
   expect(available).toEqual([true, true, false, false])
 })

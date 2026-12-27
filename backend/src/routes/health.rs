@@ -12,6 +12,7 @@ use super::{
     problems::{self, Problem},
     products::{self, Product},
     tasks::Task,
+    treatments::Treatment,
 };
 use crate::{
     AppState,
@@ -21,7 +22,7 @@ use crate::{
     models::{CheckResult, Diagnosis, not_archived},
 };
 
-/// Everything about the health of the garden's plants.
+/// Everything about the health of the garden's plants, and the products for them.
 #[derive(Serialize, ToSchema)]
 pub struct Health {
     pub products: Vec<Product>,
@@ -30,6 +31,8 @@ pub struct Health {
     pub occurrences: Vec<Occurrence>,
     /// Oldest first. The checks of occurrences come with them.
     pub preventive_checks: Vec<Check>,
+    /// Products used without any problem, oldest first. The treatments of occurrences come with them.
+    pub uses: Vec<Treatment>,
     pub forecasts: Vec<Forecast>,
     /// Open tasks that remind of a check, by day.
     pub reminders: Vec<Task>,
@@ -50,6 +53,12 @@ pub async fn get(State(state): State<AppState>, EditableGarden(garden_id): Edita
         problems: problems::load(&mut db, garden_id).await?,
         occurrences: occurrences::load(&mut db, garden_id, OccurrenceFilter::default()).await?,
         preventive_checks: checks::load_preventive(&mut db, garden_id, CheckFilter::default()).await?,
+        uses: sqlx::query_as(
+            "SELECT * FROM treatments WHERE garden_id = $1 AND occurrence_id IS NULL ORDER BY done_on, created_at, id",
+        )
+        .bind(garden_id)
+        .fetch_all(&mut *db)
+        .await?,
         forecasts: forecasts::load(&mut db, garden_id, Utc::now().date_naive()).await?,
         reminders: sqlx::query_as(concat!(
             "SELECT * FROM tasks WHERE garden_id = $1 AND done_on IS NULL
@@ -87,10 +96,12 @@ pub enum HealthEventKind {
 pub struct HealthEvent {
     pub date: NaiveDate,
     pub kind: HealthEventKind,
-    /// `null` for a preventive check.
+    /// `null` for a preventive check, and for a product used without any problem.
     pub occurrence_id: Option<Uuid>,
-    pub species_id: Uuid,
+    /// `null` when it concerns a section or the whole garden.
+    pub species_id: Option<Uuid>,
     pub plant_id: Option<Uuid>,
+    pub section_id: Option<Uuid>,
     pub problem_id: Option<Uuid>,
     /// The problem's name.
     pub problem: Option<String>,
@@ -110,18 +121,18 @@ pub async fn events(
 ) -> sqlx::Result<Vec<HealthEvent>> {
     sqlx::query_as(
         "SELECT e.date, e.kind, o.id AS occurrence_id, COALESCE(o.species_id, e.species_id) AS species_id,
-           COALESCE(o.plant_id, e.plant_id) AS plant_id, p.id AS problem_id, p.name AS problem, o.diagnosis,
+           COALESCE(o.plant_id, e.plant_id) AS plant_id, COALESCE(o.section_id, e.section_id) AS section_id, p.id AS problem_id, p.name AS problem, o.diagnosis,
            e.treatment, e.result
          FROM (
            SELECT id, 1 AS step, noticed_on AS date, 'noticed' AS kind, id AS occurrence_id, NULL::uuid AS species_id,
-             NULL::uuid AS plant_id, NULL::uuid AS problem_id, NULL::text AS treatment, NULL::text AS result
+             NULL::uuid AS plant_id, NULL::uuid AS section_id, NULL::uuid AS problem_id, NULL::text AS treatment, NULL::text AS result
            FROM occurrences WHERE garden_id = $1 AND noticed_on BETWEEN $2 AND $3
            UNION ALL
-           SELECT t.id, 2, t.done_on, 'treatment', t.occurrence_id, NULL, NULL, NULL, COALESCE(m.name, t.method), NULL
+           SELECT t.id, 2, t.done_on, 'treatment', t.occurrence_id, t.species_id, t.plant_id, t.section_id, NULL, COALESCE(m.name, t.method), NULL
            FROM treatments t LEFT JOIN products m ON m.id = t.product_id
            WHERE t.garden_id = $1 AND t.done_on BETWEEN $2 AND $3
            UNION ALL
-           SELECT id, 3, checked_on, 'check', occurrence_id, species_id, plant_id, problem_id, NULL, result
+           SELECT id, 3, checked_on, 'check', occurrence_id, species_id, plant_id, NULL, problem_id, NULL, result
            FROM checks WHERE garden_id = $1 AND checked_on BETWEEN $2 AND $3
          ) e
          LEFT JOIN occurrences o ON o.id = e.occurrence_id

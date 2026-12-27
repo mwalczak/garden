@@ -74,7 +74,7 @@ fn next_return(past: &[PastOccurrence]) -> Option<(NaiveDate, Vec<PastOccurrence
 pub async fn load(db: &mut PgConnection, garden_id: Uuid, today: NaiveDate) -> sqlx::Result<Vec<Forecast>> {
     let confirmed: Vec<(Uuid, Uuid, Uuid, NaiveDate)> = sqlx::query_as(
         "SELECT o.plant_id, o.problem_id, o.id, o.noticed_on FROM occurrences o JOIN plants p ON p.id = o.plant_id
-         WHERE o.garden_id = $1 AND o.diagnosis = 'confirmed' AND p.archived_at IS NULL ORDER BY o.noticed_on, o.id",
+         WHERE o.garden_id = $1 AND o.diagnosis = 'confirmed' AND o.noticed_on IS NOT NULL AND p.archived_at IS NULL ORDER BY o.noticed_on, o.id",
     )
     .bind(garden_id)
     .fetch_all(&mut *db)

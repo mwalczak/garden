@@ -208,6 +208,9 @@ struct Shows {
     task_id: Option<Uuid>,
     #[sqlx(default)]
     event_id: Option<Uuid>,
+    /// Where a problem of a whole section is.
+    #[sqlx(default)]
+    section_id: Option<Uuid>,
 }
 
 impl Shows {
@@ -242,13 +245,13 @@ impl Shows {
             ),
             Self { check_id: Some(id), .. } => (
                 "SELECT COALESCE(c.species_id, o.species_id) AS species_id, COALESCE(c.plant_id, o.plant_id) AS plant_id,
-                   o.id AS occurrence_id, c.id AS check_id
+                   o.id AS occurrence_id, c.id AS check_id, o.section_id
                  FROM checks c LEFT JOIN occurrences o ON o.id = c.occurrence_id WHERE c.garden_id = $1 AND c.id = $2",
                 id,
                 "check",
             ),
             Self { occurrence_id: Some(id), .. } => (
-                "SELECT species_id, plant_id, id AS occurrence_id FROM occurrences WHERE garden_id = $1 AND id = $2",
+                "SELECT species_id, plant_id, id AS occurrence_id, section_id FROM occurrences WHERE garden_id = $1 AND id = $2",
                 id,
                 "occurrence",
             ),
@@ -354,7 +357,7 @@ pub async fn create(
         .bind(width as i32)
         .bind(height as i32)
         .bind(shows.event_id)
-        .bind(fields.section_id)
+        .bind(fields.section_id.or(shows.section_id))
         .fetch_optional(&mut *db)
         .await?)
     }
@@ -487,6 +490,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
         // Into one entry of the calendar, out of the other.
         task_id: body.task_id.unwrap_or(old.task_id.filter(|_| body.event_id.flatten().is_none())),
         event_id: body.event_id.unwrap_or(old.event_id.filter(|_| body.task_id.flatten().is_none())),
+        section_id: None,
     };
     let moved = new.plant_id.or(new.species_id).or(new.occurrence_id).or(new.check_id).is_some();
     let links = [&body.plant_id, &body.species_id, &body.occurrence_id, &body.check_id, &body.task_id, &body.event_id];
@@ -516,8 +520,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
             product_id: old.product_id,
             task_id: new.task_id,
             event_id: new.event_id,
+            section_id: None,
         }
     };
+    let section = body.section_id.or(shows.section_id.map(Some));
     sqlx::query_as(
         "UPDATE photos SET taken_on = COALESCE($3, taken_on), notes = CASE WHEN $4 THEN $5 ELSE notes END,
            plant_id = $6, species_id = $7, occurrence_id = $8, check_id = $9, task_id = $10, event_id = $11,
@@ -536,8 +542,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     .bind(shows.check_id)
     .bind(shows.task_id)
     .bind(shows.event_id)
-    .bind(body.section_id.is_some())
-    .bind(body.section_id.flatten())
+    .bind(section.is_some())
+    .bind(section.flatten())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("photo"))

@@ -74,11 +74,18 @@ to scale and keep track of what was planted and what needs doing.
   its photos of plants stay and the others go. It can be put in a section too, on its own or next to what it shows; the apps
   suggest the section of a chosen plant, never of a species, which may grow in several. The public link shows no photos.
 - **Plant health**: the garden has its own list of **problems** (pests and diseases) and of the user's **products**. An
-  **occurrence** is a problem seen on one plant, with how sure the diagnosis is (undetermined, suspected, confirmed). It
-  has the **treatments** really done and the **checks** of how it went; the last check can say it is resolved. All of it is
+  **occurrence** is a problem seen on one plant or in a whole section, with how sure the diagnosis is (undetermined,
+  suspected, confirmed). When the day it was noticed isn't known, it has only the year, with or without the month, or
+  nothing. It has the **treatments** really done and the **checks** of how it went; its status (active, watched, resolved)
+  is set by the user and follows the last check. All of it is
   history, so nothing in it is ever overdue; a reminder of a check is an ordinary task linked to the occurrence. When a
   plant is removed, its history stays with the species, and a used up product stays in the history. The public link shows
   none of it.
+- **Products**: fertilizers, plant protection products and others the user has, with what is left, the date they are good
+  until and the day they were opened. A **homemade** one has a recipe, which stays when it is used up; each time it is made
+  again is a **batch**. A product can also be used without any problem, on a plant, a species, a section or the whole garden.
+- **Shopping list**: plants, products and accessories to buy. What was bought stays, to be put on the list again. Only the
+  Android app shows it.
 - **Forecast**: when the same confirmed problem was noticed on the same plant within 31 days of the same date in two
   seasons in a row, the API proposes to look at the plant two weeks before it may be back. Forecasts are worked out on
   each request (`backend/src/routes/forecasts.rs`); only the decision is stored. Accepting adds one task.
