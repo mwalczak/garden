@@ -57,6 +57,8 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .field > span { display: block; font-size: 0.8125rem; color: var(--muted); margin-bottom: 0.2rem; }
 .row { display: flex; gap: 0.75rem; align-items: flex-end; }
 .check { display: flex; gap: 0.5rem; align-items: center; }
+.section-choice { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; min-height: 2.6rem; }
+.section-choice input[type=number] { width: 8rem; flex: none; }
 .buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .hint { color: var(--muted); font-size: 0.9rem; }
 .loading, .empty { padding: 4rem 1rem; text-align: center; color: var(--muted); }
@@ -271,6 +273,7 @@ input[type='checkbox'] { accent-color: var(--green); width: 1.15rem; height: 1.1
 .plant-list details[open] { display: grid; gap: 0.75rem; padding-bottom: 0.75rem; }
 .plant-list details > :not(summary) { margin-inline: 1rem; }
 .plant-list summary small { color: var(--muted); margin-left: 0.4rem; }
+.grows-in { padding-left: 1.1rem; }
 .plant-list .entries { margin-top: 0.75rem; }
 .plant-entry { flex-wrap: wrap; }
 .plant-entry > :first-child { flex: 1 1 14rem; }

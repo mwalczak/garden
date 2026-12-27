@@ -1642,6 +1642,59 @@ async fn species_in_sections_without_a_place_on_the_plan(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn the_number_of_plants_in_a_section_is_said_by_the_user(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let first = app.post(&format!("{garden}/sections"), &ola, json!({})).await["id"].clone();
+    let second = app.post(&format!("{garden}/sections"), &ola, json!({})).await["id"].clone();
+    let one = format!("{garden}/species/{species}");
+    let change = async |body: Value| app.call(Method::PATCH, &one, &ola, body).await;
+    let kept = async || {
+        let all = app.get(&garden, &ola).await["species"].clone();
+        let one = all.as_array().unwrap().iter().find(|s| s["id"] == json!(species)).unwrap();
+        (one["section_ids"].clone(), one["plant_counts"].clone())
+    };
+    assert_eq!(kept().await, (json!([]), json!([])));
+
+    // It is then in the section, and the other sections are left alone.
+    let (_, put) = change(json!({ "plant_counts": [{ "section_id": second, "count": 50 }] })).await;
+    assert_eq!(put["plant_counts"], json!([{ "section_id": second, "count": 50 }]));
+    change(json!({ "plant_counts": [{ "section_id": first, "count": 3 }] })).await;
+    let both = json!([{ "section_id": first, "count": 3 }, { "section_id": second, "count": 50 }]);
+    assert_eq!(kept().await, (json!([first, second]), both.clone()));
+
+    // Plants on the plan don't change it, nor does saying again where it grows.
+    let marks = json!({ "section_id": first, "cells": [{ "row": 1, "col": 2 }] });
+    app.call(Method::PUT, &format!("{garden}/areas/{area}/sections"), &ola, marks).await;
+    let plant = json!({ "area_id": area, "species_id": species, "x": 2.5, "y": 1.5, "spread": 0.5 });
+    let plant = app.post(&format!("{garden}/plants"), &ola, plant).await["id"].clone();
+    let plant = format!("{garden}/plants/{}", plant.as_str().unwrap());
+    app.call(Method::PATCH, &plant, &ola, json!({ "x": 3.5 })).await;
+    app.call(Method::PATCH, &plant, &ola, json!({ "x": 2.5 })).await;
+    assert_eq!(app.call(Method::DELETE, &plant, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    change(json!({ "section_ids": [&first, &second] })).await;
+    assert_eq!(kept().await.1, both);
+
+    for wrong in [json!({ "section_id": first, "count": 0 }), json!({ "section_id": first, "count": 100001 })] {
+        assert_eq!(change(json!({ "plant_counts": [wrong] })).await.0, StatusCode::BAD_REQUEST);
+    }
+    let unknown = json!({ "plant_counts": [{ "section_id": first, "count": 7 }, { "section_id": area, "count": 7 }] });
+    assert_eq!(change(unknown).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(kept().await.1, both);
+
+    let link = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1;
+    let public = app.get(&format!("/v1/public/{}", link["public_token"].as_str().unwrap()), "").await;
+    assert!(public["species"].as_array().unwrap().iter().all(|s| s["plant_counts"] == json!([])));
+
+    // Not known any more, but it still grows there; out of the section, the number is gone too.
+    change(json!({ "plant_counts": [{ "section_id": first, "count": null }] })).await;
+    assert_eq!(kept().await, (json!([first, second]), json!([{ "section_id": second, "count": 50 }])));
+    change(json!({ "section_ids": [&first] })).await;
+    assert_eq!(kept().await, (json!([first]), json!([])));
+}
+
+#[sqlx::test]
 async fn conclusions_for_the_next_season(db: PgPool) {
     let app = TestApp::new(db);
     let ola = app.user("ola@example.com").await;

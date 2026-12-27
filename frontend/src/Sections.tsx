@@ -1,11 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import type { Garden, Photo, Plant, Section, Species } from './api'
+import type { Photo, Plant, Section, Species } from './api'
 import { useGarden } from './garden'
 import { speciesName } from './health'
-import { plantCount } from './labels'
+import { markCount } from './labels'
 import { Photos } from './Photos'
-import { cellsOn, sectionColor, sectionName, sectionOf, sectionsOf } from './sections'
+import { cellsOn, knownPlants, plantsIn, sectionColor, sectionName, sectionsOf } from './sections'
 import { ConfirmButton, Dialog, Field, useAction } from './ui'
 
 /** Photos shown next to the plan; the gallery has the rest. */
@@ -82,18 +82,19 @@ export function SectionDetails({ section, onMark, onPick }: { section: Section; 
   }, [load])
   const plants = plantsIn(garden, section)
   const unplaced = garden.species.filter((s) => !s.archived_at && s.section_ids.includes(section.id) && !plants.some((p) => p.species_id === s.id))
+  const plantsOf = (id: string) => knownPlants(garden.species.find((s) => s.id === id), section.id) ?? 'nie podano'
   return (
     <div className="details">
       <h2>{sectionName(section)}</h2>
       {plants.length === 0 && unplaced.length === 0 ? <p className="hint">W tej strefie jeszcze nic nie rośnie.</p> : (
         <>
-          {plants.length > 0 && <p className="kind">{plantCount(plants.length)}</p>}
+          {plants.length > 0 && <p className="kind">{markCount(plants.length)}</p>}
           <div className="species" role="group" aria-label="Rośliny w strefie">
             {bySpecies(plants).map((same) => (
-              <button key={same[0]!.id} onClick={() => onPick(same[0]!)}>{speciesName(garden, same[0]!.species_id)} {same.length > 1 && <small>{same.length}</small>}</button>
+              <button key={same[0]!.id} onClick={() => onPick(same[0]!)}>{speciesName(garden, same[0]!.species_id)} <small>{markCount(same.length)}, roślin: {plantsOf(same[0]!.species_id)}</small></button>
             ))}
           </div>
-          {unplaced.length > 0 && <p>Bez miejsca na planie: {unplaced.map((s) => `${s.emoji} ${s.name}`).join(', ')}</p>}
+          {unplaced.length > 0 && <p>Bez miejsca na planie: {unplaced.map((s) => `${s.emoji} ${s.name} (roślin: ${plantsOf(s.id)})`).join(', ')}</p>}
         </>
       )}
       {photos.length === 0 && <p className="hint">Nie ma jeszcze zdjęć tej strefy.</p>}
@@ -107,7 +108,7 @@ export function SectionDetails({ section, onMark, onPick }: { section: Section; 
           change((g) => ({
             ...g,
             sections: g.sections.filter((s) => s.id !== section.id),
-            species: g.species.map((s) => ({ ...s, section_ids: s.section_ids.filter((id) => id !== section.id) })),
+            species: g.species.map((s) => ({ ...s, section_ids: s.section_ids.filter((id) => id !== section.id), plant_counts: s.plant_counts.filter((c) => c.section_id !== section.id) })),
           }))
         })}>Usuń strefę</ConfirmButton>
       </div>
@@ -116,41 +117,49 @@ export function SectionDetails({ section, onMark, onPick }: { section: Section; 
   )
 }
 
-/** Puts a species in sections without a place on the plan. */
+/** Puts a species in sections without a place on the plan, and says how many plants of it grow there. */
 export function SpeciesSectionsDialog({ species, onClose }: { species: Species; onClose: () => void }) {
   const { garden, change, calls } = useGarden()
   const { busy, run } = useAction()
   const [chosen, setChosen] = useState(species.section_ids)
+  const [counts, setCounts] = useState(() => new Map(species.plant_counts.map((c) => [c.section_id, String(c.count)])))
   // Where its plants stand it grows anyway.
   const standing = sectionsOf(garden, { ...species, section_ids: [] })
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void run(async () => {
-      const saved = await calls.updateSpecies(species.id, { section_ids: chosen })
+      // Those changed; out of a section, the number goes with it.
+      const plant_counts = garden.sections.filter((s) => chosen.includes(s.id) || standing.includes(s))
+        .map((s) => ({ section_id: s.id, count: Number(counts.get(s.id)) || null }))
+        .filter((c) => c.count !== knownPlants(species, c.section_id))
+      const saved = await calls.updateSpecies(species.id, { section_ids: chosen, plant_counts })
       change((g) => ({ ...g, species: g.species.map((s) => (s.id === saved.id ? saved : s)) }))
       onClose()
     })
   }
   return (
-    <Dialog title={`${species.emoji} ${species.name}: strefy`} onClose={onClose}>
+    <Dialog title={`${species.emoji} ${species.name}: strefy i liczba roślin`} onClose={onClose}>
       <form onSubmit={submit}>
         {garden.sections.map((s) => {
           const planted = standing.includes(s)
+          const here = planted || chosen.includes(s.id)
           return (
-            <label key={s.id} className="check">
-              <input type="checkbox" checked={planted || chosen.includes(s.id)} disabled={planted} onChange={(e) => setChosen(e.target.checked ? [...chosen, s.id] : chosen.filter((id) => id !== s.id))} />
-              {sectionName(s)} {planted && <small>rośnie tam na planie</small>}
-            </label>
+            <div key={s.id} className="section-choice">
+              <label className="check">
+                <input type="checkbox" checked={here} disabled={planted} onChange={(e) => setChosen(e.target.checked ? [...chosen, s.id] : chosen.filter((id) => id !== s.id))} />
+                {sectionName(s)} {planted && <small>rośnie tam na planie</small>}
+              </label>
+              {here && <input type="number" min={1} max={100000} aria-label={`Liczba roślin: ${sectionName(s)}`} placeholder="Nie podano" value={counts.get(s.id) ?? ''} onChange={(e) => setCounts(new Map(counts).set(s.id, e.target.value))} />}
+            </div>
           )
         })}
+        {garden.sections.length > 0 && <p className="hint">Obok strefy możesz wpisać, ile roślin tam rośnie. Znaczniki na planie nie zmieniają tej liczby.</p>}
         {garden.sections.length === 0 && <p className="hint">Najpierw dodaj strefę: na planie wybierz „Strefy”.</p>}
         <button className="primary" disabled={busy || garden.sections.length === 0}>Zapisz</button>
       </form>
     </Dialog>
   )
 }
-
-const plantsIn = (garden: Garden, section: Section) => garden.plants.filter((p) => sectionOf(garden, p)?.id === section.id)
 
 /** The plants of each species together, the most numerous first. */
 function bySpecies(plants: Plant[]): Plant[][] {

@@ -4,13 +4,12 @@ import type { Garden, Plant, Species, Task } from '../api'
 import { fullDay, toDay } from '../dates'
 import { useGarden } from '../garden'
 import { findPlant, kindOf, placeOf, plantName, speciesName } from '../health'
-import { count, PLANT_KINDS } from '../labels'
+import { markCount, PLANT_KINDS, plantCount } from '../labels'
 import { SeasonNotes } from '../SeasonNotes'
 import { SpeciesSectionsDialog } from '../Sections'
-import { sectionName, sectionsOf } from '../sections'
+import { knownPlants, plantsIn, sectionName, sectionOf, sectionsOf } from '../sections'
 import { ConfirmButton, Dialog, Loading, useAction, useToast } from '../ui'
 
-const specimens = (n: number) => count(n, 'sztuka', 'sztuki', 'sztuk')
 const dayOf = (moment: string) => toDay(new Date(moment))
 
 /** What a history is about: one plant, or a species in the archive. */
@@ -65,7 +64,7 @@ export function PlantsPage() {
             {archived.map((s) => {
               const plants = of(garden.archived_plants, s)
               return (
-                <Row key={s.id} species={s} about={[plants.length > 0 && `${specimens(plants.length)} w archiwum`, !s.archived_at && 'gatunek jest na liście'].filter(Boolean).join(', ')}>
+                <Row key={s.id} species={s} about={[plants.length > 0 && `${markCount(plants.length)} w archiwum`, !s.archived_at && 'gatunek jest na liście'].filter(Boolean).join(', ')}>
                   <div className="buttons">
                     <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
                     <button onClick={() => setHistory({ species: s })}>Historia gatunku</button>
@@ -74,7 +73,7 @@ export function PlantsPage() {
                         {plants.length > 0 ? 'Przywróć sam gatunek' : 'Przywróć'}
                       </button>
                     )}
-                    {plants.length > 1 && <button disabled={busy} onClick={() => restoreAll(s)}>Przywróć wszystkie sztuki</button>}
+                    {plants.length > 1 && <button disabled={busy} onClick={() => restoreAll(s)}>Przywróć wszystkie</button>}
                     {plants.length === 0 && (
                       <ConfirmButton confirm="Usunąć na zawsze?" disabled={busy} onConfirm={() => act(() => calls.deleteSpecies(s.id), `Usunięto: ${s.name}.`)}>Usuń</ConfirmButton>
                     )}
@@ -99,15 +98,23 @@ export function PlantsPage() {
             {planted.map((s) => {
               const plants = of(garden.plants, s)
               const sections = sectionsOf(garden, s)
+              const outside = plants.filter((p) => !sectionOf(garden, p)).length
               return (
-                <Row key={s.id} species={s} about={plants.length > 0 ? `${specimens(plants.length)} na planie` : 'bez miejsca na planie'}>
-                  {sections.length > 0 && <p>Gdzie rośnie: {sections.map(sectionName).join(', ')}</p>}
+                <Row key={s.id} species={s} about={`${plants.length > 0 ? `${markCount(plants.length)} na planie` : 'bez miejsca na planie'}, ${plantsText(garden, s)}`}>
+                  {sections.length > 0 && (
+                    <ul className="grows-in" aria-label="Gdzie rośnie">
+                      {sections.map((section) => (
+                        <li key={section.id}>{sectionName(section)}: {marksText(plantsIn(garden, section).filter((p) => p.species_id === s.id).length)}, liczba roślin: {knownPlants(s, section.id) ?? 'nie podano'}</li>
+                      ))}
+                      {outside > 0 && <li>Poza strefami: {markCount(outside)}</li>}
+                    </ul>
+                  )}
                   <div className="buttons">
                     <Link className="button" to={`../zdjecia?gatunek=${s.id}`} relative="path">Galeria gatunku</Link>
                     {plants.length > 0 && <Link className="button" to={`..?gatunek=${s.id}`} relative="path">Pokaż na planie</Link>}
-                    <button onClick={() => setPlacing(s)}>Strefy</button>
+                    <button onClick={() => setPlacing(s)}>Strefy i liczba roślin</button>
                     <button onClick={() => setNotesOf(s)}>Wnioski na sezon</button>
-                    <ConfirmButton confirm={plants.length > 0 ? `Przenieść: ${specimens(plants.length)}?` : 'Przenieść do archiwum?'} disabled={busy} onConfirm={() => archiveSpecies(s)}>Przenieś do archiwum cały gatunek</ConfirmButton>
+                    <ConfirmButton confirm={plants.length > 0 ? `Przenieść: ${markCount(plants.length)}?` : 'Przenieść do archiwum?'} disabled={busy} onConfirm={() => archiveSpecies(s)}>Przenieś do archiwum cały gatunek</ConfirmButton>
                   </div>
                   <ul className="entries">
                     {plants.map((p) => (
@@ -150,6 +157,17 @@ export function PlantsPage() {
       )}
     </main>
   )
+}
+
+const marksText = (n: number) => (n > 0 ? markCount(n) : 'bez miejsca na planie')
+
+/** How many plants of a species there are, as far as the user said. */
+function plantsText(garden: Garden, species: Species): string {
+  const known = species.plant_counts.reduce((sum, c) => sum + c.count, 0)
+  if (known === 0) return 'liczba roślin: nie podano'
+  const everywhere = sectionsOf(garden, species).every((s) => knownPlants(species, s.id) !== null)
+    && garden.plants.every((p) => p.species_id !== species.id || sectionOf(garden, p))
+  return everywhere ? plantCount(known) : `co najmniej ${plantCount(known)}`
 }
 
 function Row({ species, about, children }: { species: Species; about: string; children: ReactNode }) {

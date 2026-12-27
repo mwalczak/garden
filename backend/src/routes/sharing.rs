@@ -217,7 +217,10 @@ pub async fn public_garden(State(state): State<AppState>, Path(token): Path<Stri
     garden.location = None;
     garden.yearly_dates.clear();
     garden.sections.clear();
-    garden.species.iter_mut().for_each(|s| s.section_ids.clear());
+    garden.species.iter_mut().for_each(|s| {
+        s.section_ids.clear();
+        s.plant_counts.clear();
+    });
     garden.archived_plants.clear();
     garden.species.retain(|s| s.archived_at.is_none());
     garden.plants.iter_mut().for_each(|p| p.notes = None);

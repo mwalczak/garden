@@ -6,7 +6,7 @@ import { BED_ICON } from '../crops'
 import { fullDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { checkArchive } from '../health'
-import { keys, PLANT_KINDS, plantCount, ZONES } from '../labels'
+import { keys, PLANT_KINDS, markCount, ZONES } from '../labels'
 import { paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
 import { useSendPhotos } from '../Photos'
@@ -517,7 +517,7 @@ function Inventory({ plants, highlighted, onPick }: {
   if (listed.length === 0) return <p className="hint">Tu jeszcze nic nie rośnie.</p>
   return (
     <>
-      <h2>{plantCount(plants.length)}</h2>
+      <h2>{markCount(plants.length)}</h2>
       <div className="species" role="group" aria-label="Pokaż na planie">
         {listed.map((s) => (
           <button key={s.id} aria-pressed={s.id === highlighted} onClick={() => onPick(s.id)}>

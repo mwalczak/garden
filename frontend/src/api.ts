@@ -24,8 +24,8 @@ export interface NewSection { number: number; name: string | null }
 /** A numbered part of the garden: any square metres of its areas, whatever covers them. */
 export interface Section extends NewSection { id: string; places: { area_id: string; cells: CellPosition[] }[] }
 export interface NewSpecies { name: string; emoji: string; kind: PlantKind; notes: string | null }
-/** `archived_at`: when it was put in the archive, if it was. `section_ids`: those it was put in, besides those its plants stand in. */
-export interface Species extends NewSpecies { id: string; archived_at: string | null; section_ids: string[] }
+/** `archived_at`: when it was put in the archive, if it was. `section_ids`: those it was put in, besides those its plants stand in. `plant_counts`: how many plants grow in a section, where the user said so. */
+export interface Species extends NewSpecies { id: string; archived_at: string | null; section_ids: string[]; plant_counts: { section_id: string; count: number }[] }
 /** Position and spread are in metres from the area's top left corner. */
 export interface NewPlant {
   area_id: string
@@ -442,7 +442,7 @@ export const api = {
       markSection: (area: string, section_id: string | null, cells: CellPosition[]) =>
         call<void>('PUT', `${base}/areas/${area}/sections`, { section_id, cells }),
       createSpecies: (body: NewSpecies) => call<Species>('POST', `${base}/species`, body),
-      updateSpecies: (id: string, body: Partial<NewSpecies & Pick<Species, 'section_ids'>>) => call<Species>('PATCH', `${base}/species/${id}`, body),
+      updateSpecies: (id: string, body: Partial<NewSpecies & Pick<Species, 'section_ids'> & { plant_counts: { section_id: string; count: number | null }[] }>) => call<Species>('PATCH', `${base}/species/${id}`, body),
       deleteSpecies: (id: string) => call<void>('DELETE', `${base}/species/${id}`),
       createPlant: (body: NewPlant) => call<Plant>('POST', `${base}/plants`, body),
       updatePlant: (id: string, body: Partial<NewPlant>) => call<Plant>('PATCH', `${base}/plants/${id}`, body),

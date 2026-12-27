@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { Garden, Section } from './api'
-import { cellsOn, firstCell, markCells, outline, pieces, sectionAt, sectionName, sectionsOf, suggestedSection, withoutPlant } from './sections'
+import { markCount } from './labels'
+import { cellsOn, firstCell, knownPlants, markCells, outline, pieces, sectionAt, sectionName, sectionsOf, suggestedSection, withoutPlant } from './sections'
 
 const cell = (row: number, col: number) => ({ row, col })
 const section = (id: string, number: number, cells: [number, number][]): Section => ({ id, number, name: null, places: [{ area_id: 'front', cells: cells.map(([r, c]) => cell(r, c)) }] })
@@ -38,6 +39,12 @@ test('a chosen plant suggests its section, and never undoes what the user picked
   expect(suggestedSection(garden, 'a', 'in-a', null)).toBe(null)
   expect(suggestedSection(garden, 'a', 'in-a', 'out')).toBe(null)
   expect(suggestedSection(garden, 'b', 'in-a', null)).toBe('b')
+})
+
+test('the number of plants in a section is not that of the marks', () => {
+  const rose = { plant_counts: [{ section_id: 'a', count: 50 }] }
+  expect([knownPlants(rose, 'a'), knownPlants(rose, 'b'), knownPlants(undefined, 'a')]).toEqual([50, null, null])
+  expect([1, 3, 11].map(markCount)).toEqual(['1 znacznik', '3 znaczniki', '11 znaczników'])
 })
 
 test('a species grows where its plants stand and where it was put, and stays there without a plant', () => {

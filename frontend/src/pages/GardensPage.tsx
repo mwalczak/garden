@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type GardenSummary } from '../api'
-import { count, plantCount } from '../labels'
+import { count, markCount } from '../labels'
 import { Failed, Field, Loading, useAction } from '../ui'
 
 export function GardensPage() {
@@ -25,7 +25,7 @@ export function GardensPage() {
               <li key={g.id}>
                 <Link to={`/ogrod/${g.id}`}>
                   <strong>{g.name}</strong>
-                  <span>{plantCount(g.plants)}, {count(g.areas, 'część', 'części', 'części')}</span>
+                  <span>{markCount(g.plants)} na planie, {count(g.areas, 'część', 'części', 'części')}</span>
                   {g.role === 'member' && <span>Współzarządzasz{g.owner_name ? `, właściciel: ${g.owner_name}` : ''}</span>}
                 </Link>
               </li>

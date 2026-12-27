@@ -23,7 +23,9 @@ to scale and keep track of what was planted and what needs doing.
   step when it is moved. A species can also be put in sections without a place on the plan, and stays in the section of a
   plant deleted from the plan. The plan shows only their numbers; their names are listed under it on the web, and shown when a number is touched on the phone. The public link doesn't show sections.
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.
-- **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres.
+- **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres. It may stand for a clump or
+  a part of a row, so the apps call it a mark ("znacznik"); how many plants of a species grow in a section is a number of its
+  own, given by the user or not at all.
 - **Archive**: a plant no longer in the garden can be archived instead of deleted. It leaves the plan, and keeps its photos,
   the work done, its health history and its planting in the calendar; its open tasks are hidden. It can be brought back to
   where it was. A species can be archived once none of its plants are on the plan; planting or bringing back a plant brings

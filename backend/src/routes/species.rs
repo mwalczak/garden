@@ -1,3 +1,5 @@
+use std::{collections::HashMap, slice};
+
 use axum::{extract::State, http::StatusCode};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -14,6 +16,7 @@ use crate::{
 };
 
 const MAX_SPECIES: i64 = 1000;
+const MAX_PLANT_COUNT: i32 = 100_000;
 
 /// A kind of plant in the garden's list.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -30,8 +33,27 @@ pub struct Species {
     pub archived_at: Option<DateTime<Utc>>,
     /// The sections it was put in, by number, whether or not its plants are on the plan there. It grows in the sections its
     /// plants stand in too, which aren't repeated here.
-    #[sqlx(default)]
+    #[sqlx(skip)]
     pub section_ids: Vec<Uuid>,
+    /// How many plants of it grow in a section, where the user said so. A plant on the plan may stand for a clump or a part of
+    /// a row, so their number says nothing about this one, and doesn't change it.
+    #[sqlx(skip)]
+    pub plant_counts: Vec<PlantCount>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PlantCount {
+    pub section_id: Uuid,
+    #[schema(example = 50)]
+    pub count: i32,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct NewPlantCount {
+    pub section_id: Uuid,
+    /// `null` when it isn't known.
+    #[schema(minimum = 1, maximum = 100000)]
+    pub count: Option<i32>,
 }
 
 /// List the garden's species, by name, also those in the archive.
@@ -48,14 +70,12 @@ pub async fn list(
 }
 
 pub async fn load_all(db: &mut PgConnection, garden_id: Uuid) -> sqlx::Result<Vec<Species>> {
-    sqlx::query_as(
-        "SELECT s.*, ARRAY(SELECT g.section_id FROM species_sections g JOIN sections n ON n.id = g.section_id
-                           WHERE g.species_id = s.id ORDER BY n.number) AS section_ids
-         FROM species s WHERE s.garden_id = $1 ORDER BY lower(s.name)",
-    )
-    .bind(garden_id)
-    .fetch_all(db)
-    .await
+    let mut species: Vec<Species> = sqlx::query_as("SELECT * FROM species WHERE garden_id = $1 ORDER BY lower(name)")
+        .bind(garden_id)
+        .fetch_all(&mut *db)
+        .await?;
+    load_sections(db, garden_id, &mut species).await?;
+    Ok(species)
 }
 
 /// Puts a species in these sections, and takes it out of the others.
@@ -88,14 +108,53 @@ async fn set_sections(db: &mut PgConnection, garden_id: Uuid, id: Uuid, sections
     Ok(())
 }
 
-async fn sections_of(db: &mut PgConnection, id: Uuid) -> sqlx::Result<Vec<Uuid>> {
-    sqlx::query_scalar(
-        "SELECT g.section_id FROM species_sections g JOIN sections n ON n.id = g.section_id
-         WHERE g.species_id = $1 ORDER BY n.number",
+/// Says how many plants of a species grow in these sections, which puts it there; `null` forgets the number.
+async fn set_plant_counts(db: &mut PgConnection, garden_id: Uuid, id: Uuid, counts: &[NewPlantCount]) -> ApiResult<()> {
+    for NewPlantCount { section_id, count } in counts {
+        if count.is_some_and(|c| !(1..=MAX_PLANT_COUNT).contains(&c)) {
+            return Err(ApiError::bad_request(format!("count must be from 1 to {MAX_PLANT_COUNT}, or null")));
+        }
+        let saved = sqlx::query(
+            "INSERT INTO species_sections (garden_id, species_id, section_id, plant_count)
+             SELECT garden_id, $2, id, $4 FROM sections WHERE garden_id = $1 AND id = $3
+             ON CONFLICT (species_id, section_id) DO UPDATE SET plant_count = excluded.plant_count",
+        )
+        .bind(garden_id)
+        .bind(id)
+        .bind(section_id)
+        .bind(count)
+        .execute(&mut *db)
+        .await?;
+        if saved.rows_affected() == 0 {
+            return Err(ApiError::not_found("section"));
+        }
+    }
+    Ok(())
+}
+
+/// Fills in the sections these species of a garden were put in.
+async fn load_sections(db: &mut PgConnection, garden_id: Uuid, species: &mut [Species]) -> sqlx::Result<()> {
+    let ids: Vec<Uuid> = species.iter().map(|s| s.id).collect();
+    let rows: Vec<(Uuid, Uuid, Option<i32>)> = sqlx::query_as(
+        "SELECT g.species_id, g.section_id, g.plant_count FROM species_sections g JOIN sections n ON n.id = g.section_id
+         WHERE g.garden_id = $1 AND g.species_id = ANY($2) ORDER BY n.number",
     )
-    .bind(id)
+    .bind(garden_id)
+    .bind(ids)
     .fetch_all(db)
-    .await
+    .await?;
+    let mut places: HashMap<Uuid, usize> = HashMap::new();
+    for (i, one) in species.iter_mut().enumerate() {
+        places.insert(one.id, i);
+        one.section_ids.clear();
+        one.plant_counts.clear();
+    }
+    for (id, section_id, count) in rows {
+        let one = &mut species[places[&id]];
+        one.section_ids.push(section_id);
+        one.plant_counts.extend(count.map(|count| PlantCount { section_id, count }));
+    }
+    Ok(())
 }
 
 /// Refuses `adding` more species when the garden would have too many.
@@ -151,7 +210,7 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateSpecies) -> 
     .fetch_one(&mut *db)
     .await?;
     set_sections(db, garden_id, species.id, &body.section_ids).await?;
-    species.section_ids = sections_of(db, species.id).await?;
+    load_sections(db, garden_id, slice::from_mut(&mut species)).await?;
     Ok(species)
 }
 
@@ -166,8 +225,11 @@ pub struct UpdateSpecies {
     /// `true` moves the species to the archive, with its history; refused while plants of it are on the plan. `false`
     /// brings it back, without its archived plants.
     pub archived: Option<bool>,
-    /// The whole new list of sections it grows in, which needs no plant on the plan; empty for none.
+    /// The whole new list of sections it grows in, which needs no plant on the plan; empty for none. The number of plants in
+    /// a section left out is forgotten.
     pub section_ids: Option<Vec<Uuid>>,
+    /// How many plants of it grow in these sections, which puts it there too. The other sections stay as they are.
+    pub plant_counts: Option<Vec<NewPlantCount>>,
 }
 
 /// Change a species, archive it or bring it back. All its plants change with it.
@@ -232,7 +294,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
     if let Some(sections) = body.section_ids {
         set_sections(db, garden_id, id, &sections).await?;
     }
-    species.section_ids = sections_of(db, id).await?;
+    if let Some(counts) = body.plant_counts {
+        set_plant_counts(db, garden_id, id, &counts).await?;
+    }
+    load_sections(db, garden_id, slice::from_mut(&mut species)).await?;
     Ok(species)
 }
 

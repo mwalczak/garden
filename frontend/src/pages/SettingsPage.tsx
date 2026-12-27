@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, type Area, type NewArea, type NewSpecies, type Species } from '../api'
 import { useGarden } from '../garden'
 import { checkArchive } from '../health'
-import { PLANT_KINDS, plantCount } from '../labels'
+import { PLANT_KINDS, markCount } from '../labels'
 import { SkySettings } from '../SkySettings'
 import { SpeciesForm } from '../SpeciesForm'
 import { ConfirmButton, Dialog, Field, useAction } from '../ui'
@@ -110,7 +110,7 @@ function AreaRow({ area }: { area: Area }) {
     <form className="row area-row" onSubmit={save}>
       <AreaFields value={value} onChange={setValue} />
       <button disabled={busy || !changed}>Zapisz</button>
-      <ConfirmButton confirm={plants ? `Usunąć z: ${plantCount(plants)}?` : 'Na pewno?'} disabled={busy} onConfirm={remove}>Usuń</ConfirmButton>
+      <ConfirmButton confirm={plants ? `Usunąć z: ${markCount(plants)}?` : 'Na pewno?'} disabled={busy} onConfirm={remove}>Usuń</ConfirmButton>
     </form>
   )
 }

@@ -23,6 +23,12 @@ export function sectionsOf(garden: Garden, species: Pick<Species, 'id' | 'sectio
   return garden.sections.filter((s) => ids.has(s.id))
 }
 
+/** How many plants of a species grow in a section, or null when nobody said. The marks on the plan don't tell. */
+export const knownPlants = (species: Pick<Species, 'plant_counts'> | undefined, sectionId: string): number | null =>
+  species?.plant_counts.find((c) => c.section_id === sectionId)?.count ?? null
+
+export const plantsIn = (garden: Garden, section: Section) => garden.plants.filter((p) => sectionOf(garden, p)?.id === section.id)
+
 /** The garden without a plant, whose species stays in the section it stood in, as in the API. */
 export function withoutPlant(garden: Garden, id: string): Garden {
   const plant = garden.plants.find((p) => p.id === id)

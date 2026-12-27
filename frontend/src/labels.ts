@@ -66,3 +66,5 @@ export function count(n: number, one: string, few: string, many: string): string
   return `${n} ${n === 1 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`
 }
 export const plantCount = (n: number) => count(n, 'roślina', 'rośliny', 'roślin')
+/** Of marks on the plan, each of which may stand for more than one plant. */
+export const markCount = (n: number) => count(n, 'znacznik', 'znaczniki', 'znaczników')
