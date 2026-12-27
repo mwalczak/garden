@@ -77,11 +77,13 @@ import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.line
+import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.placeAround
 import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.sectionOf
+import com.mwalczak.garden.data.since
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.speciesRows
@@ -430,7 +432,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                         // It has been growing there for who knows how long.
                         id = ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, null).id
                     } else {
-                        id = ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, LocalDate.now()).id
+                        // A thing or a mushroom put on the plan today may have been there before.
+                        id = ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, LocalDate.now().takeIf { what.species.sort.plant }).id
                     }
                 }
             }
@@ -579,14 +582,16 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
         Column(Modifier.weight(1f)) {
             Text(plant.temporaryName?.takeIf { plant.toIdentify } ?: species?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
             if (plant.toIdentify) Text("❓ Do identyfikacji", style = MaterialTheme.typography.bodyMedium)
-            Text(listOfNotNull((species?.sort ?: Sort.Plant).since(plant.plantedOn), snapshot.garden.sectionOf(plant)?.title).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            val facts = listOfNotNull(species?.since(plant.plantedOn), snapshot.garden.sectionOf(plant)?.title)
+            if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
     val section = snapshot.garden.sectionOf(plant)
     if (section != null && species != null && !plant.toIdentify) {
         val marks = snapshot.garden.plants.count { it.speciesId == plant.speciesId && snapshot.garden.sectionOf(it) == section }
-        Text("${species.name} w tej strefie: ${markCount(marks)}, ${species.plantsText(section)}", style = MaterialTheme.typography.bodyMedium)
+        val numbers = listOfNotNull(manyMarks(marks), species.plantsText(section))
+        if (numbers.isNotEmpty()) Text("${species.name} w tej strefie: ${numbers.joinToString()}", style = MaterialTheme.typography.bodyMedium)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button({ ui.nav.open(Screen.Page(subject)) }) { Text("Otwórz") }

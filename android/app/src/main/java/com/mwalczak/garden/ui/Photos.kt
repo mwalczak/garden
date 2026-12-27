@@ -78,12 +78,12 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.suggestedSection
 import kotlinx.coroutines.delay
 
@@ -132,7 +132,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(shown.photo.takenOn.full(), style = MaterialTheme.typography.titleLarge)
+                    Text(shown.photo.takenOn.short(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
                     val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.title, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
@@ -152,7 +152,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     }
     if (editing) EditPhoto(snapshot, shown) { editing = false }
     if (deleting) {
-        Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.full()}. " + if (shown.pending != null) "Nie zostało jeszcze wysłane, więc tego nie da się cofnąć." else "Przez 30 dni można je przywrócić z kosza.", "Usuń", { deleting = false }) {
+        Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.short()}. " + if (shown.pending != null) "Nie zostało jeszcze wysłane, więc tego nie da się cofnąć." else "Przez 30 dni można je przywrócić z kosza.", "Usuń", { deleting = false }) {
             if (shown.pending != null) ui.app.uploads.discard(shown.photo.id) else ui.act({ ui.say("Zdjęcie jest w koszu.") }) { ui.app.gardens.deletePhoto(shown.photo.id) }
         }
     }

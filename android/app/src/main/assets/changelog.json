@@ -635,5 +635,28 @@
       "Gdy ktoś w tym czasie wykonał lub usunął tę samą pracę, zdecydujesz, co zostaje; nic nie nadpisze się samo",
       "Zmienianie i usuwanie wcześniejszych wpisów nadal wymaga połączenia"
     ]
+  },
+  {
+    "id": 64,
+    "date": "2026-12-27",
+    "title": "Krótsze daty i spokojniejszy kalendarz",
+    "items": [
+      "Daty są wszędzie zapisane tak samo krótko, a rok pojawia się tylko przy innych latach, np. „12 paź” i „12 paź 2025”",
+      "Panel znacznika na planie nie pokazuje pustych dat ani niepodanych liczb, a obiekty i grzyby nie mają już liczby roślin ani daty sadzenia",
+      "Data znacznika mówi, co się stało: „Posadzono”, „Zamontowano”, „Założono”, „Zainstalowano”, „Zaobserwowano” albo „Dodano”",
+      "Zimni ogrodnicy i zimna Zośka mają w kalendarzu jedną śnieżynkę; dotknij nazwy dnia, a zobaczysz opis i wskazówkę o przymrozkach",
+      "„Prace na miesiąc” to teraz „Prace bez ustalonego dnia”, a kalendarz nie pisze już, że nie ma prac, gdy one tam są"
+    ]
+  },
+  {
+    "id": 65,
+    "date": "2026-12-27",
+    "title": "Czytelniej w pełnym słońcu i przy dużym tekście",
+    "items": [
+      "W trybie ogrodowym dni kalendarza mają wyraźne granice, a karty odcinają się od tła",
+      "Godziny faz Księżyca mieszczą się w całości, a dni sąsiednich miesięcy są czytelniejsze",
+      "Nazwa ogrodu zostaje w jednym wierszu, a przyciski obok ustawiają się do niej",
+      "Przełączniki, nagłówki i przyciski nie łamią się ani nie ucinają przy powiększonym tekście na wąskim telefonie"
+    ]
   }
 ]

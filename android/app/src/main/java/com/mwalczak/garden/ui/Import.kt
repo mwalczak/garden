@@ -81,12 +81,12 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.subject
 import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.title
@@ -250,7 +250,7 @@ private fun Preview(snapshot: Snapshot, state: ImportState) {
 
 @Composable
 private fun Tile(photo: Candidate, onChoose: (Boolean) -> Unit, onRemove: (() -> Unit)?, onOpen: () -> Unit) = Column {
-    val day = photo.takenOn?.full() ?: "bez daty"
+    val day = photo.takenOn?.short() ?: "bez daty"
     Box(
         Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)
             .toggleable(photo.chosen, onValueChange = onChoose)
@@ -286,7 +286,7 @@ private fun Closer(snapshot: Snapshot, photo: Candidate, onClose: () -> Unit) {
             }
             photo.same?.let {
                 val of = if (it.photo.speciesId.isEmpty()) "" else ", " + snapshot.plantOrSpecies(Subject(it.photo.speciesId, it.photo.plantId))
-                Text("Po prawej zdjęcie, które już jest w ogrodzie, z ${it.photo.takenOn.full()}$of.", color = Clay)
+                Text("Po prawej zdjęcie, które już jest w ogrodzie, z ${it.photo.takenOn.short()}$of.", color = Clay)
             }
             if (photo.twin != null) Text("Takie samo zdjęcie jest już wśród wybranych.", color = Clay)
             DayButton(photo.takenOn, "Podaj datę", pastOnly = true) { if (it != null) import.date(setOf(photo.uri), it) }
@@ -333,7 +333,7 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
             Text(if (chosen.isEmpty()) "Zaznacz zdjęcia do zapisania." else "Zaznaczone: ${photoCount(chosen.size)}. Możesz zapisywać je partiami, każdą do innej rośliny.", style = MaterialTheme.typography.bodyMedium)
             SubjectField(snapshot, ASSIGN, subject) { choosing = true }
             SectionField(snapshot, sectionId) { sectionId = it }
-            ChoiceField("Praca z kalendarza", task?.let { "${snapshot.name(it)}, ${(it.doneOn ?: it.dueOn).full()}" } ?: "Bez pracy", Icons.Rounded.ArrowDropDown) { linking = true }
+            ChoiceField("Praca z kalendarza", task?.let { "${snapshot.name(it)}, ${(it.doneOn ?: it.dueOn).short()}" } ?: "Bez pracy", Icons.Rounded.ArrowDropDown) { linking = true }
             if (task == null) EventFields(snapshot, event, chosen.mapNotNull { it.takenOn }.minOrNull()) { event = it }
             if (undated.isNotEmpty()) {
                 DayButton(null, "Podaj datę: ${photoCount(undated.size)}", Modifier.fillMaxWidth(), pastOnly = true) { if (it != null) import.date(undated.mapTo(HashSet()) { p -> p.uri }, it) }
@@ -382,7 +382,7 @@ private fun TaskPicker(snapshot: Snapshot, near: LocalDate, onClose: () -> Unit,
                 items(tasks, { it.id }) { task ->
                     Column(Modifier.fillMaxWidth().clickable { onPick(task) }.padding(vertical = 8.dp)) {
                         Text(snapshot.name(task), style = MaterialTheme.typography.titleMedium)
-                        Text(task.doneOn?.let { "zrobione ${it.full()}" } ?: "zaplanowane na ${task.dueOn.full()}", color = Muted)
+                        Text(task.doneOn?.let { "zrobione ${it.short()}" } ?: "zaplanowane na ${task.dueOn.short()}", color = Muted)
                     }
                 }
                 if (tasks.isEmpty()) item { Empty("Nie ma takiej pracy w kalendarzu.") }

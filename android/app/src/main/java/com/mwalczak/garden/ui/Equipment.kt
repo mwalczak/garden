@@ -59,9 +59,7 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
-import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.equipmentLike
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.historyOf
 import com.mwalczak.garden.data.icon
@@ -71,6 +69,7 @@ import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plain
+import com.mwalczak.garden.data.short
 import java.io.File
 import java.time.LocalDate
 
@@ -117,10 +116,11 @@ fun EquipmentScreen(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDa
 @Composable
 private fun StateBadge(one: Equipment, today: LocalDate) = when {
     one.status != EquipmentStatus.Working -> Badge(one.status.label, bad = one.status == EquipmentStatus.ToRepair)
-    one.warrantyEnds(today) -> Badge("Gwarancja do ${one.warrantyUntil!!.dayAndMonth()}", bad = true)
+    one.warrantyEnds(today) -> Badge("Gwarancja do ${one.warrantyUntil!!.short(today)}", bad = true)
     else -> {}
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EquipmentRow(one: Equipment, photos: List<ShownPhoto>, today: LocalDate, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -129,10 +129,13 @@ fun EquipmentRow(one: Equipment, photos: List<ShownPhoto>, today: LocalDate, mod
         if (cover != null) Thumb(cover, Modifier.size(56.dp))
         else Box(Modifier.size(56.dp).background(GreenSoft, MaterialTheme.shapes.small), Alignment.Center) { Text(one.category.icon, fontSize = 24.sp) }
         Column(Modifier.weight(1f)) {
-            Text(one.name, style = MaterialTheme.typography.titleMedium)
+            // Beside the name, or below it where there is no room.
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text(one.name, style = MaterialTheme.typography.titleMedium)
+                StateBadge(one, today)
+            }
             for (fact in listOfNotNull(one.make, one.keptIn)) Text(fact, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
-        StateBadge(one, today)
     }
 }
 
@@ -187,9 +190,9 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                     val until = one.warrantyUntil
                     Fact("Producent", one.manufacturer)
                     Fact("Model", one.model)
-                    Fact("Kupiony", one.boughtOn?.full())
+                    Fact("Kupiony", one.boughtOn?.short())
                     Fact("Cena", one.price?.let(::money))
-                    Fact("Gwarancja", until?.let { if (it < today) "minęła ${it.full()}" else "do ${it.full()}" })
+                    Fact("Gwarancja", until?.let { if (it < today) "minęła ${it.short()}" else "do ${it.short()}" })
                     Fact("Miejsce", one.keptIn)
                     if (one.make == null && one.boughtOn == null && until == null && one.keptIn == null) Link("Dopisz szczegóły") { ui.form = HealthForm.OfEquipment(one) }
                 }
@@ -231,12 +234,12 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                 val paid = record.cost?.let(::money)
                 when (record) {
                     is EquipmentRecord.Written -> Line(
-                        record.entry.kind.icon, record.entry.description, listOf(listOfNotNull(record.day.full(), record.entry.kind.label.lowercase(), paid).joinToString(" · ")),
+                        record.entry.kind.icon, record.entry.description, listOf(listOfNotNull(record.day.short(), record.entry.kind.label.lowercase(), paid).joinToString(" · ")),
                         Modifier.clickable { ui.form = HealthForm.OfEntry(one, record.entry) },
                     )
                     is EquipmentRecord.Work -> Line(
                         record.task.icon, record.task.heading().first,
-                        listOf(listOfNotNull(record.day.full(), snapshot.placeOf(record.task), paid).joinToString(" · "), record.task.heading().second),
+                        listOf(listOfNotNull(record.day.short(), snapshot.placeOf(record.task), paid).joinToString(" · "), record.task.heading().second),
                         Modifier.clickable { editing = TaskEdit(record.task, null) },
                     )
                 }

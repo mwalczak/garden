@@ -1,11 +1,11 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 const val BED_ICON = "🪴"
 
@@ -60,9 +60,9 @@ data class Crop(
     /** E.g. "10 marca – 5 maja 2026", or what is known of it. */
     val days: String?
         get() = when {
-            grownFrom != null && grownTo != null -> "${if (grownFrom.year == grownTo.year) grownFrom.dayAndMonth() else grownFrom.full()} – ${grownTo.full()}"
-            grownFrom != null -> "od ${grownFrom.full()}"
-            grownTo != null -> "do ${grownTo.full()}"
+            grownFrom != null && grownTo != null -> "${if (grownFrom.year == grownTo.year) grownFrom.dayAndMonth() else grownFrom.short()} – ${grownTo.short()}"
+            grownFrom != null -> "od ${grownFrom.short()}"
+            grownTo != null -> "do ${grownTo.short()}"
             else -> null
         }
 
@@ -98,8 +98,8 @@ data class CropEntry(val id: String, val isTask: Boolean, val day: LocalDate, va
 fun Snapshot.cropEntries(): List<CropEntry> = tasks.map { task ->
     val (name, notes) = task.heading()
     val day = task.doneOn ?: task.dueOn
-    CropEntry(task.id, true, day, listOfNotNull("${task.icon} $name, ${day.full()}", nameOf(Subject(task.speciesId.orEmpty(), task.plantId)), notes?.take(60)).joinToString(" · "))
-} + events.map { CropEntry(it.id, false, it.day, "${it.icon} ${it.name}, ${it.day.full()}") }
+    CropEntry(task.id, true, day, listOfNotNull("${task.icon} $name, ${day.short()}", nameOf(Subject(task.speciesId.orEmpty(), task.plantId)), notes?.take(60)).joinToString(" · "))
+} + events.map { CropEntry(it.id, false, it.day, "${it.icon} ${it.name}, ${it.day.short()}") }
 
 /** The entries of `crop`; one deleted in the meantime is left out. */
 fun List<CropEntry>.of(crop: Crop) = filter { it.id in if (it.isTask) crop.taskIds else crop.eventIds }

@@ -36,14 +36,15 @@ private fun colour(usual: Long, outdoors: Long) = Color(if (outdoor) outdoors el
 // The web app's colours. Only a light theme: the app is used outdoors, in full sun.
 val Ink get() = colour(0xFF22301F, 0xFF000000)
 val Muted get() = colour(0xFF5C6855, 0xFF2B3427)
-val Paper get() = colour(0xFFF4F1E6, 0xFFFFFFFF)
+/** Outdoors darker than cards, so that they, and the days of the calendar, have edges also in full sun. */
+val Paper get() = colour(0xFFF4F1E6, 0xFFE6E9DF)
 val Card get() = colour(0xFFFFFDF7, 0xFFFFFFFF)
-val Line get() = colour(0xFFD9D5C3, 0xFF6B7263)
+val Line get() = colour(0xFFD9D5C3, 0xFF5E6557)
 val Green get() = colour(0xFF24432F, 0xFF0B2E19)
 val GreenSoft get() = colour(0xFFDFE8CF, 0xFFCBE3A6)
 val Clay get() = colour(0xFFB5482A, 0xFF8A2608)
 private val Outline get() = colour(0xFF9B9F8C, 0xFF20281D)
-private val Raised get() = colour(0xFFEAE6D6, 0xFFE4E4DA)
+private val Raised get() = colour(0xFFEAE6D6, 0xFFD6D9CB)
 private val ClaySoft get() = colour(0xFFF6DDD3, 0xFFFFCDB8)
 private val OnClaySoft get() = colour(0xFF5A2312, 0xFF3A0E00)
 

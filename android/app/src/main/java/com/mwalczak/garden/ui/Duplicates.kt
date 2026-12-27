@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -37,8 +36,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.short
 import java.time.LocalDate
 
 /** A new photo that repeats one of the garden, or else one picked together with it. The pictures are what Coil can load. */
@@ -81,7 +80,7 @@ fun CopiesSheet(
                         if (copy.same != null) {
                             val photo = copy.same.photo
                             val species = snapshot.species[photo.speciesId]?.let { " · ${it.emoji} ${it.name}" }.orEmpty()
-                            Labelled("W galerii, ${photo.takenOn.full()}$species") { PhotoImage(copy.same, it, description = "Zdjęcie, które już jest w galerii") }
+                            Labelled("W galerii, ${photo.takenOn.short()}$species") { PhotoImage(copy.same, it, description = "Zdjęcie, które już jest w galerii") }
                         } else Labelled("W tym wyborze") { AsyncImage(copy.twin, "Takie samo zdjęcie w tym wyborze", it, contentScale = ContentScale.Crop) }
                     }
                     Text(

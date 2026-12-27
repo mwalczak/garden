@@ -119,6 +119,10 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.periodName
+import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.since
+import com.mwalczak.garden.data.came
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.pieces
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
@@ -530,15 +534,16 @@ class GardenTest {
 
     @Test
     fun `when an animal was seen`() {
-        fun name(from: String, to: String) = periodName(LocalDate.parse(from), LocalDate.parse(to))
-        assertEquals("5 września 2026", name("2026-09-05", "2026-09-05"))
+        fun name(from: String, to: String) = periodName(LocalDate.parse(from), LocalDate.parse(to), day("2026-12-27"))
+        assertEquals("5 wrz", name("2026-09-05", "2026-09-05"))
+        assertEquals("5 wrz 2025", name("2025-09-05", "2025-09-05"))
         assertEquals("lato 2026", name("2026-06-01", "2026-08-31"))
         assertEquals("zima 2026/2027", name("2026-12-01", "2027-02-28"))
         assertEquals("kwiecień–maj 2026", name("2026-04-01", "2026-05-31"))
         assertEquals("lipiec 2026", name("2026-07-01", "2026-07-31"))
         assertEquals("listopad 2026 – styczeń 2027", name("2026-11-01", "2027-01-31"))
         assertEquals("rok 2026", name("2026-01-01", "2026-12-31"))
-        assertEquals("3 czerwca 2026 – 10 lipca 2026", name("2026-06-03", "2026-07-10"))
+        assertEquals("3 cze – 10 lip", name("2026-06-03", "2026-07-10"))
         assertEquals("nie wiadomo kiedy", periodName(null, null))
         for ((from, to) in listOf("2026-09-05" to "2026-09-05", "2026-06-01" to "2026-08-31", "2027-12-01" to "2028-02-29")) {
             val days = LocalDate.parse(from) to LocalDate.parse(to)
@@ -580,7 +585,7 @@ class GardenTest {
         assertEquals(emptyList<Int>(), bed.repeated(crop("", "tomato", 2027), 0))
         assertEquals(listOf(2025), bed.repeated(bed.crops[0], 3))
         assertEquals("wiosna–lato", crop("", "", 2026, "2026-03-10", "2026-07-01").seasons)
-        assertEquals("10 marca – 1 lipca 2026", crop("", "", 2026, "2026-03-10", "2026-07-01").days)
+        assertEquals("10 mar – ${day("2026-07-01").short()}", crop("", "", 2026, "2026-03-10", "2026-07-01").days)
         assertEquals(listOf(true, true, false), listOf(crop("", "", 2027), crop("", "", 2026, "2026-07-01"), crop("", "", 2026)).map { it.isPlanned(day("2026-06-01")) })
 
         val area = Area("front", "Przód", 5, 4)
@@ -646,11 +651,31 @@ class GardenTest {
     }
 
     @Test
+    fun `dates are short, with the year only when it isn't this one`() {
+        val today = day("2026-12-27")
+        assertEquals("12 paź", day("2026-10-12").short(today))
+        assertEquals("12 paź 2025", day("2025-10-12").short(today))
+        assertEquals("12 paź 2025", day("2025-10-12").relative(today))
+        assertEquals("1 sty 2027", day("2027-01-01").short(today))
+    }
+
+    @Test
+    fun `what happened to a mark on its day depends on what it is`() {
+        fun came(name: String, kind: PlantKind = PlantKind.Structure) = Species("s", name, "", kind).came
+        assertEquals("Posadzono", came("Kompostownica", PlantKind.Tree))
+        assertEquals("Zaobserwowano", came("Smardz", PlantKind.Fungus))
+        assertEquals(listOf("Zamontowano", "Zamontowano", "Założono", "Zainstalowano", "Dodano", "Dodano"), listOf("Kran z wodą", "Duży zbiornik", "Kompostownik", "Robot koszący", "Ekran", "Ławka").map { came(it) })
+        val bin = Species("s", "Kompostownik", "", PlantKind.Structure)
+        assertEquals("Założono 12 paź 2025", bin.since(day("2025-10-12"), day("2026-12-27")))
+        assertNull(bin.since(null))
+    }
+
+    @Test
     fun `how many plants there are is only what the user said`() {
         val lavender = SAMPLE.garden.species.first { it.id == "lavender-s" }
         fun text(garden: Garden, vararg counts: Pair<String, Int>) =
             garden.plantsText(lavender.copy(sectionIds = counts.map { it.first }, plantCounts = counts.map { PlantCount(it.first, it.second) }))
-        assertEquals("liczba roślin: nie podano", text(SAMPLE.garden))
+        assertNull(text(SAMPLE.garden))
         // One of the marks is outside sections.
         assertEquals("co najmniej 50 roślin", text(SAMPLE.garden, "z2" to 50))
         val inside = SAMPLE.garden.copy(plants = SAMPLE.garden.plants.filter { it.id != "l3" })
@@ -804,7 +829,7 @@ class GardenTest {
         assertTrue(coming.copy(at = null).olderThan(hour, at))
         val time = LocalDate.of(2026, 12, 27).atTime(9, 5)
         assertEquals("9:05", time.moment(LocalDate.of(2026, 12, 27)))
-        assertEquals("27 grudnia, 9:05", time.moment(LocalDate.of(2026, 12, 28)))
+        assertEquals("27 gru, 9:05", time.moment(LocalDate.of(2026, 12, 28)))
     }
 
     @Test

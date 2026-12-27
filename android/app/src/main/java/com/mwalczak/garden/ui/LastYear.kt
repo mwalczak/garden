@@ -16,14 +16,14 @@ import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Task
-import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.isOf
-import com.mwalczak.garden.data.markCount
+import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.placeOf
-import com.mwalczak.garden.data.sort
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.yearBefore
 import java.time.LocalDate
 
@@ -41,7 +41,7 @@ fun LastYear(snapshot: Snapshot, day: LocalDate, modifier: Modifier = Modifier, 
         Section("Rok temu w ogrodzie")
         for (entry in if (all) entries else entries.take(SHOWN)) {
             val photo = remember(photos, entry) { photos.firstOrNull { it.photo.isOf(entry) } }
-            PastRow(snapshot, entry, photo, entry.day.full(), onEdit)
+            PastRow(snapshot, entry, photo, entry.day.short(), onEdit)
         }
         if (!all && entries.size > SHOWN) TextButton({ all = true }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
     }
@@ -58,7 +58,7 @@ fun PastRow(snapshot: Snapshot, entry: Entry, photo: ShownPhoto? = null, date: S
     )
     when (entry) {
         is Entry.Work -> entry.task.heading().let { (name, notes) -> row(entry.task.icon, name, snapshot.placeOf(entry.task), notes) { onEdit(entry.task) } }
-        is Entry.Planting -> row(entry.species.emoji, "${entry.species.sort.came}: ${entry.species.name}", markCount(entry.plants.size)) { ui.nav.open(entry.screen) }
+        is Entry.Planting -> row(entry.species.emoji, "${entry.species.came}: ${entry.species.name}", manyMarks(entry.plants.size)) { ui.nav.open(entry.screen) }
         is Entry.Event -> row(entry.icon, "${entry.problem}: ${entry.what}", entry.place) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> row(entry.event.icon, entry.event.name, snapshot.nameOf(entry.event.subject), entry.event.notes) { ui.event = entry.event }
         is Entry.Repeat, is Entry.Warranty -> {}

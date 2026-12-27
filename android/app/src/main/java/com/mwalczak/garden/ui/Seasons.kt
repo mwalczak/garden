@@ -17,9 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,8 +38,8 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.compared
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.firstSigns
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.nameOf
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.summaryOf
 import com.mwalczak.garden.data.yearsWritten
 import java.time.LocalDate
@@ -101,14 +98,7 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
         // The last ones can be moved from under the button.
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
             item("tabs") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    for ((i, one) in SeasonsPart.entries.withIndex()) {
-                        SegmentedButton(
-                            part == one, { part = one }, SegmentedButtonDefaults.itemShape(i, SeasonsPart.entries.size),
-                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {}, contentPadding = PaddingValues(4.dp),
-                        ) { Text(one.label, maxLines = shortText) }
-                    }
-                }
+                ViewSwitch(SeasonsPart.entries.map { it.label }, part.ordinal, Modifier.fillMaxWidth()) { part = SeasonsPart.entries[it] }
             }
             part.hint?.let { hint -> item("hint") { Text(hint, Modifier.padding(vertical = 8.dp), color = Muted, style = MaterialTheme.typography.bodyMedium) } }
             if (part == SeasonsPart.Year) {
@@ -150,7 +140,7 @@ fun NoteRow(snapshot: Snapshot, note: SeasonNote, linked: Boolean) {
     Column {
         Fact({ Text(NOTE_ICON) }, note.text, if (linked) "" else "z sezonu ${note.year}", Modifier) { ui.note = note }
         if (linked) {
-            val about = event?.let { "${it.icon} ${it.name}, ${it.day.full()}" } ?: snapshot.nameOf(note.subject)
+            val about = event?.let { "${it.icon} ${it.name}, ${it.day.short()}" } ?: snapshot.nameOf(note.subject)
             if (about == null) {
                 Text(WHOLE_GARDEN, Modifier.padding(start = 52.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
             } else {
@@ -193,7 +183,7 @@ fun NoteSheet(snapshot: Snapshot, note: SeasonNote, onClose: () -> Unit) {
     EditSheet("Wniosek na przyszły sezon", listOf(text, year, subject), onClose, saving) {
         TextField(text, { text = it }, "Wniosek", 4000, "Np. Posadzić pomidory w większych odstępach", lines = 2, needed = "Napisz, co wynika z tego sezonu.")
         if (note.eventId == null) SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
-        else if (event != null) Text("${event.icon} ${event.name}, ${event.day.full()}", color = Muted)
+        else if (event != null) Text("${event.icon} ${event.name}, ${event.day.short()}", color = Muted)
         OutlinedTextField(
             year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Z sezonu") }, singleLine = true, isError = from == null, supportingText = notYear(from),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

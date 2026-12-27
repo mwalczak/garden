@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -23,10 +24,7 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,15 +40,15 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Entry
-import com.mwalczak.garden.data.cropsOf
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.agenda
+import com.mwalczak.garden.data.cropsOf
+import com.mwalczak.garden.data.equipmentOf
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.relative
-import com.mwalczak.garden.data.equipmentOf
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
@@ -77,14 +75,10 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            SingleChoiceSegmentedButtonRow(Modifier.weight(1f, fill = false)) {
-                for ((i, label) in listOf("Lista", "Kalendarz").withIndex()) {
-                    val shown = calendar == (i == 1)
-                    SegmentedButton(
-                        shown, { calendar = i == 1; ui.app.session.calendar = calendar; whole = null }, SegmentedButtonDefaults.itemShape(i, 2),
-                        colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                    ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
-                }
+            ViewSwitch(listOf("Lista", "Kalendarz"), if (calendar) 1 else 0, Modifier.weight(1f, fill = false).widthIn(max = 230.dp)) {
+                calendar = it == 1
+                ui.app.session.calendar = calendar
+                whole = null
             }
             AddWork { editing = if (calendar) newWork(day.takeIf { whole == null }, month, today) else newWork(day, YearMonth.from(day), today) }
         }
@@ -144,7 +138,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val list = rememberLazyListState()
 
     LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
-        item("day") { DayPanel(snapshot.garden, day, today, onDay) }
+        item("day") { DayPanel(snapshot, day, today, onDay) }
         val row: @Composable LazyItemScope.(Entry) -> Unit = {
             EntryRow(snapshot, it, (it as? Entry.Work)?.let { work -> ofTasks[work.task.id]?.size } ?: 0, true, Modifier.animateItem(), onEdit)
         }

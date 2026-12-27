@@ -33,9 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +68,6 @@ import com.mwalczak.garden.data.UNKNOWN_PROBLEM
 import com.mwalczak.garden.data.beforeAndAfter
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.count
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.json
@@ -81,6 +77,7 @@ import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.steps
 import com.mwalczak.garden.data.summary
 import com.mwalczak.garden.data.words
@@ -111,14 +108,7 @@ private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>, part: Int, o
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
     var stock by rememberSaveable(stateSaver = StockSaver) { mutableStateOf(Stock()) }
     Column(Modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            for ((i, label) in listOf("Historia", "Środki", "Problemy").withIndex()) {
-                SegmentedButton(
-                    part == i, { onPart(i) }, SegmentedButtonDefaults.itemShape(i, 3),
-                    colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
-            }
-        }
+        ViewSwitch(listOf("Historia", "Środki", "Problemy"), part, Modifier.fillMaxWidth().padding(horizontal = 16.dp), onPart)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
             when (part) {
                 0 -> history(snapshot, photos, filter) { filter = it }
@@ -331,7 +321,7 @@ fun ForecastCard(snapshot: Snapshot, forecast: Forecast) {
         Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Card, MaterialTheme.shapes.medium).padding(12.dp), Arrangement.spacedBy(4.dp),
     ) {
         Text("$CHECK_ICON ${snapshot.health.problemName(forecast.problemId)} · ${snapshot.plantName(subject)}", style = MaterialTheme.typography.titleMedium)
-        Text("Zauważone wcześniej: ${forecast.basedOn.joinToString { it.noticedOn.full() }}.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Zauważone wcześniej: ${forecast.basedOn.joinToString { it.noticedOn.short() }}.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             DayButton(day, "Dzień kontroli") { if (it != null) day = it }
             TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject, forecast.problemId))) }) { Text("Historia") }
@@ -449,7 +439,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
                         val t = step.treatment
                         Line(
                             TREATMENT_ICON, "Zabieg: ${health.nameOf(t)}",
-                            listOf(dated(t.doneOn.full(), t.method.takeIf { t.productId != null }, t.dose?.let { "dawka: $it" }), t.notes),
+                            listOf(dated(t.doneOn.short(), t.method.takeIf { t.productId != null }, t.dose?.let { "dawka: $it" }), t.notes),
                             Modifier.clickable { ui.form = HealthForm.Treated(o, t) },
                             { t.effect?.let { Badge(it.label, bad = it == TreatmentEffect.NoEffect) } },
                         ) {
@@ -464,7 +454,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
                         val c = step.check
                         Line(
                             CHECK_ICON, "Kontrola: ${c.result.label.lowercase(POLISH)}",
-                            listOf(dated(c.checkedOn.full(), c.severity?.label?.let { "nasilenie: ${it.lowercase(POLISH)}" }), c.notes),
+                            listOf(dated(c.checkedOn.short(), c.severity?.label?.let { "nasilenie: ${it.lowercase(POLISH)}" }), c.notes),
                             Modifier.clickable { ui.form = HealthForm.Checked(o.subject, o.id, o.problemId, editing = c) },
                         ) { PhotoStrip(photos, o.subject, about, pictures.filter { it.photo.checkId == c.id }) }
                     }

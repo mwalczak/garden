@@ -24,13 +24,18 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,25 +70,24 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.brief
+import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.count
-import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.daysWithPhotos
 import com.mwalczak.garden.data.entries
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.inOrder
 import com.mwalczak.garden.data.isWork
 import com.mwalczak.garden.data.long
-import com.mwalczak.garden.data.markCount
+import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.overdue
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
-import com.mwalczak.garden.data.sort
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.title
 import java.time.LocalDate
 import java.time.YearMonth
@@ -128,18 +132,23 @@ fun CalendarView(
     val swipe = if (day == null) Modifier else Modifier.onDaySwipe { show(day.plusDays(it)) }
     LazyColumn(Modifier.fillMaxSize().then(swipe), contentPadding = PaddingValues(bottom = 24.dp)) {
         item("month") {
+            // With larger letters the name of the month needs the room of the word, which becomes a picture.
+            val tight = outdoor || LocalDensity.current.fontScale > 1.1f
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MonthTitle(month, Modifier.weight(1f)) { picking = true }
-                IconButton({ turn(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni miesiąc") }
-                IconButton({ turn(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny miesiąc") }
-                // For a chosen day it stands beside its date; the arrows stay where they were.
-                val here = if (day == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
-                TextButton({ show(today) }, here, enabled = day == null, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Dzisiaj", maxLines = 1, softWrap = false) }
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+                    IconButton({ turn(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni miesiąc") }
+                    IconButton({ turn(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny miesiąc") }
+                    // For a chosen day it stands beside its date; the arrows stay where they were.
+                    val here = if (day == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+                    if (tight) IconButton({ show(today) }, here, enabled = day == null) { Icon(Icons.Rounded.Today, "Dzisiaj", tint = Green) }
+                    else TextButton({ show(today) }, here, enabled = day == null, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Dzisiaj", maxLines = 1, softWrap = false) }
+                }
             }
         }
         item("works") { MonthWorks(snapshot, month) }
         item("days") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clearAndSetSemantics {}) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = GRID).clearAndSetSemantics {}) {
                 for (name in WEEKDAYS) {
                     Text(name, Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
                 }
@@ -152,7 +161,7 @@ fun CalendarView(
         }
         if (day != null) {
             item("chosen") {
-                DayPanel(snapshot.garden, day, today, { show(it) }, Modifier.padding(horizontal = 16.dp))
+                DayPanel(snapshot, day, today, { show(it) }, Modifier.padding(horizontal = 16.dp))
             }
         }
         if (day == null) item("gap") { Spacer(Modifier.height(8.dp)) }
@@ -160,11 +169,13 @@ fun CalendarView(
         if (listed.todo.isEmpty()) {
             item("nothing") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    Text(if (day == null) "Brak prac w tym miesiącu." else "Brak prac na ten dzień.", Modifier.padding(vertical = 8.dp), color = Muted)
+                    // Work without a day is listed above.
+                    val nothing = if (day != null) "Brak prac na ten dzień." else if (snapshot.worksOf(month.monthValue).works.isEmpty()) "Brak zaplanowanych prac w tym miesiącu." else null
+                    if (nothing != null) Text(nothing, Modifier.padding(vertical = 8.dp), color = Muted)
                     val next = snapshot.tasks.filter { it.doneOn == null && it.dueOn > (day ?: month.atEndOfMonth()) }.minOfOrNull { it.dueOn }
                     if (next != null) {
                         TextButton({ show(next) }, contentPadding = PaddingValues(0.dp)) {
-                            Text("Następna: ${if (next.year == today.year) next.dayAndMonth() else next.full()}")
+                            Text("Następna: ${next.short(today)}")
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
                         }
                     }
@@ -230,6 +241,9 @@ private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Lis
     return Listed(once, past.sortedByDescending { it.day })
 }
 
+/** What is left beside the days, which need the room where everything is larger. */
+private val GRID get() = if (outdoor) 4.dp else 8.dp
+
 /** Months side by side, as tall as the one shown: four to six weeks. */
 @Composable
 private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int, pictured: Set<LocalDate>, today: LocalDate, chosen: LocalDate?, onChoose: (LocalDate) -> Unit) {
@@ -242,7 +256,7 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
         val month = monthAt(page)
         val days = remember(month) { month.grid() }
         val entries = remember(snapshot, month, today) { snapshot.entries(days.first(), days.last(), today).groupBy { it.day } }
-        Column(Modifier.padding(horizontal = 8.dp)) {
+        Column(Modifier.padding(horizontal = GRID)) {
             for (row in days.chunked(7)) {
                 Row(Modifier.height(week)) {
                     for (day in row) {
@@ -265,11 +279,13 @@ private fun RowScope.DayCell(
     val about = signs.map { it.name } + sky.phase.name + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
     val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}" + if (pictured) ", są zdjęcia" else ""
     Column(
-        Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (outside) 0.45f else 1f).clip(shape).background(if (chosen) GreenSoft else Card)
+        Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (!outside) 1f else if (outdoor) 0.75f else 0.55f).clip(shape).background(if (chosen) GreenSoft else if (outside && outdoor) Paper else Card)
+            // In full sun the shade of the background isn't enough.
+            .then(if (outdoor && !chosen && !pictured) Modifier.border(1.dp, Line, shape) else Modifier)
             // Days with photos have a thin frame; the chosen one keeps its thick frame around it.
             .then(if (chosen) Modifier.border(2.dp, Green, shape) else Modifier)
-            .then(if (pictured) Modifier.padding(if (chosen) 3.5.dp else 0.dp).border(1.dp, Green, if (chosen) RoundedCornerShape(5.dp) else shape) else Modifier)
-            .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(if (chosen && pictured) 1.dp else 3.dp),
+            .then(if (pictured) Modifier.padding(if (chosen) 3.5.dp else 0.dp).border(if (outdoor) 1.5.dp else 1.dp, Green, if (chosen) RoundedCornerShape(5.dp) else shape) else Modifier)
+            .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(if (chosen && pictured) 1.dp else if (outdoor) 2.dp else 3.dp),
         Arrangement.spacedBy(1.dp),
     ) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
@@ -289,9 +305,11 @@ private fun RowScope.DayCell(
         ) {
             // With both, the time of the phase has no room; it is shown below after touching the day.
             val time = sky.phase.time.takeIf { hidden <= 0 }
-            Text(
-                "${sky.phase.icon.orEmpty()}${time?.let { " $it" }.orEmpty()}", color = if (sky.rest) OnRestColor else Muted,
-                fontSize = 9.sp, lineHeight = 13.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false,
+            // The letters are smaller only where the hour wouldn't fit whole.
+            BasicText(
+                "${sky.phase.icon.orEmpty()}${time?.let { " $it" }.orEmpty()}", Modifier.weight(1f),
+                LocalTextStyle.current.copy(color = if (sky.rest) OnRestColor else Muted, lineHeight = 13.sp, letterSpacing = 0.sp),
+                maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(6.sp, 9.sp, 0.25.sp),
             )
             if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)
         }
@@ -343,8 +361,8 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             { Text("🛡️", fontSize = 22.sp) }, "Koniec gwarancji: ${entry.equipment.name}", listOfNotNull(entry.day.relative(), entry.equipment.make).joinToString(" · "), modifier,
         ) { ui.nav.open(Screen.EquipmentCard(entry.equipment.id)) }
         is Entry.Planting -> Fact(
-            { Text(entry.species.emoji, fontSize = 22.sp) }, "${entry.species.sort.came}: ${entry.species.name}",
-            "${entry.day.relative()} · ${markCount(entry.plants.size)}", modifier,
+            { Text(entry.species.emoji, fontSize = 22.sp) }, "${entry.species.came}: ${entry.species.name}",
+            listOfNotNull(entry.day.relative(), manyMarks(entry.plants.size)).joinToString(" · "), modifier,
         ) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(

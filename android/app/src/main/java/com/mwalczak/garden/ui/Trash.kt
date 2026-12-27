@@ -29,7 +29,7 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.TrashItem
 import com.mwalczak.garden.data.TrashKind
-import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.short
 
 /** Deleted plants and photos, which can be brought back until their day comes. */
 @Composable
@@ -85,7 +85,7 @@ fun TrashScreen(snapshot: Snapshot) {
     }
 }
 
-private fun TrashItem.title() = if (kind == TrashKind.Photo) listOfNotNull("Zdjęcie z ${takenOn?.full()}", name).joinToString(", ") else name ?: "Znacznik z planu"
+private fun TrashItem.title() = if (kind == TrashKind.Photo) listOfNotNull("Zdjęcie z ${takenOn?.short()}", name).joinToString(", ") else name ?: "Znacznik z planu"
 
 @Composable
 private fun Deleted(item: TrashItem, onDelete: () -> Unit, onRestore: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
@@ -96,7 +96,7 @@ private fun Deleted(item: TrashItem, onDelete: () -> Unit, onRestore: () -> Unit
         Text(item.title(), style = MaterialTheme.typography.titleMedium)
         val about = listOfNotNull(item.area, "z archiwum".takeIf { item.archived }, item.notes?.takeIf { it.isNotBlank() })
         if (about.isNotEmpty()) Text(about.joinToString(" · "), color = Muted, maxLines = 3, style = MaterialTheme.typography.bodyMedium)
-        Text("Usunięto ${item.deletedAt.full()}. Zniknie na zawsze ${item.goneAt.full()}.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Text("Usunięto ${item.deletedAt.short()}. Zniknie na zawsze ${item.goneAt.short()}.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onRestore, enabled = !ui.busy) { Text("Przywróć") }
             TextButton(onDelete, enabled = !ui.busy) { Text("Usuń na zawsze", color = MaterialTheme.colorScheme.error) }

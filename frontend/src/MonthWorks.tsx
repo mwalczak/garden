@@ -32,7 +32,7 @@ export function MonthWorks({ month }: { month: string }) {
     <div className="month-works">
       {works.length > 0 && (
         <>
-          <h3>Prace na miesiąc <small aria-label={`zrobione ${works.filter(isDone).length} z ${works.length}`}>{works.filter(isDone).length}/{works.length}</small></h3>
+          <h3>Prace bez ustalonego dnia <small aria-label={`zrobione ${works.filter(isDone).length} z ${works.length}`}>{works.filter(isDone).length}/{works.length}</small></h3>
           <ul>
             {works.slice(0, open ? undefined : SHOWN).map((work, i) => (
               <li key={i} className={isDone(work) ? 'done' : undefined}>

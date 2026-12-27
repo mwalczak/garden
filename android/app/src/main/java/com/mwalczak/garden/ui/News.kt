@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.update.News
 import com.mwalczak.garden.update.NewsEntry
 
@@ -29,7 +29,7 @@ fun NewsDialog(entries: List<NewsEntry>, onDismiss: () -> Unit) = AlertDialog(
             for (entry in entries) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(entry.title, color = Ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                    Text(entry.date.full(), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(entry.date.short(), color = Muted, style = MaterialTheme.typography.bodySmall)
                     for (item in entry.items) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("•", color = Ink)

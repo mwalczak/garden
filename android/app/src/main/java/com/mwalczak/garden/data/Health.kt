@@ -164,7 +164,7 @@ data class Occurrence(
 
     /** E.g. "12 maja 2025", "maj 2025", "2025" or "data nieznana". */
     fun noticed(relative: Boolean = false): String = when {
-        noticedOn != null -> if (relative) noticedOn.relative() else noticedOn.full()
+        noticedOn != null -> if (relative) noticedOn.relative() else noticedOn.short()
         noticedYear != null -> listOfNotNull(noticedMonth?.let { MONTHS[it - 1] }, "$noticedYear").joinToString(" ")
         else -> "data nieznana"
     }

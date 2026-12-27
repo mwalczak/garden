@@ -124,7 +124,7 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
                         409 -> {
                             // Done by someone else, or by this very change whose answer was lost.
                             val done = api.tasks(garden).firstOrNull { it.id == change.id }?.doneOn
-                            if (done != day) throw if (done == null) e else Changes.Conflict("Ta praca ma już na serwerze inną datę wykonania: ${done.full()}.", done)
+                            if (done != day) throw if (done == null) e else Changes.Conflict("Ta praca ma już na serwerze inną datę wykonania: ${done.short()}.", done)
                         }
                         else -> throw e
                     }
@@ -462,11 +462,12 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         if (id != null && editWaiting(id, fields.only("plant_id", "section_id"))) return id
         if (id == null && list == Change.Kind.Occurrence.list) {
             val new = later(newId(), Change.Kind.Occurrence, fields)
+            var made = new.id
             orLater({ new }) {
-                api.createRecord(gardenId(), list, JsonObject(fields + body("id" to new.id)))
+                made = api.createRecord(gardenId(), list, JsonObject(fields + body("id" to new.id)))
                 refresh()
             }
-            return new.id
+            return made
         }
         val saved = if (id == null) api.createRecord(gardenId(), list, fields) else id.also { api.updateRecord(gardenId(), list, id, fields) }
         refresh()

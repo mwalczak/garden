@@ -12,7 +12,7 @@ data class PlanVersion(
     val automatic: Boolean = false,
     val plants: Int = 0,
 ) {
-    val title get() = listOfNotNull(savedOn.full(), name).joinToString(" · ")
+    val title get() = listOfNotNull(savedOn.short(), name).joinToString(" · ")
 }
 
 @Serializable

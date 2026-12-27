@@ -56,7 +56,6 @@ import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.coverOf
-import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.matches
@@ -65,6 +64,7 @@ import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plain
 import com.mwalczak.garden.data.quantity
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.short
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
@@ -109,10 +109,11 @@ fun LazyListScope.products(snapshot: Snapshot, photos: List<ShownPhoto>, stock: 
 private fun StateBadge(product: Product, today: LocalDate) = when {
     product.usedUpOn != null -> Badge("Zużyty")
     product.expired(today) -> Badge("Po terminie", bad = true)
-    product.expiresSoon(today) -> Badge("Do ${product.expiresOn!!.dayAndMonth()}", bad = true)
+    product.expiresSoon(today) -> Badge("Do ${product.expiresOn!!.short(today)}", bad = true)
     else -> {}
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductRow(snapshot: Snapshot, photos: List<ShownPhoto>, product: Product, today: LocalDate) {
     val ui = LocalUi.current
@@ -124,15 +125,18 @@ fun ProductRow(snapshot: Snapshot, photos: List<ShownPhoto>, product: Product, t
         if (cover != null) Thumb(cover, Modifier.size(52.dp, 68.dp))
         else Box(Modifier.size(52.dp, 68.dp).background(GreenSoft, MaterialTheme.shapes.small), Alignment.Center) { Text(product.icon, fontSize = 24.sp) }
         Column(Modifier.weight(1f)) {
-            Text(product.name, style = MaterialTheme.typography.titleMedium)
+            // Beside the name, or below it where there is no room.
+            FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text(product.name, style = MaterialTheme.typography.titleMedium)
+                StateBadge(product, today)
+            }
             val facts = listOf(
                 product.purpose ?: if (product.homemade) "Własny preparat" else product.category.label,
-                listOfNotNull(product.quantity()?.takeIf { product.usedUpOn == null }?.let { "zostało $it" }, product.expiresOn?.let { "ważny do ${it.full()}" }).joinToString(" · "),
+                listOfNotNull(product.quantity()?.takeIf { product.usedUpOn == null }?.let { "zostało $it" }, product.expiresOn?.let { "ważny do ${it.short()}" }).joinToString(" · "),
                 if (uses > 0) "użyty ${count(uses, "raz", "razy", "razy")}" else "",
             )
             for (fact in facts) if (fact.isNotEmpty()) Text(fact, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
-        StateBadge(product, today)
     }
 }
 
@@ -180,9 +184,9 @@ fun ProductScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String, toda
                 }
                 PhotoStrip(photos, Subject(""), about)
                 Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
-                    Fact("Zostało", if (product.usedUpOn != null) "nic, zużyty ${product.usedUpOn.full()}" else product.quantity())
-                    Fact("Ważny do", product.expiresOn?.full())
-                    Fact("Otwarty", product.openedOn?.full())
+                    Fact("Zostało", if (product.usedUpOn != null) "nic, zużyty ${product.usedUpOn.short()}" else product.quantity())
+                    Fact("Ważny do", product.expiresOn?.short())
+                    Fact("Otwarty", product.openedOn?.short())
                     Fact("Zastosowanie", product.purpose)
                     Fact("Substancja czynna", product.activeSubstance)
                 }
@@ -259,7 +263,7 @@ private fun BatchRow(batch: Product.Batch) {
     var deleting by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(listOfNotNull(batch.madeOn.full(), quantity(batch.amount, batch.unit)).joinToString(" · "))
+            Text(listOfNotNull(batch.madeOn.short(), quantity(batch.amount, batch.unit)).joinToString(" · "))
             batch.notes?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
         }
         IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń porcję z ${batch.madeOn.full()}", tint = Muted) }

@@ -28,9 +28,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.FAVOURITES
 import com.mwalczak.garden.data.MarkKind
@@ -57,22 +55,22 @@ import com.mwalczak.garden.data.SpeciesRow
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.archiveRows
 import com.mwalczak.garden.data.fits
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.json
-import com.mwalczak.garden.data.markCount
+import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.sameName
-import com.mwalczak.garden.data.sort
+import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.since
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.toIdentify
 
 @Composable
 fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "Szukaj rośliny") = OutlinedTextField(
-    value, onChange, modifier.fillMaxWidth(), placeholder = { Text(hint) }, singleLine = true,
+    value, onChange, modifier.fillMaxWidth(), placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) }, singleLine = true,
     leadingIcon = { Icon(Icons.Rounded.Search, null) },
-    trailingIcon = { if (value.isNotEmpty()) IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Wyczyść") } },
+    trailingIcon = if (value.isEmpty()) null else ({ IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "Wyczyść") } }),
     shape = MaterialTheme.shapes.large,
     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Card, unfocusedContainerColor = Card, unfocusedBorderColor = Line),
 )
@@ -85,14 +83,7 @@ fun PlantsTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
     var archive by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     Column {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            for ((i, label) in listOf("Moje rośliny", "Archiwum roślin").withIndex()) {
-                SegmentedButton(
-                    archive == (i == 1), { archive = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
-                    colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                ) { Text(label, maxLines = shortText) }
-            }
-        }
+        ViewSwitch(listOf("Moje rośliny", "Archiwum roślin"), if (archive) 1 else 0, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { archive = it == 1 }
         if (archive) Archive(snapshot, photos, search) { search = it } else Growing(snapshot, photos, search) { search = it }
     }
 }
@@ -116,13 +107,13 @@ private fun Archive(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
         for (row in rows) {
             row.species.archivedAt?.let { since ->
                 item(row.species.id) {
-                    ArchiveItem(row.species, "cały gatunek", "W archiwum od ${since.full()}", row.photos.lastOrNull()) {
+                    ArchiveItem(row.species, "cały gatunek", "W archiwum od ${since.short()}", row.photos.lastOrNull()) {
                         ui.nav.open(Screen.Page(Subject(row.species.id)))
                     }
                 }
             }
             items(row.plants, { it.id }) { plant ->
-                val life = listOfNotNull(plant.plantedOn?.let { row.species.sort.since(it) }, plant.archivedAt?.let { "w archiwum od ${it.full()}" })
+                val life = listOfNotNull(plant.plantedOn?.let { row.species.since(it) }, plant.archivedAt?.let { "w archiwum od ${it.short()}" })
                 ArchiveItem(
                     row.species, snapshot.area(plant.areaId)?.name.orEmpty(), life.joinToString(", "),
                     row.photos.lastOrNull { it.photo.plantId == plant.id },
@@ -201,11 +192,11 @@ fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) =
         Text((if (latest != null) "${row.species.emoji} " else "") + row.species.name, style = MaterialTheme.typography.titleMedium)
         val facts = listOfNotNull(
             row.species.kind.label.takeIf { row.plants.isEmpty() },
-            markCount(row.plants.size).takeIf { row.plants.isNotEmpty() } ?: "bez miejsca na planie".takeIf { row.species.sectionIds.isNotEmpty() },
-            row.known.takeIf { row.plants.isNotEmpty() || row.species.sectionIds.isNotEmpty() },
+            manyMarks(row.plants.size) ?: "bez miejsca na planie".takeIf { row.plants.isEmpty() && row.species.sectionIds.isNotEmpty() },
+            row.known,
             latest?.let { "${photoCount(row.photos.size)}, ostatnie ${it.photo.takenOn.relative()}" },
         )
-        Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         marks?.tagLine(Marked(MarkKind.Species, row.species.id))?.let { Text(it, color = Green, style = MaterialTheme.typography.bodyMedium) }
     }
     if (marks != null) StarButton(marks, Marked(MarkKind.Species, row.species.id))

@@ -67,8 +67,8 @@ import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
-import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.of
+import com.mwalczak.garden.data.short
 import java.time.LocalDate
 
 /**
@@ -185,7 +185,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (granted && last != null) {
-                    Text("Ustaw kadr jak ${last.photo.takenOn.dayAndMonth()} ${last.photo.takenOn.year}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Ustaw kadr jak ${last.photo.takenOn.short()}", style = MaterialTheme.typography.bodyMedium)
                     Slider(
                         ghost, { ghost = it }, Modifier.semantics { contentDescription = "Widoczność poprzedniego zdjęcia" }, valueRange = 0f..0.7f,
                         colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),

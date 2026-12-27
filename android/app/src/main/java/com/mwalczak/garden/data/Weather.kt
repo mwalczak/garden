@@ -148,7 +148,7 @@ data class Coming(
 
 /** E.g. "14:05", or with the day when it wasn't today. */
 fun LocalDateTime.moment(today: LocalDate = LocalDate.now()): String =
-    (if (toLocalDate() == today) "" else "${toLocalDate().dayAndMonth()}, ") + "%d:%02d".format(hour, minute)
+    (if (toLocalDate() == today) "" else "${toLocalDate().short(today)}, ") + "%d:%02d".format(hour, minute)
 
 /**
  * The forecast, kept in `dir`, and the past weather seen since the app was started, by month, so that going from day to day is quick.

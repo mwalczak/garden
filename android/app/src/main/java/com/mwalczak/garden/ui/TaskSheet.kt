@@ -14,21 +14,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import com.mwalczak.garden.data.monthName
-import com.mwalczak.garden.data.title
-import java.time.YearMonth
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,9 +27,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.About
@@ -52,6 +45,7 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.monthName
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
@@ -60,8 +54,10 @@ import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.subject
-import kotlinx.serialization.json.JsonObject
+import com.mwalczak.garden.data.title
 import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.serialization.json.JsonObject
 
 /** Photos of each task by its id, also those still waiting on the phone. */
 @Composable
@@ -144,11 +140,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     ) { save() }
 
     EditSheet(if (task == null) "Zaplanuj pracę" else "Zmień pracę", listOf(kind, due, repeat, notes, subject, equipment, cost), onClose, saving) {
-        if (edit.month != null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            for ((i, label) in listOf("Na dzień", "Na miesiąc").withIndex()) SegmentedButton(
-                monthly == (i == 1), { monthly = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2), colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-            ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
-        }
+        if (edit.month != null) ViewSwitch(listOf("Na dzień", "Na miesiąc"), if (monthly) 1 else 0, Modifier.fillMaxWidth()) { monthly = it == 1 }
         if (monthly) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Wcześniejszy miesiąc pracy") }

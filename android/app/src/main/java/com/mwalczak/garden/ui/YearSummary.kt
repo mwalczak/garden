@@ -88,7 +88,7 @@ private fun YearSummary.remarks(part: YearPart): List<String> = when (part) {
     YearPart.Plantings -> listOfNotNull(
         plantings?.takeIf { it.isNotEmpty() }?.let { new ->
             val kinds = count(new.distinctBy { it.species.id }.size, "gatunek", "gatunki", "gatunków")
-            "$kinds, " + (plants?.let { (if (allCounted) "" else "co najmniej ") + plantCount(it) } ?: "liczba roślin: nie podano")
+            listOfNotNull(kinds, plants?.let { (if (allCounted) "" else "co najmniej ") + plantCount(it) }).joinToString()
         },
         "bez daty posadzenia, z dowolnego roku: ${markCount(undated)}".takeIf { undated > 0 },
     )

@@ -7,9 +7,11 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,9 +19,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
@@ -60,14 +64,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -83,10 +86,14 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -102,6 +109,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.withAll
+import com.mwalczak.garden.data.withoutReminders
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -150,7 +158,7 @@ private fun SignedIn() {
     val kept = rememberSaveableStateHolder()
     val screen = nav.current
     val changes by app.gardens.changes.waiting.collectAsStateWithLifecycle()
-    val snapshot = remember(state.snapshot, pending, changes) { state.snapshot?.with(pending)?.withAll(changes) }
+    val snapshot = remember(state.snapshot, pending, changes) { state.snapshot?.with(pending)?.withAll(changes)?.withoutReminders() }
     Scaffold(
         containerColor = Paper,
         // The screens leave room for the system's bars themselves.
@@ -211,6 +219,46 @@ private fun SignedIn() {
     if (snapshot != null) ui.note?.let { key(it.id) { NoteSheet(snapshot, it) { ui.note = null } } }
 }
 
+/** The garden's name in one line, and what can be done from every tab. Where the name needs the room, the buttons stand closer. */
+@Composable
+private fun HomeBar(snapshot: Snapshot?) {
+    val nav = LocalUi.current.nav
+    val name = snapshot?.garden?.name ?: "Ogród"
+    val style = MaterialTheme.typography.titleLarge
+    val measurer = rememberTextMeasurer()
+    val wide = LocalMinimumInteractiveComponentSize.current
+    BoxWithConstraints(Modifier.fillMaxWidth().background(Paper).windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
+        val needed = remember(name, style, measurer) { measurer.measure(name, style, maxLines = 1, softWrap = false).size.width }
+        val left = maxWidth - with(LocalDensity.current) { needed.toDp() } - 16.dp - ARROW - 8.dp
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                Row(
+                    Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { nav.open(Screen.Gardens) }.heightIn(min = wide).padding(start = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(name, Modifier.weight(1f, fill = false), color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = style)
+                    Icon(Icons.Rounded.ArrowDropDown, "Zmień ogród", Modifier.size(ARROW), tint = Ink)
+                }
+            }
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides (left / 3).coerceIn(42.dp, wide)) {
+                FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
+                FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
+                // Here it covers nothing.
+                FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
+            }
+        }
+    }
+}
+
+private val ARROW = 24.dp
+
+/** Bars at the top and bottom can't grow, so their labels grow only a little with the letters of the phone. */
+@Composable
+private fun LimitedLetters(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f)), content = content)
+}
+
 /** The five main places of the app. From a screen opened over them, a touch leads back to them. */
 @Composable
 private fun TabBar() {
@@ -221,7 +269,7 @@ private fun TabBar() {
             NavigationBarItem(
                 selected = here,
                 onClick = { nav.home(tab) },
-                label = { Text(tab.label, maxLines = shortText, overflow = TextOverflow.Ellipsis) },
+                label = { LimitedLetters { Text(tab.label, maxLines = 1, softWrap = false) } },
                 icon = {
                     Icon(
                         when (tab) {
@@ -252,24 +300,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
             if (!nav.planAlone) Column {
-                TopAppBar(
-                    title = {
-                        TextButton({ nav.open(Screen.Gardens) }) {
-                            Text(
-                                snapshot?.garden?.name ?: "Ogród", style = MaterialTheme.typography.titleLarge, color = Ink,
-                                maxLines = shortText, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Icon(Icons.Rounded.ArrowDropDown, "Zmień ogród", tint = Ink)
-                        }
-                    },
-                    actions = {
-                        FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
-                        FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
-                        // Here it covers nothing.
-                        FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper),
-                )
+                HomeBar(snapshot)
                 UpdateBanner()
                 ConnectionNotice(snapshot != null)
             }

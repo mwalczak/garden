@@ -60,7 +60,6 @@ import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.cropEntries
-import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.line
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
@@ -68,6 +67,7 @@ import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.offeredTo
 import com.mwalczak.garden.data.plantsWithoutCrop
 import com.mwalczak.garden.data.repeated
+import com.mwalczak.garden.data.short
 import java.time.LocalDate
 import java.util.UUID
 
@@ -141,7 +141,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     Section("Rosną tu na planie")
                     for ((crop, count) in plants) {
                         val species = snapshot.species[crop.speciesId]
-                        Fact({ Text(species?.emoji.orEmpty()) }, species?.name.orEmpty() + if (count > 1) " × $count" else "", "${crop.days ?: "data posadzenia nieznana"} · dodaj do historii", Modifier) {
+                        Fact({ Text(species?.emoji.orEmpty()) }, species?.name.orEmpty() + if (count > 1) " × $count" else "", listOfNotNull(crop.days, "dodaj do historii").joinToString(" · "), Modifier) {
                             ui.crop = crop.copy(id = UUID.randomUUID().toString())
                         }
                     }
@@ -271,7 +271,7 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         }
         if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text("Połącz z wpisem z kalendarza") }
         crop.grownFrom?.let { from ->
-            Text("Wpisz też do kalendarza na ${from.dayAndMonth()}:", color = Muted)
+            Text("Wpisz też do kalendarza na ${from.short()}:", color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (kind in listOf(TaskKind.Sowing, TaskKind.Planting)) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
             }

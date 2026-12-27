@@ -1,11 +1,11 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 // Animals seen in the garden. Periods are named as on the web (frontend/src/sightings.ts).
 
@@ -66,13 +66,13 @@ private val monthAndYear = DateTimeFormatter.ofPattern("LLLL yyyy", POLISH)
 
 fun monthName(month: Int): String = Month.of(month).let(monthName::format)
 
-/** E.g. "5 września 2026", "lato 2026" or "kwiecień–maj 2026". */
-fun periodName(from: LocalDate?, to: LocalDate?): String {
+/** E.g. "5 wrz", "lato 2026" or "kwiecień–maj 2026". */
+fun periodName(from: LocalDate?, to: LocalDate?, today: LocalDate = LocalDate.now()): String {
     if (from == null || to == null) return "nie wiadomo kiedy"
-    if (from == to) return from.full()
+    if (from == to) return from.short(today)
     val first = YearMonth.from(from)
     val last = YearMonth.from(to)
-    if (from.dayOfMonth != 1 || to != last.atEndOfMonth()) return "${from.full()} – ${to.full()}"
+    if (from.dayOfMonth != 1 || to != last.atEndOfMonth()) return "${from.short(today)} – ${to.short(today)}"
     val season = Season.entries.firstOrNull { it.first == first.monthValue && last == first.plusMonths(2) }
     return when {
         first == last -> monthAndYear.format(first)

@@ -48,6 +48,7 @@ import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.names
 import com.mwalczak.garden.data.plan
 import com.mwalczak.garden.data.planChanges
+import com.mwalczak.garden.data.since
 import com.mwalczak.garden.data.toCompareWith
 import java.time.LocalDate
 
@@ -206,7 +207,7 @@ private fun Version(plan: Loaded, areaId: String?, camera: PlanCamera?, highligh
                 plants.firstOrNull { it.id == touched }?.let { plant ->
                     Surface(Modifier.align(Alignment.BottomStart).padding(8.dp), MaterialTheme.shapes.medium, Ink, Paper) {
                         val name = plant.temporaryName?.takeIf { plant.toIdentify } ?: species[plant.speciesId]?.name.orEmpty()
-                        Text(listOfNotNull(name, plant.plantedOn?.let { "posadzone ${it.full()}" }).joinToString(", "), Modifier.padding(12.dp, 6.dp), style = MaterialTheme.typography.bodyMedium)
+                        Text(listOfNotNull(name, species[plant.speciesId]?.since(plant.plantedOn)?.replaceFirstChar(Char::lowercase)).joinToString(", "), Modifier.padding(12.dp, 6.dp), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

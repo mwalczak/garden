@@ -51,11 +51,13 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
         Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val count = works.count { it in done }
-                Text("Prace na miesiąc", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "$count/${works.size}", Modifier.weight(1f).padding(start = 8.dp).semantics { contentDescription = "zrobione $count z ${works.size}" },
-                    color = Muted, style = MaterialTheme.typography.labelLarge,
-                )
+                Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Text("Prace bez ustalonego dnia", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "$count/${works.size}", Modifier.semantics { contentDescription = "zrobione $count z ${works.size}" },
+                        color = Muted, softWrap = false, style = MaterialTheme.typography.labelLarge,
+                    )
+                }
                 IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień prace na ten miesiąc", Modifier.size(20.dp), tint = Muted) }
             }
             for (work in if (open) works else works.take(SHOWN)) {

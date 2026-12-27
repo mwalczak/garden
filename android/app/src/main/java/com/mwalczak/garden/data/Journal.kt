@@ -46,7 +46,7 @@ private fun Snapshot.speciesOf(entry: Entry, photos: List<ShownPhoto>): Set<Stri
 private fun Snapshot.words(entry: Entry): String = when (entry) {
     is Entry.Work -> listOfNotNull(entry.task.kind.label, entry.task.notes, placeOf(entry.task), equipmentOf(entry.task)?.title)
     is Entry.Repeat, is Entry.Warranty -> emptyList()
-    is Entry.Planting -> listOf(entry.species.sort.came, entry.species.name)
+    is Entry.Planting -> listOf(entry.species.came, entry.species.name)
     is Entry.Event -> listOf(entry.problem, entry.what, entry.place)
     is Entry.Occasion -> listOfNotNull(entry.event.name, entry.event.notes, nameOf(entry.event.subject))
 }.joinToString(" ")

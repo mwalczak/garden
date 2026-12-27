@@ -58,12 +58,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.full
-import com.mwalczak.garden.data.PhotoFilter
-import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.of
+import com.mwalczak.garden.data.photosOf
+import com.mwalczak.garden.data.short
 
 /** How a photo is moved and enlarged for comparing, in parts of the frame. The photo itself stays as it is. */
 private data class Framing(val scale: Float = 1f, val x: Float = 0f, val y: Float = 0f) {
@@ -136,8 +137,8 @@ fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Scree
                         PhotoImage(after, whole.alpha(0.5f).framed(framings[1].value), small = false)
                     }
                 }
-                if (fitting != 1) Label(before.photo.takenOn.full(), Modifier.align(Alignment.TopStart))
-                if (fitting != 0) Label(after.photo.takenOn.full(), Modifier.align(Alignment.TopEnd))
+                if (fitting != 1) Label(before.photo.takenOn.short(), Modifier.align(Alignment.TopStart))
+                if (fitting != 0) Label(after.photo.takenOn.short(), Modifier.align(Alignment.TopEnd))
             }
             // The controls of matching cover the rest, so that the frame, and what was matched in it, stays the same.
             Box {
@@ -171,7 +172,7 @@ private fun Label(text: String, modifier: Modifier) = Text(
 private fun Strip(label: String, photos: List<ShownPhoto>, chosen: ShownPhoto, onChoose: (String) -> Unit) {
     val state = rememberLazyListState(photos.indexOf(chosen).coerceAtLeast(0))
     Column(Modifier.padding(vertical = 6.dp)) {
-        Text("$label: ${chosen.photo.takenOn.full()}", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge)
+        Text("$label: ${chosen.photo.takenOn.short()}", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelLarge)
         LazyRow(
             state = state, horizontalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),

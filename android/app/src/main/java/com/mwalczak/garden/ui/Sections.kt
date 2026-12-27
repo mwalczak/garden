@@ -58,6 +58,7 @@ import com.mwalczak.garden.data.Sort
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.inSection
+import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantsText
@@ -215,9 +216,9 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
     if (plants.isNotEmpty() || unplaced.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         for ((id, same) in plants.groupBy { it.speciesId }.toList().sortedByDescending { it.second.size }) {
             val species = snapshot.species[id] ?: continue
-            AssistChip({ ui.nav.open(Screen.Page(Subject(id, same.singleOrNull()?.id))) }, { Text("${species.emoji} ${species.name}: ${markCount(same.size)}, ${species.plantsText(section)}") })
+            AssistChip({ ui.nav.open(Screen.Page(Subject(id, same.singleOrNull()?.id))) }, { Text(species.withNumbers(manyMarks(same.size), species.plantsText(section))) })
         }
-        for (species in unplaced) AssistChip({ ui.nav.open(Screen.Page(Subject(species.id))) }, { Text("${species.emoji} ${species.name}: ${species.plantsText(section)}") })
+        for (species in unplaced) AssistChip({ ui.nav.open(Screen.Page(Subject(species.id))) }, { Text(species.withNumbers(species.plantsText(section))) })
     }
     if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(photos.take(PHOTOS_SHOWN), { it.photo.id }) { shown ->
@@ -246,3 +247,5 @@ fun MarkingPanel(section: GardenSection, count: Int, undo: @Composable () -> Uni
         TextButton(onCancel) { Text("Anuluj") }
     }
 }
+
+private fun Species.withNumbers(vararg numbers: String?) = listOfNotNull("$emoji $name", numbers.filterNotNull().joinToString().ifEmpty { null }).joinToString(": ")

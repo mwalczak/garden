@@ -6,10 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,7 +34,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -60,10 +67,11 @@ import coil3.request.ImageRequest
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.full
-import kotlinx.coroutines.CancellationException
+import com.mwalczak.garden.data.short
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.CancellationException
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,13 +141,24 @@ fun SpeciesMark(species: Species?, photo: ShownPhoto?, size: Dp, modifier: Modif
     }
 }
 
+/** Views of one screen, side by side. Labels that need two lines make all of them as tall. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ViewSwitch(labels: List<String>, chosen: Int, modifier: Modifier = Modifier, onChoose: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(modifier.height(IntrinsicSize.Min)) {
+    for ((i, label) in labels.withIndex()) SegmentedButton(
+        i == chosen, { onChoose(i) }, SegmentedButtonDefaults.itemShape(i, labels.size), Modifier.fillMaxHeight(),
+        colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {}, contentPadding = PaddingValues(if (labels.size > 2) 4.dp else 6.dp, 4.dp),
+    ) { Text(label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+}
+
 @Composable
 fun Section(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) = Row(
     modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
-    Text(text, style = MaterialTheme.typography.titleLarge)
+    // The button is never squeezed: a long title goes to the next line.
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
     action()
 }
 
@@ -185,7 +204,7 @@ private val FIELD = RoundedCornerShape(4.dp)
 @Composable
 fun DayField(label: String, day: LocalDate?, modifier: Modifier = Modifier, pastOnly: Boolean = false, onPick: (LocalDate) -> Unit) {
     var picking by remember { mutableStateOf(false) }
-    ChoiceField(label, day?.full() ?: "Podaj datę", Icons.Rounded.Event, modifier) { picking = true }
+    ChoiceField(label, day?.short() ?: "Podaj datę", Icons.Rounded.Event, modifier) { picking = true }
     if (picking) DayPicker(day, false, pastOnly, { picking = false }) { picking = false; if (it != null) onPick(it) }
 }
 
@@ -202,7 +221,7 @@ fun DayButton(
     var picking by remember { mutableStateOf(false) }
     OutlinedButton({ picking = true }, modifier, shape = RoundedCornerShape(12.dp)) {
         Icon(Icons.Rounded.Event, null, Modifier.size(18.dp))
-        Text(day?.full() ?: empty, Modifier.padding(start = 8.dp))
+        Text(day?.short() ?: empty, Modifier.padding(start = 8.dp))
     }
     if (picking) DayPicker(day, clearable, pastOnly, { picking = false }) { picking = false; onPick(it) }
 }

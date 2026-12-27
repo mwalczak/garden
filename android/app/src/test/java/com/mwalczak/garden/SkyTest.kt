@@ -5,6 +5,10 @@ import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.YearlyDate
+import com.mwalczak.garden.data.withoutReminders
+import com.mwalczak.garden.data.about
+import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.moonTimes
 import com.mwalczak.garden.data.on
@@ -61,6 +65,21 @@ class SkyTest {
         // A rest day gives no advice on sowing.
         assertEquals(listOf(false, true, false, false, false, false), days.map { it.rest })
         assertEquals("Od pełni do ostatniej kwadry.", days[1].quarter?.about)
+    }
+
+    @Test
+    fun `work that only repeats a date of every year becomes its description`() {
+        val day = LocalDate.parse("2027-05-14")
+        val dates = listOf(YearlyDate("1", 5, 14, "Bonifacy", "❄️", "Zimny ogrodnik."), YearlyDate("2", 5, 15, "Zimna Zośka", "❄️"))
+        fun work(id: String, notes: String?, day: LocalDate = LocalDate.parse("2027-05-14")) = Task(id, TaskKind.Protecting, notes, dueOn = day)
+        val saint = work("a", "Zimni ogrodnicy – Bonifacy. Zabierz rozsadę do domu.")
+        val zoska = work("b", "Zimna Zośka. Sprawdź prognozę.", day.plusDays(1))
+        val own = listOf(work("c", "Osłoń pomidory. Bonifacy."), work("d", null), work("e", "Bonifacy.").copy(plantId = "p1"), work("f", "Bonifacy.").copy(kind = TaskKind.Other), work("g", "Bonifacy.").copy(doneOn = day), work("h", "Bonifacy", day.plusDays(9)))
+        val shown = SAMPLE.copy(garden = SAMPLE.garden.copy(yearlyDates = dates), tasks = own + saint + zoska).withoutReminders()
+        assertEquals(own, shown.tasks)
+        assertEquals("Zimny ogrodnik.\n\nZabierz rozsadę do domu.", shown.about(dates[0], day))
+        assertEquals("Zimny ogrodnik.", shown.about(dates[0], day.plusYears(1)))
+        assertEquals("Sprawdź prognozę.", shown.about(dates[1], day.plusDays(1)))
     }
 
     @Test

@@ -49,10 +49,10 @@ import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.caption
 import com.mwalczak.garden.data.cropsOf
 import com.mwalczak.garden.data.firstSigns
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.picturesOf
+import com.mwalczak.garden.data.short
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -85,7 +85,7 @@ fun EventFields(snapshot: Snapshot, event: GardenEvent?, day: LocalDate?, onChan
         if (offered.isNotEmpty() || elsewhere) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (one in offered) {
-                    FilterChip(one.id == event.id, { onChange(one) }, { Text("${one.icon} ${one.name}" + if (one.day == day) "" else ", ${one.day.full()}") })
+                    FilterChip(one.id == event.id, { onChange(one) }, { Text("${one.icon} ${one.name}" + if (one.day == day) "" else ", ${one.day.short()}") })
                 }
                 FilterChip(known == null, { if (known != null) onChange(new()) }, { Text("Nowe wydarzenie") })
                 if (elsewhere) FilterChip(false, { choosing = true }, { Text("Z innego dnia") })
@@ -120,7 +120,7 @@ fun EventPicker(events: List<GardenEvent>, near: LocalDate, onClose: () -> Unit,
             if (events.size > OFFERED) SearchField(search, { search = it }, hint = "Szukaj wydarzenia")
             for (one in found) Column(Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 8.dp)) {
                 Text("${one.icon} ${one.name}", style = MaterialTheme.typography.titleMedium)
-                Text(one.day.full(), color = Muted)
+                Text(one.day.short(), color = Muted)
             }
         }
     }
@@ -215,7 +215,7 @@ fun EventRow(snapshot: Snapshot, event: GardenEvent, modifier: Modifier) {
     val photos = photosOf(snapshot, event)
     Column(modifier) {
         Fact(
-            { Text(event.icon) }, event.name, listOfNotNull(event.day.full(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
+            { Text(event.icon) }, event.name, listOfNotNull(event.day.short(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
         ) { ui.event = event }
         for (crop in snapshot.cropsOf(event.id)) Text(crop, Modifier.padding(start = 52.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
         for (note in snapshot.seasonNotes) if (note.eventId == event.id) {

@@ -84,24 +84,25 @@ fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     for (date in garden.yearlyDates.on(day)) SignRow(date.sign, modifier.fillMaxWidth().clickable(onClickLabel = "Zmień") { ui.yearlyDate = date }.padding(vertical = 4.dp))
 }
 
-/** What a day is good for by the moon; touching it tells more in a bubble below, over what is there. */
+/** What a day is, by the moon or by custom; touching it tells more in a bubble below, over what is there. */
 @Composable
-fun QuarterName(quarter: Sign, day: LocalDate) {
+fun SignName(sign: Sign, day: LocalDate) {
+    if (sign.about.isEmpty()) return Text("${sign.drawable} ${sign.name}", Modifier.padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = sign.name }, fontWeight = FontWeight.SemiBold)
     // Each day begins without it.
-    var told by remember(day) { mutableStateOf(false) }
+    var told by remember(day, sign.name) { mutableStateOf(false) }
     Box {
         Row(
             Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż opis", role = Role.Button) { told = true }.padding(8.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
-            Text(quarter.drawable, Modifier.clearAndSetSemantics {})
-            Text(quarter.name, fontWeight = FontWeight.SemiBold)
+            Text(sign.drawable, Modifier.clearAndSetSemantics {})
+            Text(sign.name, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = Green)
         }
         // Touching anything while it is open, also the name, closes it.
         if (told) Popup(remember { BelowInside() }, { told = false }, PopupProperties(focusable = true)) {
             Surface(Modifier.padding(12.dp, 4.dp).widthIn(max = 360.dp), MaterialTheme.shapes.medium, Ink, Card, shadowElevation = 6.dp) {
-                Text(quarter.about, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(16.dp, 12.dp))
+                Text(sign.about, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(16.dp, 12.dp))
             }
         }
     }

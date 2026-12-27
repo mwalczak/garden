@@ -33,12 +33,12 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.UNKNOWN_SPECIES
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.labelOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.sectionOf
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.toIdentify
 
 /** Plants nobody has recognised yet, each with its place and latest photo. */
@@ -66,7 +66,7 @@ fun ToIdentifyScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
                     Column(Modifier.weight(1f)) {
                         Text(snapshot.labelOf(plant), style = MaterialTheme.typography.titleMedium)
                         Text(listOfNotNull(snapshot.garden.sectionOf(plant)?.title, snapshot.placeOf(plant)).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
-                        val latest = taken.lastOrNull()?.let { "${photoCount(taken.size)}, ostatnie ${it.photo.takenOn.full()}" } ?: "Bez zdjęć"
+                        val latest = taken.lastOrNull()?.let { "${photoCount(taken.size)}, ostatnie ${it.photo.takenOn.short()}" } ?: "Bez zdjęć"
                         Text(latest, color = Muted, style = MaterialTheme.typography.bodyMedium)
                     }
                 }

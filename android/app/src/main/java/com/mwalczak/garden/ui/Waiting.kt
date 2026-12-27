@@ -31,10 +31,10 @@ import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.asTask
 import com.mwalczak.garden.data.count
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.moment
 import com.mwalczak.garden.data.nameOf
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.subject
 import java.time.Instant
 import java.time.LocalDate
@@ -123,12 +123,12 @@ private fun ChangeCard(snapshot: Snapshot, change: Change) {
     fun again(update: (Change) -> Change) = ui.act(ui.app::sendWaiting) { changes.edit(change.key, update) }
     Waiting(
         (if (here) runCatching { snapshot.titleOf(change) }.getOrNull() else null) ?: "Zmiana w innym ogrodzie",
-        listOfNotNull(day?.takeIf { change.kind == Change.Kind.Done }?.let { "wykonano ${it.full()}" }, "zapisano ${moment(change.madeAt)}").joinToString(" · "), change.problem,
+        listOfNotNull(day?.takeIf { change.kind == Change.Kind.Done }?.let { "wykonano ${it.short()}" }, "zapisano ${moment(change.madeAt)}").joinToString(" · "), change.problem,
     ) {
         when {
             change.doneOn != null -> {
-                Button({ ui.act { ui.app.gardens.insist(change) } }, enabled = !ui.busy) { Text("Wpisz moją datę: ${day?.full()}") }
-                OutlinedButton({ ui.act { changes.discard(change.key) } }, enabled = !ui.busy) { Text("Zostaw ${change.doneOn.full()}") }
+                Button({ ui.act { ui.app.gardens.insist(change) } }, enabled = !ui.busy) { Text("Wpisz moją datę: ${day?.short()}") }
+                OutlinedButton({ ui.act { changes.discard(change.key) } }, enabled = !ui.busy) { Text("Zostaw ${change.doneOn.short()}") }
             }
             change.gone -> {
                 Button({ ui.act { ui.app.gardens.writeAnew(change) } }, enabled = !ui.busy) { Text("Zapisz jako nową wykonaną pracę") }
@@ -151,7 +151,7 @@ private fun PhotoCard(snapshot: Snapshot, photo: PendingPhoto) {
     val ui = LocalUi.current
     var discarding by remember { mutableStateOf(false) }
     val of = if (snapshot.garden.id == photo.gardenId) snapshot.species[photo.speciesId]?.name else "inny ogród"
-    Waiting(listOfNotNull("Zdjęcie", of).joinToString(" · "), "z ${photo.takenOn.full()}", photo.problem) {
+    Waiting(listOfNotNull("Zdjęcie", of).joinToString(" · "), "z ${photo.takenOn.short()}", photo.problem) {
         if (photo.problem != null) Button({ ui.app.uploads.retry(photo.id); ui.app.sendWaiting() }) { Text("Spróbuj ponownie") }
         TextButton({ discarding = true }, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
     }

@@ -24,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -34,6 +32,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
+import com.mwalczak.garden.data.Sign
+import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.about
 import com.mwalczak.garden.data.describe
 import com.mwalczak.garden.data.moment
 import com.mwalczak.garden.data.moonTimes
@@ -48,22 +49,23 @@ import kotlinx.coroutines.launch
 /** The chosen day, the same above the list and under the calendar: its date, what it is good for, explained when touched, and its weather, moon and sun. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DayPanel(garden: Garden, day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
+fun DayPanel(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
     val ui = LocalUi.current
+    val garden = snapshot.garden
     val seen by ui.app.weather.elsewhere.collectAsStateWithLifecycle()
     /** The town looked at instead of the garden's, which stays as it is. */
     val elsewhere = seen?.takeIf { it.garden == garden.id && it.place != garden.location }?.place
     val location = elsewhere ?: garden.location
     val sky = rememberSky(if (elsewhere == null) garden else garden.copy(location = elsewhere), day)
-    val dates = garden.yearlyDates.on(day).map { it.sign }
+    val dates = garden.yearlyDates.on(day).map { Sign(it.icon, it.name, snapshot.about(it, day)) }
     var choosingPlace by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
 
     DayHeader(day, today, onDay)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
-        sky.quarter?.let { QuarterName(it, day) }
-        for (sign in dates) Text("${sign.drawable} ${sign.name}", Modifier.clearAndSetSemantics { contentDescription = sign.name }, fontWeight = FontWeight.SemiBold)
+        sky.quarter?.let { SignName(it, day) }
+        for (sign in dates) SignName(sign, day)
         if (location != null) Text(
             if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosingPlace = true }.padding(vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelLarge,
         )

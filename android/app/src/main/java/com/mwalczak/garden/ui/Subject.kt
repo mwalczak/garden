@@ -36,9 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,12 +65,13 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.byYear
+import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.dayAndMonth
-import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.historyOf
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.labelOf
+import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
@@ -82,6 +80,8 @@ import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.sectionsFromPhotos
 import com.mwalczak.garden.data.sectionsOf
+import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.since
 import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.workOn
 import java.time.LocalDate
@@ -124,14 +124,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             wide("tabs") {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                    for ((i, label) in listOf(species.sort.label, "Galeria (${photos.size})").withIndex()) {
-                        SegmentedButton(
-                            gallery == (i == 1), { gallery = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
-                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                        ) { Text(label, maxLines = shortText) }
-                    }
-                }
+                ViewSwitch(listOf(species.sort.label, "Galeria (${photos.size})"), if (gallery) 1 else 0, Modifier.fillMaxWidth().padding(bottom = 6.dp)) { gallery = it == 1 }
             }
             val camera = @Composable {
                 Button({ ui.nav.open(Screen.Camera(subject)) }) {
@@ -158,11 +151,14 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             wide("facts") {
                 Column {
                     if (plant != null) {
-                        Text(listOfNotNull(species.sort.single, species.sort.since(plant.plantedOn)?.replaceFirstChar(Char::lowercase), snapshot.area(plant.areaId)?.name.takeIf { archived != null }).joinToString(" · ").replaceFirstChar(Char::uppercase), color = Muted)
+                        // Of the only one, its name says enough.
+                        val facts = listOfNotNull(species.sort.single.takeIf { plants.size > 1 }, species.since(plant.plantedOn)?.replaceFirstChar(Char::lowercase), snapshot.area(plant.areaId)?.name.takeIf { archived != null })
+                        if (facts.isNotEmpty()) Text(facts.joinToString(" · ").replaceFirstChar(Char::uppercase), color = Muted)
                         if (!plant.toIdentify) plant.temporaryName?.let { Text("Przed rozpoznaniem: $it", color = Muted) }
                         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     } else {
-                        Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma na planie" else markCount(plants.size)}" + if (archived == null && (plants.isNotEmpty() || species.sectionIds.isNotEmpty())) " · ${snapshot.garden.plantsText(species)}" else "", color = Muted)
+                        val marks = if (plants.isEmpty()) "nie ma na planie" else manyMarks(plants.size)
+                        Text(listOfNotNull(species.kind.label, marks, if (archived == null) snapshot.garden.plantsText(species) else null).joinToString(" · "), color = Muted)
                     }
                     species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     TagRow(snapshot, if (plant != null) Marked(MarkKind.Plant, plant.id) else Marked(MarkKind.Species, species.id))
@@ -212,7 +208,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         }
     }
     editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }
-    if (editing && plant != null) EditPlant(plant, species.sort) { editing = false }
+    if (editing && plant != null) EditPlant(plant, species) { editing = false }
 }
 
 /**
@@ -233,7 +229,8 @@ private fun Where(snapshot: Snapshot, species: Species, plant: Plant?, plants: L
                 SectionDot(it)
                 Text(it.title)
             }
-            Text("${if (species.sort == Sort.Thing) "Wszystkie w tej strefie" else "Cały gatunek w tej strefie"}: ${markCount(plants.count { p -> garden.sectionOf(p) == it })}, ${species.plantsText(it)}", color = Muted)
+            val whole = listOfNotNull(manyMarks(plants.count { p -> garden.sectionOf(p) == it }), species.plantsText(it))
+            if (whole.isNotEmpty()) Text("${if (species.sort == Sort.Thing) "Wszystkie w tej strefie" else "Cały gatunek w tej strefie"}: ${whole.joinToString()}", color = Muted)
         }
         Text(snapshot.placeOf(plant), color = Muted)
         OutlinedButton({ ui.nav.open(Screen.Page(Subject(species.id))) }, Modifier.padding(top = 4.dp)) { Text(if (species.sort == Sort.Thing) "Wszystkie strefy i miejsca" else "Strefy i miejsca gatunku") }
@@ -276,16 +273,18 @@ private fun Places(snapshot: Snapshot, species: Species, section: GardenSection?
             if (section != null) SectionDot(section)
             Column(Modifier.weight(1f)) {
                 Text(section?.title ?: if (snapshot.garden.sections.isEmpty()) "Na planie" else "Poza strefami", style = MaterialTheme.typography.titleMedium)
-                val marks = if (plants.isEmpty()) "bez miejsca na planie" else markCount(plants.size)
-                Text(listOfNotNull(marks, section?.let(species::plantsText)).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+                val marks = if (plants.isEmpty()) "bez miejsca na planie" else manyMarks(plants.size)
+                val numbers = listOfNotNull(marks, section?.let(species::plantsText))
+                if (numbers.isNotEmpty()) Text(numbers.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
             if (plants.isEmpty() && !open) TextButton(point) { Text("Wskaż miejsce") }
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Zwiń" else "Rozwiń", tint = Muted)
         }
         if (open) Column(Modifier.padding(start = 24.dp, bottom = 8.dp)) {
-            for (plant in plants) Place(snapshot, plant, species.sort)
+            for (plant in plants) Place(snapshot, plant, species)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (section != null) OutlinedButton({ counting = true }) { Text(if (species.plantsIn(section) == null) "Podaj liczbę ${species.sort.ofMany}" else "Zmień liczbę ${species.sort.ofMany}") }
+                // Things and mushrooms aren't counted, unless they were before.
+                if (section != null && (species.sort.plant || species.plantsIn(section) != null)) OutlinedButton({ counting = true }) { Text(if (species.plantsIn(section) == null) "Podaj liczbę ${species.sort.ofMany}" else "Zmień liczbę ${species.sort.ofMany}") }
                 if (section != null) OutlinedButton(point) { Text(if (plants.isEmpty()) "Wskaż miejsce" else "Wskaż kolejne miejsce") }
             }
         }
@@ -295,12 +294,12 @@ private fun Places(snapshot: Snapshot, species: Species, section: GardenSection?
 
 /** One place on the plan: where exactly, since when, and what was done or seen there. */
 @Composable
-private fun Place(snapshot: Snapshot, plant: Plant, sort: Sort) {
+private fun Place(snapshot: Snapshot, plant: Plant, species: Species) {
     val ui = LocalUi.current
     val history = remember(snapshot, plant) { snapshot.historyOf(plant) }
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Otwórz") { ui.nav.open(Screen.Page(Subject(plant.speciesId, plant.id))) }.padding(vertical = 6.dp)) {
         Text(snapshot.placeOf(plant))
-        sort.since(plant.plantedOn)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
+        species.since(plant.plantedOn)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
         for (line in history.take(HISTORY_SHOWN)) Text(line, color = Muted, style = MaterialTheme.typography.bodyMedium)
         if (history.size > HISTORY_SHOWN) Text("i jeszcze ${history.size - HISTORY_SHOWN}", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
@@ -335,7 +334,7 @@ private fun Archived(snapshot: Snapshot, species: Species, plant: Plant?, since:
     val kept = snapshot.garden.archivedPlants.filter { it.speciesId == species.id }
     Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(16.dp, 12.dp)) {
-            Text("W archiwum od ${since.full()}", fontWeight = FontWeight.Bold)
+            Text("W archiwum od ${since.short()}", fontWeight = FontWeight.Bold)
             Text("Nie widać na planie ani na liście, a zdjęcia i historia zostają.", style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (plant != null) {
@@ -455,7 +454,7 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
 }
 
 @Composable
-private fun EditPlant(plant: Plant, sort: Sort, onClose: () -> Unit) {
+private fun EditPlant(plant: Plant, species: Species, onClose: () -> Unit) {
     val ui = LocalUi.current
     var plantedOn by remember { mutableStateOf(plant.plantedOn) }
     var notes by remember { mutableStateOf(plant.notes.orEmpty()) }
@@ -464,8 +463,8 @@ private fun EditPlant(plant: Plant, sort: Sort, onClose: () -> Unit) {
         problem = null
         ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null })) }
     }
-    EditSheet(sort.label, listOf(plantedOn, notes), onClose, saving) {
-        Labelled(if (sort.plant) "Posadzona" else "W ogrodzie od") { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
+    EditSheet(species.sort.label, listOf(plantedOn, notes), onClose, saving) {
+        Labelled(species.came) { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
         TextField(notes, { notes = it }, "Notatki", 4000, lines = 3)
     }
 }

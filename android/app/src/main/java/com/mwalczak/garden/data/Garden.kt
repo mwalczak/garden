@@ -19,19 +19,24 @@ val collator: Collator = Collator.getInstance(POLISH)
 val byName: Comparator<Species> = Comparator { a, b -> collator.compare(a.name, b.name) }
 
 private val fullDay = DateTimeFormatter.ofPattern("d MMMM yyyy", POLISH)
-private val dayAndMonth = DateTimeFormatter.ofPattern("d MMMM", POLISH)
-private val shortDay = DateTimeFormatter.ofPattern("EEE, d MMM", POLISH)
+private val dayAndMonth = DateTimeFormatter.ofPattern("d MMM", POLISH)
+private val withYear = DateTimeFormatter.ofPattern("d MMM yyyy", POLISH)
+private val withWeekday = DateTimeFormatter.ofPattern("EEE, d MMM", POLISH)
 private val longDay = DateTimeFormatter.ofPattern("EEEE, d MMMM", POLISH)
 
+/** With nothing left out, for screen readers and the like. */
 fun LocalDate.full(): String = format(fullDay)
+/** Where the year is written elsewhere, or doesn't matter: "12 paź". */
 fun LocalDate.dayAndMonth(): String = format(dayAndMonth)
+/** How the app writes dates: "12 paź" this year and "12 paź 2025" in others. */
+fun LocalDate.short(today: LocalDate = LocalDate.now()): String = format(if (year == today.year) dayAndMonth else withYear)
 fun LocalDate.long(): String = format(longDay)
 fun LocalDate.relative(today: LocalDate = LocalDate.now()): String = when {
     this == today -> "dzisiaj"
     this == today.plusDays(1) -> "jutro"
     this == today.minusDays(1) -> "wczoraj"
-    year == today.year -> format(shortDay)
-    else -> full()
+    year == today.year -> format(withWeekday)
+    else -> short(today)
 }
 
 /** "1 roślina", "3 rośliny", "12 roślin". */
@@ -46,6 +51,8 @@ fun count(n: Int, one: String, few: String, many: String): String {
 fun plantCount(n: Int) = count(n, "roślina", "rośliny", "roślin")
 /** Of marks on the plan, each of which may stand for more than one plant. */
 fun markCount(n: Int) = count(n, "znacznik", "znaczniki", "znaczników")
+/** One mark goes without saying. */
+fun manyMarks(n: Int) = markCount(n).takeIf { n > 1 }
 fun photoCount(n: Int) = count(n, "zdjęcie", "zdjęcia", "zdjęć")
 fun yearCount(n: Int) = count(n, "rok", "lata", "lat")
 
@@ -173,7 +180,7 @@ fun Snapshot.placeOf(task: Task): String? = plants[task.plantId]?.let(::labelOf)
     ?: health.occurrence(task.occurrenceId)?.sectionId?.let { id -> garden.sections.firstOrNull { it.id == id }?.title }
 
 /** A species in the list of what grows in the garden. */
-data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>, /** How many plants there are, as far as the user said. */ val known: String = "") {
+data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>, /** How many plants there are, as far as the user said. */ val known: String? = null) {
     val grows get() = plants.isNotEmpty() || photos.isNotEmpty() || species.sectionIds.isNotEmpty()
     /** Opens the only plant itself, unless some photos show the species in general or it was put in sections. */
     val subject: Subject
