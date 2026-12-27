@@ -305,7 +305,16 @@ data class Snapshot(
     val shopping: List<ShoppingItem> = emptyList(),
     val equipment: List<Equipment> = emptyList(),
     val utilities: Utilities = Utilities(),
+    /** Of the user, not of the garden. */
+    val favourites: List<Marked> = emptyList(),
+    val tags: List<Tag> = emptyList(),
 ) {
+    @kotlinx.serialization.Transient
+    val stars: Set<Marked> = favourites.toHashSet()
+
+    @kotlinx.serialization.Transient
+    val tagged: Map<Marked, List<Tag>> = tags.flatMap { tag -> tag.on.map { it to tag } }.groupBy({ it.first }, { it.second })
+
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }
 

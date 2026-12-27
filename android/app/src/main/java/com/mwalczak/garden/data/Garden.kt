@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
 // What the screens show, worked out from a snapshot of the garden.
 
 val POLISH: Locale = Locale.forLanguageTag("pl-PL")
-private val collator: Collator = Collator.getInstance(POLISH)
+val collator: Collator = Collator.getInstance(POLISH)
 val byName: Comparator<Species> = Comparator { a, b -> collator.compare(a.name, b.name) }
 
 private val fullDay = DateTimeFormatter.ofPattern("d MMMM yyyy", POLISH)
@@ -197,10 +197,12 @@ fun matches(name: String, search: String): Boolean {
 
 /** Which plants to show; all that is set must fit at once. */
 @Serializable
-data class PlantFilter(val area: String? = null, val section: String? = null, val kind: PlantKind? = null)
+data class PlantFilter(val area: String? = null, val section: String? = null, val kind: PlantKind? = null, val favourite: Boolean = false, /** Ids; all are needed, on the species or its plants. */ val tags: List<String> = emptyList())
 
-fun Garden.fits(species: Species, filter: PlantFilter): Boolean =
-    (filter.kind == null || species.kind == filter.kind) && (filter.section == null || sectionsOf(species).any { it.id == filter.section })
+fun Snapshot.fits(one: Species, filter: PlantFilter): Boolean =
+    (filter.kind == null || one.kind == filter.kind) && (filter.section == null || garden.sectionsOf(one).any { it.id == filter.section }) &&
+        (!filter.favourite || isFavourite(Marked(MarkKind.Species, one.id))) &&
+        (filter.tags.isEmpty() || hasTags(filter.tags, Marked(MarkKind.Species, one.id), *garden.plants.filter { it.speciesId == one.id }.map { Marked(MarkKind.Plant, it.id) }.toTypedArray()))
 
 fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, search: String): List<SpeciesRow> {
     val plants = snapshot.garden.plants.groupBy { it.speciesId }

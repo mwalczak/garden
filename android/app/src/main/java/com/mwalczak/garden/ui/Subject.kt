@@ -57,6 +57,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.HistoryFilter
+import com.mwalczak.garden.data.MarkKind
+import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
@@ -110,6 +112,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
             PageBar(if (plant != null) snapshot.labelOf(plant) else "${species.emoji} ${species.name}", ui.nav::back) {
+                StarButton(snapshot, Marked(MarkKind.Species, species.id))
                 SubjectMenu(species, plant, plants.size, photos.size, snapshot.garden.sectionOf(plant)) { editing = true }
             }
         },
@@ -161,6 +164,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                         Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else markCount(plants.size)}" + if (archived == null && (plants.isNotEmpty() || species.sectionIds.isNotEmpty())) " · ${snapshot.garden.plantsText(species)}" else "", color = Muted)
                     }
                     species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
+                    TagRow(snapshot, if (plant != null) Marked(MarkKind.Plant, plant.id) else Marked(MarkKind.Species, species.id))
                 }
             }
             wide("actions") {

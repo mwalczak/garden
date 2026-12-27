@@ -382,7 +382,7 @@ class GardenTest {
 
     @Test
     fun `plants by kind and section`() {
-        fun shown(filter: PlantFilter) = SAMPLE.garden.species.filter { SAMPLE.garden.fits(it, filter) }.map { it.name }
+        fun shown(filter: PlantFilter) = SAMPLE.garden.species.filter { SAMPLE.fits(it, filter) }.map { it.name }
         assertTrue(shown(PlantFilter()).size == SAMPLE.garden.species.size)
         assertTrue(shown(PlantFilter(kind = PlantKind.Tree)).let { "Jabłoń" in it && "Pomidor" !in it })
         assertTrue(shown(PlantFilter(section = "z2")).let { "Lawenda" in it && "Jabłoń" !in it })

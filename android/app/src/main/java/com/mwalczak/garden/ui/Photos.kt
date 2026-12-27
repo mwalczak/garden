@@ -1,8 +1,7 @@
 package com.mwalczak.garden.ui
 
-import androidx.compose.material3.OutlinedButton
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -45,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.MarkKind
+import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
@@ -118,6 +120,10 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 Text(if (screen.filter != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
+                if (shown.pending == null) {
+                    if (!shown.photo.ofThing) StarButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), off = Color.White)
+                    TagButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), "Tagi zdjęcia", Color.White)
+                }
                 if (shown.pending == null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
@@ -132,6 +138,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.title, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     shown.photo.notes?.let { Text(it) }
+                    snapshot.tagLine(Marked(MarkKind.Photo, shown.photo.id))?.let { Text(it, color = Color.White.copy(alpha = 0.8f)) }
                 }
                 if (photos.size > 1) {
                     Text("${pager.currentPage + 1} / ${photos.size}", color = Color.White.copy(alpha = 0.8f))

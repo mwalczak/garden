@@ -90,6 +90,8 @@ import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.ui.outdoor
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.PlantCount
+import com.mwalczak.garden.data.Marked
+import com.mwalczak.garden.data.Tag
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.Species
@@ -268,6 +270,22 @@ object FakeServer : Dispatcher() {
                 answer(json.encodeToString(plant), 201)
             }
             path.endsWith("/plants") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new${requests.size}","""), 201)
+            path.endsWith("/favourites") -> if (request.method == "PUT") {
+                val sent = json.parseToJsonElement(changes.last()).jsonObject
+                val one = json.decodeFromJsonElement<Marked>(sent)
+                favourites = favourites - one + listOf(one).filter { sent["favourite"]!!.jsonPrimitive.boolean }
+                answer("", 204)
+            } else answer(json.encodeToString(favourites))
+            path.endsWith("/tagged") -> {
+                val sent = json.parseToJsonElement(changes.last()).jsonObject
+                val one = json.decodeFromJsonElement<Marked>(sent)
+                val names = sent["tags"]!!.jsonArray.map { it.jsonPrimitive.content }
+                val known = tags + names.filter { n -> tags.none { it.name == n } }.map { Tag("tag-$it", it) }
+                tags = known.map { it.copy(on = it.on - one + listOf(one).filter { _ -> it.name in names }) }.sortedBy { it.name }
+                answer(json.encodeToString(tags))
+            }
+            path.endsWith("/tags") -> answer(json.encodeToString(tags))
+            "/tags/" in path -> answer("", 204)
             "/species/" in path && "section_ids" in changes.lastOrNull().orEmpty() -> answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = json.parseToJsonElement(changes.last()).jsonObject["section_ids"]!!.jsonArray.map { it.jsonPrimitive.content })))
             "/species/" in path && "plant_counts" in changes.lastOrNull().orEmpty() -> {
                 val counts = json.decodeFromJsonElement<List<PlantCount>>(json.parseToJsonElement(changes.last()).jsonObject["plant_counts"]!!)
@@ -302,6 +320,9 @@ object FakeServer : Dispatcher() {
             else -> answer("""{"error":"not_found","message":"no $path"}""", 404)
         }
     }
+
+    var favourites = emptyList<Marked>()
+    var tags = emptyList<Tag>()
 
     /** Drawn before the screens start, and not by the server's threads: Robolectric's graphics need one thread. */
     val pictures by lazy { SAMPLE.photos.indices.map(::draw) }
@@ -342,6 +363,8 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.pictures
         FakeServer.photos = SAMPLE.photos
         FakeServer.garden = SAMPLE.garden
+        FakeServer.favourites = emptyList()
+        FakeServer.tags = emptyList()
         FakeServer.latestBuild = 1
         FakeServer.resetTrash()
         FakeServer.equipment = SAMPLE.equipment
@@ -366,9 +389,9 @@ class ScreensTest {
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
-    private fun openFilters() {
+    private fun openFilters(title: String = "Filtry zdjęć") {
         tap("Filtry")
-        await("Filtry zdjęć")
+        await(title)
     }
     private fun closeFilters() {
         tap("Pokaż wyniki")
@@ -2423,6 +2446,107 @@ class ScreensTest {
         // The last one is not wanted either.
         tapIcon("Usuń z wyboru")
         await("Dodano: 1 zdjęcie, pominięto: 1 zdjęcie.")
+    }
+
+    @Test
+    fun `stars are kept, and narrow plants and photos`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Lawenda")
+        // Of the first plant on the list.
+        screen.onAllNodesWithContentDescription("Dodaj do ulubionych").onFirst().performClick()
+        awaitIcon("Usuń z ulubionych")
+        assertEquals("""{"kind":"species","id":"apple-s","favourite":true}""", FakeServer.changes.last())
+        picture("plants-stars")
+        openFilters("Filtry roślin")
+        tap("★ Ulubione")
+        tap("Pokaż wyniki (1)")
+        await("Wyniki: 1 pozycja")
+        tap("Jabłoń")
+        awaitIcon("Usuń z ulubionych")
+        picture("plant-star")
+        tapIcon("Usuń z ulubionych")
+        awaitIcon("Dodaj do ulubionych")
+        tapIcon("Wstecz")
+        await("Wyczyść filtry")
+        tap("Wyczyść filtry")
+        await("Lawenda")
+
+        tap("Galeria")
+        awaitIcon("Dodaj do ulubionych")
+        screen.onAllNodesWithContentDescription("Dodaj do ulubionych").onFirst().performClick()
+        awaitIcon("Usuń z ulubionych")
+        picture("gallery-stars")
+        openFilters()
+        tap("★ Ulubione")
+        tap("Pokaż wyniki (1)")
+        await("Wyniki: 1 zdjęcie")
+        tapIcon("Zdjęcie: ")
+        awaitIcon("Usuń z ulubionych")
+        // It stays on screen, also without the star.
+        tapIcon("Usuń z ulubionych")
+        awaitIcon("Dodaj do ulubionych")
+        picture("photo-star")
+        tapIcon("Wstecz")
+        await("Żadne zdjęcie nie pasuje do tych filtrów.")
+        assertEquals(SAMPLE.photos.size, (screen.activity.application as GardenApp).gardens.state.value.snapshot!!.photos.size)
+    }
+
+    @Test
+    fun `tags on plants, photos and entries of the journal`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        tap("Lawenda")
+        tap("Tagi")
+        await("Nowy tag lub szukaj")
+        screen.onNode(hasSetTextAction()).performTextInput("do przycięcia")
+        tap("Dodaj „do przycięcia”")
+        screen.onNode(hasSetTextAction()).performTextInput("obserwować")
+        picture("tags", "Nowy tag lub szukaj")
+        tapLast("Zapisz")
+        await("#obserwować")
+        assertEquals("""{"kind":"species","id":"lavender-s","tags":["do przycięcia","obserwować"]}""", FakeServer.changes.last())
+        picture("plant-tags")
+        tapIcon("Wstecz")
+        await("#do przycięcia #obserwować")
+        openFilters("Filtry roślin")
+        tapLast("#obserwować")
+        tap("Pokaż wyniki (1)")
+        await("Wyniki: 1 pozycja")
+
+        tapIcon("Dziennik ogrodu")
+        awaitIcon("Tagi wpisu")
+        screen.onAllNodesWithContentDescription("Tagi wpisu").onFirst().performClick()
+        await("Nowy tag lub szukaj")
+        // Suggested, as it is in use already.
+        screen.onAllNodes(hasSetTextAction()).onLast().performTextInput("przyc")
+        assertEquals(0, screen.onAllNodesWithText("#obserwować").fetchSemanticsNodes().size)
+        screen.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("")
+        tapLast("#obserwować")
+        tapLast("Zapisz")
+        await("#obserwować")
+        picture("journal-tags")
+        openFilters("Filtry dziennika")
+        tapLast("#obserwować")
+        tap("Pokaż wyniki (1)")
+        await("Wyniki: 1 dzień")
+
+        tap("Więcej")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tagi"))
+        tap("Tagi")
+        await("1 roślina · 1 wpis")
+        picture("tags-all")
+        tapIcon("Zmień tag obserwować")
+        await("Nowa nazwa pojawi się")
+        screen.onNode(hasSetTextAction()).performTextReplacement("pilnować")
+        tap("Zapisz")
+        await("#pilnować")
+        tapIcon("Zmień tag pilnować")
+        tap("Usuń tag")
+        await("zostaną")
+        tapLast("Usuń")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("#pilnować").fetchSemanticsNodes().isEmpty() }
+        assertTrue("DELETE /v1/gardens/g1/tags/tag-obserwować" in FakeServer.requests.map { java.net.URLDecoder.decode(it, "UTF-8") })
     }
 
     /** Like none of the garden's. */

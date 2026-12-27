@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Home
@@ -53,7 +55,6 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Yard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -170,6 +171,7 @@ private fun SignedIn() {
                         Screen.Shopping -> ShoppingScreen(snapshot)
                         Screen.Equipment -> EquipmentScreen(snapshot, all)
                         is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
+                        Screen.Tags -> TagsScreen(snapshot)
                         Screen.Trash -> TrashScreen(snapshot)
                         Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
                         Screen.PlanHistory -> PlanHistoryScreen(snapshot)
@@ -345,6 +347,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
             item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
             item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
             item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }
+            item { MoreItem(Icons.AutoMirrored.Rounded.Label, "Tagi", "Własne oznaczenia roślin, zdjęć i wpisów") { ui.nav.open(Screen.Tags) } }
             item { MoreItem(Icons.Rounded.Delete, "Kosz", "Przywróć usunięte rośliny i zdjęcia") { ui.nav.open(Screen.Trash) } }
         }
         item { Section("Ustawienia", Modifier.padding(horizontal = 16.dp)) }

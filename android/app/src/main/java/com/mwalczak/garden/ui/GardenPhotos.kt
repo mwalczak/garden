@@ -1,9 +1,11 @@
 package com.mwalczak.garden.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.Button
@@ -45,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +56,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.MONTHS
+import com.mwalczak.garden.data.MarkKind
+import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.NO_PLANT
 import com.mwalczak.garden.data.NO_SECTION
 import com.mwalczak.garden.data.PhotoFilter
@@ -182,7 +188,8 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                             val id = shown.photo.id
                             val picked = chosen
                             val on = picked != null && id in picked
-                            Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (on) Modifier.border(4.dp, Clay, MaterialTheme.shapes.small).semantics { selected = true } else Modifier)) {
+                            Box {
+                                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (on) Modifier.border(4.dp, Clay, MaterialTheme.shapes.small).semantics { selected = true } else Modifier)) {
                                 // A third one takes the place of the one chosen last.
                                 when {
                                     picked == null -> ui.nav.open(Screen.Viewer(Subject(""), id, filter = filter))
@@ -191,6 +198,10 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                     shown.pending != null -> ui.say("To zdjęcie czeka jeszcze na wysłanie.")
                                     else -> chosen = picked + id
                                 }
+                                }
+                                if (picked == null && shown.pending == null) StarButton(
+                                    snapshot, Marked(MarkKind.Photo, id), Modifier.align(Alignment.BottomEnd).size(40.dp), Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), off = Color.White,
+                                )
                             }
                             Text(snapshot.species[shown.photo.speciesId]?.let { "${it.emoji} ${it.name}" } ?: "Ogród", color = Muted, maxLines = shortText, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
@@ -216,6 +227,7 @@ private fun PhotoFilters(snapshot: Snapshot, all: List<ShownPhoto>, filter: Phot
         SectionPick(snapshot, filter.section, listOf(NO_SECTION to "Bez strefy")) { onFilter(filter.copy(section = it)) }
         PlantPick(snapshot, "Zdjęcia której rośliny?", filter.species, photos.groupingBy { it.photo.speciesId }.eachCount(), photos.size, ::photoCount) { onFilter(filter.copy(species = it)) }
     }
+    MarkFilters(snapshot, filter.favourite, { onFilter(filter.copy(favourite = it)) }, filter.tags) { onFilter(filter.copy(tags = it)) }
     FilterChip(filter.unmarked, { onFilter(if (filter.unmarked) filter.copy(section = null, species = null) else filter.copy(section = NO_SECTION, species = NO_PLANT)) }, { Text("Bez oznaczeń (bez strefy i rośliny)") })
 }
 

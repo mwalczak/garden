@@ -24,11 +24,11 @@ import com.mwalczak.garden.data.ShoppingItem
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.json
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import java.util.UUID
 
 @Serializable
 sealed interface Screen {
@@ -59,6 +59,8 @@ sealed interface Screen {
     @Serializable data class ProductCard(val id: String) : Screen
     /** What was done, seen and photographed in the garden, day by day. */
     @Serializable data object Journal : Screen
+    /** The garden's own tags. */
+    @Serializable data object Tags : Screen
     /** Deleted plants and photos, to bring them back. */
     @Serializable data object Trash : Screen
     /** Plants nobody has recognised yet. */

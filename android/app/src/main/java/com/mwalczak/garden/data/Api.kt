@@ -1,5 +1,18 @@
 package com.mwalczak.garden.data
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
+import java.io.File
+import java.io.IOException
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -9,19 +22,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
-import okhttp3.ResponseBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.File
-import java.io.IOException
-import java.time.LocalDate
-import java.time.YearMonth
 
 /** The API refused something. `message` is for the user, `detail` is what the server said. */
 class ApiException(val status: Int, message: String, val detail: String = "") : Exception(message)
@@ -93,8 +93,19 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
             get("/v1/gardens/$garden/season-notes"), get("/v1/gardens/$garden/beds"), get("/v1/gardens/$garden/shopping-items"),
-            get("/v1/gardens/$garden/equipment"), get("/v1/gardens/$garden/utilities"),
+            get("/v1/gardens/$garden/equipment"), get("/v1/gardens/$garden/utilities"), get("/v1/gardens/$garden/favourites"), get("/v1/gardens/$garden/tags"),
         )
+
+    suspend fun putFavourite(garden: String, of: Marked, on: Boolean): Unit =
+        send("PUT", "/v1/gardens/$garden/favourites", JsonObject((json.encodeToJsonElement(of) as JsonObject) + body("favourite" to on)))
+
+    /** Sets all tags of something by name; new names make new tags. Gives back all tags of the garden. */
+    suspend fun putTags(garden: String, of: Marked, names: List<String>): List<Tag> =
+        send("PUT", "/v1/gardens/$garden/tagged", JsonObject((json.encodeToJsonElement(of) as JsonObject) + ("tags" to json.encodeToJsonElement(names))))
+
+    suspend fun renameTag(garden: String, id: String, name: String): Unit = send("PATCH", "/v1/gardens/$garden/tags/$id", body("name" to name))
+
+    suspend fun deleteTag(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/tags/$id")
 
     /** Changes water and power on the plan, all together or not at all, and gives back all of it. */
     suspend fun saveUtilities(garden: String, changes: UtilityChanges): Utilities =
@@ -408,6 +419,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             "another Google account" to "Ten adres e-mail należy już do innego konta Google.",
             "the area the plant stood on" to "Części ogrodu, na której stała ta roślina, już nie ma, więc nie można jej przywrócić.",
             "the product or tool in the photo" to "Środka lub sprzętu z tego zdjęcia już nie ma, więc nie można go przywrócić.",
+            "another tag has this name" to "Taki tag już jest.",
             "at most" to "Osiągnięto limit. Usuń coś, żeby dodać następne.",
         )
     }

@@ -550,5 +550,16 @@
       "Przycisk × na miniaturze usuwa zdjęcie z wyboru; oryginał zostaje w telefonie, a opisy i daty reszty się nie zmieniają",
       "Po zapisaniu widać, ile zdjęć dodano, a ile pominięto"
     ]
+  },
+  {
+    "id": 56,
+    "date": "2026-12-27",
+    "title": "Ulubione i tagi",
+    "items": [
+      "Gwiazdką oznaczysz ulubione rośliny i zdjęcia, na liście i w szczegółach; to Twój własny wybór, inni go nie widzą",
+      "Własne tagi, np. „do przesadzenia”, dodasz do rośliny, zdjęcia i wpisu w Dzienniku, po kilka naraz",
+      "W filtrach roślin i Galerii są ulubione i tagi, a w Dzienniku tagi",
+      "W zakładce „Więcej” pod „Tagi” zmienisz nazwę tagu albo go usuniesz; oznaczone rzeczy zostaną"
+    ]
   }
 ]

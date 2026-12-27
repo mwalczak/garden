@@ -43,6 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.FAVOURITES
+import com.mwalczak.garden.data.MarkKind
+import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantFilter
@@ -144,8 +147,8 @@ private fun ArchiveItem(species: Species, what: String, since: String, latest: S
 private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String, onSearch: (String) -> Unit) {
     val ui = LocalUi.current
     var wanted by rememberSaveable(stateSaver = PlantFilterSaver) { mutableStateOf(PlantFilter()) }
-    val filter = wanted.copy(area = wanted.area?.takeIf { snapshot.area(it) != null }, section = wanted.section?.takeIf { snapshot.section(it) != null })
-    val rows = remember(snapshot, photos, filter, search) { speciesRows(snapshot, photos, filter.area, search).filter { snapshot.garden.fits(it.species, filter) } }
+    val filter = wanted.copy(area = wanted.area?.takeIf { snapshot.area(it) != null }, section = wanted.section?.takeIf { snapshot.section(it) != null }, tags = wanted.tags.filter { id -> snapshot.tags.any { it.id == id } })
+    val rows = remember(snapshot, photos, filter, search) { speciesRows(snapshot, photos, filter.area, search).filter { snapshot.fits(it.species, filter) } }
     val (growing, unused) = rows.partition { it.grows }
     LazyColumn(
         Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
@@ -160,12 +163,14 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
                 filter.kind?.let { Criterion(it.label) { wanted = filter.copy(kind = null) } },
                 snapshot.area(filter.area)?.let { Criterion(it.name) { wanted = filter.copy(area = null) } },
                 snapshot.section(filter.section)?.let { Criterion(it.title) { wanted = filter.copy(section = null) } },
-            )
+                Criterion(FAVOURITES) { wanted = filter.copy(favourite = false) }.takeIf { filter.favourite },
+            ) + snapshot.tags.filter { it.id in filter.tags }.map { Criterion("#${it.name}") { wanted = filter.copy(tags = filter.tags - it.id) } }
             FilterBar(search, onSearch, criteria, ::clear, rows.size, hint = "Szukaj rośliny", title = "Filtry roślin") {
                 val kinds = snapshot.garden.species.filter { it.archivedAt == null }.map { it.kind }.toSet()
                 Chips("Rodzaj", PlantKind.entries.filter { it in kinds }.map { it to it.label }, filter.kind, clearable = true) { wanted = filter.copy(kind = it) }
                 if (snapshot.garden.areas.size > 1) Chips("Część ogrodu", snapshot.garden.areas.map { it.id to it.name }, filter.area, clearable = true) { wanted = filter.copy(area = it) }
                 SectionPick(snapshot, filter.section) { wanted = filter.copy(section = it) }
+                MarkFilters(snapshot, filter.favourite, { wanted = filter.copy(favourite = it) }, filter.tags) { wanted = filter.copy(tags = it) }
             }
         }
         val waiting = snapshot.toIdentify.size
@@ -175,16 +180,17 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
         if (rows.isEmpty()) item {
             if (search.isNotBlank() || filter != PlantFilter()) NothingFits({ clear(true) }) else EmptyList("Nie ma tu jeszcze roślin. Pierwszą dodasz na planie albo na ekranie „Start”.")
         }
-        items(growing, { it.species.id }) { SpeciesItem(it) { ui.nav.open(Screen.Page(it.subject)) } }
+        items(growing, { it.species.id }) { SpeciesItem(it, snapshot) { ui.nav.open(Screen.Page(it.subject)) } }
         if (unused.isNotEmpty()) {
             item { Section("Jeszcze nieposadzone") }
-            items(unused, { it.species.id }) { SpeciesItem(it) { ui.nav.open(Screen.Page(it.subject)) } }
+            items(unused, { it.species.id }) { SpeciesItem(it, snapshot) { ui.nav.open(Screen.Page(it.subject)) } }
         }
     }
 }
 
+/** With `marks`, its star and tags are shown too. */
 @Composable
-fun SpeciesItem(row: SpeciesRow, onClick: () -> Unit) = Row(
+fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
@@ -199,7 +205,9 @@ fun SpeciesItem(row: SpeciesRow, onClick: () -> Unit) = Row(
             latest?.let { "${photoCount(row.photos.size)}, ostatnie ${it.photo.takenOn.relative()}" },
         )
         Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+        marks?.tagLine(Marked(MarkKind.Species, row.species.id))?.let { Text(it, color = Green, style = MaterialTheme.typography.bodyMedium) }
     }
+    if (marks != null) StarButton(marks, Marked(MarkKind.Species, row.species.id))
 }
 
 /**

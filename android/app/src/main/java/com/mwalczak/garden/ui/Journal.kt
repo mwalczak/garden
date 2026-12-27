@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,10 +20,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.JournalDay
+import com.mwalczak.garden.data.MarkKind
+import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
@@ -32,6 +36,7 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.journal
 import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.partsOf
 import com.mwalczak.garden.data.speciesIn
 import com.mwalczak.garden.data.stillThere
@@ -78,15 +83,26 @@ private fun JournalFilters(snapshot: Snapshot, photos: List<ShownPhoto>, filter:
         SectionPick(snapshot, filter.section) { onFilter(filter.copy(section = it)) }
         PlantPick(snapshot, "Wpisy o której roślinie?", filter.species, plants, all.size, { count(it, "dzień", "dni", "dni") }) { onFilter(filter.copy(species = it)) }
     }
+    MarkFilters(snapshot, null, {}, filter.tags) { onFilter(filter.copy(tags = it)) }
 }
 
 @Composable
 private fun Day(snapshot: Snapshot, day: JournalDay, onEdit: (Task) -> Unit) = Column(Modifier.padding(top = 16.dp)) {
     val ui = LocalUi.current
     Text("${day.day.long()} ${day.day.year}".replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
-    for (entry in day.entries) PastRow(snapshot, entry, onEdit = onEdit)
-    for (seen in day.sightings) Fact({ Text("🐾", fontSize = 22.sp) }, "Widziano: ${seen.title}", "Mieszkańcy i goście", Modifier) { ui.nav.open(Screen.SightingForm(seen.id)) }
+    for (entry in day.entries) Tagged(snapshot, entry.marked) { PastRow(snapshot, entry, onEdit = onEdit) }
+    for (seen in day.sightings) Tagged(snapshot, Marked(MarkKind.Sighting, seen.id)) { Fact({ Text("🐾", fontSize = 22.sp) }, "Widziano: ${seen.title}", "Mieszkańcy i goście", Modifier) { ui.nav.open(Screen.SightingForm(seen.id)) } }
     PhotoRow(day.photos)
+}
+
+/** An entry with its tags and the button that changes them. */
+@Composable
+private fun Tagged(snapshot: Snapshot, of: Marked?, entry: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        entry()
+        of?.let { snapshot.tagLine(it) }?.let { Text(it, Modifier.padding(start = 52.dp), color = Green, style = MaterialTheme.typography.bodyMedium) }
+    }
+    if (of != null) TagButton(snapshot, of, "Tagi wpisu")
 }
 
 /** Photos of the garden side by side; each opens among all of them. */

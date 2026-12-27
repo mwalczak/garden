@@ -7,7 +7,7 @@ data class JournalDay(val day: LocalDate, val entries: List<Entry>, val sighting
 
 /**
  * Everything written down elsewhere in the garden, the newest day first: work on the day it was really done, events, plant
- * health, plantings, animals seen and photos. What has no day isn't there. Of `filter`, the month is left out.
+ * health, plantings, animals seen and photos. What has no day isn't there. Of `filter`, the month and favourites are left out.
  */
 fun Snapshot.journal(photos: List<ShownPhoto>, filter: PhotoFilter = PhotoFilter(), today: LocalDate = LocalDate.now()): List<JournalDay> {
     fun fits(day: LocalDate) = (filter.year == null || day.year == filter.year) && (filter.season == null || day.season == filter.season)
@@ -15,14 +15,14 @@ fun Snapshot.journal(photos: List<ShownPhoto>, filter: PhotoFilter = PhotoFilter
     val section = filter.section
     val pictures = photos.filter { !it.photo.ofThing }
     val entries = (tasks.filter { it.doneOn != null }.inOrder().map { Entry.Work(it.doneOn!!, it) } + past(LocalDate.MIN, today)).filter {
-        fits(it.day) && (section == null || section in sectionsOf(it, pictures)) && (filter.species == null || filter.species in speciesOf(it, pictures)) && said(words(it))
+        fits(it.day) && (section == null || section in sectionsOf(it, pictures)) && (filter.species == null || filter.species in speciesOf(it, pictures)) && (filter.tags.isEmpty() || it.marked?.let { m -> hasTags(filter.tags, m) } == true) && said(words(it))
     }.groupBy { it.day }
     // Animals are seen in the garden, not in a section or at a plant.
     val seen = if (section != null || filter.species != null) emptyMap() else {
-        sightings.filter { it.seenFrom != null && it.seenFrom == it.seenTo && fits(it.seenFrom) && said(it.title) }.groupBy { it.seenFrom!! }
+        sightings.filter { it.seenFrom != null && it.seenFrom == it.seenTo && fits(it.seenFrom) && hasTags(filter.tags, Marked(MarkKind.Sighting, it.id)) && said(it.title) }.groupBy { it.seenFrom!! }
     }
     val taken = pictures.filter { (photo) ->
-        fits(photo.takenOn) && (section == null || section in sectionsOf(photo)) && (filter.species == null || photo.speciesId == filter.species) &&
+        fits(photo.takenOn) && (section == null || section in sectionsOf(photo)) && (filter.species == null || photo.speciesId == filter.species) && hasTags(filter.tags, Marked(MarkKind.Photo, photo.id)) &&
             said(species[photo.speciesId]?.name, photo.notes, garden.sections.firstOrNull { it.id == photo.sectionId }?.title)
     }.groupBy { it.photo.takenOn }
     return (entries.keys + seen.keys + taken.keys).sortedDescending().map {

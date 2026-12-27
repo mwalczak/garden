@@ -1,8 +1,8 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.Serializable
 import java.time.Month
 import java.time.format.TextStyle
+import kotlinx.serialization.Serializable
 
 /** Which photos of the garden to show; all that is set must fit at once. */
 @Serializable
@@ -18,6 +18,10 @@ data class PhotoFilter(
     val section: String? = null,
     /** `NO_PLANT`: those that show no plant. */
     val species: String? = null,
+    /** Only the user's own. */
+    val favourite: Boolean = false,
+    /** Ids of tags; all of them are needed. */
+    val tags: List<String> = emptyList(),
 ) {
     /** Neither a section nor a plant was given to them. */
     val unmarked get() = section == NO_SECTION && species == NO_PLANT
@@ -41,6 +45,7 @@ fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPho
             (filter.month == null || photo.takenOn.monthValue == filter.month) &&
             (filter.section == null || photo.sectionId == filter.section.takeIf { it != NO_SECTION }) &&
             (filter.species == null || photo.speciesId == if (filter.species == NO_PLANT) "" else filter.species) &&
+            (!filter.favourite || isFavourite(Marked(MarkKind.Photo, photo.id))) && hasTags(filter.tags, Marked(MarkKind.Photo, photo.id)) &&
             (filter.search.isBlank() || matches(listOfNotNull(species[photo.speciesId]?.name, photo.notes, names[photo.sectionId], work[photo.taskId], happened[photo.eventId]).joinToString(" "), filter.search.trim()))
     }
 }
@@ -60,10 +65,14 @@ fun Snapshot.partsOf(filter: PhotoFilter): List<FilterPart> = listOfNotNull(
     filter.species?.takeIf { !filter.unmarked }?.let { id ->
         FilterPart(if (id == NO_PLANT) "Bez rośliny" else species[id]?.let { "${it.emoji} ${it.name}" }.orEmpty(), filter.copy(species = null))
     },
-)
+    if (filter.favourite) FilterPart(FAVOURITES, filter.copy(favourite = false)) else null,
+) + tags.filter { it.id in filter.tags }.map { FilterPart("#${it.name}", filter.copy(tags = filter.tags - it.id)) }
+
+const val FAVOURITES = "★ Ulubione"
 
 /** The filter without what was deleted in the meantime. */
 fun Snapshot.stillThere(filter: PhotoFilter) = filter.copy(
     section = filter.section?.takeIf { it == NO_SECTION || garden.sections.any { s -> s.id == it } },
     species = filter.species?.takeIf { it == NO_PLANT || it in species },
+    tags = filter.tags.filter { id -> tags.any { it.id == id } },
 )

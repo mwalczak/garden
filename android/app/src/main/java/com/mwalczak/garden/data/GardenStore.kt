@@ -1,6 +1,9 @@
 package com.mwalczak.garden.data
 
 import android.content.Context
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -8,9 +11,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
-import java.io.File
-import java.time.LocalDate
-import java.time.YearMonth
 
 data class GardenState(
     val id: String? = null,
@@ -100,6 +100,26 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     private suspend fun editYearlyDates(update: (List<YearlyDate>) -> List<YearlyDate>) =
         edit { s -> s.copy(garden = s.garden.copy(yearlyDates = update(s.garden.yearlyDates))) }
+
+    suspend fun star(of: Marked, on: Boolean) {
+        api.putFavourite(gardenId(), of, on)
+        edit { s -> s.copy(favourites = s.favourites - of + listOf(of).filter { on }) }
+    }
+
+    suspend fun tag(of: Marked, names: List<String>) {
+        val tags = api.putTags(gardenId(), of, names)
+        edit { s -> s.copy(tags = tags) }
+    }
+
+    suspend fun renameTag(id: String, name: String) {
+        api.renameTag(gardenId(), id, name)
+        edit { s -> s.copy(tags = s.tags.map { if (it.id == id) it.copy(name = name) else it }.sortedWith { a, b -> collator.compare(a.name, b.name) }) }
+    }
+
+    suspend fun deleteTag(id: String) {
+        api.deleteTag(gardenId(), id)
+        edit { s -> s.copy(tags = s.tags.filter { it.id != id }) }
+    }
 
     suspend fun complete(task: Task, day: LocalDate = LocalDate.now()) {
         val done = api.completeTask(gardenId(), task.id, day)
