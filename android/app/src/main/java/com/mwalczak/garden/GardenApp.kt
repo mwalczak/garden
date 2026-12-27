@@ -12,6 +12,7 @@ import coil3.request.crossfade
 import coil3.toBitmap
 import com.mwalczak.garden.data.Api
 import com.mwalczak.garden.data.Documents
+import com.mwalczak.garden.data.GardenCopy
 import com.mwalczak.garden.data.GardenStore
 import com.mwalczak.garden.data.LookAlikes
 import com.mwalczak.garden.data.PendingPhoto
@@ -52,6 +53,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     lateinit var updater: Updater private set
     lateinit var news: News private set
     lateinit var weather: WeatherStore private set
+    lateinit var copy: GardenCopy private set
 
     override fun onCreate() {
         super.onCreate()
@@ -64,7 +66,10 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         updater = Updater(this, http, scope, build, latestReleaseUrl)
         news = News(this)
         weather = WeatherStore(filesDir, api)
+        copy = GardenCopy(this, scope, api)
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp); Documents.forget(this@GardenApp) }
+        // What was fetched for a copy that the app was closed in the middle of.
+        copy.stop()
     }
 
     /** Sends waiting photos now, and has Android do it later if that fails or the app is closed. */

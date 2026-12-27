@@ -65,6 +65,7 @@ sealed interface Screen {
     @Serializable data class SectionCard(val id: String) : Screen
     /** The garden's own tags. */
     @Serializable data object Tags : Screen
+    @Serializable data object Copy : Screen
     /** Deleted plants and photos, to bring them back. */
     @Serializable data object Trash : Screen
     /** Plants nobody has recognised yet. */

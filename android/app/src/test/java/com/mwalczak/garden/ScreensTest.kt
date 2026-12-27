@@ -150,6 +150,7 @@ import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.time.Duration
+import java.util.zip.ZipFile
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -205,6 +206,10 @@ object FakeServer : Dispatcher() {
         return when {
             path == "/v1/gardens" -> answer(json.encodeToString(listOf(GardenSummary("g1", SAMPLE.garden.name, "owner", plants = 5))))
             path == "/v1/gardens/g1" && request.method == "PATCH" -> answer("", 204)
+            path == "/v1/gardens/g1/export" -> answer("""{"exported_at":"2026-12-27T10:00:00Z","files":[{"name":"rosliny.csv","content":"Róża;żółta"}],"pictures":[{"name":"zdjecia/a.jpg","path":"/v1/copied/a"},{"name":"zdjecia/b.jpg","path":"/v1/copied/b"},{"name":"zdjecia/c.jpg","path":"/v1/copied/c"}]}""")
+            path == "/v1/copied/a" -> answer("a")
+            path == "/v1/copied/b" -> answer("", 404)
+            path == "/v1/copied/c" -> if (copyFails) answer("", 502) else answer("c")
             path == "/v1/places" -> answer("""[{"name":"Piaseczno","region":"Województwo mazowieckie, Powiat piaseczyński","country":"Polska","latitude":52.08,"longitude":21.02,"time_zone":"Europe/Warsaw"},{"name":"Reykjavík","country":"Islandia","latitude":64.14,"longitude":-21.9,"time_zone":"Atlantic/Reykjavik"}]""")
             path == "/v1/gardens/g1" -> answer(json.encodeToString(garden))
             path.endsWith("/areas/front/sections") || path.endsWith("/photos/batch") -> answer("", 204)
@@ -325,6 +330,7 @@ object FakeServer : Dispatcher() {
 
     var favourites = emptyList<Marked>()
     var weatherGone = false
+    var copyFails = false
     var tags = emptyList<Tag>()
 
     /** Drawn before the screens start, and not by the server's threads: Robolectric's graphics need one thread. */
@@ -1102,6 +1108,28 @@ class ScreensTest {
         await("Miejscowość ogrodu: Reykjavík")
         awaitIcon("Usuń z ulubionych: Piaseczno")
         assertEquals(changes + 1, FakeServer.requests.count { it == "PATCH /v1/gardens/g1" })
+    }
+
+    @Test
+    fun `a copy of the garden goes on after an error`() {
+        await("Podlewanie")
+        tap("Więcej")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Kopia ogrodu"))
+        tap("Kopia ogrodu")
+        await("Wybierz miejsce i zapisz")
+        picture("copy")
+        val app = screen.activity.application as GardenApp
+        val file = File.createTempFile("copy", ".zip")
+        FakeServer.copyFails = true
+        app.copy.start("g1", Uri.fromFile(file), true)
+        await("Nie udało się zrobić kopii.")
+        picture("copy-stopped")
+        FakeServer.copyFails = false
+        tap("Ponów")
+        await("Kopia gotowa, zapisana w wybranym miejscu. Pominięte pliki, których już nie ma w ogrodzie: 1.")
+        assertEquals(1, FakeServer.requests.count { it == "GET /v1/copied/a" })
+        val kept = ZipFile(file).use { zip -> zip.entries().toList().associate { it.name to zip.getInputStream(it).readBytes().decodeToString() } }
+        assertEquals(mapOf("rosliny.csv" to "Róża;żółta", "zdjecia/a.jpg" to "a", "zdjecia/c.jpg" to "c"), kept)
     }
 
     @Test

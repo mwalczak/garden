@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingCart
@@ -95,6 +96,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.BuildConfig
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.Documents
+import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
@@ -183,6 +185,7 @@ private fun SignedIn() {
                         Screen.Search -> SearchScreen(snapshot, all)
                         is Screen.SectionCard -> SectionCardScreen(snapshot, all, screen.id)
                         Screen.Tags -> TagsScreen(snapshot)
+                        Screen.Copy -> GardenCopyScreen(snapshot.garden)
                         Screen.Trash -> TrashScreen(snapshot)
                         Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
                         Screen.PlanHistory -> PlanHistoryScreen(snapshot)
@@ -279,7 +282,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
         // Each tab is found as it was left, also scrolled as far.
         kept.SaveableStateProvider("${state.id} ${nav.tab}") {
             when {
-                nav.tab == Tab.More -> MoreTab(snapshot != null, modifier)
+                nav.tab == Tab.More -> MoreTab(snapshot?.garden, modifier)
                 snapshot == null -> if (state.loading) Loading(modifier) else Empty("Nie udało się wczytać ogrodu.", modifier)
                 // The plan is moved with a finger, so pulling must not refresh it.
                 nav.tab == Tab.Plan -> PlanTab(snapshot, photos, all, modifier)
@@ -342,14 +345,14 @@ private fun Waiting() {
 
 /** The rest of the app; without the garden only what doesn't need it. */
 @Composable
-private fun MoreTab(loaded: Boolean, modifier: Modifier) {
+private fun MoreTab(garden: Garden?, modifier: Modifier) {
     val ui = LocalUi.current
     val context = LocalContext.current
     val activity = LocalActivity.current
     var leaving by remember { mutableStateOf(false) }
     var news by remember { mutableStateOf(false) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (loaded) {
+        if (garden != null) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
             item { MoreItem(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano") { ui.nav.open(Screen.ToIdentify) } }
             item { MoreItem(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach") { ui.nav.open(Screen.PlanHistory) } }
@@ -366,6 +369,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
         ui.app.session.gardenId?.let { id ->
             item { MoreItem(Icons.Rounded.Settings, "Ustawienia ogrodu", "Części ogrodu, lista roślin i położenie, w przeglądarce") { browse(context, "${BuildConfig.WEB_URL}/ogrod/$id/ustawienia") } }
         }
+        if (garden?.role == "owner") item { MoreItem(Icons.Rounded.SaveAlt, "Kopia ogrodu", "Dane i zdjęcia w pliku na telefonie") { ui.nav.open(Screen.Copy) } }
         item {
             MoreItem(Icons.Rounded.WbSunny, "Tryb ogrodowy: ${if (outdoor) "włączony" else "wyłączony"}", "Większy kontrast i większe przyciski w pełnym słońcu") { turnOutdoor(ui, activity) }
         }
@@ -388,6 +392,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
                 ui.app.uploads.discardAll()
                 ui.app.gardens.forgetAll()
                 ui.app.weather.forget()
+                ui.app.copy.stop()
                 Documents.forget(context)
                 coil3.SingletonImageLoader.get(context).run { memoryCache?.clear(); diskCache?.clear() }
                 forgetGoogle(context)

@@ -15,6 +15,8 @@ export interface User { id: string; email: string; name: string | null }
 export interface AgentKey { key: string | null; created_at: string; last_used_at: string | null }
 /** `viewer`: through the public link, without an account. */
 export type GardenRole = 'owner' | 'member' | 'viewer'
+/** A copy of a garden for its owner: text files, and where to get the pictures from. */
+export interface Export { exported_at: string; files: { name: string; content: string }[]; pictures: { name: string; path: string }[] }
 export interface GardenSummary { id: string; name: string; role: GardenRole; owner_name: string | null; areas: number; plants: number }
 export interface CellPosition { row: number; col: number }
 export interface Cell extends CellPosition { zone: Zone }
@@ -428,6 +430,8 @@ export const api = {
   updateGarden: (id: string, body: Partial<Pick<Garden, 'name' | 'location' | 'rest_phases' | 'crop_rest_years'>>) =>
     call<void>('PATCH', `/v1/gardens/${id}`, body),
   places: (q: string) => call<Place[]>('GET', `/v1/places?q=${encodeURIComponent(q)}`),
+  exportGarden: (id: string, photos: boolean) => call<Export>('GET', `/v1/gardens/${id}/export?photos=${photos}`),
+  exported: async (path: string) => (await request('GET', path)).blob(),
   deleteGarden: (id: string) => call<void>('DELETE', `/v1/gardens/${id}`),
 
   reportOptions: () => call<ReportOptions>('GET', '/v1/reports/options'),

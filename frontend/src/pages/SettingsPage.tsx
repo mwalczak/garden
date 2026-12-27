@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type Area, type NewArea, type NewSpecies, type Species } from '../api'
+import { CopyOfGarden } from '../Copy'
 import { useGarden } from '../garden'
 import { checkArchive } from '../health'
 import { PLANT_KINDS, markCount } from '../labels'
@@ -55,6 +56,12 @@ export function SettingsPage() {
         <p className="hint">Coś nie działa albo czegoś brakuje w aplikacji? Napisz nam.</p>
         <Link className="button" to="/zglos">Zgłoś problem lub pomysł</Link>
       </section>
+      {garden.role === 'owner' && (
+        <section>
+          <h2>Kopia ogrodu</h2>
+          <CopyOfGarden />
+        </section>
+      )}
       {garden.role === 'owner' ? (
         <section>
           <h2>Usunięcie ogrodu</h2>

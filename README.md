@@ -60,6 +60,10 @@ to scale and keep track of what was planted and what needs doing.
 - **A year in numbers** (Android, `data/YearSummary.kt`): work done, treatments, new plantings and expenses of a year beside those of
   the year before, worked out from what is written elsewhere, so nothing is stored. Work that is also a treatment or a planting of
   the same day counts once, and so does a cost written both with a tool and with work. Nothing written until then is "no data", not 0.
+- **Copy of a garden**: `GET /v1/gardens/{id}/export` gives its owner everything as tables in CSV (in Polish, for people) and one JSON
+  with ids (for programs), and lists the pictures (`backend/src/routes/export.rs`). The web (settings, `Copy.tsx`) and Android ("Kopia
+  ogrodu", `data/GardenCopy.kt`) fetch those one by one and pack a ZIP themselves, so the server keeps nothing. No keys, public link or
+  addresses of people go there. A test fails when a new table of a garden is neither in the copy nor left out on purpose.
 - **Season notes**: conclusions for the next season about a plant, a species, an event or the whole garden, each with the year it
   was drawn from. They are read together when the next season is planned, have no date, make no tasks, and stay when what they
   are about is deleted. The public link doesn't show them.

@@ -613,5 +613,15 @@
       "Przycisk „Wróć do” obok nazwy od razu przywraca miejscowość ogrodu, na tym samym dniu",
       "Na stałe zmienisz ją osobnym przyciskiem „Ustaw na stałe dla ogrodu”"
     ]
+  },
+  {
+    "id": 62,
+    "date": "2026-12-27",
+    "title": "Kopia ogrodu na własność",
+    "items": [
+      "Właściciel może zapisać kopię całego ogrodu w jednym pliku: „Więcej” → „Kopia ogrodu”, także w ustawieniach ogrodu w przeglądarce",
+      "Plan, rośliny, prace, dziennik, zdrowie, preparaty i sprzęt są w tabelach do arkusza kalkulacyjnego; zdjęcia możesz dołączyć albo pominąć",
+      "Przy dużej galerii widać postęp, a po przerwanym połączeniu „Ponów” zaczyna od miejsca, w którym stanęło"
+    ]
   }
 ]

@@ -2954,3 +2954,63 @@ async fn water_and_power_on_the_plan(db: PgPool) {
     let empty = app.get(&path, &ola).await;
     assert_eq!((&empty["points"], &empty["lines"]), (&json!([]), &json!([])));
 }
+
+#[sqlx::test]
+async fn a_copy_for_the_owner(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let export = format!("{garden}/export");
+    app.post(&format!("{garden}/members"), &ola, json!({ "email": "jan@example.com" })).await;
+    let link = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await.1;
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1.5, "y": 1, "notes": "=1+1; \"żółta\"" });
+    let plant = app.post(&format!("{garden}/plants"), &ola, plant).await["id"].as_str().unwrap().to_owned();
+    let task = json!({ "kind": "watering", "plant_id": plant, "due_on": "2026-05-01", "cost": 12.5 });
+    app.post(&format!("{garden}/tasks"), &ola, task).await;
+    let id = "018f0000-0000-7000-8000-000000000001";
+    let texts = [("id", id), ("plant_id", plant.as_str()), ("taken_on", "2024-05-02")];
+    app.send_photo(&garden, &ola, &texts, Some(&turned_jpeg(30, 20))).await;
+
+    // Only the owner gets it, not everyone who manages the garden.
+    assert_eq!(app.call(Method::GET, &export, &jan, Value::Null).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(app.call(Method::GET, &export, "", Value::Null).await.0, StatusCode::UNAUTHORIZED);
+    let before = app.get(&garden, &ola).await;
+    let copy = app.get(&export, &ola).await;
+    assert_eq!(app.get(&garden, &ola).await, before);
+
+    let file = |name: &str| {
+        let files = copy["files"].as_array().unwrap();
+        files.iter().find(|f| f["name"] == name).unwrap()["content"].as_str().unwrap()
+    };
+    let picture = copy["pictures"][0]["name"].as_str().unwrap();
+    assert!(picture.starts_with("zdjecia/2024-05-02-") && picture.ends_with("-000000000001.jpg"), "{picture}");
+    assert_eq!(app.picture(copy["pictures"][0]["path"].as_str().unwrap(), &ola).await.0, StatusCode::OK);
+    assert!(file("rosliny.csv").starts_with("\u{feff}Nazwa;Gatunek;Rodzaj;"));
+    assert!(file("rosliny.csv").contains(";1,5;1;") && file("rosliny.csv").contains(";\"'=1+1; \"\"żółta\"\"\"\r\n"));
+    assert!(file("prace.csv").contains("2026-05-01;;Podlewanie;") && file("prace.csv").contains(";12,5;"));
+    assert!(file("zdjecia.csv").contains(&format!("\r\n{picture};2024-05-02;")));
+    let all: Value = serde_json::from_str(file("ogrod.json")).unwrap();
+    assert_eq!((&all["garden"]["name"], &all["tables"]["photos"][0]["file"]), (&json!("Mój ogród"), &json!(picture)));
+    assert_eq!(all["tables"]["plants"][0]["id"], json!(plant));
+
+    // Neither keys nor other people's addresses.
+    let text = copy.to_string();
+    for secret in [link["public_token"].as_str().unwrap(), "jan@example.com", "ola@example.com", "public_token"] {
+        assert!(!text.contains(secret), "{secret}");
+    }
+    let bare = app.get(&format!("{export}?photos=false"), &ola).await;
+    assert_eq!(bare["pictures"], json!([]));
+
+    // A new table with a garden's data has to be in the copy, or left out on purpose.
+    let known = all["tables"].as_object().unwrap();
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT table_name::text FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'garden_id'",
+    )
+    .fetch_all(&app.db)
+    .await
+    .unwrap();
+    for table in tables {
+        let left_out = ["garden_members", "favourites", "trash"].contains(&table.as_str());
+        assert!(left_out != known.contains_key(&table), "{table}");
+    }
+}

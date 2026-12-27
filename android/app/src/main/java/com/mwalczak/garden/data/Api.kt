@@ -133,7 +133,12 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         request("POST", "/v1/gardens/$garden/equipment-documents", form.build())
     }
 
-    suspend fun readDocument(garden: String, id: String, into: File) = call("GET", "/v1/gardens/$garden/equipment-documents/$id/file", null) { body ->
+    suspend fun readDocument(garden: String, id: String, into: File) = download("/v1/gardens/$garden/equipment-documents/$id/file", into)
+
+    /** Everything about a garden, for its owner. */
+    suspend fun export(garden: String, photos: Boolean): Export = get("/v1/gardens/$garden/export?photos=$photos")
+
+    suspend fun download(path: String, into: File) = call("GET", path, null) { body ->
         // Whole or not at all.
         val part = File(into.path + ".part")
         part.outputStream().use { body.byteStream().copyTo(it) }

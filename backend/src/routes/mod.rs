@@ -5,6 +5,7 @@ mod calendar;
 mod checks;
 mod equipment;
 mod events;
+mod export;
 mod forecasts;
 mod gardens;
 mod health;
@@ -126,6 +127,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::agent_key, auth::reset_agent_key))
         .routes(routes!(gardens::list, gardens::create))
         .routes(routes!(gardens::get, gardens::update, gardens::delete))
+        .routes(routes!(export::get))
         .routes(routes!(places::find))
         .routes(routes!(weather::get))
         .routes(routes!(weather::years))
