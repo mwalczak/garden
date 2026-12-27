@@ -1,5 +1,6 @@
 package com.mwalczak.garden
 
+import com.mwalczak.garden.ui.tied
 import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.id
 import com.mwalczak.garden.data.historyOf
@@ -677,5 +678,14 @@ class GardenTest {
         assertEquals(listOf("Kosiarka"), garden.equipmentLike("szopa", EquipmentCategory.Machine, EquipmentStatus.Working).map { it.name })
         assertEquals(listOf("1299,50 zł", "40 zł"), listOf(1299.5, 40.0).map(::money))
         assertEquals("hand_tool", EquipmentCategory.HandTool.id())
+    }
+
+    @Test
+    fun `one-letter words are tied to the next one`() {
+        fun shown(text: String) = tied(text).replace('\u00A0', '_')
+        assertEquals("Zapisz narzędzia i_maszyny z_ogrodu", shown("Zapisz narzędzia i maszyny z ogrodu"))
+        assertEquals("W_ogrodzie i_w_„U_cioci”, a_o_reszcie później", shown("W ogrodzie i w „U cioci”, a o reszcie później"))
+        // Neither ends of longer words nor single letters that stand for something else.
+        for (text in listOf("Róża i", "sekator ma 3 l", "wódz ogrodu", "Witamina C w", "a. pierwszy")) assertEquals(text, shown(text))
     }
 }

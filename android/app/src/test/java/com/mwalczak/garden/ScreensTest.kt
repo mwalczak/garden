@@ -62,6 +62,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.work.Configuration
 import coil3.imageDecoderEnabled
 import coil3.request.crossfade
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.text.TextLayoutResult
 import com.mwalczak.garden.data.Candidate
 import com.mwalczak.garden.data.DoneWork
 import com.mwalczak.garden.data.DocumentKind
@@ -452,8 +455,10 @@ class ScreensTest {
     @Test
     fun `the garden's journal`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Dziennik ogrodu")
+        // Next to the camera, on its left.
+        fun left(icon: String) = screen.onNodeWithContentDescription(icon, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        assertTrue(left("Zmień ogród") < left("Dziennik ogrodu") && left("Dziennik ogrodu") < left("Zrób zdjęcie rośliny"))
+        tapIcon("Dziennik ogrodu")
         await("Gnojówka z pokrzywy: użyto")
         picture("journal")
         tap("Cały ogród")
@@ -1179,6 +1184,47 @@ class ScreensTest {
         assertTrue(FakeServer.bodies.last().let { "\"kind\":\"product\"" in it && "\"amount\":2.5" in it })
     }
 
+    /** Lines on the screen that end with a one-letter word, though the text goes on. */
+    private fun lonelyWords(): List<String> = screen.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().flatMap { node ->
+        val laid = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(laid)
+        val text = laid.first().layoutInput.text.text
+        (0 until laid.first().lineCount - 1).map { text.substring(laid.first().getLineStart(it), laid.first().getLineEnd(it)) }.filter { Regex("""(^|[\s\u00A0])[aiouwzAIOUWZ]\s*$""").containsMatchIn(it) }
+    }
+
+    private fun noLonelyWords() {
+        FakeServer.equipment = emptyList()
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        awaitIcon("Aktywne problemy: 1")
+        assertEquals(emptyList<String>(), lonelyWords())
+        for (page in listOf("Sprzęt i narzędzia", "Do identyfikacji", "Historia planu", "Kosz", "Zdrowie", "Sezony")) {
+            tap("Więcej")
+            screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(page))
+            assertEquals(emptyList<String>(), lonelyWords())
+            tap(page)
+            awaitIcon("Wstecz")
+            screen.waitForIdle()
+            assertEquals(page, emptyList<String>(), lonelyWords())
+            if (page.startsWith("Sprzęt")) {
+                // The text for screen readers is as it was written.
+                await("narzędzia i maszyny z ogrodu")
+                val text = screen.onNodeWithText("Zapisz narzędzia", substring = true).fetchSemanticsNode().positionInRoot
+                val bar = screen.onNodeWithText(page).fetchSemanticsNode()
+                assertTrue(text.y - (bar.positionInRoot.y + bar.size.height) < 40 * screen.density.density)
+                assertEquals(16 * screen.density.density, text.x, 1f)
+                picture("equipment-empty-${screen.activity.resources.configuration.screenWidthDp}")
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-420dpi")
+    fun `no one-letter word ends a line on a narrow screen`() = noLonelyWords()
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `no one-letter word ends a line in large letters`() = noLonelyWords()
+
     @Test
     fun `tools and machines`() {
         await("Podlewanie")
@@ -1538,7 +1584,7 @@ class ScreensTest {
         tap("Więcej")
         await("Ustawienia ogrodu")
         picture("more")
-        for (item in listOf("Wyloguj", "Kalendarz", "Dziennik ogrodu", "Sezony", "Mieszkańcy i goście", "Zdrowie")) screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(item))
+        for (item in listOf("Wyloguj", "Kalendarz", "Sezony", "Mieszkańcy i goście", "Zdrowie")) screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(item))
         tap("Zdrowie")
         await("Środki")
         // The bar stays, and leads back at once.
@@ -1761,6 +1807,7 @@ class ScreensTest {
     fun `the gallery is one touch away on a narrow screen`() {
         awaitIcon("Aktywne problemy: 1")
         screen.onNodeWithContentDescription("Zmień ogród", useUnmergedTree = true).assertIsDisplayed()
+        screen.onNodeWithContentDescription("Dziennik ogrodu").assertIsDisplayed()
         screen.onNodeWithContentDescription("Zrób zdjęcie rośliny").assertIsDisplayed()
         for (tab in listOf("Start", "Plan", "Rośliny", "Galeria", "Więcej")) screen.onNodeWithText(tab).assertIsDisplayed()
         picture("top-bar-narrow")

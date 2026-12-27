@@ -61,10 +61,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -247,6 +245,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                         }
                     },
                     actions = {
+                        FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
                         // Here it covers nothing.
                         FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
                     },
@@ -338,7 +337,6 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (loaded) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
-            item { MoreItem(Icons.Rounded.AutoStories, "Dziennik ogrodu", "Zdjęcia, wykonane prace i obserwacje dzień po dniu") { ui.nav.open(Screen.Journal) } }
             item { MoreItem(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano") { ui.nav.open(Screen.ToIdentify) } }
             item { MoreItem(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach") { ui.nav.open(Screen.PlanHistory) } }
             item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }

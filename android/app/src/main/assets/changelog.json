@@ -483,5 +483,15 @@
       "„Filtry” otwierają panel z porą roku, miesiącem, rokiem, strefą i rośliną, a liczba na przycisku mówi, ile z nich działa",
       "Słoneczko zniknęło z górnego paska; tryb ogrodowy włączysz w „Więcej”"
     ]
+  },
+  {
+    "id": 50,
+    "date": "2026-12-27",
+    "title": "Dziennik pod ręką",
+    "items": [
+      "Dziennik ogrodu otwierasz teraz notesem na górnym pasku, obok aparatu; nie ma go już w „Więcej”",
+      "Krótkie słowa, jak „w” czy „i”, nie zostają same na końcu wiersza",
+      "Opis pustej listy sprzętu jest wyżej i zaczyna się od lewej, jak na innych ekranach"
+    ]
   }
 ]

@@ -35,8 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +97,9 @@ fun EquipmentScreen(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDa
     ) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
             if (snapshot.equipment.isEmpty()) {
-                item("nothing") { Empty("Zapisz narzędzia i maszyny z ogrodu. Wystarczy nazwa, np. Grabki, a gwarancję, dokumenty i serwis dodasz, kiedy zechcesz.") }
+                item("nothing") {
+                    Text("Zapisz narzędzia i maszyny z ogrodu. Wystarczy nazwa, np. Grabki, a gwarancję, dokumenty i serwis dodasz, kiedy zechcesz.", Modifier.padding(vertical = 8.dp), color = Muted)
+                }
                 return@LazyColumn
             }
             item("filters") {

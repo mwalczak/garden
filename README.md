@@ -167,7 +167,7 @@ chosen (`data/Import.kt`; the pictures are compared on the phone). *Galeria* at 
 month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`). They can be
 narrowed to a section, and many put in one at once.
 
-*Dziennik ogrodu* joins, day by day, the work done, events, plant health, plantings, animals and photos (`data/Journal.kt`).
+*Dziennik ogrodu*, opened from the top bar, joins, day by day, the work done, events, plant health, plantings, animals and photos (`data/Journal.kt`).
 Nothing is written there: each entry opens where it comes from.
 
 *Do identyfikacji* lists the plants that nobody has recognised, *Kosz* what was deleted, and *Historia planu* the saved plans.
@@ -176,6 +176,8 @@ Two plans are compared with one camera (`PlanCamera`), so they always have the s
 *Tryb ogrodowy* in *Więcej* turns the **garden mode** on, for full sun: more contrast (`ui/Theme.kt`) and everything 15% larger, which
 `MainActivity` does by overriding the screen's density, so that it also works in sheets and dialogs. In it, short texts may take
 two lines (`shortText`) instead of being cut.
+
+Screens use `Text` and `SnackbarHost` of `ui/Text.kt`, not of Material: they keep one-letter words such as "w" with the next one.
 
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,
