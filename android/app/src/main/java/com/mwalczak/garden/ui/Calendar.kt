@@ -206,6 +206,7 @@ class Listed(val todo: List<Entry>, val past: List<Entry>)
 val Entry.key get() = when (this) {
     is Entry.Work -> task.id
     is Entry.Repeat -> "repeat ${task.id}"
+    is Entry.Warranty -> "warranty ${equipment.id}"
     is Entry.Planting -> "planted $day ${species.id}"
     is Entry.Event -> "event $id"
     is Entry.Occasion -> "occasion ${event.id}"
@@ -224,7 +225,7 @@ fun ofDay(snapshot: Snapshot, day: LocalDate, today: LocalDate): Listed {
 private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Listed {
     val (todo, past) = snapshot.entries(month.atDay(1), month.atEndOfMonth(), today).partition { it.isWork }
     val left = if (month == YearMonth.from(today)) late(snapshot, month.atDay(1), today) else emptyList()
-    val once = (left + todo).distinctBy { if (it is Entry.Repeat) it.task.id else (it as Entry.Work).task.id }
+    val once = (left + todo).distinctBy { if (it is Entry.Repeat) it.task.id else it.key }
     return Listed(once, past.sortedByDescending { it.day })
 }
 
@@ -313,7 +314,7 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
                 done -> Modifier
                 late -> Modifier.background(colors.errorContainer, shape)
                 entry is Entry.Repeat -> Modifier.border(1.dp, Line, shape)
-                entry is Entry.Planting || entry is Entry.Event || entry is Entry.Occasion -> Modifier.background(colors.surfaceVariant, shape)
+                entry is Entry.Planting || entry is Entry.Event || entry is Entry.Occasion || entry is Entry.Warranty -> Modifier.background(colors.surfaceVariant, shape)
                 else -> Modifier.background(GreenSoft, shape)
             },
         ).padding(horizontal = 2.dp),
@@ -337,6 +338,9 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             { Icon(Icons.Rounded.Repeat, null, tint = Muted) }, snapshot.name(entry.task),
             "${entry.day.relative()} · powtórzy się ${repeatLabel(entry.task.repeatDays!!)}", modifier, entry.task.heading().second, whole,
         ) { onEdit(entry.task) }
+        is Entry.Warranty -> Fact(
+            { Text("🛡️", fontSize = 22.sp) }, "Koniec gwarancji: ${entry.equipment.name}", listOfNotNull(entry.day.relative(), entry.equipment.make).joinToString(" · "), modifier,
+        ) { ui.nav.open(Screen.EquipmentCard(entry.equipment.id)) }
         is Entry.Planting -> Fact(
             { Text(entry.species.emoji, fontSize = 22.sp) }, "Posadzono: ${entry.species.name}",
             "${entry.day.relative()} · ${markCount(entry.plants.size)}", modifier,

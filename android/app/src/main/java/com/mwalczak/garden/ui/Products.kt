@@ -236,13 +236,13 @@ fun ProductScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String, toda
 }
 
 @Composable
-private fun PhotoButton(text: String, onClick: () -> Unit) = OutlinedButton(onClick) {
+fun PhotoButton(text: String, onClick: () -> Unit) = OutlinedButton(onClick) {
     Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
     Text(text, Modifier.padding(start = 8.dp))
 }
 
 @Composable
-private fun Fact(name: String, value: String?) {
+fun Fact(name: String, value: String?) {
     if (value != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("$name:", color = Muted)
         Text(value)

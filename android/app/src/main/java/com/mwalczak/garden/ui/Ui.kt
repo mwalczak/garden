@@ -40,8 +40,8 @@ sealed interface Screen {
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
     @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Among the photos of the garden that fit it. */ val filter: PhotoFilter? = null) : Screen
     @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two; without `about`, of all photos of the garden. */ val chosen: List<String>? = null) : Screen
-    /** Without a subject, the plant is chosen after taking the photo. With `forSighting`, the photo goes back to the form of an animal. */
-    @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forSighting: Boolean = false, /** The photo's description, to begin with. */ val note: String = "") : Screen
+    /** Without a subject, the plant is chosen after taking the photo. With `forForm`, the photo goes back to the form of an animal or of a document. */
+    @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forForm: Boolean = false, /** The photo's description, to begin with. */ val note: String = "") : Screen
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null, val note: String = "") : Screen
     /** The photos of a section by year and month; the gallery of the whole garden is a tab. */
     @Serializable data class Photos(val section: String) : Screen
@@ -67,6 +67,10 @@ sealed interface Screen {
     @Serializable data object PlanHistory : Screen
     /** The version with this id, or the last one of an earlier year, next to the plan of today. */
     @Serializable data class ComparePlans(val version: String? = null) : Screen
+    /** Tools and machines. */
+    @Serializable data object Equipment : Screen
+    /** One of them, with its papers and history. */
+    @Serializable data class EquipmentCard(val id: String) : Screen
     /** What to buy for the garden. */
     @Serializable data object Shopping : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Signs) : Screen
@@ -183,7 +187,7 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var crop by mutableStateOf<Crop?>(null)
     /** The item of the shopping list that is open, over any screen; without an id, a new one. */
     var shopping by mutableStateOf<ShoppingItem?>(null)
-    /** The photo just taken for the form of an animal, until the form takes it. */
+    /** The photo just taken for the form of an animal or of a document, until the form takes it. */
     var taken by mutableStateOf<Draft?>(null)
     /** A change is being saved. */
     val busy get() = running > 0

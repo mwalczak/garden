@@ -183,6 +183,11 @@ which are in its *Galeria*. The descriptions of photos of a label begin with *Pr
 app knows the front, shown on the list of products. Products good for no longer than 30 days are also on *Start*
 (`ui/Products.kt`). *Więcej* has the shopping list.
 
+*Sprzęt i narzędzia* in *Więcej* is the list of tools and machines (`ui/Equipment.kt`). The history of one is what was written
+down in it and the done tasks it was chosen in. The end of a warranty is worked out for the calendar from its date, and is on
+*Start* for the last 30 days; a service is an ordinary task. A document is fetched to the cache when it is opened and handed to
+another app, which can read only that file; the cache is emptied when the app starts and on signing out.
+
 The menu's *Mieszkańcy i goście* has the animals seen in the garden. They are saved straight to the server, so adding one
 needs a connection.
 

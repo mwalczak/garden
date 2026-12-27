@@ -63,7 +63,10 @@ import coil3.imageDecoderEnabled
 import coil3.request.crossfade
 import com.mwalczak.garden.data.Candidate
 import com.mwalczak.garden.data.DoneWork
+import com.mwalczak.garden.data.DocumentKind
+import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.Draft
+import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.GardenSummary
@@ -142,6 +145,7 @@ object FakeServer : Dispatcher() {
     @Volatile var garden = SAMPLE.garden
     @Volatile var latestBuild = 1
     @Volatile var trash = TRASH
+    @Volatile var equipment = SAMPLE.equipment
     private val TRASH get() = listOf(
         TrashItem("t-rose", TrashKind.Plant, "Róża", "🌹", "Przed domem", notes = "Od babci.", deletedAt = LocalDate.now(), goneAt = LocalDate.now().plusDays(30)),
         TrashItem("p2", TrashKind.Photo, "Jabłoń", "🍎", takenOn = LocalDate.of(2025, 6, 1), deletedAt = LocalDate.now().minusDays(3), goneAt = LocalDate.now().plusDays(27)),
@@ -180,6 +184,7 @@ object FakeServer : Dispatcher() {
             path.endsWith("/areas/front/sections") || path.endsWith("/photos/batch") -> answer("", 204)
             path.endsWith("/sections") -> answer(request.body!!.utf8(), 201)
             "/sections/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.garden.sections[1].copy(name = "Rabata", places = emptyList())))
+            path.endsWith("/tasks") && request.method == "POST" -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-task","""), 201)
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
             "/photos/" in path && request.method == "PATCH" -> answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
@@ -203,6 +208,13 @@ object FakeServer : Dispatcher() {
                 answer("""{"source":"Open-Meteo.com","periods":$years}""")
             }
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
+            path.endsWith("/equipment") && request.method == "GET" -> answer(json.encodeToString(equipment))
+            path.endsWith("/equipment") -> {
+                equipment = equipment + json.decodeFromString<Equipment>(bodies.last().replaceFirst("{", """{"id":"q9","""))
+                answer("""{"id":"q9"}""", 201)
+            }
+            path.endsWith("/equipment-entries") || path.endsWith("/equipment-documents") -> answer("""{"id":"w9"}""", 201)
+            path.endsWith("/equipment-documents/d1/file") -> MockResponse.Builder().addHeader("Content-Type", "application/pdf").body("%PDF-1.7 paragon").build()
             path.endsWith("/shopping-items") -> if (request.method == "POST") answer(request.body!!.utf8().replaceFirst("{", """{"id":"i9","""), 201) else answer(json.encodeToString(SAMPLE.shopping))
             "/shopping-items/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.shopping.first { it.id in path }.copy(boughtOn = LocalDate.now().takeIf { "null" !in changes.last() })))
             path.endsWith("/products") || path.endsWith("/product-batches") || path.endsWith("/treatments") -> answer("""{"id":"nettle"}""", 201)
@@ -304,6 +316,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.garden = SAMPLE.garden
         FakeServer.latestBuild = 1
         FakeServer.resetTrash()
+        FakeServer.equipment = SAMPLE.equipment
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
         FakeServer.changes.clear()
@@ -1148,6 +1161,81 @@ class ScreensTest {
         tap("Zapisz")
         await("2,5 szt.")
         assertTrue(FakeServer.bodies.last().let { "\"kind\":\"product\"" in it && "\"amount\":2.5" in it })
+    }
+
+    @Test
+    fun `tools and machines`() {
+        await("Podlewanie")
+        tap("Więcej")
+        tap("Sprzęt i narzędzia")
+        await("Stary sekator")
+        await("Stihl RMA 339")
+        picture("equipment")
+        // A name is enough.
+        tap("Dodaj")
+        await("Nowy sprzęt")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Taczka")
+        picture("equipment-form", "Nowy sprzęt")
+        screen.onNodeWithText("Zapisz").performClick()
+        await("Dopisz szczegóły")
+        assertTrue(FakeServer.bodies.last().let { "\"name\":\"Taczka\"" in it && "\"category\":\"other\"" in it })
+        tapIcon("Wstecz")
+        await("Taczka")
+        screen.onNode(hasSetTextAction()).performTextInput("stihl")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Taczka").fetchSemanticsNodes().isEmpty() }
+        tap("Kosiarka")
+
+        // What is planned with it, its papers and its history.
+        await("Koszty eksploatacji: 105,50 zł")
+        await("Ostrzenie noża")
+        picture("equipment-card")
+        tap("Dodaj wpis")
+        await("Nowy wpis: Kosiarka")
+        screen.onNode(hasSetTextAction() and hasText("Co zrobiono")).performTextInput("Wymiana oleju")
+        screen.onNode(hasSetTextAction() and hasText("Koszt", substring = true)).performTextInput("59,90")
+        picture("equipment-entry", "Nowy wpis: Kosiarka")
+        tap("Zapisz")
+        await("Wpis zapisany.")
+        assertEquals("""{"equipment_id":"q2","kind":"maintenance","done_on":"${LocalDate.now()}","description":"Wymiana oleju","cost":59.9}""", FakeServer.bodies.last())
+        tap("Zaplanuj serwis")
+        await("Zaplanuj pracę")
+        await("Koszt (zł, opcjonalnie)")
+        picture("equipment-service", "Zaplanuj pracę")
+        tapLast("Zapisz")
+        await("Zaplanowane")
+        assertTrue(FakeServer.bodies.last().let { "\"equipment_id\":\"q2\"" in it && "\"notes\":\"Serwis\"" in it && "\"kind\":\"other\"" in it })
+    }
+
+    @Test
+    fun `papers of a tool`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val receipt = File(app.cacheDir, "Paragon kosiarka.pdf").apply { writeText("%PDF-1.7 ...") }
+        val picked = runBlocking { Documents.read(app, Uri.fromFile(receipt)) }
+        assertTrue(picked.pdf)
+        assertEquals("%PDF-1.7 ...", picked.file.readText())
+        val picture = File(app.cacheDir, "scan.jpg").apply { writeBytes(FakeServer.pictures[0]) }
+        assertFalse(runBlocking { Documents.read(app, Uri.fromFile(picture)) }.pdf)
+        val text = File(app.cacheDir, "notes.txt").apply { writeText("?") }
+        assertEquals("To nie jest PDF ani zdjęcie.", runCatching { runBlocking { Documents.read(app, Uri.fromFile(text)) } }.exceptionOrNull()?.message)
+
+        tap("Więcej")
+        tap("Sprzęt i narzędzia")
+        await("Stihl RMA 339")
+        tap("Kosiarka")
+        await("Dodaj wpis")
+        // The photos scroll too, on their own.
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Zdjęcie dokumentu"))
+        tap("Paragon")
+        screen.waitUntil(10_000) { shadowOf(screen.activity).peekNextStartedActivity() != null }
+        val shown = shadowOf(screen.activity).nextStartedActivity
+        assertEquals("application/pdf", shown.type)
+        assertEquals("content", shown.data!!.scheme)
+        assertEquals("%PDF-1.7 paragon", Documents.fileOf(app, SAMPLE.equipment[1].documents[0]).readText())
+        // One photographed or picked now.
+        screen.runOnUiThread { runBlocking { app.gardens.addDocument("q2", DocumentKind.Manual, "Instrukcja", picked) } }
+        assertTrue(FakeServer.requests.any { it == "POST /v1/gardens/g1/equipment-documents" })
+        assertFalse(picked.file.exists())
     }
 
     @Test

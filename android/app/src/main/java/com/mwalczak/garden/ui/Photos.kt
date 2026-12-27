@@ -160,7 +160,7 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
     var section by remember { mutableStateOf(shown.photo.sectionId) }
     var choosing by remember { mutableStateOf(false) }
     // What a label or symptoms are of is known already.
-    val free = shown.photo.run { productId == null && occurrenceId == null && checkId == null }
+    val free = shown.photo.run { !ofThing && occurrenceId == null && checkId == null }
     var event by remember { mutableStateOf(snapshot.events.firstOrNull { it.id == shown.photo.eventId }) }
     val moved = when {
         subject == old -> emptyArray()
@@ -174,11 +174,11 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
         ) {
             Text("Edytuj zdjęcie", style = MaterialTheme.typography.titleLarge)
             if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
-            if (shown.photo.productId == null) SectionField(snapshot, section) { section = it }
+            if (!shown.photo.ofThing) SectionField(snapshot, section) { section = it }
             DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }
             OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis zdjęcia") }, keyboardOptions = SENTENCES)
             // A photo of work is in the calendar already.
-            if (shown.photo.productId == null && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
+            if (!shown.photo.ofThing && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
             problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 {
@@ -258,6 +258,7 @@ fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: 
 fun Snapshot.nameOf(about: About): String {
     tasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
     events.firstOrNull { it.id == about.eventId }?.let { return "${it.icon} ${it.name}" }
+    equipment.firstOrNull { it.id == about.equipmentId }?.let { return it.title }
     val product = health.product(about.productId)
     if (product != null) return if (product.homemade) product.name else "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId
@@ -296,7 +297,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                         PendingPhoto(
                             it.id, garden, of.speciesId, of.plantId, it.takenOn!!, text,
                             occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
-                            eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section,
+                            eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section, equipmentId = screen.about?.equipmentId,
                         ) to it.file
                     })
                     // Back to where the photo was started from, or to the plant when it was chosen here.
@@ -325,7 +326,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                 if (undated > 0) Text("W pliku nie ma daty zrobienia zdjęcia. Podaj ją, żeby trafiło na swoje miejsce w historii.", color = Clay)
                 if (screen.about != null) Text(snapshot.nameOf(screen.about))
                 if (screen.about == null || screen.about.taskId != null || screen.about.eventId != null) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
-                if (screen.about?.productId == null) SectionField(snapshot, section) { section = it }
+                if (screen.about?.ofThing != true) SectionField(snapshot, section) { section = it }
                 drafts.singleOrNull()?.let { one -> DayField(listOfNotNull("Data wykonania zdjęcia", one.takenOn?.season?.label).joinToString(" · "), one.takenOn, pastOnly = true) { drafts = listOf(one.copy(takenOn = it)) } }
                 OutlinedTextField(
                     notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text(if (drafts.size == 1) "Opis zdjęcia" else "Opis zdjęć") },

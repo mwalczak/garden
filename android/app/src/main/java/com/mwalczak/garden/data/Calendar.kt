@@ -30,6 +30,8 @@ sealed interface Entry {
     data class Occasion(val event: GardenEvent) : Entry {
         override val day get() = event.day
     }
+    /** The last day of a tool's warranty. */
+    data class Warranty(override val day: LocalDate, val equipment: Equipment) : Entry
     /** A pest or disease noticed, treated or checked. Without an occurrence, it was a preventive check, or with `productId` a product used. */
     data class Event(
         override val day: LocalDate, val id: String, val icon: String, val problem: String, val what: String, val subject: Subject, val place: String, val occurrenceId: String?,
@@ -37,8 +39,8 @@ sealed interface Entry {
     ) : Entry
 }
 
-/** Something to do, or a task that was. */
-val Entry.isWork get() = this is Entry.Work || this is Entry.Repeat
+/** Something to do or to remember in time, or a task that was. */
+val Entry.isWork get() = this is Entry.Work || this is Entry.Repeat || this is Entry.Warranty
 val Entry.open get() = this is Entry.Repeat || this is Entry.Work && task.doneOn == null
 
 const val EVENT_ICON = "📌"
@@ -47,13 +49,13 @@ const val EVENT_ICON = "📌"
 fun Snapshot.picturesOf(day: LocalDate, photos: List<ShownPhoto>): List<ShownPhoto> {
     val work = tasks.filter { it.dueOn == day }.mapTo(HashSet()) { it.id }
     val events = events.filter { it.day == day }.mapTo(HashSet()) { it.id }
-    return photos.filter { (photo) -> photo.productId == null && photo.eventId !in events && (photo.takenOn == day || photo.taskId in work) }
+    return photos.filter { (photo) -> !photo.ofThing && photo.eventId !in events && (photo.takenOn == day || photo.taskId in work) }
 }
 
 /** The days on which `picturesOf` or an event has photos. */
 fun Snapshot.daysWithPhotos(photos: List<ShownPhoto>): Set<LocalDate> {
     val entries = tasks.associate { it.id to it.dueOn } + events.associate { it.id to it.day }
-    return photos.filter { it.photo.productId == null }.flatMapTo(HashSet()) { (photo) -> listOfNotNull(photo.takenOn, entries[photo.taskId ?: photo.eventId]) }
+    return photos.filter { !it.photo.ofThing }.flatMapTo(HashSet()) { (photo) -> listOfNotNull(photo.takenOn, entries[photo.taskId ?: photo.eventId]) }
 }
 
 /** What to write under a photo in the calendar. */
@@ -64,7 +66,8 @@ fun Snapshot.caption(photo: Photo): String =
 fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
     val work = tasks.filter { it.dueOn in from..to }.inOrder().map { Entry.Work(it.dueOn, it) }
     val repeats = tasks.filter { it.doneOn == null }.flatMap { task -> task.repeats(maxOf(from, today), to).map { Entry.Repeat(it, task) } }
-    return (work + repeats + past(from, to)).sortedBy { it.day }
+    val warranties = equipment.filter { it.status != EquipmentStatus.Retired && it.warrantyUntil != null && it.warrantyUntil in from..to }.map { Entry.Warranty(it.warrantyUntil!!, it) }
+    return (work + warranties + repeats + past(from, to)).sortedBy { it.day }
 }
 
 /** What was done and happened on the same day a year before. Work counts on the day it was really done. */
@@ -79,7 +82,7 @@ fun Photo.isOf(entry: Entry): Boolean = when (entry) {
     is Entry.Occasion -> eventId == entry.event.id
     is Entry.Event -> checkId == entry.id || occurrenceId != null && occurrenceId == entry.occurrenceId && takenOn == entry.day
     is Entry.Planting -> ofPlant && eventId == null && takenOn == entry.day && speciesId == entry.species.id && (plantId == null || entry.plants.any { it.id == plantId })
-    is Entry.Repeat -> false
+    is Entry.Repeat, is Entry.Warranty -> false
 }
 
 /** Events, plant health and plantings. */
@@ -129,6 +132,7 @@ fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Planting -> "${entry.species.emoji} ${entry.species.name}"
     is Entry.Work -> brief(entry.task)
     is Entry.Repeat -> brief(entry.task)
+    is Entry.Warranty -> "🛡️ ${entry.equipment.name}"
     is Entry.Event -> "${entry.icon} ${entry.problem}"
     is Entry.Occasion -> "${entry.event.icon} ${entry.event.name}"
 }

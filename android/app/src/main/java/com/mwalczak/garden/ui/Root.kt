@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
@@ -92,6 +93,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.BuildConfig
 import com.mwalczak.garden.GardenApp
+import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
@@ -170,6 +172,8 @@ private fun SignedIn() {
                         is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
                         Screen.Journal -> JournalScreen(snapshot, all)
                         Screen.Shopping -> ShoppingScreen(snapshot)
+                        Screen.Equipment -> EquipmentScreen(snapshot, all)
+                        is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
                         Screen.Trash -> TrashScreen(snapshot)
                         Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
                         Screen.PlanHistory -> PlanHistoryScreen(snapshot)
@@ -345,6 +349,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
             item { MoreItem(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach") { ui.nav.open(Screen.PlanHistory) } }
             item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
             item { MoreItem(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia") { ui.nav.open(Screen.Shopping) } }
+            item { MoreItem(Icons.Rounded.Handyman, "Sprzęt i narzędzia", "Gwarancje, dokumenty, serwis i naprawy") { ui.nav.open(Screen.Equipment) } }
             item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
             item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
             item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }
@@ -375,6 +380,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
                 ui.app.photoImport.clear()
                 ui.app.uploads.discardAll()
                 ui.app.gardens.forgetAll()
+                Documents.forget(context)
                 coil3.SingletonImageLoader.get(context).run { memoryCache?.clear(); diskCache?.clear() }
                 forgetGoogle(context)
                 ui.app.api.signOut()

@@ -56,6 +56,7 @@ import com.mwalczak.garden.data.agenda
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.equipmentOf
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
@@ -184,6 +185,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
             if (showLater) tasks(snapshot, plan.later, ofTasks, onEdit)
         }
         expiring(snapshot, allPhotos, today)
+        warranties(snapshot, allPhotos, today)
         past()
         item("latest photos") { LatestPhotos(snapshot, allPhotos) }
         if (earlier.isNotEmpty()) {
@@ -247,6 +249,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
                 PhotoCount(photos)
             }
             task.heading().second?.let { Text(it, color = Muted, textDecoration = crossed, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
+            snapshot.equipmentOf(task)?.let { Text(it.title, color = Muted, style = MaterialTheme.typography.bodyMedium) }
             for (crop in snapshot.cropsOf(task.id)) Text(crop, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }

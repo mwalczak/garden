@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app can hand over to another one: papers of the equipment, to be opened. -->
+<paths>
+    <cache-path name="documents" path="documents/" />
+</paths>

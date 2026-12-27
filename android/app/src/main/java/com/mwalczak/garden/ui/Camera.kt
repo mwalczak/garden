@@ -79,7 +79,7 @@ import java.time.LocalDate
  */
 @Composable
 fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Camera) {
-    val (subject, about, forSighting) = screen
+    val (subject, about, forForm) = screen
     val ui = LocalUi.current
     val context = LocalContext.current
     fun allowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -92,7 +92,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     fun done(drafts: List<Draft>) {
         // Left before the picture was ready.
         if (ui.nav.current != screen) return
-        if (forSighting) {
+        if (forForm) {
             ui.taken = drafts.first()
             ui.nav.back()
         } else {
@@ -119,7 +119,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
 
     // Symptoms are compared with how they looked before, not with a photo of the whole plant; labels and work aren't.
     val last = remember(allPhotos, subject, about) {
-        subject?.let { allPhotos.of(it, about).lastOrNull() }?.takeIf { about?.productId == null && about?.taskId == null && about?.eventId == null }
+        subject?.let { allPhotos.of(it, about).lastOrNull() }?.takeIf { about?.ofThing != true && about?.taskId == null && about?.eventId == null }
     }
     var ghost by rememberSaveable { mutableFloatStateOf(0.35f) }
     val owner = LocalLifecycleOwner.current
@@ -167,7 +167,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 val species = subject?.let { snapshot.species[it.speciesId] }
-                Text(about?.let(snapshot::nameOf) ?: species?.let { "${it.emoji} ${it.name}" } ?: if (forSighting) "Zdjęcie zwierzęcia" else "Zdjęcie rośliny", style = MaterialTheme.typography.titleMedium)
+                Text(about?.let(snapshot::nameOf) ?: species?.let { "${it.emoji} ${it.name}" } ?: if (forForm) "Zdjęcie zwierzęcia" else "Zdjęcie rośliny", style = MaterialTheme.typography.titleMedium)
             }
             // The same shape as the photo, so what shows is what is taken.
             Box(Modifier.weight(1f, fill = false).align(Alignment.CenterHorizontally).aspectRatio(3 / 4f).clip(MaterialTheme.shapes.medium)) {
@@ -195,7 +195,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     IconButton(
-                        { (if (forSighting) one else gallery).launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        { (if (forForm) one else gallery).launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         Modifier.size(56.dp).background(Color.White.copy(alpha = 0.15f), CircleShape), enabled = !working,
                     ) { Icon(Icons.Rounded.PhotoLibrary, "Dodaj z galerii") }
                     Box(

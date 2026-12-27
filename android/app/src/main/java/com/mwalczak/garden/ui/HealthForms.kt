@@ -42,7 +42,9 @@ import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.MONTHS
 import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.OccurrenceStatus
+import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.POLISH
+import com.mwalczak.garden.data.PickedDocument
 import com.mwalczak.garden.data.PlantCheck
 import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
@@ -77,6 +79,10 @@ sealed interface HealthForm {
     /** A homemade product made again. */
     data class Made(val product: Product) : HealthForm
     data class OfProblem(val editing: Problem? = null) : HealthForm
+    /** A tool or a machine: not health, but recorded in the same way. */
+    data class OfEquipment(val editing: Equipment? = null) : HealthForm
+    data class OfEntry(val equipment: Equipment, val editing: Equipment.Entry? = null) : HealthForm
+    data class OfDocument(val equipment: Equipment, val picked: PickedDocument) : HealthForm
 }
 
 /** The form with the result of a planned check; null for other work, and when its plant is gone. */
@@ -97,6 +103,9 @@ fun HealthSheet(snapshot: Snapshot, form: HealthForm) = when (form) {
     is HealthForm.Used -> UsedSheet(snapshot, form)
     is HealthForm.Made -> MadeSheet(form.product)
     is HealthForm.OfProblem -> ProblemSheet(snapshot, form.editing)
+    is HealthForm.OfEquipment -> EquipmentSheet(form.editing)
+    is HealthForm.OfEntry -> EntrySheet(form)
+    is HealthForm.OfDocument -> DocumentSheet(form)
 }
 
 class Deletion(val button: String, val question: String, val text: String, val list: String, val id: String)

@@ -461,5 +461,17 @@
       "Porównaj dwa lata w tej samej skali: co przybyło, co ubyło i które strefy się zmieniły",
       "Historia zaczyna się od dzisiaj, wcześniejszych wersji planu nie ma"
     ]
+  },
+  {
+    "id": 48,
+    "date": "2026-12-27",
+    "title": "Sprzęt i narzędzia",
+    "items": [
+      "W „Więcej” jest katalog sprzętu: do dodania wystarczy nazwa, a producenta, cenę, gwarancję, miejsce i zdjęcia dopiszesz, kiedy zechcesz",
+      "Do każdego sprzętu dołączysz paragon, fakturę albo instrukcję, jako PDF lub zdjęcie; nie widać ich w publicznym podglądzie ogrodu",
+      "Zapisuj przeglądy, naprawy i ich koszty; historia zostaje też po wycofaniu sprzętu",
+      "Przy pracy w kalendarzu wskaż sprzęt, np. kosiarkę, a po jej wykonaniu pojawi się w historii tego sprzętu",
+      "Serwis zaplanujesz z karty sprzętu; koniec gwarancji jest w kalendarzu, a 30 dni wcześniej także na ekranie Start"
+    ]
   }
 ]

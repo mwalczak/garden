@@ -15,6 +15,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
@@ -92,9 +93,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             get("/v1/gardens/$garden"), get("/v1/gardens/$garden/tasks"), get("/v1/gardens/$garden/photos?all=true"), get("/v1/gardens/$garden/health"),
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
             get("/v1/gardens/$garden/season-notes"), get("/v1/gardens/$garden/beds"), get("/v1/gardens/$garden/shopping-items"),
+            get("/v1/gardens/$garden/equipment"),
         )
 
-    /** Adds a record of plant health: `list` is `products`, `product-batches`, `problems`, `occurrences`, `treatments` or `checks`. Gives its id. */
+    /** Adds a record of plant health: `list` is `products`, `product-batches`, `problems`, `occurrences`, `treatments` or `checks`; or of the equipment: `equipment`, `equipment-entries`. Gives its id. */
     suspend fun createRecord(garden: String, list: String, record: JsonObject): String =
         send<Created>("POST", "/v1/gardens/$garden/$list", record).id
 
@@ -106,6 +108,22 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     /** Puts something new on the shopping list, or with `id` changes what is there. */
     suspend fun saveShoppingItem(garden: String, id: String?, fields: JsonObject): ShoppingItem =
         if (id == null) send("POST", "/v1/gardens/$garden/shopping-items", fields) else send("PATCH", "/v1/gardens/$garden/shopping-items/$id", fields)
+
+    /** A paper of a tool: a PDF or a picture. */
+    suspend fun addDocument(garden: String, equipment: String, kind: DocumentKind, name: String, picked: PickedDocument) {
+        val file = picked.file.asRequestBody((if (picked.pdf) "application/pdf" else "image/jpeg").toMediaType())
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("equipment_id", equipment).addFormDataPart("kind", kind.id()).addFormDataPart("name", name)
+            .addFormDataPart("file", if (picked.pdf) "document.pdf" else "document.jpg", file)
+        request("POST", "/v1/gardens/$garden/equipment-documents", form.build())
+    }
+
+    suspend fun readDocument(garden: String, id: String, into: File) = call("GET", "/v1/gardens/$garden/equipment-documents/$id/file", null) { body ->
+        // Whole or not at all.
+        val part = File(into.path + ".part")
+        part.outputStream().use { body.byteStream().copyTo(it) }
+        check(part.renameTo(into)) { "Nie udało się zapisać pliku na telefonie." }
+    }
 
     suspend fun acceptForecast(garden: String, forecast: Forecast, day: LocalDate): Unit =
         send("POST", "/v1/gardens/$garden/forecasts/accept", body(*forecast.key(), "check_on" to day))
@@ -263,6 +281,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             photo.checkId != null -> form.addFormDataPart("check_id", photo.checkId)
             photo.occurrenceId != null -> form.addFormDataPart("occurrence_id", photo.occurrenceId)
             photo.productId != null -> form.addFormDataPart("product_id", photo.productId)
+            photo.equipmentId != null -> form.addFormDataPart("equipment_id", photo.equipmentId)
             else -> {
                 photo.plantId?.let { form.addFormDataPart("plant_id", it) }
                 if (photo.speciesId.isNotEmpty()) form.addFormDataPart("species_id", photo.speciesId)
@@ -335,16 +354,20 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     private inline fun <reified T> decode(text: String): T =
         if (T::class == Unit::class) Unit as T else json.decodeFromString(text)
 
-    private suspend fun request(method: String, path: String, body: RequestBody?): String = withContext(Dispatchers.IO) {
+    private suspend fun request(method: String, path: String, body: RequestBody?): String = call(method, path, body) { it.string() }
+
+    private suspend fun <T> call(method: String, path: String, body: RequestBody?, read: (ResponseBody) -> T): T = withContext(Dispatchers.IO) {
         val token = session.token
         val request = Request.Builder().url("$url$path").method(method, body)
         if (token != null) request.header("Authorization", "Bearer $token")
         val (status, text) = try {
-            http.newCall(request.build()).execute().use { it.code to it.body.string() }
+            http.newCall(request.build()).execute().use {
+                if (it.isSuccessful) return@withContext read(it.body)
+                it.code to it.body.string()
+            }
         } catch (_: IOException) {
             throw OfflineException()
         }
-        if (status in 200..299) return@withContext text
         val detail = runCatching { json.decodeFromString<Refusal>(text).message }.getOrDefault("")
         if (status == 401 && token != null) {
             session.expired(token)
@@ -359,7 +382,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         404 -> "Tego już nie ma. Odśwież ogród."
         409 -> CONFLICTS.firstOrNull { it.first in detail }?.second ?: "Nie można tego teraz zrobić. Odśwież ogród."
         503 -> "To chwilowo nie działa. Spróbuj ponownie za chwilę."
-        413 -> "Zdjęcie jest za duże."
+        413 -> "Ten plik jest za duży."
         429 -> "Za dużo zapytań naraz. Odczekaj chwilę."
         else -> "Coś poszło nie tak po stronie serwera. Spróbuj ponownie."
     }
@@ -380,7 +403,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             "already done" to "Ta praca jest już oznaczona jako zrobiona.",
             "another Google account" to "Ten adres e-mail należy już do innego konta Google.",
             "the area the plant stood on" to "Części ogrodu, na której stała ta roślina, już nie ma, więc nie można jej przywrócić.",
-            "the product in the photo" to "Środka z tego zdjęcia już nie ma, więc nie można go przywrócić.",
+            "the product or tool in the photo" to "Środka lub sprzętu z tego zdjęcia już nie ma, więc nie można go przywrócić.",
             "at most" to "Osiągnięto limit. Usuń coś, żeby dodać następne.",
         )
     }

@@ -11,6 +11,7 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
 import com.mwalczak.garden.data.Api
+import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.GardenStore
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.PhotoImport
@@ -64,7 +65,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         updater = Updater(this, http, scope, build, latestReleaseUrl)
         news = News(this)
         weather = WeatherStore(api)
-        scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp) }
+        scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp); Documents.forget(this@GardenApp) }
     }
 
     /** Sends waiting photos now, and has Android do it later if that fails or the app is closed. */

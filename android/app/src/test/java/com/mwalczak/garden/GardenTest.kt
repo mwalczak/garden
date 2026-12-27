@@ -1,5 +1,11 @@
 package com.mwalczak.garden
 
+import com.mwalczak.garden.data.money
+import com.mwalczak.garden.data.id
+import com.mwalczak.garden.data.historyOf
+import com.mwalczak.garden.data.equipmentLike
+import com.mwalczak.garden.data.EquipmentStatus
+import com.mwalczak.garden.data.EquipmentCategory
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.toIdentify
 import com.mwalczak.garden.data.toCompareWith
@@ -193,6 +199,7 @@ class GardenTest {
                 "${it.day.dayOfMonth} " + when (it) {
                     is Entry.Work -> it.task.id
                     is Entry.Repeat -> "repeat ${it.task.id}"
+                    is Entry.Warranty -> "warranty ${it.equipment.id}"
                     is Entry.Planting -> "planted ${it.plants.size}"
                     is Entry.Event -> it.what
                     is Entry.Occasion -> it.event.name
@@ -223,6 +230,7 @@ class GardenTest {
                 is Entry.Event -> it.id
                 is Entry.Planting -> it.species.id
                 is Entry.Repeat -> "repeat"
+                is Entry.Warranty -> "warranty ${it.equipment.id}"
                 is Entry.Occasion -> it.event.id
             }
         })
@@ -372,7 +380,7 @@ class GardenTest {
     @Test
     fun `waiting photos show once`() {
         val pending = listOf("a", "b").map { PendingPhoto(it, SAMPLE.garden.id, "s1", null, day("2025-01-01"), null) }
-        val sent = SAMPLE.copy(photos = listOf(photo("a", "2025-01-01")))
+        val sent = SAMPLE.copy(photos = listOf(photo("a", "2025-01-01")), equipment = emptyList())
         assertEquals(listOf(false, true), shownPhotos(sent, pending).map { it.pending != null })
     }
 
@@ -644,5 +652,30 @@ class GardenTest {
         assertEquals("🪻 Fioletowe", garden.nameOf(Subject("lavender-s", "u")))
         val known = garden.copy(garden = garden.garden.copy(plants = SAMPLE.garden.plants + unknown.copy(toIdentify = false)))
         assertEquals("🪻 Lawenda", known.labelOf(known.garden.plants.last()))
+    }
+
+    @Test
+    fun `the history of a tool has the work done with it`() {
+        val mower = SAMPLE.equipment.first { it.id == "q2" }
+        val day = mower.entries.first().doneOn
+        val mowing = Task("m1", TaskKind.Other, "Koszenie. Trawnik.", dueOn = day, doneOn = day.plusDays(1), equipmentId = "q2", cost = 5.0)
+        val garden = SAMPLE.copy(tasks = listOf(mowing, mowing.copy(id = "m2", doneOn = null), mowing.copy(id = "m3", equipmentId = "q1")))
+        assertEquals(listOf(day.plusDays(1), day, day.plusDays(12).minusYears(1)), garden.historyOf(mower).map { it.day })
+        assertEquals(110.5, garden.historyOf(mower).sumOf { it.cost ?: 0.0 }, 0.001)
+        // The end of the warranty is in the calendar, until the tool is retired.
+        val end = mower.warrantyUntil!!
+        assertEquals(listOf("🛡️ Kosiarka"), garden.entries(end, end, end.minusDays(20)).map(garden::brief))
+        assertTrue(mower.warrantyEnds(end.minusDays(30)) && !mower.warrantyEnds(end.minusDays(31)) && !mower.warrantyEnds(end.plusDays(1)))
+        val retired = garden.copy(equipment = listOf(mower.copy(status = EquipmentStatus.Retired)))
+        assertEquals(emptyList<Entry>(), retired.entries(end, end, end))
+        assertEquals(3, retired.historyOf(retired.equipment[0]).size)
+        // Its photos are kept apart from those of the garden.
+        val photos = shownPhotos(garden, emptyList())
+        assertEquals(listOf("f-mower"), photos.of(Subject(""), About(equipmentId = "q2")).map { it.photo.id })
+        assertFalse(garden.photosOf(photos, PhotoFilter()).any { it.photo.id == "f-mower" })
+        assertEquals(listOf("Grabki", "Kosiarka", "Stary sekator"), garden.equipmentLike("", null, null).map { it.name })
+        assertEquals(listOf("Kosiarka"), garden.equipmentLike("szopa", EquipmentCategory.Machine, EquipmentStatus.Working).map { it.name })
+        assertEquals(listOf("1299,50 zł", "40 zł"), listOf(1299.5, 40.0).map(::money))
+        assertEquals("hand_tool", EquipmentCategory.HandTool.id())
     }
 }

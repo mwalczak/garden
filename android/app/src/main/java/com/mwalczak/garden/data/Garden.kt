@@ -66,8 +66,8 @@ data class ShownPhoto(val photo: Photo, val pending: PendingPhoto? = null)
 
 /** Oldest first. */
 fun shownPhotos(snapshot: Snapshot, pending: List<PendingPhoto>): List<ShownPhoto> {
-    // Labels of products come with the rest of plant health.
-    val all = snapshot.photos + snapshot.health.photos.filter { it.productId != null }
+    // Labels of products come with the rest of plant health, and tools with their photos.
+    val all = snapshot.photos + snapshot.health.photos.filter { it.productId != null } + snapshot.equipment.flatMap { it.photos }
     val sent = all.mapTo(HashSet()) { it.id }
     val waiting = pending.filter { it.gardenId == snapshot.garden.id && it.id !in sent }.map { ShownPhoto(it.asPhoto(), it) }
     return (all.map { ShownPhoto(it) } + waiting).sortedBy { it.photo.takenOn }

@@ -1,5 +1,6 @@
 package com.mwalczak.garden.data
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -338,6 +339,16 @@ class GardenStore(private val dir: File, private val api: Api) {
         refresh()
     }
 
+    suspend fun addDocument(equipment: String, kind: DocumentKind, name: String, picked: PickedDocument) {
+        api.addDocument(gardenId(), equipment, kind, name, picked)
+        picked.file.delete()
+        refresh()
+    }
+
+    /** The file of a document, fetched unless it was opened lately. */
+    suspend fun documentFile(context: Context, document: Equipment.Document): File =
+        Documents.fileOf(context, document).also { if (!it.exists()) api.readDocument(gardenId(), document.id, it) }
+
     suspend fun saveShoppingItem(id: String?, fields: JsonObject) {
         val saved = api.saveShoppingItem(gardenId(), id, fields)
         edit { s -> s.copy(shopping = if (id == null) s.shopping + saved else s.shopping.map { if (it.id == id) saved else it }) }
@@ -386,13 +397,16 @@ class GardenStore(private val dir: File, private val api: Api) {
         val photo = api.updatePhoto(gardenId(), id, fields)
         edit { s ->
             fun List<Photo>.changed() = map { if (it.id == id) photo else it }
-            s.copy(photos = s.photos.changed(), health = s.health.copy(photos = s.health.photos.changed()))
+            s.copy(photos = s.photos.changed(), health = s.health.copy(photos = s.health.photos.changed()), equipment = s.equipment.map { it.copy(photos = it.photos.changed()) })
         }
     }
 
     suspend fun deletePhoto(id: String) {
         api.deletePhoto(gardenId(), id)
-        edit { s -> s.copy(photos = s.photos.filter { it.id != id }, health = s.health.copy(photos = s.health.photos.filter { it.id != id })) }
+        edit { s ->
+            fun List<Photo>.left() = filter { it.id != id }
+            s.copy(photos = s.photos.left(), health = s.health.copy(photos = s.health.photos.left()), equipment = s.equipment.map { it.copy(photos = it.photos.left()) })
+        }
     }
 
     /** A photo has arrived on the server, and before it the `event` it was sent with. */
@@ -401,6 +415,7 @@ class GardenStore(private val dir: File, private val api: Api) {
             when {
                 s == null -> null
                 photo.productId != null -> s.copy(health = s.health.copy(photos = s.health.photos.filter { it.id != photo.id } + photo))
+                photo.equipmentId != null -> s.copy(equipment = s.equipment.map { if (it.id == photo.equipmentId) it.copy(photos = it.photos.filter { p -> p.id != photo.id } + photo) else it })
                 else -> s.copy(
                     photos = s.photos.filter { it.id != photo.id } + photo,
                     events = if (event == null || s.events.any { it.id == event.id }) s.events else s.events + event,

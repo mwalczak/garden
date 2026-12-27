@@ -29,13 +29,13 @@ const val NO_PLANT = "none"
 
 val MONTHS: List<String> = Month.entries.map { it.getDisplayName(TextStyle.FULL_STANDALONE, POLISH) }
 
-/** Photos of the garden that fit, the oldest first; never labels of products. */
+/** Photos of the garden that fit, the oldest first; never labels of products or tools. */
 fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPhoto> {
     val names by lazy { garden.sections.associate { it.id to it.title } }
     val work by lazy { tasks.associate { it.id to it.heading().first } }
     val happened by lazy { events.associate { it.id to it.name } }
     return all.filter { (photo) ->
-        photo.productId == null &&
+        !photo.ofThing &&
             (filter.year == null || photo.takenOn.year == filter.year) &&
             (filter.season == null || photo.takenOn.season == filter.season) &&
             (filter.month == null || photo.takenOn.monthValue == filter.month) &&

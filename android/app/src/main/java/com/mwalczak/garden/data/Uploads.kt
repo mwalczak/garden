@@ -39,8 +39,9 @@ data class PendingPhoto(
     /** The event, when it was made with this photo or others: the server may not have it yet. */
     val event: GardenEvent? = null,
     val sectionId: String? = null,
+    val equipmentId: String? = null,
 ) {
-    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId, sectionId = sectionId)
+    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId, sectionId = sectionId, equipmentId = equipmentId)
 }
 
 /**

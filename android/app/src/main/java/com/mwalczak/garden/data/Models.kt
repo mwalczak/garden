@@ -212,12 +212,15 @@ data class Task(
     val occurrenceId: String? = null,
     /** Reminds to see whether this pest or disease of past seasons is back. */
     val problemId: String? = null,
+    /** The tool it is done with, or the one to be serviced. */
+    val equipmentId: String? = null,
+    val cost: Double? = null,
 )
 
 @Serializable
 data class Photo(
     val id: String,
-    /** Empty for one of the garden in general, and for the label of a product. */
+    /** Empty for one of the garden in general, and for the label of a product or a tool. */
     val speciesId: String = "",
     val plantId: String? = null,
     val takenOn: Day,
@@ -231,7 +234,11 @@ data class Photo(
     val eventId: String? = null,
     /** Where in the garden it was taken; null for the whole garden. */
     val sectionId: String? = null,
-)
+    val equipmentId: String? = null,
+) {
+    /** It shows a product's label or a tool, and so not the garden. */
+    val ofThing get() = productId != null || equipmentId != null
+}
 
 /** Something to remember on a day, with photos: those with its `eventId`. It is never something to do. */
 @Serializable
@@ -295,6 +302,7 @@ data class Snapshot(
     val seasonNotes: List<SeasonNote> = emptyList(),
     val beds: List<Bed> = emptyList(),
     val shopping: List<ShoppingItem> = emptyList(),
+    val equipment: List<Equipment> = emptyList(),
 ) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }

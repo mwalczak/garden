@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.EquipmentStatus
 import com.mwalczak.garden.data.REPEATS
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
@@ -47,6 +48,7 @@ import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
+import com.mwalczak.garden.data.plain
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.shownPhotos
@@ -75,7 +77,7 @@ fun PhotoCount(n: Int) {
 }
 
 /** Work being changed, or new work, about `subject` and for `day` when there are any. */
-data class TaskEdit(val task: Task?, val subject: Subject?, val day: LocalDate? = null)
+data class TaskEdit(val task: Task?, val subject: Subject?, val day: LocalDate? = null, /** The tool to be serviced. */ val equipmentId: String? = null, val notes: String = "")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -84,17 +86,20 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     val task = edit.task
     val done = task?.doneOn
     val photos = task?.let { photosOfTasks(snapshot)[it.id] }.orEmpty()
-    var kind by remember { mutableStateOf(task?.kind ?: TaskKind.Watering) }
+    var kind by remember { mutableStateOf(task?.kind ?: if (edit.equipmentId != null) TaskKind.Other else TaskKind.Watering) }
     var due by remember { mutableStateOf(task?.dueOn ?: edit.day ?: LocalDate.now()) }
     var repeat by remember { mutableStateOf(task?.repeatDays) }
-    var notes by remember { mutableStateOf(task?.notes.orEmpty()) }
+    var notes by remember { mutableStateOf(if (task != null) task.notes.orEmpty() else edit.notes) }
     var subject by remember { mutableStateOf(edit.subject) }
+    var equipment by remember { mutableStateOf(task?.equipmentId ?: edit.equipmentId) }
+    var cost by remember { mutableStateOf(task?.cost?.plain().orEmpty()) }
     var choosing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
     fun fields(): JsonObject {
         val fields = arrayOf(
             "kind" to kind.name.lowercase(), "due_on" to due, "repeat_days" to repeat, "notes" to notes.trim().ifEmpty { null },
+            "equipment_id" to equipment, "cost" to amountOf(cost).takeIf { equipment != null },
         )
         val about = if (task != null) emptyArray() else arrayOf(
             "plant_id" to subject?.plantId,
@@ -144,11 +149,14 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
                 for (days in choices) FilterChip(repeat == days, { repeat = days }, { Text(repeatLabel(days)) })
             }
             OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka") })
-            OutlinedButton(::addPhoto, enabled = !ui.busy) { Text(if (task == null) "Zapisz i dodaj zdjęcie" else "Dodaj zdjęcie") }
+            val tools = snapshot.equipment.filter { it.status != EquipmentStatus.Retired || it.id == equipment }
+            if (tools.isNotEmpty()) Labelled("Sprzęt") { Pick("Wybierz", "Bez sprzętu", tools.map { it.id to it.title }, equipment) { equipment = it } }
+            if (equipment != null) MoneyField(cost, "Koszt (zł, opcjonalnie)") { cost = it }
+            OutlinedButton(::addPhoto, enabled = !ui.busy && amountIsValid(cost)) { Text(if (task == null) "Zapisz i dodaj zdjęcie" else "Dodaj zdjęcie") }
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
                 Button(
                     { ui.act(onClose) { ui.app.gardens.saveTask(task?.id, fields()) } },
-                    enabled = !ui.busy,
+                    enabled = !ui.busy && amountIsValid(cost),
                 ) { Text("Zapisz") }
                 if (task != null) TextButton({ deleting = true }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
             }

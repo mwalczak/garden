@@ -148,7 +148,7 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
             if (picture != null) PhotoImage(picture, shape.aspectRatio(4 / 3f).background(GreenSoft), small = false, contentScale = ContentScale.Fit, description = "Zdjęcie: ${old.title}")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val has = taken != null || picture != null
-                OutlinedButton({ ui.nav.open(Screen.Camera(null, forSighting = true)) }) {
+                OutlinedButton({ ui.nav.open(Screen.Camera(null, forForm = true)) }) {
                     Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
                     Text(if (has) "Zmień zdjęcie" else "Dodaj zdjęcie", Modifier.padding(start = 8.dp))
                 }

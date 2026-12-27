@@ -24,6 +24,11 @@ import com.mwalczak.garden.data.ProblemKind
 import com.mwalczak.garden.data.OccurrenceStatus
 import com.mwalczak.garden.data.Product
 import com.mwalczak.garden.data.ProductCategory
+import com.mwalczak.garden.data.DocumentKind
+import com.mwalczak.garden.data.EntryKind
+import com.mwalczak.garden.data.Equipment
+import com.mwalczak.garden.data.EquipmentCategory
+import com.mwalczak.garden.data.EquipmentStatus
 import com.mwalczak.garden.data.ShoppingItem
 import com.mwalczak.garden.data.ShoppingKind
 import com.mwalczak.garden.data.TreatmentEffect
@@ -162,6 +167,15 @@ val SAMPLE = Snapshot(
         ShoppingItem("i1", "Lawenda wąskolistna", ShoppingKind.Plant, 3.0, "szt.", "Do rabaty przy tarasie."),
         ShoppingItem("i2", "Sekator", ShoppingKind.Accessory),
         ShoppingItem("i3", "Biohumus", ShoppingKind.Product, 1.0, "l", boughtOn = today.minusDays(2)),
+    ),
+    equipment = listOf(
+        Equipment("q1", "Grabki", EquipmentCategory.HandTool),
+        Equipment(
+            "q2", "Kosiarka", EquipmentCategory.Machine, manufacturer = "Stihl", model = "RMA 339", boughtOn = today.minusYears(2).plusDays(20), price = 1299.5, warrantyUntil = today.plusDays(20),
+            keptIn = "Szopa, lewa strona", entries = listOf(Equipment.Entry("w1", EntryKind.Maintenance, today.minusDays(12), "Ostrzenie noża", 40.0), Equipment.Entry("w2", EntryKind.Repair, today.minusYears(1), "Wymiana linki", 65.5)),
+            documents = listOf(Equipment.Document("d1", DocumentKind.Receipt, "Paragon", true)), photos = listOf(Photo("f-mower", takenOn = today.minusDays(30), equipmentId = "q2")),
+        ),
+        Equipment("q3", "Stary sekator", EquipmentCategory.HandTool, EquipmentStatus.Retired),
     ),
     seasonNotes = listOf(
         SeasonNote("n1", 2025, "Większe odstępy między krzakami", "tomato-s", "tomato"),
