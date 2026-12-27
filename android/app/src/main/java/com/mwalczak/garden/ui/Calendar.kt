@@ -343,14 +343,14 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
         ) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(
-            { Text(entry.icon, fontSize = 22.sp) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${snapshot.plantName(entry.subject)}", modifier,
+            { Text(entry.icon, fontSize = 22.sp) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${entry.place}", modifier,
         ) { ui.nav.open(entry.screen) }
     }
 }
 
 /** Where to read more. */
 val Entry.Planting.screen get() = Screen.Page(Subject(species.id, plants.singleOrNull()?.id))
-val Entry.Event.screen get() = occurrenceId?.let { Screen.Occurrence(it) } ?: Screen.History(HistoryFilter(subject))
+val Entry.Event.screen get() = occurrenceId?.let { Screen.Occurrence(it) } ?: productId?.let { Screen.ProductCard(it) } ?: Screen.History(HistoryFilter(subject))
 
 /** What a task is called in a list, e.g. "💧 Podlewanie · 🍅 Pomidor". */
 fun Snapshot.name(task: Task, showPlace: Boolean = true): String =

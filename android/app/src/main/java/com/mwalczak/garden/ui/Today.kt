@@ -115,6 +115,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val listed = remember(snapshot, day, today) { ofDay(snapshot, day, today) }
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
     val ofTasks = photosOfTasks(snapshot)
+    val allPhotos = allPhotos(snapshot)
     val garden = snapshot.garden
     val sky = rememberSky(garden, day)
     val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
@@ -159,6 +160,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
         }
         tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
         forecasts(snapshot, snapshot.health.forecasts)
+        expiring(snapshot, allPhotos, today)
         past()
         if (earlier.isNotEmpty()) {
             item {

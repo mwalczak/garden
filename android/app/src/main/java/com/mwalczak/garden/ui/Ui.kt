@@ -20,6 +20,7 @@ import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.SeasonNote
+import com.mwalczak.garden.data.ShoppingItem
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.json
@@ -38,10 +39,10 @@ sealed interface Screen {
     @Serializable data class Page(val subject: Subject, val gallery: Boolean = false) : Screen
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
     @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Among the photos of the garden that fit it. */ val filter: PhotoFilter? = null) : Screen
-    @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two of all photos of the garden. */ val chosen: List<String>? = null) : Screen
+    @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two; without `about`, of all photos of the garden. */ val chosen: List<String>? = null) : Screen
     /** Without a subject, the plant is chosen after taking the photo. With `forSighting`, the photo goes back to the form of an animal. */
-    @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forSighting: Boolean = false) : Screen
-    @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null) : Screen
+    @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forSighting: Boolean = false, /** The photo's description, to begin with. */ val note: String = "") : Screen
+    @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null, val note: String = "") : Screen
     /** The photos of a section by year and month; the gallery of the whole garden is a tab. */
     @Serializable data class Photos(val section: String) : Screen
     /** The calendar at the month that begins on `first`. */
@@ -54,6 +55,10 @@ sealed interface Screen {
     @Serializable data class History(val filter: HistoryFilter) : Screen
     /** Pests, diseases and what there is to use against them. */
     @Serializable data object Health : Screen
+    /** Something for plants the user has or had: its label or recipe, how much is left, and what it was used on. */
+    @Serializable data class ProductCard(val id: String) : Screen
+    /** What to buy for the garden. */
+    @Serializable data object Shopping : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Signs) : Screen
     /** What grew in a bed by year. */
     @Serializable data class BedHistory(val id: String) : Screen
@@ -152,6 +157,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var bed by mutableStateOf<Bed?>(null)
     /** The crop that is open, over any screen. */
     var crop by mutableStateOf<Crop?>(null)
+    /** The item of the shopping list that is open, over any screen; without an id, a new one. */
+    var shopping by mutableStateOf<ShoppingItem?>(null)
     /** The photo just taken for the form of an animal, until the form takes it. */
     var taken by mutableStateOf<Draft?>(null)
     /** A change is being saved. */

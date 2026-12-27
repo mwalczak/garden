@@ -254,6 +254,26 @@ data class MonthWorks(val month: Int, val works: List<String>, val done: List<Do
 @Serializable
 data class DoneWork(val year: Int, val work: String)
 
+@Serializable
+enum class ShoppingKind(val label: String, val many: String, val icon: String) {
+    @SerialName("plant") Plant("Roślina", "Rośliny", "🌱"),
+    @SerialName("product") Product("Środek", "Środki", "🧴"),
+    @SerialName("accessory") Accessory("Akcesorium", "Akcesoria", "🧰"),
+}
+
+/** Something to buy for the garden, or bought already. */
+@Serializable
+data class ShoppingItem(
+    val id: String,
+    val name: String,
+    val kind: ShoppingKind,
+    val amount: Double? = null,
+    val unit: String? = null,
+    val notes: String? = null,
+    /** Null while it is still to buy. */
+    val boughtOn: Day? = null,
+)
+
 /** Everything about a garden the app shows; kept on the phone, so it can be read without a signal. */
 @Serializable
 data class Snapshot(
@@ -267,6 +287,7 @@ data class Snapshot(
     val events: List<GardenEvent> = emptyList(),
     val seasonNotes: List<SeasonNote> = emptyList(),
     val beds: List<Bed> = emptyList(),
+    val shopping: List<ShoppingItem> = emptyList(),
 ) {
     @kotlinx.serialization.Transient
     val species: Map<String, Species> = garden.species.associateBy { it.id }

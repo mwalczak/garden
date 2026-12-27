@@ -155,7 +155,9 @@ narrowed to a section, and many put in one at once.
 
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,
-which are in its *Galeria*.
+which are in its *Galeria*. The descriptions of photos of a label begin with *Przód etykiety* or *Tył etykiety*, which is how the
+app knows the front, shown on the list of products. Products good for no longer than 30 days are also on *Start*
+(`ui/Products.kt`). *Więcej* has the shopping list.
 
 The menu's *Mieszkańcy i goście* has the animals seen in the garden. They are saved straight to the server, so adding one
 needs a connection.

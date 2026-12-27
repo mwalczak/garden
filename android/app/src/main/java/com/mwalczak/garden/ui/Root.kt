@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.Yard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -158,6 +159,8 @@ private fun SignedIn() {
                         is Screen.Month -> MonthScreen(snapshot, screen.first)
                         is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
                         Screen.Health -> HealthScreen(snapshot, all)
+                        is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
+                        Screen.Shopping -> ShoppingScreen(snapshot)
                         is Screen.Seasons -> SeasonsScreen(snapshot, screen)
                         is Screen.BedHistory -> BedScreen(snapshot, screen.id)
                         Screen.Sightings -> SightingsScreen(snapshot)
@@ -168,8 +171,9 @@ private fun SignedIn() {
             }
         }
     }
-    if (snapshot != null) ui.form?.let { key(it) { HealthSheet(snapshot, all, it) } }
+    if (snapshot != null) ui.form?.let { key(it) { HealthSheet(snapshot, it) } }
     if (snapshot != null) ui.event?.let { key(it.id) { EventSheet(snapshot, it) { ui.event = null } } }
+    ui.shopping?.let { key(it.id) { ShoppingSheet(it) { ui.shopping = null } } }
     ui.yearlyDate?.let { key(it.id) { YearlyDateSheet(it) { ui.yearlyDate = null } } }
     if (snapshot != null) ui.bed?.let { key(it.id) { BedSheet(snapshot, it) { ui.bed = null } } }
     if (snapshot != null) ui.crop?.let { key(it.id) { CropSheet(snapshot, it) { ui.crop = null } } }
@@ -313,6 +317,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
         if (loaded) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
             item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
+            item { MoreItem(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia") { ui.nav.open(Screen.Shopping) } }
             item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
             item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
             item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }

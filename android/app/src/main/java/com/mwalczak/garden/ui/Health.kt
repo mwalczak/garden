@@ -60,15 +60,18 @@ import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.HealthRecord
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Occurrence
+import com.mwalczak.garden.data.OccurrenceStatus
 import com.mwalczak.garden.data.POLISH
 import com.mwalczak.garden.data.Problem
-import com.mwalczak.garden.data.Product
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Step
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.TREATMENT_ICON
+import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.UNKNOWN_PROBLEM
+import com.mwalczak.garden.data.beforeAndAfter
+import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
@@ -76,8 +79,8 @@ import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
+import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plantName
-import com.mwalczak.garden.data.quantity
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.steps
 import com.mwalczak.garden.data.summary
@@ -87,6 +90,7 @@ val Forecast.key get() = "$plantId $problemId $season"
 val HealthRecord.key get() = when (this) {
     is HealthRecord.Seen -> occurrence.id
     is HealthRecord.Prevention -> check.id
+    is HealthRecord.Used -> treatment.id
 }
 
 private val FilterSaver = Saver<HistoryFilter, String>(
@@ -106,7 +110,7 @@ fun HealthScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
 private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
     var part by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
-    var all by rememberSaveable { mutableStateOf(false) }
+    var stock by rememberSaveable(stateSaver = StockSaver) { mutableStateOf(Stock()) }
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             for ((i, label) in listOf("Historia", "Środki", "Problemy").withIndex()) {
@@ -119,7 +123,7 @@ private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
             when (part) {
                 0 -> history(snapshot, photos, filter) { filter = it }
-                1 -> products(snapshot, all) { all = it }
+                1 -> products(snapshot, photos, stock) { stock = it }
                 else -> problems(snapshot)
             }
         }
@@ -143,13 +147,13 @@ fun HistoryScreen(snapshot: Snapshot, photos: List<ShownPhoto>, start: HistoryFi
 private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, filter: HistoryFilter, onFilter: (HistoryFilter) -> Unit) {
     val health = snapshot.health
     val of = filter.subject
-    fun fits(species: String?, plant: String?, problem: String?) =
-        (of == null || if (of.plantId != null) plant == of.plantId else species == of.speciesId) && (filter.problemId == null || problem == filter.problemId)
+    fun fits(species: String?, plant: String?, problem: String?, section: String? = null) =
+        (filter.sectionId == null || section == filter.sectionId) && (of == null || if (of.plantId != null) plant == of.plantId else species == of.speciesId) && (filter.problemId == null || problem == filter.problemId)
     forecasts(snapshot, health.forecasts.filter { fits(snapshot.plants[it.plantId]?.speciesId, it.plantId, it.problemId) })
     val planned = snapshot.tasks.filter { t ->
         val seen = health.occurrence(t.occurrenceId)
         t.isCheck && t.doneOn == null &&
-            fits(seen?.speciesId ?: snapshot.plants[t.plantId]?.speciesId, seen?.plantId ?: t.plantId, t.problemId ?: seen?.problemId)
+            fits(seen?.speciesId ?: snapshot.plants[t.plantId]?.speciesId, seen?.plantId ?: t.plantId, t.problemId ?: seen?.problemId, seen?.sectionId)
     }.sortedBy { it.dueOn }
     if (planned.isNotEmpty()) {
         item("planned") { Section("Zaplanowane kontrole") }
@@ -162,7 +166,7 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
     item("history") {
         val ui = LocalUi.current
         Section("Historia") {
-            if (snapshot.garden.plants.isNotEmpty()) AddButton("Dodaj") { ui.form = HealthForm.Noticed(subject = of) }
+            if (snapshot.garden.plants.isNotEmpty() || snapshot.garden.sections.isNotEmpty()) AddButton("Dodaj") { ui.form = HealthForm.Noticed(subject = of, sectionId = filter.sectionId) }
         }
     }
     val everything = health.history(HistoryFilter())
@@ -172,13 +176,13 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
         item("nothing") {
             Text(
                 if (everything.isNotEmpty() && filter != HistoryFilter(of)) "Nic nie pasuje do wybranych filtrów."
-                else "Nic tu jeszcze nie ma. Zapisz, gdy zauważysz na roślinie szkodnika lub chorobę, żeby za rok wiedzieć, co pomogło.",
+                else "Nic tu jeszcze nie ma. Zapisz, gdy zauważysz na roślinie albo w całej strefie szkodnika lub chorobę, żeby za rok wiedzieć, co pomogło.",
                 Modifier.padding(vertical = 8.dp), color = Muted,
             )
         }
     }
-    for ((year, inYear) in records.groupBy { it.day.year }) {
-        item("year $year") { Text("$year", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium) }
+    for ((year, inYear) in records.groupBy { it.year }) {
+        item("year $year") { Text(year?.toString() ?: "Data nieznana", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium) }
         items(inYear, { it.key }) { RecordRow(snapshot, it, photos = photos) }
     }
 }
@@ -191,14 +195,17 @@ private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: His
         when (r) {
             is HealthRecord.Seen -> r.occurrence.subject
             is HealthRecord.Prevention -> Subject(r.check.speciesId.orEmpty(), r.check.plantId)
+            is HealthRecord.Used -> Subject(r.treatment.speciesId, r.treatment.plantId)
         }
     }.filter { it.plantId != null } + listOfNotNull(filter.subject)).distinct()
     fun nameOf(s: Subject) = if (s.plantId != null) snapshot.plantName(s) else snapshot.species[s.speciesId]?.let { "${it.emoji} ${it.name}, wszystkie" }.orEmpty()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pick("Roślina", "Wszystkie", subjects.map { it to nameOf(it) }, filter.subject) { onFilter(filter.copy(subject = it)) }
+        if (snapshot.garden.sections.isNotEmpty()) Pick("Strefa", "Wszystkie", snapshot.garden.sections.map { it.id to it.title }, filter.sectionId) { onFilter(filter.copy(sectionId = it)) }
+        Pick("Status", "Dowolny", OccurrenceStatus.entries.map { it to it.label }, filter.status) { onFilter(filter.copy(status = it)) }
         Pick("Problem", "Wszystkie", health.problems.map { it.id to it.name }, filter.problemId) { onFilter(filter.copy(problemId = it)) }
         if (health.products.isNotEmpty()) Pick("Środek", "Dowolny", health.products.map { it.id to it.name }, filter.productId) { onFilter(filter.copy(productId = it)) }
-        Pick("Sezon", "Wszystkie", records.map { it.day.year }.distinct().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
+        Pick("Sezon", "Wszystkie", records.mapNotNull { it.year }.distinct().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
     }
 }
 
@@ -220,14 +227,14 @@ fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>,
 }
 
 @Composable
-private fun AddButton(text: String, onClick: () -> Unit) = TextButton(onClick) {
+fun AddButton(text: String, onClick: () -> Unit) = TextButton(onClick) {
     Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
     Text(text, Modifier.padding(start = 4.dp))
 }
 
 /** Something with an icon, a name and a few facts. */
 @Composable
-private fun Line(
+fun Line(
     icon: String, title: String, facts: List<String?>, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}, more: @Composable ColumnScope.() -> Unit = {},
 ) = Row(modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
     Text(icon, fontSize = 22.sp)
@@ -240,7 +247,7 @@ private fun Line(
 }
 
 @Composable
-private fun Badge(text: String, bad: Boolean = false) = Text(
+fun Badge(text: String, bad: Boolean = false) = Text(
     text,
     Modifier.background(if (bad) MaterialTheme.colorScheme.errorContainer else GreenSoft, MaterialTheme.shapes.small).padding(8.dp, 3.dp),
     color = if (bad) MaterialTheme.colorScheme.onErrorContainer else Ink, style = MaterialTheme.typography.labelMedium,
@@ -248,7 +255,7 @@ private fun Badge(text: String, bad: Boolean = false) = Text(
 
 @Composable
 private fun Badges(o: Occurrence) = Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    if (o.resolvedOn != null) Badge("Ustąpił") else if (o.lasts(LocalDate.now())) Badge("Trwa", bad = true)
+    Badge(o.status.label, bad = o.status == OccurrenceStatus.Active)
     if (o.problemId != null) Badge(o.diagnosis.label)
 }
 
@@ -262,7 +269,7 @@ fun RecordRow(snapshot: Snapshot, record: HealthRecord, showPlant: Boolean = tru
             val o = record.occurrence
             Line(
                 health.problemIcon(o.problemId), health.problemName(o.problemId),
-                listOf(snapshot.plantName(o.subject).takeIf { showPlant }, "${o.noticedOn.relative()}, ${o.summary()}"),
+                listOf(snapshot.placeOf(o).takeIf { showPlant }, "${o.noticed(relative = true)}, ${o.summary()}"),
                 Modifier.clickable { ui.nav.open(Screen.Occurrence(o.id)) }, { Badges(o) },
             )
         }
@@ -276,11 +283,14 @@ fun RecordRow(snapshot: Snapshot, record: HealthRecord, showPlant: Boolean = tru
                 { Badge(check.result.label, bad = check.result == CheckResult.Symptoms) },
             ) { PhotoStrip(photos, subject, About(checkId = check.id)) }
         }
+        is HealthRecord.Used -> UseRow(snapshot, record.treatment, health.nameOf(record.treatment), showPlace = showPlant) {
+            record.treatment.productId?.let { ui.nav.open(Screen.ProductCard(it)) }
+        }
     }
 }
 
 @Composable
-private fun PhotoStrip(photos: List<ShownPhoto>, subject: Subject, about: About, shown: List<ShownPhoto> = photos.of(subject, about)) {
+fun PhotoStrip(photos: List<ShownPhoto>, subject: Subject, about: About, shown: List<ShownPhoto> = photos.of(subject, about)) {
     val ui = LocalUi.current
     if (shown.isEmpty()) return
     LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -322,46 +332,8 @@ fun ForecastCard(snapshot: Snapshot, forecast: Forecast) {
     }
 }
 
-private fun LazyListScope.products(snapshot: Snapshot, all: Boolean, onAll: (Boolean) -> Unit) {
-    val today = LocalDate.now()
-    val products = snapshot.health.products
-    val shown = products.filter { all || it.available(today) }
-    item("products") {
-        val ui = LocalUi.current
-        Section("Moje środki") { AddButton("Dodaj") { ui.form = HealthForm.OfProduct() } }
-        if (products.isNotEmpty()) {
-            val hidden = products.count { !it.available(today) }
-            FilterChip(!all, { onAll(!all) }, { Text("Tylko dostępne" + if (!all && hidden > 0) " (ukryte: $hidden)" else "") })
-        }
-        if (shown.isEmpty()) {
-            Text(
-                if (products.isEmpty()) "Zapisz, co masz w domu: na mszyce, na choroby grzybowe i inne." else "Nie masz teraz dostępnych środków.",
-                Modifier.padding(vertical = 8.dp), color = Muted,
-            )
-        }
-    }
-    items(shown, { it.id }) { ProductRow(snapshot, it, today) }
-}
-
 @Composable
-private fun ProductRow(snapshot: Snapshot, product: Product, today: LocalDate) {
-    val ui = LocalUi.current
-    val uses = snapshot.health.uses(product.id)
-    Line(
-        TREATMENT_ICON, product.name,
-        listOf(
-            listOfNotNull(product.purpose, product.activeSubstance).joinToString(),
-            listOfNotNull(product.quantity(), product.expiresOn?.let { "ważny do ${it.full()}" }).joinToString(),
-        ),
-        Modifier.clickable { ui.form = HealthForm.OfProduct(product) },
-        { if (product.usedUpOn != null) Badge("Zużyty") else if (product.expired(today)) Badge("Po terminie", bad = true) },
-    ) {
-        if (uses > 0) Link("Użyty: ${count(uses, "raz", "razy", "razy")}") { ui.nav.open(Screen.History(HistoryFilter(productId = product.id))) }
-    }
-}
-
-@Composable
-private fun Link(text: String, onClick: () -> Unit) = TextButton(onClick, contentPadding = PaddingValues(0.dp)) { Text(text) }
+fun Link(text: String, onClick: () -> Unit) = TextButton(onClick, contentPadding = PaddingValues(0.dp)) { Text(text) }
 
 private fun LazyListScope.problems(snapshot: Snapshot) {
     val health = snapshot.health
@@ -386,7 +358,7 @@ private fun ProblemRow(snapshot: Snapshot, problem: Problem) {
     val seen = snapshot.health.occurrences.filter { it.problemId == problem.id }
     Line(problem.kind.icon, problem.name, listOf(problem.kind.label), Modifier.clickable { ui.form = HealthForm.OfProblem(problem) }) {
         if (seen.isNotEmpty()) {
-            Link("${count(seen.size, "wystąpienie", "wystąpienia", "wystąpień")}, ostatnio ${seen.maxOf { it.noticedOn }.relative()}") {
+            Link("${count(seen.size, "wystąpienie", "wystąpienia", "wystąpień")}, ostatnio: ${seen.maxBy { it.noticedOrder }.noticed(relative = true)}") {
                 ui.nav.open(Screen.History(HistoryFilter(problemId = problem.id)))
             }
         }
@@ -419,12 +391,16 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
             item("about") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        if (o.plantId != null) Link(snapshot.plantName(o.subject)) { ui.nav.open(Screen.Page(o.subject)) }
-                        else Text(snapshot.plantName(o.subject))
+                        if (o.plantId != null) Link(snapshot.placeOf(o)) { ui.nav.open(Screen.Page(o.subject)) }
+                        else if (o.sectionId != null) Link(snapshot.placeOf(o)) { ui.nav.open(Screen.Photos(o.sectionId)) }
+                        else Text(snapshot.placeOf(o))
                         if (o.problemId != null) Link("Ten sam problem gdzie indziej i dawniej") { ui.nav.open(Screen.History(HistoryFilter(problemId = o.problemId))) }
                         else Link("Ustal rozpoznanie") { ui.form = HealthForm.Noticed(editing = o) }
                     }
-                    Badges(o)
+                    if (o.problemId != null) Badge(o.diagnosis.label)
+                }
+                Chips("Status", OccurrenceStatus.entries.map { it to it.label }, o.status) { status ->
+                    if (status != null && status != o.status) ui.act { ui.app.gardens.saveRecord("occurrences", o.id, body("status" to status.name.lowercase())) }
                 }
                 health.problem(o.problemId)?.notes?.let {
                     Text(it, Modifier.padding(vertical = 6.dp).fillMaxWidth().background(GreenSoft, MaterialTheme.shapes.medium).padding(12.dp))
@@ -454,7 +430,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
             }
             item("course") { Section("Przebieg") }
             item("noticed") {
-                Line(health.problemIcon(o.problemId), "Zauważono", listOf(dated(o.noticedOn, o.severity?.label?.let { "nasilenie: ${it.lowercase(POLISH)}" }), o.symptoms)) {
+                Line(health.problemIcon(o.problemId), "Zauważono", listOf(dated(o.noticed(), o.severity?.label?.let { "nasilenie: ${it.lowercase(POLISH)}" }), o.symptoms)) {
                     PhotoStrip(photos, o.subject, about, pictures.filter { it.photo.checkId == null })
                 }
             }
@@ -464,15 +440,22 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
                         val t = step.treatment
                         Line(
                             TREATMENT_ICON, "Zabieg: ${health.nameOf(t)}",
-                            listOf(dated(t.doneOn, t.method.takeIf { t.productId != null }, t.dose?.let { "dawka: $it" }), t.notes),
+                            listOf(dated(t.doneOn.full(), t.method.takeIf { t.productId != null }, t.dose?.let { "dawka: $it" }), t.notes),
                             Modifier.clickable { ui.form = HealthForm.Treated(o, t) },
-                        )
+                            { t.effect?.let { Badge(it.label, bad = it == TreatmentEffect.NoEffect) } },
+                        ) {
+                            val pair = remember(pictures, t) { o.beforeAndAfter(t, pictures) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (pair != null) Link("Zdjęcia przed i po") { ui.nav.open(Screen.Compare(o.subject, about, pair.toList().map { it.photo.id })) }
+                                if (t.effect == null) Link("Oceń skuteczność") { ui.form = HealthForm.Treated(o, t) }
+                            }
+                        }
                     }
                     is Step.Checked -> {
                         val c = step.check
                         Line(
                             CHECK_ICON, "Kontrola: ${c.result.label.lowercase(POLISH)}",
-                            listOf(dated(c.checkedOn, c.severity?.label?.let { "nasilenie: ${it.lowercase(POLISH)}" }), c.notes),
+                            listOf(dated(c.checkedOn.full(), c.severity?.label?.let { "nasilenie: ${it.lowercase(POLISH)}" }), c.notes),
                             Modifier.clickable { ui.form = HealthForm.Checked(o.subject, o.id, o.problemId, editing = c) },
                         ) { PhotoStrip(photos, o.subject, about, pictures.filter { it.photo.checkId == c.id }) }
                     }
@@ -482,4 +465,4 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
     }
 }
 
-private fun dated(day: LocalDate, vararg facts: String?) = (listOf(day.full()) + facts.filterNotNull()).joinToString()
+private fun dated(day: String, vararg facts: String?) = (listOf(day) + facts.filterNotNull()).joinToString()

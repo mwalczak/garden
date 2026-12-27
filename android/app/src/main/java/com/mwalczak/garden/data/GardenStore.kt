@@ -319,6 +319,16 @@ class GardenStore(private val dir: File, private val api: Api) {
         refresh()
     }
 
+    suspend fun saveShoppingItem(id: String?, fields: JsonObject) {
+        val saved = api.saveShoppingItem(gardenId(), id, fields)
+        edit { s -> s.copy(shopping = if (id == null) s.shopping + saved else s.shopping.map { if (it.id == id) saved else it }) }
+    }
+
+    suspend fun deleteShoppingItem(id: String) {
+        api.deleteRecord(gardenId(), "shopping-items", id)
+        edit { s -> s.copy(shopping = s.shopping.filter { it.id != id }) }
+    }
+
     /** Adds an animal seen in the garden. */
     suspend fun addSighting(name: String?, seen: When, photo: File?) {
         api.createSighting(gardenId(), name, seen, photo)

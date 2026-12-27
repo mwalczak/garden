@@ -38,37 +38,84 @@ enum class CheckResult(val label: String, val id: String, val preventive: Boolea
     @SerialName("symptoms") Symptoms("Są objawy", "symptoms", true),
 }
 
-/** A plant protection product the user has, or had. */
+/** How a problem stands now; the user says so, or the result of the last check does. */
+@Serializable
+enum class OccurrenceStatus(val label: String) {
+    @SerialName("active") Active("Aktywny"),
+    @SerialName("watched") Watched("Obserwacja"),
+    @SerialName("resolved") Resolved("Rozwiązany"),
+}
+
+@Serializable
+enum class TreatmentEffect(val label: String, val id: String) {
+    @SerialName("helped") Helped("Pomogło", "helped"),
+    @SerialName("partly") Partly("Pomogło częściowo", "partly"),
+    @SerialName("no_effect") NoEffect("Bez efektu", "no_effect"),
+}
+
+/** `label` names one product, `many` those of the category. */
+@Serializable
+enum class ProductCategory(val label: String, val many: String, val icon: String) {
+    @SerialName("fertilizer") Fertilizer("Nawóz", "Nawozy", "🧪"),
+    @SerialName("protection") Protection("Środek ochrony roślin", "Środki ochrony roślin", "🧴"),
+    @SerialName("other") Other("Inny", "Pozostałe", "📦"),
+}
+
+/** So many days before its expiry a product is pointed out. */
+const val EXPIRES_SOON = 30L
+
+/** Something for plants that the user has, or had: bought, or made at home by a recipe. */
 @Serializable
 data class Product(
     val id: String,
     val name: String,
     val activeSubstance: String? = null,
     val purpose: String? = null,
+    /** How much is left, in `unit`. */
     val amount: Double? = null,
     val unit: String? = null,
     val expiresOn: Day? = null,
     val usedUpOn: Day? = null,
     val notes: String? = null,
+    val category: ProductCategory = ProductCategory.Protection,
+    val openedOn: Day? = null,
+    /** Made by the user: it has a recipe, kept also when there is none of it left. */
+    val homemade: Boolean = false,
+    val ingredients: String? = null,
+    val recipe: String? = null,
+    val preparationTime: String? = null,
+    /** When it was made, the latest last. */
+    val batches: List<Batch> = emptyList(),
 ) {
+    @Serializable
+    data class Batch(val id: String, val madeOn: Day, val amount: Double? = null, val unit: String? = null, val notes: String? = null)
+
     fun expired(today: LocalDate) = expiresOn != null && expiresOn < today
     fun available(today: LocalDate) = usedUpOn == null && !expired(today)
+
+    /** Still there, but good for no longer than a month. */
+    fun expiresSoon(today: LocalDate) = usedUpOn == null && expiresOn != null && expiresOn in today..today.plusDays(EXPIRES_SOON)
 }
 
 /** A pest or a disease in the garden's own list. */
 @Serializable
 data class Problem(val id: String, val name: String, val kind: ProblemKind = ProblemKind.Other, val notes: String? = null)
 
-/** Something really done about an occurrence. */
+/** Something really done about an occurrence, or a product used without any: on a plant, a species, a section or the whole garden. */
 @Serializable
 data class Treatment(
     val id: String,
-    val occurrenceId: String,
+    val occurrenceId: String? = null,
     val doneOn: Day,
     val method: String? = null,
     val productId: String? = null,
     val dose: String? = null,
     val notes: String? = null,
+    val effect: TreatmentEffect? = null,
+    /** These three are only without an occurrence. */
+    val speciesId: String = "",
+    val plantId: String? = null,
+    val sectionId: String? = null,
 )
 
 /** A look at a plant. Without an occurrence, a preventive one for a problem of past seasons. */
@@ -85,27 +132,38 @@ data class PlantCheck(
     val notes: String? = null,
 )
 
-/** A problem seen on one plant. `plantId` is null once the plant is off the plan. */
+/**
+ * A problem seen on one plant, or in a whole section, without a species then. `plantId` is null once the plant is off the plan.
+ * When the day it was noticed isn't known, `noticedYear` and `noticedMonth` say as much as is.
+ */
 @Serializable
 data class Occurrence(
     val id: String,
-    val speciesId: String,
+    val speciesId: String = "",
     val plantId: String? = null,
     val problemId: String? = null,
     val diagnosis: Diagnosis,
-    val noticedOn: Day,
+    val noticedOn: Day? = null,
     val symptoms: String? = null,
     val severity: Severity? = null,
     val resolvedOn: Day? = null,
     val treatments: List<Treatment> = emptyList(),
     val checks: List<PlantCheck> = emptyList(),
+    val sectionId: String? = null,
+    val noticedYear: Int? = null,
+    val noticedMonth: Int? = null,
+    val status: OccurrenceStatus = OccurrenceStatus.Active,
 ) {
     val subject get() = Subject(speciesId, plantId)
 
-    /** Not said to be over, and not forgotten either: nobody looks at a problem "still there" for half a year. */
-    fun lasts(today: LocalDate): Boolean {
-        val last = listOfNotNull(noticedOn, treatments.lastOrNull()?.doneOn, checks.lastOrNull()?.checkedOn).max()
-        return resolvedOn == null && last >= today.minusDays(180)
+    /** As much as is known, to sort by: "2026-05-10", "2026-05", "2026" or nothing. */
+    val noticedOrder get() = noticedOn?.toString() ?: noticedYear?.let { y -> "$y" + noticedMonth?.let { "-%02d".format(it) }.orEmpty() }.orEmpty()
+
+    /** E.g. "12 maja 2025", "maj 2025", "2025" or "data nieznana". */
+    fun noticed(relative: Boolean = false): String = when {
+        noticedOn != null -> if (relative) noticedOn.relative() else noticedOn.full()
+        noticedYear != null -> listOfNotNull(noticedMonth?.let { MONTHS[it - 1] }, "$noticedYear").joinToString(" ")
+        else -> "data nieznana"
     }
 }
 
@@ -129,6 +187,8 @@ data class Health(
     val problems: List<Problem> = emptyList(),
     val occurrences: List<Occurrence> = emptyList(),
     val preventiveChecks: List<PlantCheck> = emptyList(),
+    /** Products used without any problem, such as a fertilizer. */
+    val uses: List<Treatment> = emptyList(),
     val forecasts: List<Forecast> = emptyList(),
     /** Those of plants are also among the garden's photos; labels of products are only here. */
     val photos: List<Photo> = emptyList(),
@@ -139,7 +199,8 @@ data class Health(
     fun problemName(id: String?) = problem(id)?.name ?: UNKNOWN_PROBLEM
     fun problemIcon(id: String?) = (problem(id)?.kind ?: ProblemKind.Other).icon
     fun nameOf(treatment: Treatment) = product(treatment.productId)?.name ?: treatment.method.orEmpty()
-    fun uses(product: String) = occurrences.sumOf { o -> o.treatments.count { it.productId == product } }
+    /** Each use of a product, the latest first, also against a problem. */
+    fun usesOf(product: String): List<Treatment> = (occurrences.flatMap { it.treatments } + uses).filter { it.productId == product }.sortedByDescending { it.doneOn }
     /** A problem that is in the history can't be deleted. */
     fun inHistory(problem: String) = occurrences.any { it.problemId == problem } || preventiveChecks.any { it.problemId == problem }
 }
@@ -158,11 +219,20 @@ fun Snapshot.problemOf(task: Task) = health.problemName(task.problemId ?: health
 @Serializable
 data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null, val eventId: String? = null)
 
-/** Tells a plant from others of its species by where it stands, in the same words as the web app. */
+/** Where a problem was: a plant, or a section. */
+fun Snapshot.placeOf(o: Occurrence): String =
+    if (o.speciesId.isNotEmpty()) plantName(o.subject) else garden.sections.firstOrNull { it.id == o.sectionId }?.title ?: "Usunięta strefa"
+
+/** Where a product was used, also against a problem. */
+fun Snapshot.placeOf(t: Treatment): String =
+    health.occurrence(t.occurrenceId)?.let(::placeOf)
+        ?: garden.sections.firstOrNull { it.id == t.sectionId }?.title ?: nameOf(Subject(t.speciesId, t.plantId)) ?: "Cały ogród"
+
 /** A plant, a species, or nothing for the garden in general. */
 fun Snapshot.nameOf(subject: Subject): String? =
     if (subject.plantId != null) plantName(subject) else species[subject.speciesId]?.let { "${it.emoji} ${it.name}" }
 
+/** Tells a plant from others of its species by where it stands, in the same words as the web app. */
 fun Snapshot.plantName(subject: Subject): String {
     val species = species[subject.speciesId]
     val name = species?.let { "${it.emoji} ${it.name}" } ?: "Roślina"
@@ -179,32 +249,51 @@ fun Snapshot.plantName(subject: Subject): String {
 }
 
 @Serializable
-data class HistoryFilter(val subject: Subject? = null, val problemId: String? = null, val productId: String? = null, val year: Int? = null)
+data class HistoryFilter(
+    val subject: Subject? = null, val problemId: String? = null, val productId: String? = null, val year: Int? = null,
+    val sectionId: String? = null, val status: OccurrenceStatus? = null,
+)
 
 /** Something in the history of plants' health. */
 sealed interface HealthRecord {
-    val day: LocalDate
+    /** The year, null when it isn't known. */
+    val year: Int?
+    /** The day, or as much of it as is known, to sort by. */
+    val order: String
 
     data class Seen(val occurrence: Occurrence) : HealthRecord {
-        override val day get() = occurrence.noticedOn
+        override val year get() = occurrence.noticedOn?.year ?: occurrence.noticedYear
+        override val order get() = occurrence.noticedOrder
     }
     data class Prevention(val check: PlantCheck) : HealthRecord {
-        override val day get() = check.checkedOn
+        override val year get() = check.checkedOn.year
+        override val order get() = "${check.checkedOn}"
+    }
+    /** A product used without any problem. */
+    data class Used(val treatment: Treatment) : HealthRecord {
+        override val year get() = treatment.doneOn.year
+        override val order get() = "${treatment.doneOn}"
     }
 }
 
-/** Occurrences, and preventive checks between them, newest first. */
+/** Occurrences, and preventive checks and products used without a problem between them, newest first. */
 fun Health.history(filter: HistoryFilter): List<HealthRecord> {
-    fun fits(species: String?, plant: String?, problem: String?, day: LocalDate) =
+    fun fits(species: String?, plant: String?, section: String?, problem: String?, year: Int?) =
         (filter.subject == null || if (filter.subject.plantId != null) plant == filter.subject.plantId else species == filter.subject.speciesId) &&
-            (filter.problemId == null || problem == filter.problemId) && (filter.year == null || day.year == filter.year)
+            (filter.problemId == null || problem == filter.problemId) && (filter.year == null || year == filter.year) &&
+            (filter.sectionId == null || section == filter.sectionId)
     val seen = occurrences.filter { o ->
-        fits(o.speciesId, o.plantId, o.problemId, o.noticedOn) && (filter.productId == null || o.treatments.any { it.productId == filter.productId })
+        fits(o.speciesId, o.plantId, o.sectionId, o.problemId, o.noticedOn?.year ?: o.noticedYear) &&
+            (filter.productId == null || o.treatments.any { it.productId == filter.productId }) && (filter.status == null || o.status == filter.status)
     }.map { HealthRecord.Seen(it) }
-    val prevention = if (filter.productId != null) emptyList() else {
-        preventiveChecks.filter { fits(it.speciesId, it.plantId, it.problemId, it.checkedOn) }.map { HealthRecord.Prevention(it) }
+    // Only problems have a status.
+    val prevention = if (filter.productId != null || filter.status != null) emptyList() else {
+        preventiveChecks.filter { fits(it.speciesId, it.plantId, null, it.problemId, it.checkedOn.year) }.map { HealthRecord.Prevention(it) }
     }
-    return (seen + prevention).sortedByDescending { it.day }
+    val used = if (filter.status != null) emptyList() else uses.filter {
+        fits(it.speciesId, it.plantId, it.sectionId, null, it.doneOn.year) && (filter.productId == null || it.productId == filter.productId)
+    }.map { HealthRecord.Used(it) }
+    return (seen + prevention + used).sortedByDescending { it.order }
 }
 
 /** How it went so far, e.g. "2 zabiegi, poprawa". */
@@ -242,6 +331,30 @@ fun List<ShownPhoto>.of(subject: Subject, about: About?): List<ShownPhoto> = fil
     }
 }
 
+/** E.g. "0,5 l". */
+fun quantity(amount: Double?, unit: String?): String? = amount?.let { "${it.plain()} ${unit.orEmpty()}".trim() }
+
 /** How much of a product there is, e.g. "0,5 l". */
-fun Product.quantity(): String? =
-    amount?.let { "${it.toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')} ${unit.orEmpty()}".trim() }
+fun Product.quantity(): String? = quantity(amount, unit)
+
+/** As the user writes it, e.g. "0,5". */
+fun Double.plain(): String = toBigDecimal().stripTrailingZeros().toPlainString().replace('.', ',')
+
+/** The start of the notes of photos of a label tells its sides apart. */
+const val LABEL_FRONT = "Przód etykiety"
+const val LABEL_BACK = "Tył etykiety"
+
+/** The photo that stands for a product on the list: the front of its label, or else its first one. */
+fun List<ShownPhoto>.coverOf(product: Product): ShownPhoto? {
+    val own = filter { it.photo.productId == product.id }
+    return own.lastOrNull { it.photo.notes.orEmpty().startsWith(LABEL_FRONT) } ?: own.firstOrNull()
+}
+
+/** The last photo of a problem from before a treatment (or its day) and the last one after it, from before the next treatment if there is any. */
+fun Occurrence.beforeAndAfter(treatment: Treatment, photos: List<ShownPhoto>): Pair<ShownPhoto, ShownPhoto>? {
+    val before = photos.lastOrNull { it.photo.takenOn <= treatment.doneOn } ?: return null
+    val later = photos.filter { it.photo.takenOn > treatment.doneOn }
+    val next = treatments.map { it.doneOn }.filter { it > treatment.doneOn }.minOrNull()
+    val after = later.lastOrNull { next == null || it.photo.takenOn <= next } ?: later.firstOrNull() ?: return null
+    return before to after
+}

@@ -30,9 +30,10 @@ sealed interface Entry {
     data class Occasion(val event: GardenEvent) : Entry {
         override val day get() = event.day
     }
-    /** A pest or disease noticed, treated or checked. Without an occurrence, it was a preventive check. */
+    /** A pest or disease noticed, treated or checked. Without an occurrence, it was a preventive check, or with `productId` a product used. */
     data class Event(
-        override val day: LocalDate, val id: String, val icon: String, val problem: String, val what: String, val subject: Subject, val occurrenceId: String?,
+        override val day: LocalDate, val id: String, val icon: String, val problem: String, val what: String, val subject: Subject, val place: String, val occurrenceId: String?,
+        val productId: String? = null,
     ) : Entry
 }
 
@@ -91,15 +92,19 @@ private fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events.
 
 /** The history of plants' health, for the calendar. It is never something to do. */
 private fun Snapshot.healthEvents(): List<Entry.Event> {
-    fun checked(check: PlantCheck, problem: String, subject: Subject) = Entry.Event(
-        check.checkedOn, check.id, CHECK_ICON, problem, "kontrola, ${check.result.label.lowercase(POLISH)}", subject, check.occurrenceId,
+    fun checked(check: PlantCheck, problem: String, subject: Subject, place: String) = Entry.Event(
+        check.checkedOn, check.id, CHECK_ICON, problem, "kontrola, ${check.result.label.lowercase(POLISH)}", subject, place, check.occurrenceId,
     )
     return health.occurrences.flatMap { o ->
         val problem = health.problemName(o.problemId)
-        listOf(Entry.Event(o.noticedOn, o.id, health.problemIcon(o.problemId), problem, "zauważono", o.subject, o.id)) +
-            o.treatments.map { Entry.Event(it.doneOn, it.id, TREATMENT_ICON, problem, "zabieg, ${health.nameOf(it)}", o.subject, o.id) } +
-            o.checks.map { checked(it, problem, o.subject) }
-    } + health.preventiveChecks.map { checked(it, health.problemName(it.problemId), Subject(it.speciesId.orEmpty(), it.plantId)) }
+        val place = placeOf(o)
+        listOfNotNull(o.noticedOn?.let { Entry.Event(it, o.id, health.problemIcon(o.problemId), problem, "zauważono", o.subject, place, o.id) }) +
+            o.treatments.map { Entry.Event(it.doneOn, it.id, TREATMENT_ICON, problem, "zabieg, ${health.nameOf(it)}", o.subject, place, o.id) } +
+            o.checks.map { checked(it, problem, o.subject, place) }
+    } + health.preventiveChecks.map { check ->
+        val subject = Subject(check.speciesId.orEmpty(), check.plantId)
+        checked(check, health.problemName(check.problemId), subject, plantName(subject))
+    } + health.uses.map { Entry.Event(it.doneOn, it.id, TREATMENT_ICON, health.nameOf(it), "użyto", Subject(it.speciesId, it.plantId), placeOf(it), null, it.productId) }
 }
 
 /** The repeats of an open task that fall in the range, without the task itself. */

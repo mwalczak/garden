@@ -259,7 +259,7 @@ fun Snapshot.nameOf(about: About): String {
     tasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
     events.firstOrNull { it.id == about.eventId }?.let { return "${it.icon} ${it.name}" }
     val product = health.product(about.productId)
-    if (product != null) return "Etykieta: ${product.name}"
+    if (product != null) return if (product.homemade) product.name else "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId
     return (if (about.checkId != null) "Kontrola: " else "Objawy: ") + health.problemName(problem)
 }
@@ -269,11 +269,11 @@ fun Snapshot.nameOf(about: About): String {
 fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Save) {
     val ui = LocalUi.current
     var subject by remember { mutableStateOf(screen.subject ?: Subject("")) }
-    var section by remember { mutableStateOf(snapshot.suggestedSection(null, null, screen.subject)) }
+    var section by remember { mutableStateOf(snapshot.suggestedSection(snapshot.health.occurrence(screen.about?.occurrenceId)?.sectionId, null, screen.subject)) }
     // A photo of work done long ago is most likely from that day.
     val done = remember { snapshot.tasks.firstOrNull { it.id == screen.about?.taskId }?.doneOn }
     var drafts by remember { mutableStateOf(screen.drafts.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }) }
-    var notes by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf(screen.note) }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var event by remember { mutableStateOf<GardenEvent?>(null) }
     val undated = drafts.count { it.takenOn == null }

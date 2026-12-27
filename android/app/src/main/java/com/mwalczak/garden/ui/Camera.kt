@@ -96,7 +96,7 @@ fun CameraScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             ui.taken = drafts.first()
             ui.nav.back()
         } else {
-            ui.nav.replace(Screen.Save(drafts, subject, about))
+            ui.nav.replace(Screen.Save(drafts, subject, about, screen.note))
         }
     }
     fun read(picked: List<Uri>) {

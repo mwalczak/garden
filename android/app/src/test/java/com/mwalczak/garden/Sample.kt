@@ -21,7 +21,12 @@ import com.mwalczak.garden.data.PlantCheck
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
+import com.mwalczak.garden.data.OccurrenceStatus
 import com.mwalczak.garden.data.Product
+import com.mwalczak.garden.data.ProductCategory
+import com.mwalczak.garden.data.ShoppingItem
+import com.mwalczak.garden.data.ShoppingKind
+import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.SeasonNote
 import com.mwalczak.garden.data.Severity
@@ -112,19 +117,26 @@ val SAMPLE = Snapshot(
             Product("soap", "Szare mydło", null, "mszyce", 0.5, "l", today.plusYears(1)),
             Product("old", "Topsin", "tiofanat metylowy", "choroby grzybowe", 20.0, "ml", today.minusDays(30)),
             Product("empty", "Polysect", usedUpOn = today.minusDays(300)),
+            Product(
+                "nettle", "Gnojówka z pokrzywy", purpose = "wzmacnianie warzyw", amount = 4.0, unit = "l", expiresOn = today.plusDays(12), notes = "Rozcieńczać 1:10.",
+                category = ProductCategory.Fertilizer, homemade = true, ingredients = "1 kg pokrzywy\n10 l wody", recipe = "1. Zalej pokrzywy wodą.\n2. Mieszaj co dzień.", preparationTime = "2 tygodnie",
+                batches = listOf(Product.Batch("ba1", today.minusDays(60), 8.0, "l"), Product.Batch("ba2", today.minusDays(20), 9.5, "l", "Dodany skrzyp.")),
+            ),
         ),
         problems = listOf(
             Problem("aphids", "Mszyce", ProblemKind.Pest, "Lepki nalot i zwinięte liście."),
             Problem("scab", "Parch jabłoni", ProblemKind.Disease),
         ),
         occurrences = listOf(
-            Occurrence("o1", "apple-s", "apple", "scab", Diagnosis.Confirmed, today.minusYears(1).plusDays(20), resolvedOn = today.minusYears(1).plusDays(40)),
+            Occurrence("o1", "apple-s", "apple", "scab", Diagnosis.Confirmed, today.minusYears(1).plusDays(20), resolvedOn = today.minusYears(1).plusDays(40), status = OccurrenceStatus.Resolved),
+            Occurrence("o3", problemId = "scab", diagnosis = Diagnosis.Suspected, sectionId = "z1", noticedYear = 2023, noticedMonth = 5, status = OccurrenceStatus.Watched),
             Occurrence(
                 "o2", "tomato-s", "tomato", "aphids", Diagnosis.Suspected, today.minusDays(12), "Zwinięte liście u góry.", Severity.Moderate,
                 treatments = listOf(Treatment("tr1", "o2", today.minusDays(10), "oprysk od spodu liści", "soap", "20 ml na 1 l wody")),
                 checks = listOf(PlantCheck("c1", "o2", checkedOn = today.minusDays(5), result = CheckResult.Improved, severity = Severity.Mild)),
             ),
         ),
+        uses = listOf(Treatment("u1", null, today.minusDays(3), "podlewanie", "nettle", "1 l na 10 l wody", effect = TreatmentEffect.Helped, sectionId = "z1")),
         preventiveChecks = listOf(PlantCheck("c2", null, "apple-s", "apple", "scab", today.minusDays(200), CheckResult.NoSymptoms)),
         forecasts = listOf(
             Forecast("apple", "scab", today.year + 1, today.plusDays(25), today.plusDays(15), listOf(Forecast.Past("o1", today.minusYears(1).plusDays(20)))),
@@ -145,6 +157,11 @@ val SAMPLE = Snapshot(
             ),
         ),
         Bed("b2", "front", "Szklarnia, lewa strona"),
+    ),
+    shopping = listOf(
+        ShoppingItem("i1", "Lawenda wąskolistna", ShoppingKind.Plant, 3.0, "szt.", "Do rabaty przy tarasie."),
+        ShoppingItem("i2", "Sekator", ShoppingKind.Accessory),
+        ShoppingItem("i3", "Biohumus", ShoppingKind.Product, 1.0, "l", boughtOn = today.minusDays(2)),
     ),
     seasonNotes = listOf(
         SeasonNote("n1", 2025, "Większe odstępy między krzakami", "tomato-s", "tomato"),

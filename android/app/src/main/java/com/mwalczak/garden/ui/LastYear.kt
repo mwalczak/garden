@@ -23,7 +23,6 @@ import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.placeOf
-import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.yearBefore
 import java.time.LocalDate
 
@@ -51,7 +50,7 @@ fun LastYear(snapshot: Snapshot, day: LocalDate, modifier: Modifier = Modifier, 
             when (entry) {
                 is Entry.Work -> entry.task.heading().let { (name, notes) -> row(entry.task.icon, name, snapshot.placeOf(entry.task), notes) { onEdit(entry.task) } }
                 is Entry.Planting -> row(entry.species.emoji, "Posadzono: ${entry.species.name}", markCount(entry.plants.size)) { ui.nav.open(entry.screen) }
-                is Entry.Event -> row(entry.icon, "${entry.problem}: ${entry.what}", snapshot.plantName(entry.subject)) { ui.nav.open(entry.screen) }
+                is Entry.Event -> row(entry.icon, "${entry.problem}: ${entry.what}", entry.place) { ui.nav.open(entry.screen) }
                 is Entry.Occasion -> row(entry.event.icon, entry.event.name, snapshot.nameOf(entry.event.subject), entry.event.notes) { ui.event = entry.event }
                 is Entry.Repeat -> {}
             }

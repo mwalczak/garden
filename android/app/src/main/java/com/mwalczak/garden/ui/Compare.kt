@@ -86,7 +86,7 @@ private fun Modifier.framed(by: Framing) = graphicsLayer {
 fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Compare) {
     val ui = LocalUi.current
     val (subject, about, chosen) = screen
-    val photos = remember(allPhotos, screen) { if (chosen != null) snapshot.photosOf(allPhotos, PhotoFilter()) else allPhotos.of(subject, about) }
+    val photos = remember(allPhotos, screen) { if (chosen != null && about == null) snapshot.photosOf(allPhotos, PhotoFilter()) else allPhotos.of(subject, about) }
     LaunchedEffect(photos.size) { if (photos.size < 2) ui.nav.back() }
     if (photos.size < 2) return
     // `photos` go from the oldest.
@@ -101,7 +101,7 @@ fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Scree
     var fitting by rememberSaveable { mutableStateOf<Int?>(null) }
     Scaffold(
         containerColor = Paper,
-        topBar = { PageBar(if (chosen != null) "Kiedyś i dziś" else snapshot.titleOf(subject, about), ui.nav::back) },
+        topBar = { PageBar(if (chosen != null && about == null) "Kiedyś i dziś" else snapshot.titleOf(subject, about), ui.nav::back) },
     ) { inside ->
         Column(Modifier.padding(inside).fillMaxSize()) {
             val gestures = when (val moving = fitting?.let(framings::get)) {

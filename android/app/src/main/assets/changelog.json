@@ -372,5 +372,37 @@
       "Krótkie dotknięcie znacznika otwiera tylko roślinę",
       "Przesuwanie i powiększanie planu niczego przy tym nie otwiera"
     ]
+  },
+  {
+    "id": 39,
+    "date": "2026-12-27",
+    "title": "Własne preparaty i zapasy środków",
+    "items": [
+      "Własny preparat z przepisem: składniki, przygotowanie krok po kroku, czas, uwagi i zdjęcia; przepis zostaje, gdy preparat się skończy",
+      "„Przygotuj ponownie” zapisuje kolejną porcję z datą i ilością",
+      "Lista środków pokazuje zdjęcie opakowania, ile zostało i termin ważności; możesz ją filtrować kategorią i dostępnością",
+      "Karta środka z datą otwarcia, zdjęciami przodu i tyłu etykiety oraz historią użycia, także po zużyciu",
+      "Na ekranie Start zobaczysz środki, którym w ciągu 30 dni kończy się ważność"
+    ]
+  },
+  {
+    "id": 40,
+    "date": "2026-12-27",
+    "title": "Choroby i szkodniki całych stref",
+    "items": [
+      "Chorobę lub szkodnika zapiszesz dla całej strefy, bez wybierania rośliny",
+      "Gdy nie pamiętasz dnia, podaj miesiąc i rok, sam rok albo „Nie wiem”",
+      "Statusy: Aktywny, Obserwacja i Rozwiązany, także w filtrach historii",
+      "Przy zabiegu ocenisz skuteczność i porównasz zdjęcia przed i po"
+    ]
+  },
+  {
+    "id": 41,
+    "date": "2026-12-27",
+    "title": "Lista zakupów do ogrodu",
+    "items": [
+      "W „Więcej” jest lista zakupów: rośliny, środki i akcesoria z ilością i uwagami",
+      "Odhacz, co kupione, a gdy trzeba, przywróć pozycję na listę"
+    ]
   }
 ]

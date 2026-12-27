@@ -36,7 +36,10 @@ import com.mwalczak.garden.data.withoutPlace
 import com.mwalczak.garden.data.compared
 import com.mwalczak.garden.data.firstSigns
 import com.mwalczak.garden.data.shiftBetween
-import com.mwalczak.garden.data.HealthRecord
+import com.mwalczak.garden.data.OccurrenceStatus
+import com.mwalczak.garden.data.beforeAndAfter
+import com.mwalczak.garden.data.placeOf
+import com.mwalczak.garden.ui.key
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Look
 import com.mwalczak.garden.data.Occurrence
@@ -268,7 +271,7 @@ class GardenTest {
     fun `pests, treatments and checks in the calendar`() {
         val today = LocalDate.now()
         val events = SAMPLE.entries(today.minusDays(13), today, today).filterIsInstance<Entry.Event>()
-        assertEquals(listOf("🐛 zauważono", "🧴 zabieg, Szare mydło", "🔎 kontrola, poprawa"), events.map { "${it.icon} ${it.what}" })
+        assertEquals(listOf("🐛 zauważono", "🧴 zabieg, Szare mydło", "🔎 kontrola, poprawa", "🧴 użyto"), events.map { "${it.icon} ${it.what}" })
         // What happened is never something to do, so it can't be late.
         assertFalse(events.any { it.open })
         val reminder = SAMPLE.tasks.first { it.isCheck }
@@ -280,18 +283,41 @@ class GardenTest {
     fun `history of plants' health`() {
         val today = LocalDate.now()
         val health = SAMPLE.health
-        fun ids(filter: HistoryFilter) = health.history(filter).map { if (it is HealthRecord.Seen) it.occurrence.id else (it as HealthRecord.Prevention).check.id }
-        assertEquals(listOf("o2", "c2", "o1"), ids(HistoryFilter()))
+        fun ids(filter: HistoryFilter) = health.history(filter).map { it.key }
+        assertEquals(listOf("u1", "o2", "c2", "o1", "o3"), ids(HistoryFilter()))
         assertEquals(listOf("c2", "o1"), ids(HistoryFilter(Subject("apple-s", "apple"))))
         assertEquals(listOf("o2"), ids(HistoryFilter(productId = "soap")))
-        assertEquals(listOf("c2", "o1"), ids(HistoryFilter(problemId = "scab")))
+        assertEquals(listOf("c2", "o1", "o3"), ids(HistoryFilter(problemId = "scab")))
+        assertEquals(listOf("u1", "o3"), ids(HistoryFilter(sectionId = "z1")))
+        assertEquals(listOf("o3"), ids(HistoryFilter(status = OccurrenceStatus.Watched)))
+        assertEquals(listOf("u1"), ids(HistoryFilter(productId = "nettle")))
         val lasting = health.occurrence("o2")!!
         assertEquals("1 zabieg, poprawa", lasting.summary())
-        assertTrue(lasting.lasts(today))
-        assertFalse(lasting.lasts(today.plusYears(1)))
-        assertFalse(health.occurrence("o1")!!.lasts(today))
-        assertEquals(listOf(true, false, false), health.products.map { it.available(today) })
+        assertEquals(listOf(true, false, false, true), health.products.map { it.available(today) })
+        assertEquals(listOf(false, false, false, true), health.products.map { it.expiresSoon(today) })
         assertEquals("0,5 l", health.products[0].quantity())
+    }
+
+    @Test
+    fun `a problem of a section, noticed nobody knows on what day`() {
+        val o = SAMPLE.health.occurrence("o3")!!
+        assertEquals("maj 2023", o.noticed())
+        assertEquals("2023", o.copy(noticedMonth = null).noticed())
+        assertEquals("data nieznana", o.copy(noticedMonth = null, noticedYear = null).noticed())
+        assertEquals("1. Warzywnik", SAMPLE.placeOf(o))
+        assertEquals("1. Warzywnik", SAMPLE.placeOf(SAMPLE.health.uses.single()))
+        assertEquals("🍅 Pomidor", SAMPLE.placeOf(SAMPLE.health.occurrence("o2")!!.treatments.single()))
+        // It has no day, so the calendar doesn't make one up.
+        assertTrue(SAMPLE.entries(LocalDate.of(2023, 1, 1), LocalDate.of(2023, 12, 31), LocalDate.now()).none { it is Entry.Event && it.occurrenceId == "o3" })
+    }
+
+    @Test
+    fun `photos before and after a treatment`() {
+        val o = SAMPLE.health.occurrence("o2")!!
+        val photos = shownPhotos(SAMPLE, emptyList()).of(o.subject, About(occurrenceId = "o2"))
+        val treatment = o.treatments.single()
+        assertEquals(listOf("h1", "h2"), o.beforeAndAfter(treatment, photos)!!.toList().map { it.photo.id })
+        assertNull(o.beforeAndAfter(treatment.copy(doneOn = LocalDate.now()), photos))
     }
 
     @Test
