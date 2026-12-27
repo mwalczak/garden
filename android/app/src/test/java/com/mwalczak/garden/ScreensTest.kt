@@ -1132,13 +1132,41 @@ class ScreensTest {
         await("Wyniki: ${com.mwalczak.garden.data.photoCount(expected)}")
         tapIcon("Usuń filtr: $year")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Usuń filtr: $year").fetchSemanticsNodes().isEmpty() }
-        screen.onNodeWithText("Bez oznaczeń").performScrollTo().performClick()
+        screen.onNodeWithText("Bez oznaczeń").performClick()
         await("Żadne zdjęcie nie pasuje do tych filtrów.")
         assertEquals(0, pictures())
         picture("photos-none")
         tap("Wyczyść filtry")
         await("Wszystkie: ")
         assertTrue(pictures() > 0)
+    }
+
+    @Test
+    fun `photos by season, also after their date changes`() {
+        val may = LocalDate.of(LocalDate.now().year - 1, 5, 10)
+        FakeServer.photos = listOf(Photo("m1", "basil-s", null, may), Photo("m2", "tomato-s", null, may.minusMonths(2)), Photo("m3", "apple-s", null, may.plusMonths(3)))
+        (RuntimeEnvironment.getApplication() as GardenApp).let { app -> kotlinx.coroutines.runBlocking { app.gardens.refresh() } }
+        await("Podlewanie")
+        tap("Galeria")
+        await("Wszystkie: 3 zdjęcia")
+        screen.onNodeWithText("Pora roku").performClick()
+        await("jesień")
+        tapLast("wiosna")
+        await("Wyniki: 2 zdjęcia")
+        screen.onNodeWithText("Miesiąc").performClick()
+        await("marzec")
+        // Only months of the season.
+        assertEquals(0, screen.onAllNodesWithText("sierpień").fetchSemanticsNodes().size)
+        tapLast("maj")
+        await("Wyniki: 1 zdjęcie")
+        picture("photos-season")
+        tapIcon("Usuń filtr: maj")
+        await("Wyniki: 2 zdjęcia")
+        tapIcon("Zdjęcie: 10 maja")
+        await("wiosna")
+        tapIcon("Zmień datę")
+        await("Data wykonania zdjęcia · wiosna")
+        picture("photo-season", "Edytuj zdjęcie")
     }
 
     @Test

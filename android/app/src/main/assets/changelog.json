@@ -352,5 +352,15 @@
       "Osobno znajdziesz zdjęcia bez strefy, bez rośliny i bez żadnych oznaczeń",
       "Po powrocie ze zdjęcia filtry i miejsce na liście zostają"
     ]
+  },
+  {
+    "id": 37,
+    "date": "2026-12-27",
+    "title": "Pory roku w galerii",
+    "items": [
+      "Każde zdjęcie, także dodane wcześniej, ma porę roku według daty wykonania; po zmianie daty zmienia się sama",
+      "Nowy filtr „Pora roku” działa osobno albo razem z miesiącem, rokiem, strefą i rośliną",
+      "Porę roku widać też przy dodawaniu, imporcie i oglądaniu zdjęć"
+    ]
   }
 ]

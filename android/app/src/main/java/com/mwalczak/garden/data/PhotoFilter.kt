@@ -10,6 +10,8 @@ data class PhotoFilter(
     /** Words of the plant's name, the note, the section, the work or the event. */
     val search: String = "",
     val year: Int? = null,
+    /** Of the day a photo was taken, in any year. */
+    val season: Season? = null,
     /** From 1; without a year, the same month of every year. */
     val month: Int? = null,
     /** `NO_SECTION`: those put in none. */
@@ -35,6 +37,7 @@ fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPho
     return all.filter { (photo) ->
         photo.productId == null &&
             (filter.year == null || photo.takenOn.year == filter.year) &&
+            (filter.season == null || photo.takenOn.season == filter.season) &&
             (filter.month == null || photo.takenOn.monthValue == filter.month) &&
             (filter.section == null || photo.sectionId == filter.section.takeIf { it != NO_SECTION }) &&
             (filter.species == null || photo.speciesId == if (filter.species == NO_PLANT) "" else filter.species) &&
@@ -48,6 +51,7 @@ data class FilterPart(val label: String, val without: PhotoFilter)
 fun Snapshot.partsOf(filter: PhotoFilter): List<FilterPart> = listOfNotNull(
     filter.search.trim().takeIf { it.isNotEmpty() }?.let { FilterPart("„$it”", filter.copy(search = "")) },
     filter.year?.let { FilterPart("$it", filter.copy(year = null)) },
+    filter.season?.let { FilterPart(it.label, filter.copy(season = null)) },
     filter.month?.let { FilterPart(MONTHS[it - 1], filter.copy(month = null)) },
     if (filter.unmarked) FilterPart("Bez oznaczeń", filter.copy(section = null, species = null)) else null,
     filter.section?.takeIf { !filter.unmarked }?.let { id ->

@@ -23,8 +23,14 @@ enum class Season(val label: String, val first: Int) {
     @SerialName("spring") Spring("wiosna", 3),
     @SerialName("summer") Summer("lato", 6),
     @SerialName("autumn") Autumn("jesień", 9),
-    @SerialName("winter") Winter("zima", 12),
+    @SerialName("winter") Winter("zima", 12);
+
+    /** Its three months, from 1. */
+    val months get() = List(3) { (first - 1 + it) % 12 + 1 }
 }
+
+/** By whole months, so winter is from December to February. */
+val LocalDate.season: Season get() = Season.entries.first { monthValue in it.months }
 
 /** How the form asks when an animal was seen. It offers no periods, but keeps one saved before, or through the API. */
 @Serializable

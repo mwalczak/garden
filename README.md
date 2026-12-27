@@ -127,7 +127,8 @@ Start (today's work), the plan, the plants, the gallery and the rest of the app;
 Each tab is found as it was left. Work is shown as a list or as a calendar, which has the month's work, coming repeats and
 plantings; both go from day to day with arrows or a swipe. Days with photos are framed, and show them. Photos being added or
 changed can be put in an event of the calendar; a new one waits on the phone with its photos until there is a connection.
-Filters of the gallery work together: year, month, section, plant and words of names and notes.
+Filters of the gallery work together: season, month, year, section, plant and words of names and notes. The season of a photo
+comes from the day it was taken, by whole months (spring is March to May), and isn't kept anywhere.
 
 Painting zones and arranging areas stay in the web app. Wide areas are shown upright, and a new plant or a bed is placed by
 moving the plan under a fixed mark. The plan can fill the screen. No gesture moves plants until editing is turned on; then they

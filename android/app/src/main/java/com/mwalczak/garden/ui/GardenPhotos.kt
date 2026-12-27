@@ -3,7 +3,6 @@ package com.mwalczak.garden.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
@@ -64,6 +62,7 @@ import com.mwalczak.garden.data.MONTHS
 import com.mwalczak.garden.data.NO_PLANT
 import com.mwalczak.garden.data.NO_SECTION
 import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -73,6 +72,7 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.partsOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.photosOf
+import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.stillThere
 import com.mwalczak.garden.data.title
 import java.time.YearMonth
@@ -172,12 +172,13 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                 item("$year", { GridItemSpan(maxLineSpan) }) { Section("$year · ${photoCount(months.values.sumOf { it.size })}") }
                 for ((month, photos) in months) {
                     item("$month", { GridItemSpan(maxLineSpan) }) {
-                        Box {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 month.title().substringBefore(' '),
                                 Modifier.clickable(onClickLabel = "Pokaż w kalendarzu") { ui.nav.open(Screen.Month(month.atDay(1))) }.padding(top = 10.dp, bottom = 6.dp, end = 16.dp),
                                 color = Muted, textDecoration = TextDecoration.Underline,
                             )
+                            Text(month.atDay(1).season.label, Modifier.padding(top = 10.dp, bottom = 6.dp), color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     items(photos, { it.photo.id }) { shown ->
@@ -205,16 +206,24 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
 }
 
 /** What to filter by. Each opens a list of only what the photos have. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Filters(snapshot: Snapshot, all: List<ShownPhoto>, filter: PhotoFilter, onFilter: (PhotoFilter) -> Unit) {
     val photos = remember(snapshot, all) { snapshot.photosOf(all, PhotoFilter()) }
     var choosing by remember { mutableStateOf(false) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-        Choice("Rok", filter.year != null) { close ->
-            for (year in photos.map { it.photo.takenOn.year }.distinct().sortedDescending()) DropdownMenuItem({ Text("$year") }, { close(); onFilter(filter.copy(year = year)) })
+    // All of them in sight, in as many lines as it takes.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choice("Pora roku", filter.season != null) { close ->
+            for (season in Season.entries) DropdownMenuItem({ Text(season.label) }, { close(); onFilter(filter.copy(season = season)) })
         }
         Choice("Miesiąc", filter.month != null) { close ->
-            for (month in photos.map { it.photo.takenOn.monthValue }.distinct().sorted()) DropdownMenuItem({ Text(MONTHS[month - 1]) }, { close(); onFilter(filter.copy(month = month)) })
+            // Within the season, if one is chosen.
+            val months = photos.map { it.photo.takenOn }.filter { filter.season == null || it.season == filter.season }.map { it.monthValue }.distinct().sorted()
+            if (months.isEmpty()) DropdownMenuItem({ Text("Nie ma zdjęć z tej pory roku") }, { close() }, enabled = false)
+            for (month in months) DropdownMenuItem({ Text(MONTHS[month - 1]) }, { close(); onFilter(filter.copy(month = month)) })
+        }
+        Choice("Rok", filter.year != null) { close ->
+            for (year in photos.map { it.photo.takenOn.year }.distinct().sortedDescending()) DropdownMenuItem({ Text("$year") }, { close(); onFilter(filter.copy(year = year)) })
         }
         if (snapshot.garden.sections.isNotEmpty()) Choice("Strefa", filter.section != null) { close ->
             for (one in snapshot.garden.sections) DropdownMenuItem({ Text(one.title) }, { close(); onFilter(filter.copy(section = one.id)) }, leadingIcon = { SectionDot(one) })

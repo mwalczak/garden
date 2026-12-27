@@ -16,6 +16,7 @@ import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.partsOf
 import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.plantsText
+import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.stillThere
 import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.CheckResult
@@ -551,11 +552,14 @@ class GardenTest {
         assertEquals("abcd", ids(PhotoFilter()))
         assertEquals(listOf("ab", "b", "cd"), listOf(PhotoFilter(month = 5), PhotoFilter(month = 5, year = 2025), PhotoFilter(month = 6)).map(::ids))
         assertEquals(listOf("bd", "cd", "d", "b"), listOf(PhotoFilter(section = NO_SECTION), PhotoFilter(species = NO_PLANT), PhotoFilter(section = NO_SECTION, species = NO_PLANT), PhotoFilter(section = NO_SECTION, species = "lavender-s")).map(::ids))
+        // A season of every year, of one, and narrowed to a month.
+        assertEquals(listOf("ab", "b", "cd", "ab", ""), listOf(PhotoFilter(season = Season.Spring), PhotoFilter(season = Season.Spring, year = 2025), PhotoFilter(season = Season.Summer), PhotoFilter(season = Season.Spring, month = 5), PhotoFilter(season = Season.Spring, month = 6)).map(::ids))
+        assertEquals("zzwwwllljjjz", (1..12).joinToString("") { LocalDate.of(2026, it, 28).season.label.take(1) })
         // A name, a note without its accents, and a section.
         assertEquals(listOf("ab", "a", "d", "c", ""), listOf("lawenda", "przycieta law", "snieg", "warzywnik", "róża").map { ids(PhotoFilter(search = it)) })
-        val filter = PhotoFilter("x", 2025, 6, NO_SECTION, NO_PLANT)
-        assertEquals(listOf("„x”", "2025", "czerwiec", "Bez oznaczeń"), SAMPLE.partsOf(filter).map { it.label })
-        assertEquals(PhotoFilter("x", 2025, 6), SAMPLE.partsOf(filter).last().without)
+        val filter = PhotoFilter("x", 2025, Season.Summer, 6, NO_SECTION, NO_PLANT)
+        assertEquals(listOf("„x”", "2025", "lato", "czerwiec", "Bez oznaczeń"), SAMPLE.partsOf(filter).map { it.label })
+        assertEquals(PhotoFilter("x", 2025, Season.Summer, 6), SAMPLE.partsOf(filter).last().without)
         assertEquals(PhotoFilter(section = "z1"), SAMPLE.stillThere(PhotoFilter(section = "z1", species = "gone")))
     }
 }

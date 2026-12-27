@@ -79,6 +79,7 @@ import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.plantName
+import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.suggestedSection
 import kotlinx.coroutines.delay
 
@@ -126,7 +127,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     Text(shown.photo.takenOn.full(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
-                    val facts = listOfNotNull(work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.title, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
+                    val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.title, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     shown.photo.notes?.let { Text(it) }
                 }
@@ -174,7 +175,7 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
             Text("Edytuj zdjęcie", style = MaterialTheme.typography.titleLarge)
             if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
             if (shown.photo.productId == null) SectionField(snapshot, section) { section = it }
-            DayField("Data wykonania zdjęcia", day, pastOnly = true) { day = it }
+            DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }
             OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis zdjęcia") }, keyboardOptions = SENTENCES)
             // A photo of work is in the calendar already.
             if (shown.photo.productId == null && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
@@ -316,6 +317,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                     Column(if (drafts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(260.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         coil3.compose.AsyncImage(draft.file, "Podgląd zdjęcia", Modifier.weight(1f).fillMaxWidth())
                         if (drafts.size > 1) DayButton(draft.takenOn, "Podaj datę", pastOnly = true) { day -> drafts = drafts.map { if (it.id == draft.id) it.copy(takenOn = day) else it } }
+                        if (drafts.size > 1) draft.takenOn?.let { Text(it.season.label, color = Muted, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }
@@ -324,7 +326,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                 if (screen.about != null) Text(snapshot.nameOf(screen.about))
                 if (screen.about == null || screen.about.taskId != null || screen.about.eventId != null) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
                 if (screen.about?.productId == null) SectionField(snapshot, section) { section = it }
-                drafts.singleOrNull()?.let { one -> DayField("Data wykonania zdjęcia", one.takenOn, pastOnly = true) { drafts = listOf(one.copy(takenOn = it)) } }
+                drafts.singleOrNull()?.let { one -> DayField(listOfNotNull("Data wykonania zdjęcia", one.takenOn?.season?.label).joinToString(" · "), one.takenOn, pastOnly = true) { drafts = listOf(one.copy(takenOn = it)) } }
                 OutlinedTextField(
                     notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text(if (drafts.size == 1) "Opis zdjęcia" else "Opis zdjęć") },
                     singleLine = true, keyboardOptions = SENTENCES,
