@@ -14,8 +14,8 @@ import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.OUTDOOR_SCALE
 import com.mwalczak.garden.ui.Root
 import com.mwalczak.garden.ui.outdoor
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as GardenApp
@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
     /** Others may have changed the garden in the meantime, and there may be a signal again. */
     override fun onStart() {
         super.onStart()
-        app.sendPhotos()
+        app.sendWaiting()
         lifecycleScope.launch { app.gardens.refresh() }
     }
 }

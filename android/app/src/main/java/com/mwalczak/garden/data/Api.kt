@@ -212,6 +212,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun deletePlant(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/plants/$id")
 
+    suspend fun tasks(garden: String): List<Task> = get("/v1/gardens/$garden/tasks")
+
     suspend fun createTask(garden: String, task: JsonObject): Task = send("POST", "/v1/gardens/$garden/tasks", task)
 
     suspend fun updateTask(garden: String, id: String, change: JsonObject): Task =

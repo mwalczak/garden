@@ -66,6 +66,7 @@ sealed interface Screen {
     /** The garden's own tags. */
     @Serializable data object Tags : Screen
     @Serializable data object Copy : Screen
+    @Serializable data object Waiting : Screen
     /** Deleted plants and photos, to bring them back. */
     @Serializable data object Trash : Screen
     /** Plants nobody has recognised yet. */

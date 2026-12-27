@@ -3,6 +3,8 @@ package com.mwalczak.garden
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -59,10 +61,12 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         session = Session(this)
         api = Api(apiUrl, http, session)
-        gardens = GardenStore(filesDir, api)
-        uploads = Uploads(File(filesDir, "uploads"), api::createPhoto) { waiting, photo -> gardens.photoSent(waiting.gardenId, photo, waiting.event) }
+        gardens = GardenStore(filesDir, api, ::sendWaiting)
+        uploads = Uploads(File(filesDir, "uploads"), api::createPhoto, { waiting, photo -> gardens.photoSent(waiting.gardenId, photo, waiting.event) }) { photo ->
+            listOfNotNull(photo.taskId, photo.eventId, photo.occurrenceId).any { gardens.changes.new(it) != null }
+        }
         lookAlikes = LookAlikes(File(cacheDir, "looks"), { gardens.state.value.snapshot?.let { shownPhotos(it, uploads.pending.value) }.orEmpty() }, ::thumbnail)
-        photoImport = PhotoImport(this, scope, lookAlikes, save = uploads::add, send = ::sendPhotos)
+        photoImport = PhotoImport(this, scope, lookAlikes, save = uploads::add, send = ::sendWaiting)
         updater = Updater(this, http, scope, build, latestReleaseUrl)
         news = News(this)
         weather = WeatherStore(filesDir, api)
@@ -70,13 +74,32 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp); Documents.forget(this@GardenApp) }
         // What was fetched for a copy that the app was closed in the middle of.
         copy.stop()
+        watchConnection()
     }
 
-    /** Sends waiting photos now, and has Android do it later if that fails or the app is closed. */
-    fun sendPhotos() {
-        if (uploads.pending.value.none { it.problem == null } || session.token == null) return
+    /** Sends waiting changes and photos now, and has Android do it later if that fails or the app is closed. */
+    fun sendWaiting() {
+        if (uploads.pending.value.none { it.problem == null } && gardens.changes.waiting.value.none { it.problem == null } || session.token == null) return
         UploadWorker.schedule(this)
-        scope.launch { uploads.sendAll() }
+        scope.launch { sync() }
+    }
+
+    /** False: something is left because of the connection. Records go first, as photos may be of them. */
+    suspend fun sync(): Boolean {
+        val before = gardens.changes.waiting.value.size
+        val all = gardens.changes.sendAll()
+        // The server may have added to them, e.g. the next work of a repeating one.
+        if (gardens.changes.waiting.value.size < before) gardens.refresh()
+        return uploads.sendAll() && all
+    }
+
+    /** Catches up as soon as the phone has a connection again. */
+    private fun watchConnection() {
+        getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (gardens.state.value.problem != null) scope.launch { gardens.refresh() } else sendWaiting()
+            }
+        })
     }
 
     /** A small picture of a photo, whose pixels can be read; null when it can't be loaded. */
@@ -88,7 +111,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
 
     fun savePhotos(photos: List<Pair<PendingPhoto, File>>) {
         photos.forEach { (photo, file) -> uploads.add(photo, file) }
-        sendPhotos()
+        sendWaiting()
     }
 
     override fun newImageLoader(context: Context): ImageLoader {

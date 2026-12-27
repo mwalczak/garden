@@ -10,15 +10,15 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.mwalczak.garden.GardenApp
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
-import java.io.File
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /** A photo on the phone that the server doesn't have yet. */
 @Serializable
@@ -52,6 +52,8 @@ class Uploads(
     private val dir: File,
     private val send: suspend (PendingPhoto, File) -> Photo,
     private val onSent: suspend (PendingPhoto, Photo) -> Unit,
+    /** What the photo is of still waits to be sent itself. */
+    private val held: (PendingPhoto) -> Boolean = { false },
 ) {
     private val _pending = MutableStateFlow(load())
     val pending: StateFlow<List<PendingPhoto>> = _pending
@@ -103,7 +105,7 @@ class Uploads(
     /** Sends what is waiting. False: something is left because of the connection, so try later. */
     suspend fun sendAll(): Boolean = sending.withLock {
         while (true) {
-            val photo = _pending.value.firstOrNull { it.problem == null } ?: return true
+            val photo = _pending.value.firstOrNull { it.problem == null && !held(it) } ?: return true
             try {
                 val sent = send(photo, file(photo.id))
                 onSent(photo, sent)
@@ -137,10 +139,10 @@ class Uploads(
     }
 }
 
-/** Sends the photos once there is a connection, also when the app is closed. */
+/** Sends the photos and other changes once there is a connection, also when the app is closed. */
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result =
-        if ((applicationContext as GardenApp).uploads.sendAll()) Result.success() else Result.retry()
+        if ((applicationContext as GardenApp).sync()) Result.success() else Result.retry()
 
     companion object {
         fun schedule(context: Context) {

@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,22 +19,29 @@ data class GardenState(
     val loading: Boolean = false,
     /** Why the last loading failed; what is shown may be out of date. */
     val problem: String? = null,
+    /** When it was last loaded from the server, in milliseconds since 1970. */
+    val at: Long? = null,
 )
 
-/** The garden on screen. Changes go to the server first and show once it accepted them. */
-class GardenStore(private val dir: File, private val api: Api) {
+/**
+ * The garden on screen. Changes go to the server first and show once it accepted them. Without a connection, new records and work
+ * done wait among `changes`, which are shown together with the garden; everything else needs a connection.
+ */
+class GardenStore(private val dir: File, private val api: Api, private val sendWaiting: () -> Unit = {}) {
     private val _state = MutableStateFlow(GardenState())
     val state: StateFlow<GardenState> = _state
+    val changes = Changes(File(dir, "changes"), ::send) { sent -> change(sent.gardenId) { it?.with(sent) } }
 
     private fun file(id: String) = File(dir, "garden-$id.json")
+    private fun moment(id: String) = File(dir, "garden-$id.at")
 
     /** Shows a garden, at first as it was last seen on this phone. */
     suspend fun open(id: String) {
         if (_state.value.id != id) {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching { json.decodeFromString<Snapshot>(file(id).readText()) }.getOrNull()
+            val (saved, at) = withContext(Dispatchers.IO) {
+                runCatching { json.decodeFromString<Snapshot>(file(id).readText()) }.getOrNull() to runCatching { moment(id).readText().toLong() }.getOrNull()
             }
-            _state.value = GardenState(id, saved, loading = true)
+            _state.value = GardenState(id, saved, loading = true, at = at.takeIf { saved != null })
         }
         refresh()
     }
@@ -44,7 +52,10 @@ class GardenStore(private val dir: File, private val api: Api) {
         try {
             val fresh = api.snapshot(id)
             change(id) { fresh }
-            _state.update { if (it.id == id) it.copy(loading = false, problem = null) else it }
+            val now = System.currentTimeMillis()
+            withContext(Dispatchers.IO) { runCatching { moment(id).writeText("$now") } }
+            _state.update { if (it.id == id) it.copy(loading = false, problem = null, at = now) else it }
+            sendWaiting()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             _state.update { if (it.id == id) it.copy(loading = false, problem = e.message) else it }
@@ -75,6 +86,73 @@ class GardenStore(private val dir: File, private val api: Api) {
     private suspend fun edit(update: (Snapshot) -> Snapshot) = change(gardenId()) { it?.let(update) }
 
     private fun gardenId() = checkNotNull(_state.value.id) { "Nie wybrano ogrodu." }
+
+    /** Does something on the server, or keeps the change for later when there is no connection. */
+    private suspend fun orLater(later: () -> Change, now: suspend () -> Unit) {
+        try {
+            now()
+        } catch (e: OfflineException) {
+            changes.add(later())
+            _state.update { it.copy(problem = e.message) }
+            // So that Android does it when there is a connection, also with the app closed.
+            sendWaiting()
+        }
+    }
+
+    private fun later(id: String, kind: Change.Kind, fields: JsonObject, task: Task? = null) = Change(id, gardenId(), kind, fields, System.currentTimeMillis(), task)
+
+    /** Changes a record that waits to be sent; false when there is none, so that the server has to be asked. */
+    private suspend fun editWaiting(id: String, fields: JsonObject): Boolean {
+        val waiting = changes.new(id) ?: return false
+        return changes.edit(waiting.key) { it.copy(fields = JsonObject(it.fields + fields), problem = null) }
+    }
+
+    private suspend fun dropWaiting(id: String): Boolean = changes.new(id)?.let { changes.discard(it.key) } ?: false
+
+    private fun newId() = UUID.randomUUID().toString()
+
+    private suspend fun send(change: Change) {
+        val garden = change.gardenId
+        when (change.kind) {
+            Change.Kind.Done -> {
+                val day = LocalDate.parse(change["done_on"])
+                try {
+                    api.completeTask(garden, change.id, day)
+                } catch (e: ApiException) {
+                    when (e.status) {
+                        404 -> throw Changes.Conflict("Ta praca została w międzyczasie usunięta.", null)
+                        409 -> {
+                            // Done by someone else, or by this very change whose answer was lost.
+                            val done = api.tasks(garden).firstOrNull { it.id == change.id }?.doneOn
+                            if (done != day) throw if (done == null) e else Changes.Conflict("Ta praca ma już na serwerze inną datę wykonania: ${done.full()}.", done)
+                        }
+                        else -> throw e
+                    }
+                }
+            }
+            Change.Kind.MonthWork -> api.tickWork(garden, YearMonth.of(change["year"]!!.toInt(), change["month"]!!.toInt()), change["work"]!!, true)
+            else -> api.createRecord(garden, change.kind.list!!, JsonObject(change.fields + body("id" to change.id)))
+        }
+    }
+
+    /** Work done on another day here than on the server: this day is the right one. */
+    suspend fun insist(change: Change) {
+        api.reopenTask(change.gardenId, change.id)
+        // From here on it is as if nobody else had done it, also when the connection is lost.
+        changes.edit(change.key) { it.copy(problem = null, doneOn = null) }
+        sendWaiting()
+    }
+
+    /** Work that was deleted is written down anew, as done. */
+    suspend fun writeAnew(change: Change) {
+        val task = checkNotNull(change.task)
+        val fields = body(
+            "kind" to task.kind.name.lowercase(), "notes" to task.notes, "area_id" to task.areaId, "species_id" to task.speciesId.takeIf { task.plantId == null },
+            "plant_id" to task.plantId, "due_on" to task.dueOn, "done_on" to change["done_on"],
+        )
+        changes.edit(change.key) { Change(newId(), it.gardenId, Change.Kind.Task, fields, it.madeAt) }
+        sendWaiting()
+    }
 
     /** Says where the garden is. */
     suspend fun move(location: Location) {
@@ -122,43 +200,60 @@ class GardenStore(private val dir: File, private val api: Api) {
     }
 
     suspend fun complete(task: Task, day: LocalDate = LocalDate.now()) {
-        val done = api.completeTask(gardenId(), task.id, day)
-        edit { s -> s.copy(tasks = s.tasks.map { if (it.id == task.id) done.task else it } + listOfNotNull(done.next)) }
+        if (editWaiting(task.id, body("done_on" to day))) return
+        orLater({ later(task.id, Change.Kind.Done, body("done_on" to day), task) }) {
+            val done = api.completeTask(gardenId(), task.id, day)
+            edit { s -> s.copy(tasks = s.tasks.map { if (it.id == task.id) done.task else it } + listOfNotNull(done.next)) }
+        }
     }
 
     /** Takes back completing; the next task planned from it goes too. */
     suspend fun reopen(task: Task) {
+        val waiting = changes.find(Change.Kind.Done, task.id)
+        if (waiting != null && changes.discard(waiting.key) || editWaiting(task.id, body("done_on" to null))) return
         val id = gardenId()
         api.reopenTask(id, task.id)
         refresh()
     }
 
     suspend fun saveTask(id: String?, fields: JsonObject): Task {
+        if (id != null && editWaiting(id, fields)) return checkNotNull(changes.new(id)).asTask()
         val garden = gardenId()
-        val saved = if (id == null) api.createTask(garden, fields) else api.updateTask(garden, id, fields)
-        edit { s -> s.copy(tasks = s.tasks.filter { it.id != saved.id } + saved) }
+        val new = later(newId(), Change.Kind.Task, fields)
+        var saved = new.asTask()
+        suspend fun save() {
+            saved = if (id == null) api.createTask(garden, JsonObject(fields + body("id" to new.id))) else api.updateTask(garden, id, fields)
+            edit { s -> s.copy(tasks = s.tasks.filter { it.id != saved.id } + saved) }
+        }
+        if (id == null) orLater({ new }) { save() } else save()
         return saved
     }
 
     suspend fun deleteTask(id: String) {
+        if (dropWaiting(id)) return
         api.deleteTask(gardenId(), id)
         edit { s -> s.copy(tasks = s.tasks.filter { it.id != id }, photos = s.photos.mapNotNull { if (it.taskId != id) it else it.copy(taskId = null).takeIf { p -> p.speciesId.isNotEmpty() } }) }
     }
 
-    /** Saves an event, unless the server has it: a new one may still be waiting on the phone with its photos. */
-    suspend fun createEvent(event: GardenEvent) {
-        if (_state.value.snapshot?.events.orEmpty().any { it.id == event.id }) return
-        val saved = api.createEvent(gardenId(), event)
-        edit { s -> s.copy(events = s.events.filter { it.id != saved.id } + saved) }
+    /** Saves an event, unless it is known: a new one may still be waiting on the phone with its photos. `later`: also without a connection. */
+    suspend fun createEvent(event: GardenEvent, later: Boolean = false) {
+        if (_state.value.snapshot?.events.orEmpty().any { it.id == event.id } || changes.new(event.id) != null) return
+        suspend fun save() {
+            val saved = api.createEvent(gardenId(), event)
+            edit { s -> s.copy(events = s.events.filter { it.id != saved.id } + saved) }
+        }
+        if (later) orLater({ later(event.id, Change.Kind.Event, event.fields()) }) { save() } else save()
     }
 
     suspend fun updateEvent(event: GardenEvent, fields: JsonObject) {
+        if (editWaiting(event.id, fields.only("plant_id", "species_id"))) return
         createEvent(event)
         val saved = api.updateEvent(gardenId(), event.id, fields)
         edit { s -> s.copy(events = s.events.map { if (it.id == event.id) saved else it }) }
     }
 
     suspend fun deleteEvent(id: String) {
+        if (dropWaiting(id)) return
         api.deleteEvent(gardenId(), id)
         edit { s -> s.copy(events = s.events.filter { it.id != id }, photos = s.photos.map { if (it.eventId == id) it.copy(eventId = null) else it }, seasonNotes = s.seasonNotes.map { if (it.eventId == id) it.copy(eventId = null) else it }) }
     }
@@ -258,18 +353,28 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     suspend fun saveNote(note: SeasonNote, new: Boolean) {
         val about = if (note.eventId != null) emptyArray() else arrayOf(if (note.plantId != null) "plant_id" to note.plantId else "species_id" to note.speciesId)
-        val saved = if (new) api.createNote(gardenId(), note) else api.updateNote(gardenId(), note.id, body("year" to note.year, "text" to note.text, *about))
-        edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != saved.id } + saved) }
+        val fields = body("year" to note.year, "text" to note.text, *about)
+        if (editWaiting(note.id, fields.only("plant_id", "species_id"))) return
+        suspend fun save() {
+            val saved = if (new) api.createNote(gardenId(), note) else api.updateNote(gardenId(), note.id, fields)
+            edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != saved.id } + saved) }
+        }
+        if (new) orLater({ later(note.id, Change.Kind.Note, JsonObject(fields + body("event_id" to note.eventId))) }) { save() } else save()
     }
 
     suspend fun deleteNote(id: String) {
+        if (dropWaiting(id)) return
         api.deleteNote(gardenId(), id)
         edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != id }) }
     }
 
     suspend fun setMonth(month: Int, works: List<String>) = keep(api.setMonth(gardenId(), month, works))
 
-    suspend fun tickWork(month: YearMonth, work: String, done: Boolean) = keep(api.tickWork(gardenId(), month, work, done))
+    suspend fun tickWork(month: YearMonth, work: String, done: Boolean) {
+        val change = monthWork(gardenId(), month, work, System.currentTimeMillis())
+        if (!done && changes.find(change.kind, change.id) != null && changes.discard(change.key)) return
+        if (done) orLater({ change }) { keep(api.tickWork(gardenId(), month, work, true)) } else keep(api.tickWork(gardenId(), month, work, false))
+    }
 
     private suspend fun keep(saved: MonthWorks) = edit { s -> s.copy(months = s.months.filter { it.month != saved.month } + saved) }
 
@@ -354,12 +459,22 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     /** Adds or changes a record of plant health; the lists are named as in the API. Gives its id. Reloads, since it may change more. */
     suspend fun saveRecord(list: String, id: String?, fields: JsonObject): String {
+        if (id != null && editWaiting(id, fields.only("plant_id", "section_id"))) return id
+        if (id == null && list == Change.Kind.Occurrence.list) {
+            val new = later(newId(), Change.Kind.Occurrence, fields)
+            orLater({ new }) {
+                api.createRecord(gardenId(), list, JsonObject(fields + body("id" to new.id)))
+                refresh()
+            }
+            return new.id
+        }
         val saved = if (id == null) api.createRecord(gardenId(), list, fields) else id.also { api.updateRecord(gardenId(), list, id, fields) }
         refresh()
         return saved
     }
 
     suspend fun deleteRecord(list: String, id: String) {
+        if (dropWaiting(id)) return
         api.deleteRecord(gardenId(), list, id)
         refresh()
     }

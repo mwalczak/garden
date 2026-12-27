@@ -48,11 +48,11 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.caption
 import com.mwalczak.garden.data.cropsOf
+import com.mwalczak.garden.data.firstSigns
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.picturesOf
-import com.mwalczak.garden.data.firstSigns
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -165,7 +165,7 @@ fun EventSheet(snapshot: Snapshot, event: GardenEvent, onClose: () -> Unit) {
         }
         val about = if (subject.plantId != null) "plant_id" to subject.plantId else "species_id" to subject.speciesId.ifEmpty { null }
         ui.act({ onClose(); then() }, { problem = it }) {
-            if (stored == null) ui.app.gardens.createEvent(changed)
+            if (stored == null) ui.app.gardens.createEvent(changed, later = true)
             else ui.app.gardens.updateEvent(event, body("name" to changed.name, "day" to day, "notes" to changed.notes, "first_sign" to firstSign, about))
         }
     }

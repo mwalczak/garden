@@ -623,5 +623,17 @@
       "Plan, rośliny, prace, dziennik, zdrowie, preparaty i sprzęt są w tabelach do arkusza kalkulacyjnego; zdjęcia możesz dołączyć albo pominąć",
       "Przy dużej galerii widać postęp, a po przerwanym połączeniu „Ponów” zaczyna od miejsca, w którym stanęło"
     ]
+  },
+  {
+    "id": 63,
+    "date": "2026-12-27",
+    "title": "Praca w ogrodzie bez zasięgu",
+    "items": [
+      "Bez zasięgu widzisz plan, rośliny i kalendarz z ostatniego połączenia, a u góry jest napisane, z kiedy są",
+      "Wykonane prace, nowe prace, wydarzenia, wnioski, wystąpienia szkodników i chorób oraz zdjęcia zapisują się w telefonie, także po zamknięciu aplikacji, i wyślą się same bez powtórzeń",
+      "Liczbę czekających zmian widać na ekranie głównym, a „Pokaż” otwiera ich listę",
+      "Gdy ktoś w tym czasie wykonał lub usunął tę samą pracę, zdecydujesz, co zostaje; nic nie nadpisze się samo",
+      "Zmienianie i usuwanie wcześniejszych wpisów nadal wymaga połączenia"
+    ]
   }
 ]

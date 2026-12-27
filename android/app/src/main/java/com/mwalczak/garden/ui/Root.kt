@@ -100,8 +100,8 @@ import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
-import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.data.withAll
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -137,7 +137,7 @@ private fun SignedIn() {
 
     LaunchedEffect(Unit) {
         app.session.gardenId?.let { app.gardens.open(it) }
-        app.sendPhotos()
+        app.sendWaiting()
     }
     state.snapshot?.garden?.let { garden ->
         val place = garden.location
@@ -149,7 +149,8 @@ private fun SignedIn() {
 
     val kept = rememberSaveableStateHolder()
     val screen = nav.current
-    val snapshot = remember(state.snapshot, pending) { state.snapshot?.with(pending) }
+    val changes by app.gardens.changes.waiting.collectAsStateWithLifecycle()
+    val snapshot = remember(state.snapshot, pending, changes) { state.snapshot?.with(pending)?.withAll(changes) }
     Scaffold(
         containerColor = Paper,
         // The screens leave room for the system's bars themselves.
@@ -185,6 +186,7 @@ private fun SignedIn() {
                         Screen.Search -> SearchScreen(snapshot, all)
                         is Screen.SectionCard -> SectionCardScreen(snapshot, all, screen.id)
                         Screen.Tags -> TagsScreen(snapshot)
+                        Screen.Waiting -> WaitingScreen(snapshot)
                         Screen.Copy -> GardenCopyScreen(snapshot.garden)
                         Screen.Trash -> TrashScreen(snapshot)
                         Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
@@ -269,12 +271,7 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper),
                 )
                 UpdateBanner()
-                Waiting()
-                if (state.problem != null) {
-                    Notice(if (snapshot == null) state.problem!! else "Bez połączenia. Widzisz ogród z ostatniej wizyty.") {
-                        TextButton({ scope.launch { ui.app.gardens.refresh() } }) { Text("Odśwież") }
-                    }
-                }
+                ConnectionNotice(snapshot != null)
             }
         },
     ) { inside ->
@@ -302,7 +299,7 @@ private fun turnOutdoor(ui: Ui, activity: Activity?) {
 }
 
 @Composable
-private fun Notice(text: String, action: @Composable () -> Unit = {}) = Surface(color = GreenSoft) {
+fun Notice(text: String, action: @Composable () -> Unit = {}) = Surface(color = GreenSoft) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
@@ -323,23 +320,6 @@ fun UpdateBanner() {
             if (state.progress == null) Button({ activity?.let(ui.app.updater::install) }) { Text("Aktualizuj") }
         }
         state.progress?.let { LinearProgressIndicator({ it }, Modifier.fillMaxWidth()) }
-    }
-}
-
-/** Photos not sent yet. */
-@Composable
-private fun Waiting() {
-    val ui = LocalUi.current
-    val pending by ui.app.uploads.pending.collectAsStateWithLifecycle()
-    val refused = pending.filter { it.problem != null }
-    when {
-        refused.isNotEmpty() -> Notice("Nie wysłano: ${photoCount(refused.size)}. ${refused[0].problem}") {
-            Column {
-                TextButton({ refused.forEach { ui.app.uploads.retry(it.id) }; ui.app.sendPhotos() }) { Text("Ponów") }
-                TextButton({ refused.forEach { ui.app.uploads.discard(it.id) } }) { Text("Usuń") }
-            }
-        }
-        pending.isNotEmpty() -> Notice("Do wysłania: ${photoCount(pending.size)}. Wyślą się same, gdy będzie zasięg.")
     }
 }
 
@@ -381,15 +361,16 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
     }
     if (news) NewsDialog(ui.app.news.entries) { news = false }
     if (leaving) {
-        val waiting = ui.app.uploads.pending.value.size
+        val waiting = ui.app.uploads.pending.value.size + ui.app.gardens.changes.waiting.value.size
         Confirm(
             "Wylogować?",
-            if (waiting > 0) "Niewysłane zdjęcia (${photoCount(waiting)}) zostaną usunięte z telefonu." else "Zdjęcia i ogród zostają na serwerze.",
+            if (waiting > 0) "Niewysłane zmiany i zdjęcia ($waiting) zostaną usunięte z telefonu." else "Zdjęcia i ogród zostają na serwerze.",
             "Wyloguj", { leaving = false },
         ) {
             ui.act {
                 ui.app.photoImport.clear()
                 ui.app.uploads.discardAll()
+                ui.app.gardens.changes.discardAll()
                 ui.app.gardens.forgetAll()
                 ui.app.weather.forget()
                 ui.app.copy.stop()

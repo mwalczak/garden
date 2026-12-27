@@ -166,6 +166,12 @@ made with `EditSheet` (`ui/Forms.kt`), which has the buttons, says what is missi
 Work is shown as a list or as a calendar, which has the month's work, coming repeats and
 plantings; both go from day to day with arrows or a swipe. Days with photos are framed, and show them. Photos being added or
 changed can be put in an event of the calendar; a new one waits on the phone with its photos until there is a connection.
+
+Without a connection the app shows the garden as last loaded. New tasks, events, season notes and problems found, and work ticked
+off, wait in `filesDir/changes`, one file each (`data/Changes.kt`), and are laid over the garden on screen. They are sent in order
+once there is a connection, before the photos; each has its `id` from the start, so the API keeps it once however many times it
+arrives. What the API refuses, or work that someone else has done on another day or deleted, stays on the "Do wysłania" page until
+the user decides. Changing and deleting what the server has needs a connection, so that nobody's changes are overwritten.
 Every list that can be searched has the same bar (`FilterBar` in `ui/Filters.kt`): words, and a panel at the bottom whose filters
 work together. The gallery and the journal share theirs (`PhotoFilter`): season, year, section, plant and words of names and notes. The season of a photo
 comes from the day it was taken, by whole months (spring is March to May), and isn't kept anywhere.

@@ -87,6 +87,8 @@ import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.GardenSummary
 import com.mwalczak.garden.data.Bed
+import com.mwalczak.garden.data.Change
+import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.ui.outdoor
 import com.mwalczak.garden.data.PendingPhoto
@@ -132,6 +134,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -199,6 +202,7 @@ object FakeServer : Dispatcher() {
             assertNull(request.headers["Authorization"])
             return answer("""{"tag_name":"build-$latestBuild","assets":[{"name":"garden.apk","browser_download_url":"$url/garden.apk","size":9}]}""")
         }
+        if (offline) return MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
         requests += "${request.method} $path"
         if ((request.method == "POST" || "/beds/" in path) && !path.endsWith("/photos")) bodies += request.body?.utf8().orEmpty()
         if (request.method in setOf("PATCH", "PUT")) changes += request.body?.utf8().orEmpty()
@@ -330,6 +334,7 @@ object FakeServer : Dispatcher() {
 
     var favourites = emptyList<Marked>()
     var weatherGone = false
+    var offline = false
     var copyFails = false
     var tags = emptyList<Tag>()
 
@@ -375,6 +380,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.favourites = emptyList()
         FakeServer.tags = emptyList()
         FakeServer.weatherGone = false
+        FakeServer.offline = false
         FakeServer.latestBuild = 1
         FakeServer.resetTrash()
         FakeServer.equipment = SAMPLE.equipment
@@ -726,6 +732,44 @@ class ScreensTest {
         tap("Praca")
         await("Zaplanuj pracę")
         picture("task", "Zaplanuj pracę")
+    }
+
+    @Test
+    fun `work without a signal waits and is sent later`() {
+        await("Podlewanie")
+        val gardens = (screen.activity.application as GardenApp).gardens
+        FakeServer.offline = true
+        tapIcon("Oznacz jako zrobione: Przycinanie")
+        // It shows as done at once, and says that it isn't on the server yet.
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Cofnij wykonanie: Przycinanie").fetchSemanticsNodes().isNotEmpty() }
+        await("Do wysłania: 1 zmiana.")
+        await("Bez połączenia. Ogród z")
+        picture("offline")
+        tap("Pokaż")
+        await("Wykonano · Przycinanie")
+        picture("offline-waiting", "Do wysłania")
+        assertTrue("POST /v1/gardens/g1/tasks/t2/complete" !in FakeServer.requests)
+        FakeServer.offline = false
+        tap("Wyślij teraz")
+        await("Wszystko jest już na serwerze.")
+        assertEquals(1, FakeServer.requests.count { it == "POST /v1/gardens/g1/tasks/t2/complete" })
+        assertEquals(emptyList<Change>(), gardens.changes.waiting.value)
+    }
+
+    @Test
+    fun `work done by someone else on another day is decided about`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val task = SAMPLE.tasks.first { it.id == "t2" }
+        val change = Change("t2", "g1", Change.Kind.Done, body("done_on" to LocalDate.now()), System.currentTimeMillis(), task, "Ta praca ma już na serwerze inną datę wykonania.", LocalDate.now().minusDays(2))
+        runBlocking { app.gardens.changes.add(change) }
+        await("Czeka na Twoją decyzję: 1 zmiana.")
+        tap("Pokaż")
+        await("Wpisz moją datę")
+        picture("offline-conflict", "Do wysłania")
+        tap("Wpisz moją datę")
+        await("Wszystko jest już na serwerze.")
+        assertEquals(listOf("reopen", "complete"), FakeServer.requests.filter { "/tasks/t2/" in it }.map { it.substringAfterLast("/") })
     }
 
     @Test
