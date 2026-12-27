@@ -1,7 +1,7 @@
 use axum::{extract::State, http::StatusCode};
 use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -99,6 +99,8 @@ pub async fn list(
 
 #[derive(Deserialize, ToSchema)]
 pub struct CreateTask {
+    /// A new UUID chosen by the caller. Sending the same task again then gives back the one already kept.
+    pub id: Option<Uuid>,
     pub kind: TaskKind,
     pub notes: Option<String>,
     pub area_id: Option<Uuid>,
@@ -126,28 +128,43 @@ pub struct CreateTask {
 #[utoipa::path(
     post, operation_id = "createTask", path = "/v1/gardens/{garden_id}/tasks", tag = "calendar",
     params(("garden_id" = Uuid, Path)), request_body = CreateTask,
-    responses((status = 201, body = Task), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+    responses((status = 201, body = Task), (status = 200, body = Task, description = "Sent before, with the same `id`"),
+              (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "The `id` is taken"))
 )]
 pub async fn create(
     State(state): State<AppState>,
     EditableGarden(garden_id): EditableGarden,
     Json(body): Json<CreateTask>,
 ) -> ApiResult<(StatusCode, Json<Task>)> {
+    if let Some(id) = body.id
+        && let Some(task) = find(&state.db, garden_id, id).await?
+    {
+        return Ok((StatusCode::OK, Json(task)));
+    }
     let mut tx = state.db.begin().await?;
     let task = insert(&mut tx, garden_id, body).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(task)))
 }
 
+async fn find(db: &PgPool, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Task>> {
+    sqlx::query_as("SELECT * FROM tasks WHERE garden_id = $1 AND id = $2")
+        .bind(garden_id)
+        .bind(id)
+        .fetch_optional(db)
+        .await
+}
+
 pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> ApiResult<Task> {
-    let task: Task = sqlx::query_as(
+    let task: Option<Task> = sqlx::query_as(
         "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, due_on, done_on, repeat_days,
            occurrence_id, problem_id, equipment_id, cost)
          VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN COALESCE($5, $6, $7) IS NULL
            THEN (SELECT plant_id FROM occurrences WHERE garden_id = $2 AND id = $11) ELSE $7 END,
-           $8, $9, $10, $11, $12, $13, $14) RETURNING *",
+           $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (id) DO NOTHING RETURNING *",
     )
-    .bind(Uuid::now_v7())
+    .bind(body.id.unwrap_or_else(Uuid::now_v7))
     .bind(garden_id)
     .bind(body.kind)
     .bind(notes(body.notes)?)
@@ -161,8 +178,9 @@ pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) ->
     .bind(body.problem_id)
     .bind(body.equipment_id)
     .bind(check_money("cost", body.cost)?)
-    .fetch_one(&mut *db)
+    .fetch_optional(&mut *db)
     .await?;
+    let task = task.ok_or_else(|| ApiError::conflict("this task id is taken"))?;
     if let Some(done_on) = task.done_on {
         plan_next(db, garden_id, &task, done_on).await?;
     }

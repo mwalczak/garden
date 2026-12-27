@@ -236,6 +236,8 @@ fn check_diagnosis(diagnosis: Diagnosis, problem_id: Option<Uuid>) -> ApiResult<
 
 #[derive(Deserialize, ToSchema)]
 pub struct CreateOccurrence {
+    /// A new UUID chosen by the caller. Sending the same occurrence again then gives back the one already kept.
+    pub id: Option<Uuid>,
     /// The plant on the plan it was seen on.
     pub plant_id: Option<Uuid>,
     /// The section it was seen in, instead of a plant.
@@ -260,8 +262,10 @@ pub struct CreateOccurrence {
 #[utoipa::path(
     post, operation_id = "createOccurrence", path = "/v1/gardens/{garden_id}/occurrences", tag = "health",
     params(("garden_id" = Uuid, Path)), request_body = CreateOccurrence,
-    responses((status = 201, body = Occurrence), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
-              (status = 409, body = ErrorBody, description = "Too many occurrences"))
+    responses((status = 201, body = Occurrence),
+              (status = 200, body = Occurrence, description = "Sent before, with the same `id`"),
+              (status = 400, body = ErrorBody), (status = 404, body = ErrorBody),
+              (status = 409, body = ErrorBody, description = "The `id` is taken, or too many occurrences"))
 )]
 pub async fn create(
     State(state): State<AppState>,
@@ -271,6 +275,13 @@ pub async fn create(
     check_diagnosis(body.diagnosis, body.problem_id)?;
     check_noticed(body.noticed_on, body.noticed_year, body.noticed_month)?;
     let mut db = state.db.acquire().await?;
+    if let Some(id) = body.id {
+        match find(&mut db, garden_id, id).await {
+            Ok(occurrence) => return Ok((StatusCode::OK, Json(occurrence))),
+            Err(ApiError::NotFound(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
     check_room(&mut db, garden_id, "occurrences").await?;
     let species_id = match (body.plant_id, body.section_id) {
         (Some(plant), None) => Some(species_of_plant(&mut db, garden_id, plant).await?),
@@ -283,9 +294,9 @@ pub async fn create(
     let occurrence = sqlx::query_as(
         "INSERT INTO occurrences (id, garden_id, species_id, plant_id, problem_id, diagnosis, noticed_on, symptoms, severity,
            section_id, noticed_year, noticed_month, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (id) DO NOTHING RETURNING *",
     )
-    .bind(Uuid::now_v7())
+    .bind(body.id.unwrap_or_else(Uuid::now_v7))
     .bind(garden_id)
     .bind(species_id)
     .bind(body.plant_id)
@@ -298,8 +309,9 @@ pub async fn create(
     .bind(body.noticed_year)
     .bind(body.noticed_month)
     .bind(body.status.unwrap_or(OccurrenceStatus::Active))
-    .fetch_one(&mut *db)
-    .await?;
+    .fetch_optional(&mut *db)
+    .await?
+    .ok_or_else(|| ApiError::conflict("this occurrence id is taken"))?;
     Ok((StatusCode::CREATED, Json(occurrence)))
 }
 

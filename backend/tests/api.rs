@@ -3014,3 +3014,32 @@ async fn a_copy_for_the_owner(db: PgPool) {
         assert!(left_out != known.contains_key(&table), "{table}");
     }
 }
+
+#[sqlx::test]
+async fn sent_twice_after_a_lost_answer(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    let plant = app.post(&format!("{garden}/plants"), &ola, plant).await["id"].clone();
+    let id = "018f0000-0000-7000-8000-00000000000a";
+    let task =
+        json!({ "id": id, "kind": "watering", "due_on": "2026-05-01", "done_on": "2026-05-01", "repeat_days": 7 });
+    let seen = json!({ "id": id, "plant_id": plant, "diagnosis": "undetermined", "noticed_on": "2026-05-01" });
+    for (list, record) in [("tasks", task), ("occurrences", seen)] {
+        let path = format!("{garden}/{list}");
+        let (status, first) = app.call(Method::POST, &path, &ola, record.clone()).await;
+        assert_eq!((status, &first["id"]), (StatusCode::CREATED, &json!(id)), "{first}");
+        assert_eq!(app.call(Method::POST, &path, &ola, record.clone()).await, (StatusCode::OK, first));
+        // An id of someone else's record gives nothing away.
+        let mut other = record;
+        other.as_object_mut().unwrap().remove("plant_id");
+        let status = app.call(Method::POST, &format!("{jans}/{list}"), &jan, other).await.0;
+        assert_eq!(status, if list == "tasks" { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST });
+    }
+    // The next one is planned once.
+    let calendar = app.get(&format!("{garden}/calendar?from=2026-05-01&to=2026-05-31"), &ola).await;
+    let planned = calendar["tasks"].as_array().unwrap().iter().filter(|t| t["done_on"].is_null()).count();
+    assert_eq!(planned, 1);
+}

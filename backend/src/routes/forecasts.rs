@@ -180,6 +180,7 @@ pub async fn accept(
         .fetch_one(&mut *tx)
         .await?;
     let task = CreateTask {
+        id: None,
         // The apps name such a task by the first phrase of its notes.
         kind: TaskKind::Other,
         notes: Some(format!("Kontrola ({problem}). Obejrzyj roślinę, bez oprysku na zapas.")),
