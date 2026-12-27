@@ -88,7 +88,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.BuildConfig
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.Documents
@@ -133,6 +136,11 @@ private fun SignedIn() {
     LaunchedEffect(Unit) {
         app.session.gardenId?.let { app.gardens.open(it) }
         app.sendPhotos()
+    }
+    state.snapshot?.garden?.let { garden ->
+        val place = garden.location
+        val lifecycle = LocalLifecycleOwner.current
+        LaunchedEffect(garden.id, place, lifecycle) { if (place != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { app.weather.keepFresh(garden.id, place) } }
     }
     BackHandler(nav.stack.size > 1) { nav.back() }
     BackHandler(nav.stack.size == 1 && nav.current == Screen.Home && nav.tab != Tab.Start) { nav.tab = Tab.Start }
@@ -379,6 +387,7 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
                 ui.app.photoImport.clear()
                 ui.app.uploads.discardAll()
                 ui.app.gardens.forgetAll()
+                ui.app.weather.forget()
                 Documents.forget(context)
                 coil3.SingletonImageLoader.get(context).run { memoryCache?.clear(); diskCache?.clear() }
                 forgetGoogle(context)

@@ -3,24 +3,32 @@ package com.mwalczak.garden.ui
 import android.graphics.Paint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -30,11 +38,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.MoonPhase
@@ -61,6 +79,39 @@ fun rememberSky(garden: Garden, day: LocalDate): Sky = remember(day, garden.loca
 fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     for (date in garden.yearlyDates.on(day)) SignRow(date.sign, modifier.fillMaxWidth().clickable(onClickLabel = "Zmień") { ui.yearlyDate = date }.padding(vertical = 4.dp))
+}
+
+/** What a day is good for by the moon; touching it tells more in a bubble below, over what is there. */
+@Composable
+fun QuarterName(quarter: Sign, day: LocalDate) {
+    // Each day begins without it.
+    var told by remember(day) { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż opis", role = Role.Button) { told = true }.padding(8.dp),
+            Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+        ) {
+            Text(quarter.drawable, Modifier.clearAndSetSemantics {})
+            Text(quarter.name, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = Green)
+        }
+        // Touching anything while it is open, also the name, closes it.
+        if (told) Popup(remember { BelowInside() }, { told = false }, PopupProperties(focusable = true)) {
+            Surface(Modifier.padding(12.dp, 4.dp).widthIn(max = 360.dp), MaterialTheme.shapes.medium, Ink, Card, shadowElevation = 6.dp) {
+                Text(quarter.about, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(16.dp, 12.dp))
+            }
+        }
+    }
+}
+
+/** Below what was touched, or above it where there is more room, and never past the edges of the screen. */
+private class BelowInside : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = anchorBounds.center.x - popupContentSize.width / 2
+        val below = anchorBounds.bottom + popupContentSize.height <= windowSize.height
+        val y = if (below) anchorBounds.bottom else anchorBounds.top - popupContentSize.height
+        return IntOffset(x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)), y.coerceIn(0, maxOf(0, windowSize.height - popupContentSize.height)))
+    }
 }
 
 @Composable

@@ -63,7 +63,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         photoImport = PhotoImport(this, scope, lookAlikes, save = uploads::add, send = ::sendPhotos)
         updater = Updater(this, http, scope, build, latestReleaseUrl)
         news = News(this)
-        weather = WeatherStore(api)
+        weather = WeatherStore(filesDir, api)
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp); Documents.forget(this@GardenApp) }
     }
 

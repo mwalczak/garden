@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,30 +27,35 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.describe
+import com.mwalczak.garden.data.moment
 import com.mwalczak.garden.data.moonTimes
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.sunTimes
 import com.mwalczak.garden.data.whole
+import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.launch
 
-/** The chosen day, the same above the list and under the calendar: its date, what it is good for, and its weather, moon and sun. */
+/** The chosen day, the same above the list and under the calendar: its date, what it is good for, explained when touched, and its weather, moon and sun. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DayPanel(garden: Garden, day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
     val location = garden.location
     val sky = rememberSky(garden, day)
-    val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
+    val dates = garden.yearlyDates.on(day).map { it.sign }
     var choosingPlace by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
 
     DayHeader(day, today, onDay)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
-        for (sign in signs) Text("${sign.drawable} ${sign.name}", Modifier.clearAndSetSemantics { contentDescription = sign.name }, fontWeight = FontWeight.SemiBold)
+        sky.quarter?.let { QuarterName(it, day) }
+        for (sign in dates) Text("${sign.drawable} ${sign.name}", Modifier.clearAndSetSemantics { contentDescription = sign.name }, fontWeight = FontWeight.SemiBold)
         if (location != null) Text(
             location.place, Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosingPlace = true }.padding(vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelLarge,
         )
@@ -74,15 +81,17 @@ fun DayPanel(garden: Garden, day: LocalDate, today: LocalDate, onDay: (LocalDate
         // The weather of other years can be compared once there is any of this one.
         val history = location != null && day < today
         if (more) {
-            sky.quarter?.let { SignRow(it) }
             YearlyDates(garden, day)
             if (history) TextButton({ comparing = true }, contentPadding = PaddingValues(0.dp)) { Text("Pogoda w innych latach") }
         }
-        if (signs.isNotEmpty() || history) TextButton({ more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
+        if (dates.isNotEmpty() || history) TextButton({ more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
     }
     if (choosingPlace) SkySheet(garden) { choosingPlace = false }
     if (comparing) WeatherSheet(garden, day) { comparing = false }
 }
+
+/** Named with the data, as their licence asks. */
+private const val SOURCE = "Open-Meteo.com"
 
 /** The weather of the chosen day and no other: now and forecast, or as it was. */
 @Composable
@@ -95,20 +104,28 @@ private fun WeatherOf(garden: Garden, place: Location, day: LocalDate, today: Lo
             Said(asked.answer != null, asked.problem) {
                 Text(asked.answer?.firstOrNull { it.day == day }?.describe()?.joinToString(" · ") ?: "Brak danych o pogodzie tego dnia.")
             }
+            Text(SOURCE, color = Muted, style = MaterialTheme.typography.bodySmall)
         } else {
-            val asked = ask(garden.id to place) { listOfNotNull(ui.app.weather.forecast(garden.id, place)) }
-            Said(asked.answer != null, asked.problem) {
-                val forecast = asked.answer?.firstOrNull()
+            val known by ui.app.weather.coming.collectAsStateWithLifecycle()
+            val got = known?.takeIf { it.garden == garden.id && it.place == place }
+            if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", color = Muted) else {
+                val forecast = got.forecast
                 val coming = forecast?.days?.firstOrNull { it.day == day }
-                val now = forecast?.now?.takeIf { day == today }
+                // What was long ago isn't now.
+                val now = forecast?.now?.takeIf { day == today && !got.olderThan(Duration.ofHours(2)) }
                 val title = if (now != null) listOfNotNull(now.conditions?.icon, now.temperature?.let { "${whole(it)} °C" }, now.conditions?.label)
                 else listOfNotNull(coming?.conditions?.icon, coming?.conditions?.label)
                 if (title.isNotEmpty()) Text(title.joinToString(" "), style = MaterialTheme.typography.titleMedium)
                 val name = when (day) { today -> "Dziś "; today.plusDays(1) -> "Jutro "; else -> "" }
                 Text(coming?.describe()?.takeIf { it.isNotEmpty() }?.let { "$name$it".replaceFirstChar(Char::uppercase) } ?: "Brak prognozy na ten dzień.", style = MaterialTheme.typography.bodyMedium)
+                if (got.failed) Text("Nie udało się pobrać nowszej prognozy.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            val scope = rememberCoroutineScope()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(SOURCE, got?.got?.let { "pobrano ${it.moment()}" }).joinToString(), Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+                TextButton({ scope.launch { ui.app.weather.refresh() } }, enabled = got?.asking == false, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (got?.asking == true) "Pobieram…" else "Odśwież") }
             }
         }
-        Text("Open-Meteo.com", color = Muted, style = MaterialTheme.typography.labelSmall)
     }
 }
 

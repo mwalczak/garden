@@ -68,6 +68,7 @@ import coil3.request.crossfade
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.getBoundsInRoot
 import com.mwalczak.garden.data.WaterLineKind
 import com.mwalczak.garden.data.WaterLine
 import com.mwalczak.garden.data.WaterCircuit
@@ -221,7 +222,7 @@ object FakeServer : Dispatcher() {
             "/yearly-dates" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"id":"${if (request.method == "POST") "d2" else "d1"}","""))
             path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
             "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
-            path.endsWith("/weather/forecast") -> answer("""{"source":"Open-Meteo.com","forecast":{"now":{"temperature":-1.4,"conditions":"snow"},"days":[{"day":"${LocalDate.now()}","temp_min":-4.6,"temp_max":1.2,"precipitation":3.4,"precipitation_chance":80,"conditions":"snow"},{"day":"${LocalDate.now().plusDays(1)}","temp_min":0.4,"temp_max":3.6,"precipitation":0,"precipitation_chance":5,"conditions":"clear"}]}}""")
+            path.endsWith("/weather/forecast") -> if (weatherGone) answer("", 502) else answer("""{"source":"Open-Meteo.com","forecast":{"now":{"temperature":-1.4,"conditions":"snow"},"days":[{"day":"${LocalDate.now()}","temp_min":-4.6,"temp_max":1.2,"precipitation":3.4,"precipitation_chance":80,"conditions":"snow"},{"day":"${LocalDate.now().plusDays(1)}","temp_min":0.4,"temp_max":3.6,"precipitation":0,"precipitation_chance":5,"conditions":"clear"}]}}""")
             path.endsWith("/weather") -> {
                 val from = LocalDate.parse(request.url.queryParameter("from"))
                 answer("""{"source":"Open-Meteo.com","days":[{"day":"$from","temp_min":-3.2,"temp_max":4.0,"precipitation":2.4,"snow_depth":12},{"day":"${from.plusDays(1)}","temp_min":null,"temp_max":null,"precipitation":0.0,"snow_depth":null}]}""")
@@ -322,6 +323,7 @@ object FakeServer : Dispatcher() {
     }
 
     var favourites = emptyList<Marked>()
+    var weatherGone = false
     var tags = emptyList<Tag>()
 
     /** Drawn before the screens start, and not by the server's threads: Robolectric's graphics need one thread. */
@@ -365,6 +367,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.garden = SAMPLE.garden
         FakeServer.favourites = emptyList()
         FakeServer.tags = emptyList()
+        FakeServer.weatherGone = false
         FakeServer.latestBuild = 1
         FakeServer.resetTrash()
         FakeServer.equipment = SAMPLE.equipment
@@ -666,9 +669,21 @@ class ScreensTest {
         list.performScrollToNode(hasText("O tej porze"))
         list.performScrollToNode(hasContentDescription("Następny dzień"))
         val moon = skyOf(LocalDate.now(), SAMPLE.garden).quarter!!
-        screen.onNodeWithContentDescription(moon.name).assertIsDisplayed()
-        tap("Szczegóły dnia")
+        // What the day is good for is told in a bubble, until something is touched.
+        val height = screen.onNodeWithText("Szczegóły dnia").getBoundsInRoot().top
+        screen.onNodeWithText(moon.name).performClick()
         await(moon.about)
+        picture("quarter", moon.about)
+        assertEquals(height, screen.onNodeWithText("Szczegóły dnia").getBoundsInRoot().top)
+        // Another day begins without it.
+        for (way in listOf("Następny dzień", "Poprzedni dzień")) {
+            screen.onNodeWithContentDescription(way).performSemanticsAction(SemanticsActions.OnClick)
+            screen.waitUntil(10_000) { screen.onAllNodesWithText("Czas na ", substring = true).fetchSemanticsNodes().isEmpty() }
+        }
+        tap("Szczegóły dnia")
+        // Only the other signs of the day are among its details.
+        await("Zimny ogrodnik.")
+        assertEquals(1, screen.onAllNodesWithText(moon.name).fetchSemanticsNodes().size)
         tap("Wybierz miejscowość")
         await("Dni odpoczynku")
         screen.onNode(hasSetTextAction()).performTextInput("Piasec")
@@ -681,7 +696,19 @@ class ScreensTest {
         screen.waitUntil(10_000) { FakeServer.requests.count { it == "PATCH /v1/gardens/g1" } == 2 }
         tap("Gotowe")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        await("pobrano ")
         picture("today-sky")
+        // What is known stays when a newer forecast can't be got.
+        FakeServer.weatherGone = true
+        tap("Odśwież")
+        await("Nie udało się pobrać nowszej prognozy.")
+        await("pobrano ")
+        await("−1 °C")
+        FakeServer.weatherGone = false
+        val asked = FakeServer.requests.count { it.endsWith("/weather/forecast") }
+        tap("Odśwież")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nie udało się pobrać nowszej prognozy.").fetchSemanticsNodes().isEmpty() }
+        assertEquals(asked + 1, FakeServer.requests.count { it.endsWith("/weather/forecast") })
         tap("Ukryj szczegóły dnia")
         tapIcon("Oznacz jako zrobione: Przycinanie")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Cofnij wykonanie: Przycinanie").fetchSemanticsNodes().isNotEmpty() }

@@ -571,5 +571,15 @@
       "Dotknięcie wyniku otwiera szczegóły, a po powrocie znajdziesz to samo wyszukiwanie w tym samym miejscu",
       "Strefa ma swoją stronę z roślinami i zdjęciami"
     ]
+  },
+  {
+    "id": 58,
+    "date": "2026-12-27",
+    "title": "Świeża pogoda i opis dnia w dymku",
+    "items": [
+      "Karta pogody pokazuje, o której pobrano prognozę, a „Odśwież” pobiera nową",
+      "Prognoza odświeża się sama co godzinę i po powrocie do aplikacji; bez zasięgu zostaje poprzednia",
+      "Dotknij nazwy dnia pod datą, np. „Liść”, a wskazówki pokażą się w dymku; w szczegółach dnia już się nie powtarzają"
+    ]
   }
 ]

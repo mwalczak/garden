@@ -15,7 +15,7 @@ pub const OPEN_METEO: &str = "https://api.open-meteo.com";
 /// Shown with the data, as its licence (CC BY 4.0) asks.
 pub const SOURCE: &str = "Open-Meteo.com";
 
-const FRESH_FOR: Duration = Duration::from_secs(30 * 60);
+const FRESH_FOR: Duration = Duration::from_secs(10 * 60);
 /// Better than nothing when the service doesn't answer.
 const USABLE_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 const DAYS: &str = "7";

@@ -1,5 +1,10 @@
 package com.mwalczak.garden
 
+import java.time.Duration
+import java.time.Instant
+import com.mwalczak.garden.data.Location
+import com.mwalczak.garden.data.moment
+import com.mwalczak.garden.data.Coming
 import com.mwalczak.garden.ui.tied
 import com.mwalczak.garden.data.Module
 import com.mwalczak.garden.data.Index
@@ -779,5 +784,19 @@ class GardenTest {
         assertEquals(listOf("i2"), found("sekator")[Module.Shopping])
         assertEquals(listOf("z1"), found("strefa 1")[Module.Sections])
         assertEquals(listOf("s2"), found("jez")[Module.Journal])
+    }
+
+    @Test
+    fun `a forecast is old after an hour, also by a clock set back`() {
+        val at = Instant.parse("2026-12-27T12:00:00Z")
+        val coming = Coming("g1", Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"), at.toEpochMilli())
+        val hour = Duration.ofHours(1)
+        assertFalse(coming.olderThan(hour, at.plusSeconds(3599)))
+        assertTrue(coming.olderThan(hour, at.plusSeconds(3600)))
+        assertTrue(coming.olderThan(hour, at.minusSeconds(60)))
+        assertTrue(coming.copy(at = null).olderThan(hour, at))
+        val time = LocalDate.of(2026, 12, 27).atTime(9, 5)
+        assertEquals("9:05", time.moment(LocalDate.of(2026, 12, 27)))
+        assertEquals("27 grudnia, 9:05", time.moment(LocalDate.of(2026, 12, 28)))
     }
 }

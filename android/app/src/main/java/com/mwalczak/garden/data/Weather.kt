@@ -1,12 +1,24 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
+import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.YearMonth
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** The weather of a past day where the garden is; null is not known, which is not 0. */
 @Serializable
@@ -115,20 +127,83 @@ enum class WeatherSpan(val label: String) {
     }
 }
 
-/** The weather seen since the app was started, by month, so that going from day to day is quick. */
-class WeatherStore(private val api: Api) {
+/** The forecast of a garden as it was last got, which stays when a newer one can't be. */
+@Serializable
+data class Coming(
+    val garden: String,
+    val place: Location,
+    /** When it was got, in milliseconds since 1970; null when there is none yet. */
+    val at: Long? = null,
+    val forecast: WeatherForecast? = null,
+    /** A newer one is on its way. */
+    @Transient val asking: Boolean = false,
+    /** The last try didn't succeed. */
+    @Transient val failed: Boolean = false,
+) {
+    val got: LocalDateTime? get() = at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime() }
+
+    /** Also when the phone's clock was set back. */
+    fun olderThan(time: Duration, now: Instant = Instant.now()) = at == null || now.toEpochMilli() - at !in 0..<time.toMillis()
+}
+
+/** E.g. "14:05", or with the day when it wasn't today. */
+fun LocalDateTime.moment(today: LocalDate = LocalDate.now()): String =
+    (if (toLocalDate() == today) "" else "${toLocalDate().dayAndMonth()}, ") + "%d:%02d".format(hour, minute)
+
+/** The forecast, kept in `dir`, and the past weather seen since the app was started, by month, so that going from day to day is quick. */
+class WeatherStore(private val dir: File, private val api: Api) {
     private data class Key(val garden: String, val place: Location, val month: YearMonth, /** The current month grows by a day. */ val asked: LocalDate)
     private val months = ConcurrentHashMap<Key, List<WeatherDay>>()
-    private val coming = ConcurrentHashMap<Pair<String, Location>, Pair<Instant, WeatherForecast?>>()
+    private val _coming = MutableStateFlow<Coming?>(null)
+    /** Of the garden on screen. */
+    val coming: StateFlow<Coming?> = _coming
 
-    /** The server doesn't ask for a newer one sooner either. */
-    suspend fun forecast(garden: String, place: Location): WeatherForecast? {
-        val known = coming[garden to place]?.takeIf { it.first > Instant.now().minusSeconds(30 * 60) }
-        return if (known != null) known.second else api.weatherForecast(garden).forecast.also { coming[garden to place] = Instant.now() to it }
+    private fun file(garden: String) = File(dir, "weather-$garden.json")
+
+    /** Keeps the forecast of a garden no older than an hour, as long as it is let run. */
+    suspend fun keepFresh(garden: String, place: Location) {
+        if (_coming.value?.isOf(garden, place) != true) {
+            val saved = withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Coming>(file(garden).readText()) }.getOrNull() }
+            _coming.value = saved?.takeIf { it.isOf(garden, place) } ?: Coming(garden, place)
+        }
+        while (true) {
+            if (_coming.value?.olderThan(FRESH) != false) refresh()
+            val now = _coming.value
+            val left = if (now == null || now.failed) RETRY else FRESH - Duration.between(Instant.ofEpochMilli(now.at ?: 0), Instant.now())
+            delay(left.toMillis().coerceIn(1_000, FRESH.toMillis()))
+        }
     }
+
+    /** Gets a new forecast now. What is known stays if that fails. */
+    suspend fun refresh() {
+        val asked = _coming.value?.takeIf { !it.asking } ?: return
+        fun change(update: (Coming) -> Coming) = _coming.update { if (it?.isOf(asked.garden, asked.place) == true) update(it) else it }
+        change { it.copy(asking = true) }
+        try {
+            val new = Coming(asked.garden, asked.place, forecast = api.weatherForecast(asked.garden).forecast, at = System.currentTimeMillis())
+            change { new }
+            withContext(Dispatchers.IO) { runCatching { file(asked.garden).writeText(json.encodeToString(Coming.serializer(), new)) } }
+        } catch (e: Exception) {
+            change { it.copy(asking = false, failed = e !is CancellationException) }
+            if (e is CancellationException) throw e
+        }
+    }
+
+    suspend fun forget() {
+        _coming.value = null
+        withContext(Dispatchers.IO) { dir.listFiles { f -> f.name.startsWith("weather-") }.orEmpty().forEach { it.delete() } }
+    }
+
+    private fun Coming.isOf(garden: String, place: Location) = this.garden == garden && this.place == place
 
     suspend fun month(garden: String, place: Location, month: YearMonth): List<WeatherDay> {
         val key = Key(garden, place, month, LocalDate.now())
         return months[key] ?: api.weather(garden, month.atDay(1), month.atEndOfMonth()).days.also { months[key] = it }
+    }
+
+    private companion object {
+        val FRESH: Duration = Duration.ofHours(1)
+        /** After a try that failed. */
+        val RETRY: Duration = Duration.ofMinutes(10)
     }
 }
