@@ -72,7 +72,6 @@ import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.UNKNOWN_SPECIES
 import com.mwalczak.garden.data.at
-import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.isOf
@@ -579,5 +578,5 @@ fun SpeciesPicker(
             }
         }
     }
-    if (adding) NewSpeciesDialog(search.trim(), { adding = false }, onPick)
+    if (adding) NewSpeciesSheet(search.trim(), { adding = false }, onPick)
 }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -139,32 +138,22 @@ fun SectionSheet(snapshot: Snapshot, section: GardenSection, onClose: () -> Unit
     var deleting by remember { mutableStateOf(false) }
     val wanted = number.toIntOrNull()?.takeIf { it in 1..999 }
     val taken = snapshot.garden.sections.any { it.number == wanted && it.id != section.id }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text(if (known) "Zmień strefę" else "Nowa strefa", style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    number, { number = it.filter(Char::isDigit).take(3) }, Modifier.width(96.dp), label = { Text("Numer") }, singleLine = true, isError = wanted == null || taken,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                OutlinedTextField(
-                    name, { name = it.take(100) }, Modifier.weight(1f), label = { Text("Nazwa (opcjonalnie)") }, placeholder = { Text("Np. Warzywnik") },
-                    singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-            }
-            if (taken) Text("Strefa z tym numerem już jest.", color = Clay)
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Button(
-                    {
-                        problem = null
-                        ui.act({ onClose(); if (!known) onNew() }, { problem = it }) { ui.app.gardens.saveSection(section.copy(number = wanted!!, name = name.trim().ifEmpty { null }), new = !known) }
-                    },
-                    enabled = !ui.busy && wanted != null && !taken,
-                ) { Text(if (known) "Zapisz" else "Dalej: zaznacz na planie") }
-                if (known) TextButton({ deleting = true }, enabled = !ui.busy) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
-            }
+    val saving = Saving(wanted != null && !taken, if (known) "Zapisz" else "Dalej: zaznacz na planie", problem, deletion = if (known) "Usuń" to { deleting = true } else null) {
+        problem = null
+        ui.act({ onClose(); if (!known) onNew() }, { problem = it }) { ui.app.gardens.saveSection(section.copy(number = wanted!!, name = name.trim().ifEmpty { null }), new = !known) }
+    }
+    EditSheet(if (known) "Zmień strefę" else "Nowa strefa", listOf(number, name), onClose, saving) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                number, { number = it.filter(Char::isDigit).take(3) }, Modifier.width(96.dp), label = { Text("Numer") }, singleLine = true, isError = wanted == null || taken,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            OutlinedTextField(
+                name, { name = it.take(100) }, Modifier.weight(1f), label = { Text("Nazwa (opcjonalnie)") }, placeholder = { Text("Np. Warzywnik") },
+                singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
         }
+        if (taken) Mistake("Strefa z tym numerem już jest.") else Lacking(wanted == null, "Podaj numer od 1 do 999.")
     }
     if (deleting) Confirm("Usunąć strefę?", "${section.title}. Teren, rośliny i zdjęcia zostaną.", "Usuń", { deleting = false }) {
         ui.act(onClose, { problem = it }) { ui.app.gardens.deleteSection(section.id) }
@@ -179,9 +168,9 @@ fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Un
     var chosen by remember { mutableStateOf(species.sectionIds) }
     var problem by remember { mutableStateOf<String?>(null) }
     val standing = remember(snapshot, species) { snapshot.garden.sectionsOf(snapshot.garden.plants.filter { it.speciesId == species.id }) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("W których strefach rośnie?", style = MaterialTheme.typography.titleLarge)
+    val saving = Saving(true, problem = problem) { problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.putSpeciesInSections(species.id, chosen) } }
+    EditSheet("W których strefach rośnie?", chosen.toSet(), onClose, saving) {
+        Column {
             Text("Miejsce na planie wskażesz osobno, kiedy zechcesz.", Modifier.padding(vertical = 4.dp), color = Muted)
             for (section in snapshot.garden.sections) {
                 // Where its plants stand it grows anyway.
@@ -199,8 +188,6 @@ fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Un
                     }
                 }
             }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button({ problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.putSpeciesInSections(species.id, chosen) } }, Modifier.padding(top = 8.dp), enabled = !ui.busy) { Text("Zapisz") }
         }
     }
 }

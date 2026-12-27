@@ -41,10 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +74,6 @@ import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photosOf
-import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.suggestedSection
 import kotlinx.coroutines.delay
@@ -166,32 +163,23 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
         else -> arrayOf("species_id" to subject.speciesId.ifEmpty { null })
     }
     var problem by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Edytuj zdjęcie", style = MaterialTheme.typography.titleLarge)
-            if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
-            if (!shown.photo.ofThing) SectionField(snapshot, section) { section = it }
-            DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }
-            OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis zdjęcia") }, keyboardOptions = SENTENCES)
-            // A photo of work is in the calendar already.
-            if (!shown.photo.ofThing && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                {
-                    problem = null
-                    ui.act(onClose, { problem = it }) {
-                        val entry = event?.id.let { if (it == shown.photo.eventId) emptyArray() else arrayOf("event_id" to it) }
-                        val place = if (section == shown.photo.sectionId) emptyArray() else arrayOf("section_id" to section)
-                        val text = notes.trim().ifEmpty { null }
-                        event?.let { ui.app.gardens.createEvent(snapshot.filled(it, day, text, subject) ?: it) }
-                        ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to text, *moved, *entry, *place))
-                    }
-                },
-                Modifier.fillMaxWidth().padding(bottom = 16.dp), enabled = !ui.busy && event.ready,
-            ) { Text("Zapisz zmiany") }
+    val saving = Saving(event.ready, problem = problem) {
+        problem = null
+        ui.act(onClose, { problem = it }) {
+            val entry = event?.id.let { if (it == shown.photo.eventId) emptyArray() else arrayOf("event_id" to it) }
+            val place = if (section == shown.photo.sectionId) emptyArray() else arrayOf("section_id" to section)
+            val text = notes.trim().ifEmpty { null }
+            event?.let { ui.app.gardens.createEvent(snapshot.filled(it, day, text, subject) ?: it) }
+            ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to text, *moved, *entry, *place))
         }
+    }
+    EditSheet("Edytuj zdjęcie", listOf(day, notes, subject, section, event), onClose, saving) {
+        if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+        if (!shown.photo.ofThing) SectionField(snapshot, section) { section = it }
+        DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }
+        OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis zdjęcia") }, keyboardOptions = SENTENCES)
+        // A photo of work is in the calendar already.
+        if (!shown.photo.ofThing && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
     }
     if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, none = true) {
         section = snapshot.suggestedSection(section, subject, it)

@@ -18,32 +18,27 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mwalczak.garden.data.Sign
 import com.mwalczak.garden.data.long
 import java.time.LocalDate
 
-/** The day whose work is listed, with the icon of a `sign`, between arrows to the days beside it. */
+/** The day whose work is listed, between arrows to the days beside it. */
 @Composable
-fun DayHeader(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier, sign: Sign? = null) =
+fun DayHeader(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) =
     Row(modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ onDay(day.minusDays(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni dzień") }
         BoxWithConstraints(Modifier.weight(1f), Alignment.Center) {
             val year = if (day.year == today.year) "" else " ${day.year}"
             // The longest one there is, so that the letters are the same on every day.
             // In the garden mode the letters stay large, in two lines if they have to be.
-            val longest = "Poniedziałek, 28 października$year" + if (sign == null) "" else " 🍎"
+            val longest = "Poniedziałek, 28 października$year"
             val style = if (outdoor) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 23.sp) else fitting(listOf(longest), constraints.maxWidth)
             Text(
-                day.long().replaceFirstChar { it.uppercase() } + year + sign?.let { " ${it.drawable}" }.orEmpty(),
-                sign?.let { s -> Modifier.semantics { contentDescription = "${day.long()}$year, ${s.name}" } } ?: Modifier,
-                textAlign = TextAlign.Center, style = style,
+                day.long().replaceFirstChar { it.uppercase() } + year, textAlign = TextAlign.Center, style = style,
             )
         }
         IconButton({ onDay(day.plusDays(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny dzień") }

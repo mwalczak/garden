@@ -82,7 +82,6 @@ import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.steps
 import com.mwalczak.garden.data.summary
-import java.time.LocalDate
 
 val Forecast.key get() = "$plantId $problemId $season"
 val HealthRecord.key get() = when (this) {
@@ -95,33 +94,39 @@ private val FilterSaver = Saver<HistoryFilter, String>(
     save = { json.encodeToString(HistoryFilter.serializer(), it) }, restore = { json.decodeFromString(HistoryFilter.serializer(), it) },
 )
 
+/** Which part of the health screen has the products. */
+private const val PRODUCTS = 1
+
 @Composable
 fun HealthScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
     val ui = LocalUi.current
-    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Zdrowie", ui.nav::back) }) { inside ->
-        Box(Modifier.padding(inside)) { HealthTab(snapshot, photos) }
+    var part by rememberSaveable { mutableIntStateOf(0) }
+    Scaffold(
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Zdrowie", ui.nav::back) },
+        floatingActionButton = { if (part == PRODUCTS) AddFab("środek") { ui.form = HealthForm.OfProduct() } },
+    ) { inside ->
+        Box(Modifier.padding(inside)) { HealthTab(snapshot, photos, part) { part = it } }
     }
 }
 
 /** Pests and diseases: what happened, what there is to use, and the list to choose from. */
 @Composable
-private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
-    var part by rememberSaveable { mutableIntStateOf(0) }
+private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>, part: Int, onPart: (Int) -> Unit) {
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
     var stock by rememberSaveable(stateSaver = StockSaver) { mutableStateOf(Stock()) }
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             for ((i, label) in listOf("Historia", "Środki", "Problemy").withIndex()) {
                 SegmentedButton(
-                    part == i, { part = i }, SegmentedButtonDefaults.itemShape(i, 3),
+                    part == i, { onPart(i) }, SegmentedButtonDefaults.itemShape(i, 3),
                     colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
                 ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
             when (part) {
                 0 -> history(snapshot, photos, filter) { filter = it }
-                1 -> products(snapshot, photos, stock) { stock = it }
+                PRODUCTS -> products(snapshot, photos, stock) { stock = it }
                 else -> problems(snapshot)
             }
         }

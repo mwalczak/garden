@@ -82,25 +82,19 @@ fun LazyListScope.products(snapshot: Snapshot, photos: List<ShownPhoto>, stock: 
     val inCategory = products.filter { stock.category == null || it.category == stock.category }
     val shown = inCategory.filter { stock.all || it.available(today) }
     item("products") {
-        val ui = LocalUi.current
         Section("Moje środki")
-        FlowRow {
-            AddButton("Środek") { ui.form = HealthForm.OfProduct() }
-            AddButton("Własny preparat") { ui.form = HealthForm.OfProduct(homemade = true) }
-        }
         if (products.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val hidden = inCategory.count { !it.available(today) }
             FilterChip(!stock.all, { onStock(stock.copy(all = !stock.all)) }, { Text("Tylko dostępne" + if (!stock.all && hidden > 0) " (ukryte: $hidden)" else "") })
             Pick("Wszystkie kategorie", "Wszystkie kategorie", ProductCategory.entries.map { it to it.many }, stock.category) { onStock(stock.copy(category = it)) }
         }
         if (shown.isEmpty()) {
-            Text(
+            EmptyList(
                 when {
                     products.isEmpty() -> "Zapisz, co masz w domu: nawozy, środki na mszyce i choroby grzybowe, a także własne preparaty z przepisem, np. gnojówkę z pokrzywy."
                     inCategory.isEmpty() -> "Nic nie masz w tej kategorii."
                     else -> "Nie masz teraz dostępnych środków."
                 },
-                Modifier.padding(vertical = 8.dp), color = Muted,
             )
         }
     }
@@ -280,20 +274,23 @@ private class Typed(val text: String) {
 @Composable
 fun AmountFields(amount: String, onAmount: (String) -> Unit, unit: String, onUnit: (String) -> Unit, label: String = "Ilość") = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     OutlinedTextField(
-        amount, { onAmount(it.take(12)) }, Modifier.weight(1f), label = { Text(label) }, singleLine = true, isError = !amountIsValid(amount),
+        amount, { onAmount(it.take(12)) }, Modifier.weight(1f), label = { Text(label) }, singleLine = true, isError = !amountIsValid(amount), supportingText = notNumber(amount),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
     OutlinedTextField(unit, { onUnit(it.take(20)) }, Modifier.weight(1f), label = { Text("Jednostka") }, singleLine = true)
 }
 
 fun amountIsValid(text: String) = Typed(text).valid
+
+/** What to say under a field with something else than an amount. */
+fun notNumber(text: String): (@Composable () -> Unit)? = if (amountIsValid(text)) null else ({ Text("Wpisz liczbę, np. 2,5.") })
 fun amountOf(text: String) = Typed(text).number
 
 @Composable
 fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
     val ui = LocalUi.current
     val old = form.editing
-    val homemade = form.homemade
+    var homemade by remember { mutableStateOf(form.homemade) }
     var name by remember { mutableStateOf(old?.name.orEmpty()) }
     var category by remember { mutableStateOf(old?.category ?: if (homemade) ProductCategory.Fertilizer else ProductCategory.Protection) }
     var substance by remember { mutableStateOf(old?.activeSubstance.orEmpty()) }
@@ -321,12 +318,22 @@ fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
             )
             Next(Subject(""), About(productId = id), if (homemade) "" else LABEL_FRONT) { if (old == null) ui.nav.open(Screen.ProductCard(id)) }
         },
+        listOf(homemade, name, category, substance, purpose, ingredients, recipe, time, amount, unit, expiresOn, openedOn, usedUpOn, notes),
         photo = if (old != null) null else if (homemade) "Zapisz i dodaj zdjęcie" else "Zapisz i dodaj zdjęcie etykiety",
         // One that was used stays in the history.
         deletion = old?.takeIf { snapshot.health.usesOf(it.id).isEmpty() }?.let { Deletion("Usuń środek", "Usunąć środek?", "Razem ze zdjęciami${if (homemade) " i przepisem" else " etykiety"}. Tego nie da się cofnąć.", "products", it.id) },
     ) {
-        if (homemade && old == null) Text("Wystarczy nazwa i opis. Resztę możesz dopisać później.", color = Muted)
-        TextField(name, { name = it }, "Nazwa", 200, if (homemade) "np. Gnojówka z pokrzywy i skrzypu" else null)
+        if (old == null) {
+            Chips("Rodzaj", listOf(false to "Kupiony środek", true to "$HOMEMADE_ICON Własny preparat"), homemade) { made ->
+                if (made == null || made == homemade) return@Chips
+                homemade = made
+                // What nobody has changed follows.
+                if (category == if (made) ProductCategory.Protection else ProductCategory.Fertilizer) category = if (made) ProductCategory.Fertilizer else ProductCategory.Protection
+                if (unit == if (made) "ml" else "l") unit = if (made) "l" else "ml"
+            }
+            if (homemade) Text("Wystarczy nazwa i opis. Resztę możesz dopisać później.", color = Muted)
+        }
+        TextField(name, { name = it }, "Nazwa", 200, if (homemade) "np. Gnojówka z pokrzywy i skrzypu" else null, needed = "Podaj nazwę.")
         if (homemade) {
             TextField(ingredients, { ingredients = it }, "Składniki, ilości i proporcje", 4000, "np. 1 kg pokrzywy, 200 g skrzypu, 10 l wody", lines = 2)
             TextField(recipe, { recipe = it }, "Przygotowanie krok po kroku", 10_000, lines = 3)
@@ -379,6 +386,7 @@ fun UsedSheet(snapshot: Snapshot, form: HealthForm.Used) {
             }
             Next { ui.say("Użycie zapisane.") }
         },
+        listOf(day, where, subject, section, dose, method, notes, effect, left, unit),
         deletion = old?.let { Deletion("Usuń użycie", "Usunąć użycie?", "Tego nie da się cofnąć.", "treatments", it.id) },
     ) {
         if (old == null) Text("Przeciw szkodnikowi lub chorobie zapisz raczej zabieg przy tym problemie. Tu i tak będzie widoczny.", color = Muted)
@@ -386,6 +394,8 @@ fun UsedSheet(snapshot: Snapshot, form: HealthForm.Used) {
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         if (old == null) {
             WhereFields(snapshot, listOf(Where.Garden, Where.Section, Where.Plant), where, { where = it }, section, { section = it }, subject?.let(snapshot::nameOf) ?: "Wybierz roślinę") { choosing = true }
+            Lacking(where == Where.Plant && subject == null, "Wskaż roślinę.")
+            Lacking(where == Where.Section && section == null, "Wskaż strefę.")
         }
         TextField(dose, { dose = it }, "Użyta dawka", 200, "np. 1 l na 10 l wody")
         TextField(method, { method = it }, "Sposób (opcjonalnie)", 500, "np. podlewanie, oprysk liści")
@@ -418,6 +428,7 @@ fun MadeSheet(product: Product) {
             )
             Next { ui.say("Porcja zapisana.") }
         },
+        listOf(day, amount, unit, expiresOn, notes),
     ) {
         Text("Przepis zostaje bez zmian. Ilość doda się do tego, co jeszcze zostało.", color = Muted)
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }

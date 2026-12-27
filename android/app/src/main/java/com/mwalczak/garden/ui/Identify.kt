@@ -9,19 +9,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,13 +104,8 @@ fun ToIdentify(snapshot: Snapshot, plant: Plant) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemporaryNameSheet(name: String, save: String, onClose: () -> Unit, onSave: (String?) -> Unit) {
-    val ui = LocalUi.current
     var text by remember { mutableStateOf(name) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text("Roślina do identyfikacji", style = MaterialTheme.typography.titleLarge)
-            TextField(text, { text = it }, "Nazwa tymczasowa (opcjonalnie)", 100, "np. Różowe przy płocie")
-            Button({ onSave(text.trim().ifEmpty { null }) }, enabled = !ui.busy) { Text(save) }
-        }
+    EditSheet("Roślina do identyfikacji", text, onClose, Saving(true, save) { onSave(text.trim().ifEmpty { null }) }) {
+        TextField(text, { text = it }, "Nazwa tymczasowa (opcjonalnie)", 100, "np. Różowe przy płocie")
     }
 }

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,11 +25,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -111,14 +107,9 @@ fun PlanHistoryScreen(snapshot: Snapshot) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SaveSheet(onClose: () -> Unit, onSave: (String?) -> Unit) {
-    val ui = LocalUi.current
     var name by remember { mutableStateOf("") }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text("Zapisz dzisiejszy plan", style = MaterialTheme.typography.titleLarge)
-            TextField(name, { name = it }, "Opis (opcjonalnie)", 100, "np. Przed przesadzaniem róż")
-            Button({ onSave(name.trim().ifEmpty { null }) }, enabled = !ui.busy) { Text("Zapisz") }
-        }
+    EditSheet("Zapisz dzisiejszy plan", name, onClose, Saving(true) { onSave(name.trim().ifEmpty { null }) }) {
+        TextField(name, { name = it }, "Opis (opcjonalnie)", 100, "np. Przed przesadzaniem róż")
     }
 }
 

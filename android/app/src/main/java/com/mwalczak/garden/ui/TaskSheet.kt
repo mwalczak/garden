@@ -2,28 +2,36 @@ package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import com.mwalczak.garden.data.monthName
+import com.mwalczak.garden.data.title
+import java.time.YearMonth
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +84,10 @@ fun PhotoCount(n: Int) {
 }
 
 /** Work being changed, or new work, about `subject` and for `day` when there are any. */
-data class TaskEdit(val task: Task?, val subject: Subject?, val day: LocalDate? = null, /** The tool to be serviced. */ val equipmentId: String? = null, val notes: String = "")
+data class TaskEdit(
+    val task: Task?, val subject: Subject?, val day: LocalDate? = null, /** The tool to be serviced. */ val equipmentId: String? = null, val notes: String = "",
+    /** Offers work of a whole month too, first of this one. */ val month: YearMonth? = null,
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -92,6 +103,9 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     var subject by remember { mutableStateOf(edit.subject) }
     var equipment by remember { mutableStateOf(task?.equipmentId ?: edit.equipmentId) }
     var cost by remember { mutableStateOf(task?.cost?.plain().orEmpty()) }
+    var monthly by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(edit.month ?: YearMonth.from(due)) }
+    var problem by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
@@ -109,57 +123,77 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     val opened = remember { fields() }
     fun addPhoto() {
         var id = task?.id
-        ui.act({ onClose(); ui.nav.open(Screen.Camera((if (task == null) subject else snapshot.subject(task)) ?: Subject(""), About(taskId = id))) }) {
+        problem = null
+        ui.act({ onClose(); ui.nav.open(Screen.Camera((if (task == null) subject else snapshot.subject(task)) ?: Subject(""), About(taskId = id))) }, { problem = it }) {
             if (task == null || fields() != opened) id = ui.app.gardens.saveTask(task?.id, fields()).id
         }
     }
+    fun save() {
+        problem = null
+        if (!monthly) return ui.act(onClose, { problem = it }) { ui.app.gardens.saveTask(task?.id, fields()) }
+        val works = snapshot.worksOf(month.monthValue).works
+        val new = notes.lines().map { it.trim() }.filter { it.isNotEmpty() && it !in works }.distinct()
+        ui.act({ onClose(); ui.say("Dodano do prac na ${monthName(month.monthValue)}.") }, { problem = it }) { ui.app.gardens.setMonth(month.monthValue, works + new) }
+    }
+    val withPhoto: @Composable ((() -> Unit) -> Unit) -> Unit = { submit ->
+        OutlinedButton({ submit(::addPhoto) }, enabled = !ui.busy) { Text(if (task == null) "Zapisz i dodaj zdjęcie" else "Dodaj zdjęcie") }
+    }
+    val saving = Saving(
+        if (monthly) notes.isNotBlank() else amountIsValid(cost), problem = problem, other = withPhoto.takeIf { !monthly },
+        deletion = if (task != null) "Usuń" to { deleting = true } else null,
+    ) { save() }
 
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(),
-            Arrangement.spacedBy(12.dp),
-        ) {
-            Text(if (task == null) "Zaplanuj pracę" else "Zmień pracę", style = MaterialTheme.typography.titleLarge)
-            if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(photos, { it.photo.id }) { photo ->
-                    Thumb(photo, Modifier.size(84.dp, 108.dp)) {
-                        onClose()
-                        ui.nav.open(Screen.Viewer(Subject(""), photo.photo.id, About(taskId = task?.id)))
-                    }
+    EditSheet(if (task == null) "Zaplanuj pracę" else "Zmień pracę", listOf(kind, due, repeat, notes, subject, equipment, cost), onClose, saving) {
+        if (edit.month != null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            for ((i, label) in listOf("Na dzień", "Na miesiąc").withIndex()) SegmentedButton(
+                monthly == (i == 1), { monthly = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2), colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
+            ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
+        }
+        if (monthly) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Wcześniejszy miesiąc pracy") }
+                Text(month.title(), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+                IconButton({ month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Późniejszy miesiąc pracy") }
+            }
+            Text(MONTH_WORKS, color = Muted, style = MaterialTheme.typography.bodyMedium)
+            MonthWorksField(notes) { notes = it }
+            Lacking(notes.isBlank(), "Napisz, co jest do zrobienia.")
+            return@EditSheet
+        }
+        // Under the switch, so that it is clear which day the work is for.
+        if (done != null) Text("Zrobione ${done.relative()}", color = Muted) else DayButton(due, "Kiedy") { if (it != null) due = it }
+        if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(photos, { it.photo.id }) { photo ->
+                Thumb(photo, Modifier.size(84.dp, 108.dp)) {
+                    onClose()
+                    ui.nav.open(Screen.Viewer(Subject(""), photo.photo.id, About(taskId = task?.id)))
                 }
-            }
-            val check = task?.takeIf { done == null }?.let(snapshot::checkOf)
-            if (check != null) {
-                Button({ onClose(); ui.form = check }, Modifier.fillMaxWidth()) { Text("Zapisz wynik kontroli") }
-            } else if (task == null || !task.isCheck) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (k in TaskKind.entries) FilterChip(kind == k, { kind = k }, { Text("${k.icon} ${k.label}") })
-            }
-            if (task != null) {
-                Text("Dotyczy: ${snapshot.placeOf(task) ?: "cały ogród"}", color = Muted)
-            } else {
-                OutlinedButton({ choosing = true }) {
-                    Text(subject?.let { snapshot.species[it.speciesId] }?.let { "${it.emoji} ${it.name}" } ?: "Cały ogród (wybierz roślinę)")
-                }
-            }
-            if (done != null) Text("Zrobione ${done.relative()}", color = Muted) else DayButton(due, "Kiedy") { if (it != null) due = it }
-            if (done == null) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                FilterChip(repeat == null, { repeat = null }, { Text("jednorazowo") })
-                val choices = (REPEATS.map { it.first } + listOfNotNull(task?.repeatDays)).distinct().sorted()
-                for (days in choices) FilterChip(repeat == days, { repeat = days }, { Text(repeatLabel(days)) })
-            }
-            OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka") })
-            val tools = snapshot.equipment.filter { it.status != EquipmentStatus.Retired || it.id == equipment }
-            if (tools.isNotEmpty()) Labelled("Sprzęt") { Pick("Wybierz", "Bez sprzętu", tools.map { it.id to it.title }, equipment) { equipment = it } }
-            if (equipment != null) MoneyField(cost, "Koszt (zł, opcjonalnie)") { cost = it }
-            OutlinedButton(::addPhoto, enabled = !ui.busy && amountIsValid(cost)) { Text(if (task == null) "Zapisz i dodaj zdjęcie" else "Dodaj zdjęcie") }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
-                Button(
-                    { ui.act(onClose) { ui.app.gardens.saveTask(task?.id, fields()) } },
-                    enabled = !ui.busy && amountIsValid(cost),
-                ) { Text("Zapisz") }
-                if (task != null) TextButton({ deleting = true }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
             }
         }
+        val check = task?.takeIf { done == null }?.let(snapshot::checkOf)
+        if (check != null) {
+            Button({ onClose(); ui.form = check }, Modifier.fillMaxWidth()) { Text("Zapisz wynik kontroli") }
+        } else if (task == null || !task.isCheck) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (k in TaskKind.entries) FilterChip(kind == k, { kind = k }, { Text("${k.icon} ${k.label}") })
+        }
+        if (task != null) {
+            Text("Dotyczy: ${snapshot.placeOf(task) ?: "cały ogród"}", color = Muted)
+        } else {
+            OutlinedButton({ choosing = true }) {
+                Text(subject?.let { snapshot.species[it.speciesId] }?.let { "${it.emoji} ${it.name}" } ?: "Cały ogród (wybierz roślinę)")
+            }
+        }
+        if (done == null) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            FilterChip(repeat == null, { repeat = null }, { Text("jednorazowo") })
+            val choices = (REPEATS.map { it.first } + listOfNotNull(task?.repeatDays)).distinct().sorted()
+            for (days in choices) FilterChip(repeat == days, { repeat = days }, { Text(repeatLabel(days)) })
+        }
+        OutlinedTextField(
+            notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+        val tools = snapshot.equipment.filter { it.status != EquipmentStatus.Retired || it.id == equipment }
+        if (tools.isNotEmpty()) Labelled("Sprzęt") { Pick("Wybierz", "Bez sprzętu", tools.map { it.id to it.title }, equipment) { equipment = it } }
+        if (equipment != null) MoneyField(cost, "Koszt (zł, opcjonalnie)") { cost = it }
     }
     if (choosing) SubjectPicker(snapshot, "Czego dotyczy praca?", { choosing = false }) { subject = it; choosing = false }
     if (deleting && task != null) {

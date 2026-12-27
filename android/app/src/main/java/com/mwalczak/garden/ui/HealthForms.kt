@@ -7,25 +7,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,10 +104,10 @@ class Deletion(val button: String, val question: String, val text: String, val l
  * A form at the bottom of the screen. `save` saves it and tells what to do next. With `photo`, a second button saves
  * and then `takes` a photo of what was saved.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormSheet(
-    title: String, ready: Boolean, save: suspend () -> Next, button: String = "Zapisz", photo: String? = null, deletion: Deletion? = null, content: @Composable ColumnScope.() -> Unit,
+    title: String, ready: Boolean, save: suspend () -> Next, /** What is in the fields. */ typed: List<Any?>, button: String = "Zapisz", photo: String? = null, deletion: Deletion? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val ui = LocalUi.current
     var problem by remember { mutableStateOf<String?>(null) }
@@ -133,25 +124,13 @@ fun FormSheet(
             }
         }, { problem = it }) { next = save() }
     }
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            content()
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (photo != null) {
-                OutlinedButton({ submit(true) }, Modifier.fillMaxWidth(), enabled = ready && !ui.busy) {
-                    Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
-                    Text(photo, Modifier.padding(start = 8.dp))
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
-                Button({ submit(false) }, enabled = ready && !ui.busy) { Text(button) }
-                if (deletion != null) TextButton({ deleting = true }) { Text(deletion.button, color = MaterialTheme.colorScheme.error) }
-            }
+    val withPhoto: (@Composable ((() -> Unit) -> Unit) -> Unit)? = if (photo == null) null else { submit ->
+        OutlinedButton({ submit { submit(true) } }, Modifier.fillMaxWidth(), enabled = !ui.busy) {
+            Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
+            Text(photo, Modifier.padding(start = 8.dp))
         }
     }
+    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, content)
     if (deleting && deletion != null) {
         Confirm(deletion.question, deletion.text, "Usuń", { deleting = false }) {
             ui.act(close, { problem = it }) { ui.app.gardens.deleteRecord(deletion.list, deletion.id) }
@@ -164,11 +143,16 @@ class Next(val subject: Subject? = null, val about: About? = null, val note: Str
 
 fun text(value: String) = value.trim().ifEmpty { null }
 
+/** `needed` is said below when it is empty though saving was tried. */
 @Composable
-fun TextField(value: String, onChange: (String) -> Unit, label: String, limit: Int, example: String? = null, lines: Int = 1) = OutlinedTextField(
-    value, { onChange(it.take(limit)) }, Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = example?.let { { Text(it) } },
-    singleLine = lines == 1, minLines = lines, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-)
+fun TextField(value: String, onChange: (String) -> Unit, label: String, limit: Int, example: String? = null, lines: Int = 1, modifier: Modifier = Modifier, needed: String? = null) {
+    val lacks = needed != null && value.isBlank() && LocalTried.current
+    OutlinedTextField(
+        value, { onChange(it.take(limit)) }, modifier.fillMaxWidth(), label = { Text(label) }, placeholder = example?.let { { Text(it) } }, isError = lacks,
+        supportingText = if (lacks) ({ Text(needed) }) else null,
+        singleLine = lines == 1, minLines = lines, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
+}
 
 /** One of a few; touching the chosen one again takes the choice back when `clearable`. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -261,17 +245,20 @@ private fun NoticedSheet(snapshot: Snapshot, form: HealthForm.Noticed) {
     }
     FormSheet(
         if (old == null) "Szkodnik lub choroba" else "Zmień wpis", (if (where == Where.Section) section != null else subject?.plantId != null || old?.speciesId?.isNotEmpty() == true) && (problem != NEW || name.isNotBlank()), ::save,
+        listOf(subject, problem, name, kind, sure, where, section, known, day, year, month, status, symptoms, severity),
         photo = if (old == null) "Zapisz i dodaj zdjęcie objawów" else null,
         deletion = old?.let { Deletion("Usuń wpis", "Usunąć wpis?", "Razem z zabiegami i kontrolami. Zdjęcia zostaną w galerii. Tego nie da się cofnąć.", "occurrences", it.id) },
     ) {
         val plant = subject?.takeIf { it.plantId != null || old != null && it.speciesId.isNotEmpty() }?.let(snapshot::plantName) ?: "Wybierz roślinę z planu"
         WhereFields(snapshot, listOf(Where.Plant, Where.Section), where, { where = it }, section, { section = it }, plant) { choosing = true }
+        Lacking(where != Where.Section && subject?.plantId == null && old?.speciesId?.isNotEmpty() != true, "Wskaż roślinę.")
+        Lacking(where == Where.Section && section == null, "Wskaż strefę.")
         Column {
             Text("Co to jest", color = Muted, style = MaterialTheme.typography.labelLarge)
             Pick("Jeszcze nie wiem", "Jeszcze nie wiem", health.problems.map { it.id to "${it.kind.icon} ${it.name}" } + (NEW to "Nowy na liście…"), problem) { problem = it }
         }
         if (problem == NEW) {
-            TextField(name, { name = it }, "Nazwa", 100, "np. Mszyce")
+            TextField(name, { name = it }, "Nazwa", 100, "np. Mszyce", needed = "Podaj nazwę.")
             KindChips(kind) { kind = it }
         }
         if (problem != null) Chips("Rozpoznanie", listOf(Diagnosis.Suspected, Diagnosis.Confirmed).map { it to it.label }, sure) { if (it != null) sure = it }
@@ -321,6 +308,7 @@ private fun TreatedSheet(snapshot: Snapshot, form: HealthForm.Treated) {
             )
             Next()
         },
+        listOf(day, product, method, dose, notes, effect),
         deletion = old?.let { Deletion("Usuń zabieg", "Usunąć zabieg?", "Tego nie da się cofnąć.", "treatments", it.id) },
     ) {
         Text("Zapisz to, co naprawdę zostało zrobione. Plany dodawaj jako pracę w kalendarzu.", color = Muted)
@@ -330,7 +318,7 @@ private fun TreatedSheet(snapshot: Snapshot, form: HealthForm.Treated) {
                 Pick("Bez środka", "Bez środka", available.map { it.id to it.name } + others.map { it.id to "${it.name} (${if (it.usedUpOn != null) "zużyty" else "po terminie"})" }, product) { product = it }
             }
         }
-        TextField(method, { method = it }, if (product == null) "Co zrobiono" else "Sposób (opcjonalnie)", 500, if (product == null) "np. spłukanie wodą, usunięcie liści" else "np. oprysk od spodu liści")
+        TextField(method, { method = it }, if (product == null) "Co zrobiono" else "Sposób (opcjonalnie)", 500, if (product == null) "np. spłukanie wodą, usunięcie liści" else "np. oprysk od spodu liści", needed = if (product == null) "Napisz, co zrobiono, albo wybierz środek." else null)
         if (product != null) TextField(dose, { dose = it }, "Użyta dawka", 200, "np. 2 ml na 1 l wody")
         EffectChips(effect) { effect = it }
         TextField(notes, { notes = it }, "Uwagi", 4000, lines = 2)
@@ -371,12 +359,14 @@ private fun CheckedSheet(snapshot: Snapshot, form: HealthForm.Checked) {
                 else ui.say("Kontrola zapisana.")
             }
         },
+        listOf(day, result, severity, notes),
         button = if (back) "Zapisz i opisz objawy" else "Zapisz",
         photo = if (back) null else if (old == null) "Zapisz i dodaj zdjęcie" else "Zapisz i dodaj kolejne zdjęcie",
         deletion = old?.let { Deletion("Usuń kontrolę", "Usunąć kontrolę?", "Zdjęcia zostaną przy roślinie. Tego nie da się cofnąć.", "checks", it.id) },
     ) {
         Text(snapshot.health.occurrence(form.occurrenceId)?.let(snapshot::placeOf) ?: snapshot.plantName(form.subject), color = Muted)
         Chips("Co widać", CheckResult.entries.filter { it.preventive == preventive }.map { it to it.label }, result) { result = it }
+        Lacking(result == null, "Wybierz, co widać.")
         Labelled("Dzień kontroli") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         if (!clean) SeverityChips(severity) { severity = it }
         TextField(notes, { notes = it }, "Uwagi", 4000, lines = 2)
@@ -399,6 +389,7 @@ private fun PlannedSheet(snapshot: Snapshot, o: Occurrence) {
             )
             Next { ui.say("Kontrola jest w kalendarzu.") }
         },
+        listOf(day),
         button = "Dodaj do kalendarza",
     ) {
         Text("W kalendarzu pojawi się przypomnienie, żeby to obejrzeć.", color = Muted)
@@ -418,9 +409,10 @@ private fun ProblemSheet(snapshot: Snapshot, old: Problem?) {
             ui.app.gardens.saveRecord("problems", old?.id, body("name" to name.trim(), "kind" to kind.name.lowercase(), "notes" to text(notes)))
             Next()
         },
+        listOf(name, kind, notes),
         deletion = old?.takeIf { !snapshot.health.inHistory(it.id) }?.let { Deletion("Usuń z listy", "Usunąć z listy?", "Tego nie da się cofnąć.", "problems", it.id) },
     ) {
-        TextField(name, { name = it }, "Nazwa", 100)
+        TextField(name, { name = it }, "Nazwa", 100, needed = "Podaj nazwę.")
         KindChips(kind) { kind = it }
         TextField(notes, { notes = it }, "Jak rozpoznać i co pomaga", 4000, lines = 3)
     }

@@ -156,14 +156,14 @@ fun Loading(modifier: Modifier = Modifier) =
     Box(modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
 @Composable
-fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, cancel: String = "Anuluj", onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = { Text(text) },
     confirmButton = {
         TextButton({ onDismiss(); onConfirm() }) { Text(action, color = MaterialTheme.colorScheme.error) }
     },
-    dismissButton = { TextButton(onDismiss) { Text("Anuluj") } },
+    dismissButton = { TextButton(onDismiss) { Text(cancel) } },
 )
 
 /** A field of a form that opens something to choose from. */

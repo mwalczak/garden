@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -186,31 +185,21 @@ fun BedSheet(snapshot: Snapshot, bed: Bed, onClose: () -> Unit) {
     var name by remember { mutableStateOf(bed.name) }
     var area by remember { mutableStateOf(bed.areaId) }
     var problem by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text(if (known) "Zmień miejsce" else "Nowe miejsce na uprawy", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nazwa skrzyni lub grządki") }, placeholder = { Text("Np. Skrzynia przy tarasie") },
-                singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-            if (snapshot.garden.areas.size > 1) {
-                Text("Część ogrodu", color = Muted, style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (one in snapshot.garden.areas) FilterChip(one.id == area, { area = one.id }, { Text(one.name) })
-                }
-            }
-            if (known && area != bed.areaId && bed.place != null) Text("W nowej części trzeba będzie zaznaczyć miejsce na planie od nowa.", color = Clay)
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                {
-                    problem = null
-                    ui.act({ onClose(); if (!known) ui.nav.open(Screen.BedHistory(bed.id)) }, { problem = it }) {
-                        ui.app.gardens.saveBed(bed.copy(name = name.trim(), areaId = area, place = bed.place.takeIf { area == bed.areaId }), new = !known)
-                    }
-                },
-                enabled = !ui.busy && name.isNotBlank(),
-            ) { Text("Zapisz") }
+    val saving = Saving(name.isNotBlank(), problem = problem) {
+        problem = null
+        ui.act({ onClose(); if (!known) ui.nav.open(Screen.BedHistory(bed.id)) }, { problem = it }) {
+            ui.app.gardens.saveBed(bed.copy(name = name.trim(), areaId = area, place = bed.place.takeIf { area == bed.areaId }), new = !known)
         }
+    }
+    EditSheet(if (known) "Zmień miejsce" else "Nowe miejsce na uprawy", listOf(name, area), onClose, saving) {
+        TextField(name, { name = it }, "Nazwa skrzyni lub grządki", 100, "Np. Skrzynia przy tarasie", needed = "Podaj nazwę.")
+        if (snapshot.garden.areas.size > 1) {
+            Text("Część ogrodu", color = Muted, style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (one in snapshot.garden.areas) FilterChip(one.id == area, { area = one.id }, { Text(one.name) })
+            }
+        }
+        if (known && area != bed.areaId && bed.place != null) Text("W nowej części trzeba będzie zaznaczyć miejsce na planie od nowa.", color = Clay)
     }
 }
 
@@ -232,67 +221,59 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
     val now = crop.copy(year = season ?: first.year)
     val others = bed.crops.filter { it.id != crop.id }
     val wrong = now.grownFrom != null && now.grownTo != null && now.grownFrom > now.grownTo
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp)) {
-            Text("$BED_ICON ${bed.name}", style = MaterialTheme.typography.titleLarge)
-            ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown) { choosing = true }
-            OutlinedTextField(
-                year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Sezon") }, singleLine = true, isError = season == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            val again = if (crop.speciesId.isEmpty()) emptyList() else bed.repeated(now, snapshot.garden.cropRestYears)
-            if (again.isNotEmpty()) Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.SemiBold)
-            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(GreenSoft).padding(12.dp)) {
-                Text("Co rosło tu wcześniej", fontWeight = FontWeight.Bold)
-                val before = others.filter { it.year < now.year }.byYear().entries.take(YEARS_SHOWN)
-                for ((past, crops) in before) Text("$past: ${snapshot.line(crops)}")
-                if (before.isEmpty()) Text("Nie zapisano wcześniejszych upraw.")
-                others.filter { it.year == now.year }.takeIf { it.isNotEmpty() }?.let { Text("W tym samym sezonie: ${snapshot.line(it)}") }
+    val deletion = if (known) "Usuń" to { ui.act(onClose, { problem = it }) { ui.app.gardens.deleteCrop(crop) } } else null
+    val saving = Saving(crop.speciesId.isNotEmpty() && season != null && !wrong, problem = problem, deletion = deletion) {
+        problem = null
+        val saved = now.copy(notes = now.notes?.trim()?.ifEmpty { null })
+        ui.act(onClose, { problem = it }) {
+            ui.app.gardens.saveCrop(saved)
+            val from = saved.grownFrom
+            work?.takeIf { from != null }?.let { kind ->
+                val task = ui.app.gardens.workOfCrop(bed, saved, kind)
+                // It isn't added again when linking it failed.
+                work = null
+                crop = crop.copy(taskIds = crop.taskIds + task.id)
+                ui.app.gardens.saveCrop(saved.copy(taskIds = saved.taskIds + task.id))
             }
+        }
+    }
+    EditSheet("$BED_ICON ${bed.name}", listOf(crop, year, work), onClose, saving) {
+        ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown) { choosing = true }
+        Lacking(crop.speciesId.isEmpty(), "Wybierz, co rośnie.")
+        OutlinedTextField(
+            year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Sezon") }, singleLine = true, isError = season == null, supportingText = notYear(season),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        val again = if (crop.speciesId.isEmpty()) emptyList() else bed.repeated(now, snapshot.garden.cropRestYears)
+        if (again.isNotEmpty()) Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(GreenSoft).padding(12.dp)) {
+            Text("Co rosło tu wcześniej", fontWeight = FontWeight.Bold)
+            val before = others.filter { it.year < now.year }.byYear().entries.take(YEARS_SHOWN)
+            for ((past, crops) in before) Text("$past: ${snapshot.line(crops)}")
+            if (before.isEmpty()) Text("Nie zapisano wcześniejszych upraw.")
+            others.filter { it.year == now.year }.takeIf { it.isNotEmpty() }?.let { Text("W tym samym sezonie: ${snapshot.line(it)}") }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (stage in Stage.entries) FilterChip(crop.stage == stage, { crop = crop.copy(stage = stage) }, { Text(stage.label) })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DayButton(crop.grownFrom, "Od kiedy", clearable = true) { crop = crop.copy(grownFrom = it) }
+            DayButton(crop.grownTo, "Do kiedy", clearable = true) { crop = crop.copy(grownTo = it) }
+        }
+        if (wrong) Mistake("Koniec jest przed początkiem.")
+        OutlinedTextField(
+            crop.notes.orEmpty(), { crop = crop.copy(notes = it.take(4000).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+        for (entry in entries.of(crop)) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(entry.text, Modifier.weight(1f))
+            IconButton({ crop = crop.copy(taskIds = crop.taskIds - entry.id, eventIds = crop.eventIds - entry.id) }) { Icon(Icons.Rounded.Close, "Odłącz") }
+        }
+        if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text("Połącz z wpisem z kalendarza") }
+        crop.grownFrom?.let { from ->
+            Text("Wpisz też do kalendarza na ${from.dayAndMonth()}:", color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (stage in Stage.entries) FilterChip(crop.stage == stage, { crop = crop.copy(stage = stage) }, { Text(stage.label) })
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DayButton(crop.grownFrom, "Od kiedy", clearable = true) { crop = crop.copy(grownFrom = it) }
-                DayButton(crop.grownTo, "Do kiedy", clearable = true) { crop = crop.copy(grownTo = it) }
-            }
-            if (wrong) Text("Koniec jest przed początkiem.", color = MaterialTheme.colorScheme.error)
-            OutlinedTextField(
-                crop.notes.orEmpty(), { crop = crop.copy(notes = it.take(4000).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-            for (entry in entries.of(crop)) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(entry.text, Modifier.weight(1f))
-                IconButton({ crop = crop.copy(taskIds = crop.taskIds - entry.id, eventIds = crop.eventIds - entry.id) }) { Icon(Icons.Rounded.Close, "Odłącz") }
-            }
-            if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text("Połącz z wpisem z kalendarza") }
-            crop.grownFrom?.let { from ->
-                Text("Wpisz też do kalendarza na ${from.dayAndMonth()}:", color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (kind in listOf(TaskKind.Sowing, TaskKind.Planting)) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
-                }
-            }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
-                Button(
-                    {
-                        problem = null
-                        val saved = now.copy(notes = now.notes?.trim()?.ifEmpty { null })
-                        ui.act(onClose, { problem = it }) {
-                            ui.app.gardens.saveCrop(saved)
-                            val from = saved.grownFrom
-                            work?.takeIf { from != null }?.let { kind ->
-                                val task = ui.app.gardens.workOfCrop(bed, saved, kind)
-                                // It isn't added again when linking it failed.
-                                work = null
-                                crop = crop.copy(taskIds = crop.taskIds + task.id)
-                                ui.app.gardens.saveCrop(saved.copy(taskIds = saved.taskIds + task.id))
-                            }
-                        }
-                    },
-                    enabled = !ui.busy && crop.speciesId.isNotEmpty() && season != null && !wrong,
-                ) { Text("Zapisz") }
-                if (known) TextButton({ ui.act(onClose, { problem = it }) { ui.app.gardens.deleteCrop(crop) } }, enabled = !ui.busy) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+                for (kind in listOf(TaskKind.Sowing, TaskKind.Planting)) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
             }
         }
     }

@@ -9,15 +9,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,22 +33,13 @@ import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.photosOf
-import java.time.LocalDate
 
-/** The garden at a glance: the weather and the moon, how much there is to do, and what can be added. */
+/** The garden at a glance: how much there is to do, and what can be added. New work has its button above. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StartOverview(snapshot: Snapshot, plan: Agenda, onWorks: () -> Unit, onNewTask: () -> Unit) {
+fun StartOverview(snapshot: Snapshot, plan: Agenda, onWorks: () -> Unit) {
     val ui = LocalUi.current
-    val garden = snapshot.garden
-    val sky = rememberSky(garden, LocalDate.now())
-    var choosingPlace by remember { mutableStateOf(false) }
     Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.medium).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
-            if (garden.location != null) WeatherNow(garden, garden.location)
-            else TextButton({ choosingPlace = true }) { Text("Wybierz miejscowość, żeby widzieć pogodę") }
-            Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
-        }
         val late = plan.overdue.count { it.doneOn == null }
         val todo = late + plan.today.count { it.doneOn == null }
         val problems = snapshot.health.occurrences.count { it.status == OccurrenceStatus.Active }
@@ -58,15 +49,16 @@ fun StartOverview(snapshot: Snapshot, plan: Agenda, onWorks: () -> Unit, onNewTa
         }
         Column {
             Text("Dodaj", color = Muted, style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip({ ui.nav.open(Screen.Camera(null)) }, { Text("📷 Zdjęcie") })
-                AssistChip(ui.nav::addPlant, { Text("🌱 Roślina") })
-                AssistChip(onNewTask, { Text("🔧 Praca") })
-                AssistChip({ ui.form = HealthForm.Noticed() }, { Text("🐛 Problem") })
+            // A chip is 32 dp tall in room for a finger, so with this the gaps are the same between chips and between rows.
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AssistChip({ ui.nav.open(Screen.Camera(null)) }, { Text("📷 Zdjęcie") })
+                    AssistChip(ui.nav::addPlant, { Text("🌱 Roślina") })
+                    AssistChip({ ui.form = HealthForm.Noticed() }, { Text("🐛 Problem") })
+                }
             }
         }
     }
-    if (choosingPlace) SkySheet(garden) { choosingPlace = false }
 }
 
 /** How many there are of something; it leads to their list. */

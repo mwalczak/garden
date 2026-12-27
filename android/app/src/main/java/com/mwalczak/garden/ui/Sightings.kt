@@ -16,20 +16,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -67,19 +64,16 @@ fun SightingsScreen(snapshot: Snapshot) {
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = { PageBar("Mieszkańcy i goście", ui.nav::back) },
         floatingActionButton = {
-            ExtendedFloatingActionButton({ ui.nav.open(Screen.SightingForm(null)) }, containerColor = Green, contentColor = Card) {
-                Icon(Icons.Rounded.Add, null)
-                Text("Dodaj zwierzę", Modifier.padding(start = 8.dp))
-            }
+            AddFab("zwierzę") { ui.nav.open(Screen.SightingForm(null)) }
         },
     ) { inside ->
-        if (snapshot.sightings.isEmpty()) Empty("Zapisz, jakie zwierzęta widujesz w ogrodzie. Wystarczy nazwa albo samo zdjęcie.", Modifier.padding(inside))
         LazyVerticalGrid(
             GridCells.Adaptive(150.dp), Modifier.padding(inside).fillMaxSize(),
             // The last ones can be moved from under the button.
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (snapshot.sightings.isEmpty()) item("nothing", { GridItemSpan(maxLineSpan) }) { EmptyList("Zapisz, jakie zwierzęta widujesz w ogrodzie. Wystarczy nazwa albo samo zdjęcie.") }
             items(snapshot.sightings, { it.id }) { seen -> SightingCard(seen) { ui.nav.open(Screen.SightingForm(seen.id)) } }
         }
     }
@@ -122,6 +116,8 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
     }
     val picture = old?.picture?.takeIf { !removed && taken == null }
     val close = { if (ui.nav.current == screen) ui.nav.back() }
+    val leaving = rememberLeaving(listOf(name, seen, taken?.file, removed), close, first = listOf(old?.name.orEmpty(), first, null, false))
+    BackHandler(onBack = leaving::ask)
     fun save() = ui.act(close) {
         val gardens = ui.app.gardens
         val called = name.trim().ifEmpty { null }
@@ -132,36 +128,41 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
-            PageBar(old?.title ?: "Nowe zwierzę", ui.nav::back) {
-                if (old != null) IconButton({ deleting = true }, enabled = !ui.busy) { Icon(Icons.Rounded.Delete, "Usuń wpis") }
-            }
+            PageBar(old?.title ?: "Nowe zwierzę", leaving::ask)
         },
     ) { inside ->
         Column(
             Modifier.padding(inside).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             Arrangement.spacedBy(12.dp),
         ) {
-            val shape = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(MaterialTheme.shapes.medium)
-            taken?.let { AsyncImage(it.file, "Podgląd zdjęcia", shape) }
-            if (picture != null) PhotoImage(picture, shape.aspectRatio(4 / 3f).background(GreenSoft), small = false, contentScale = ContentScale.Fit, description = "Zdjęcie: ${old.title}")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val has = taken != null || picture != null
-                OutlinedButton({ ui.nav.open(Screen.Camera(null, forForm = true)) }) {
-                    Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
-                    Text(if (has) "Zmień zdjęcie" else "Dodaj zdjęcie", Modifier.padding(start = 8.dp))
+            val saving = Saving(seen.complete && (name.isNotBlank() || taken != null || picture != null), deletion = if (old != null) "Usuń wpis" to { deleting = true } else null) { save() }
+            FormContent(saving, leaving::ask) {
+                val shape = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(MaterialTheme.shapes.medium)
+                taken?.let { AsyncImage(it.file, "Podgląd zdjęcia", shape) }
+                if (picture != null) PhotoImage(picture, shape.aspectRatio(4 / 3f).background(GreenSoft), small = false, contentScale = ContentScale.Fit, description = "Zdjęcie: ${old.title}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val has = taken != null || picture != null
+                    OutlinedButton({ ui.nav.open(Screen.Camera(null, forForm = true)) }) {
+                        Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
+                        Text(if (has) "Zmień zdjęcie" else "Dodaj zdjęcie", Modifier.padding(start = 8.dp))
+                    }
+                    if (has) TextButton({ taken = null; removed = true }) { Text("Usuń zdjęcie") }
                 }
-                if (has) TextButton({ taken = null; removed = true }) { Text("Usuń zdjęcie") }
+                TextField(name, { name = it }, "Jakie to zwierzę", 200, "Np. jeż. Nie wiesz? Wystarczy zdjęcie.")
+                Lacking(name.isBlank() && taken == null && picture == null, "Podaj nazwę albo dodaj zdjęcie.")
+                Chips("Kiedy", first.choices, seen.kind) { if (it != null) seen = seen.copy(kind = it) }
+                when (seen.kind) {
+                    When.Kind.Day -> DayButton(seen.day, "Kiedy", pastOnly = true) { if (it != null) seen = seen.copy(day = it) }
+                    When.Kind.Seasons -> {
+                        SeasonChips(seen) { seen = it }
+                        Lacking(!seen.complete, "Wybierz co najmniej jedną porę roku.")
+                    }
+                    When.Kind.Unknown, When.Kind.Kept -> Unit
+                }
             }
-            TextField(name, { name = it }, "Jakie to zwierzę", 200, "Np. jeż. Nie wiesz? Wystarczy zdjęcie.")
-            Chips("Kiedy", first.choices, seen.kind) { if (it != null) seen = seen.copy(kind = it) }
-            when (seen.kind) {
-                When.Kind.Day -> DayButton(seen.day, "Kiedy", pastOnly = true) { if (it != null) seen = seen.copy(day = it) }
-                When.Kind.Seasons -> SeasonChips(seen) { seen = it }
-                When.Kind.Unknown, When.Kind.Kept -> Unit
-            }
-            Button(::save, Modifier.fillMaxWidth(), enabled = !ui.busy && seen.complete && (name.isNotBlank() || taken != null || picture != null)) { Text("Zapisz", Modifier.padding(6.dp)) }
         }
     }
+    leaving.Question()
     if (deleting && old != null) {
         Confirm("Usunąć wpis?", "Razem ze zdjęciem. Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
             ui.act(close) { ui.app.gardens.deleteSighting(old.id) }

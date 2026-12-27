@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -27,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -129,10 +127,7 @@ fun EventPicker(events: List<GardenEvent>, near: LocalDate, onClose: () -> Unit,
 }
 
 @Composable
-private fun EventName(name: String, onName: (String) -> Unit) = OutlinedTextField(
-    name, { onName(it.take(200)) }, Modifier.fillMaxWidth(), label = { Text("Nazwa wydarzenia") }, placeholder = { Text("Np. Pierwszy śnieg") },
-    singleLine = true, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-)
+private fun EventName(name: String, onName: (String) -> Unit) = TextField(name, onName, "Nazwa wydarzenia", 200, "Np. Pierwszy śnieg", needed = "Podaj nazwę.")
 
 @Composable
 private fun EventTexts(name: String, onName: (String) -> Unit, day: LocalDate, onDay: (LocalDate) -> Unit, notes: String, onNotes: (String) -> Unit) {
@@ -174,36 +169,32 @@ fun EventSheet(snapshot: Snapshot, event: GardenEvent, onClose: () -> Unit) {
             else ui.app.gardens.updateEvent(event, body("name" to changed.name, "day" to day, "notes" to changed.notes, "first_sign" to firstSign, about))
         }
     }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp)) {
-            Text(if (stored != null) "Wydarzenie" else if (event.firstSign) "Pierwsza oznaka sezonu" else "Nowe wydarzenie", style = MaterialTheme.typography.titleLarge)
-            Pictures(snapshot, photos, About(eventId = event.id), said = event.notes, onOpen = onClose)
-            EventTexts(name, { name = it }, day, { day = it }, notes) { notes = it }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(firstSign, role = Role.Checkbox) { firstSign = it },
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
-                Checkbox(firstSign, null)
-                Column {
-                    Text("Pierwsza oznaka sezonu")
-                    Text("Porówna się z tą samą nazwą w innych latach", color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            val known = remember(snapshot.events) { firstSigns(snapshot.events).map { it.name } }.filter { it != name }
-            if (firstSign && known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (one in known) FilterChip(false, { name = one }, { Text(one) })
-            }
-            SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
-            OutlinedButton({ save { ui.nav.open(Screen.Camera(subject, About(eventId = event.id))) } }, enabled = !ui.busy && name.isNotBlank()) { Text("Dodaj zdjęcie") }
-            // The server must have the event first.
-            if (stored != null) SeasonNotes(snapshot, snapshot.seasonNotes.filter { it.eventId == event.id }) { newNote(event = event) }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
-                Button({ save {} }, enabled = !ui.busy && name.isNotBlank()) { Text("Zapisz") }
-                // One with photos still to be sent would come back with them.
-                if (stored != null && photos.none { it.pending != null }) TextButton({ deleting = true }) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
+    // One with photos still to be sent would come back with them.
+    val deletion = if (stored != null && photos.none { it.pending != null }) "Usuń" to { deleting = true } else null
+    val withPhoto: @Composable ((() -> Unit) -> Unit) -> Unit = { submit ->
+        OutlinedButton({ submit { save { ui.nav.open(Screen.Camera(subject, About(eventId = event.id))) } } }, enabled = !ui.busy) { Text("Dodaj zdjęcie") }
+    }
+    val title = if (stored != null) "Wydarzenie" else if (event.firstSign) "Pierwsza oznaka sezonu" else "Nowe wydarzenie"
+    EditSheet(title, listOf(firstSign, name, day, notes, subject), onClose, Saving(name.isNotBlank(), problem = problem, other = withPhoto, deletion = deletion) { save {} }) {
+        Pictures(snapshot, photos, About(eventId = event.id), said = event.notes, onOpen = onClose)
+        EventTexts(name, { name = it }, day, { day = it }, notes) { notes = it }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(firstSign, role = Role.Checkbox) { firstSign = it },
+            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Checkbox(firstSign, null)
+            Column {
+                Text("Pierwsza oznaka sezonu")
+                Text("Porówna się z tą samą nazwą w innych latach", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
+        val known = remember(snapshot.events) { firstSigns(snapshot.events).map { it.name } }.filter { it != name }
+        if (firstSign && known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (one in known) FilterChip(false, { name = one }, { Text(one) })
+        }
+        SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
+        // The server must have the event first.
+        if (stored != null) SeasonNotes(snapshot, snapshot.seasonNotes.filter { it.eventId == event.id }) { newNote(event = event) }
     }
     if (choosing) SubjectPicker(snapshot, "Czego dotyczy wydarzenie?", { choosing = false }, none = true) { subject = it; choosing = false }
     if (deleting) Confirm("Usunąć wydarzenie?", "Zniknie z kalendarza, a jego zdjęcia zostaną w ogrodzie.", "Usuń", { deleting = false }) {

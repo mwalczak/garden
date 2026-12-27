@@ -1,35 +1,26 @@
 package com.mwalczak.garden.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Bed
@@ -180,32 +170,20 @@ fun NoteSheet(snapshot: Snapshot, note: SeasonNote, onClose: () -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val from = year.toIntOrNull()?.takeIf { it in 1900..2200 }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp)) {
-            Text("Wniosek na przyszły sezon", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                text, { text = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Wniosek") }, placeholder = { Text("Np. Posadzić pomidory w większych odstępach") },
-                minLines = 2, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-            if (note.eventId == null) SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
-            else if (event != null) Text("${event.icon} ${event.name}, ${event.day.full()}", color = Muted)
-            OutlinedTextField(
-                year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Z sezonu") }, singleLine = true, isError = from == null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.SpaceBetween) {
-                Button(
-                    {
-                        problem = null
-                        val changed = note.copy(year = from!!, text = text.trim(), speciesId = subject.speciesId.ifEmpty { null }, plantId = subject.plantId)
-                        ui.act(onClose, { problem = it }) { ui.app.gardens.saveNote(changed, new = !known) }
-                    },
-                    enabled = !ui.busy && text.isNotBlank() && from != null,
-                ) { Text("Zapisz") }
-                if (known) TextButton({ ui.act(onClose, { problem = it }) { ui.app.gardens.deleteNote(note.id) } }, enabled = !ui.busy) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
-            }
-        }
+    val deletion = if (known) "Usuń" to { ui.act(onClose, { problem = it }) { ui.app.gardens.deleteNote(note.id) } } else null
+    val saving = Saving(text.isNotBlank() && from != null, problem = problem, deletion = deletion) {
+        problem = null
+        val changed = note.copy(year = from!!, text = text.trim(), speciesId = subject.speciesId.ifEmpty { null }, plantId = subject.plantId)
+        ui.act(onClose, { problem = it }) { ui.app.gardens.saveNote(changed, new = !known) }
+    }
+    EditSheet("Wniosek na przyszły sezon", listOf(text, year, subject), onClose, saving) {
+        TextField(text, { text = it }, "Wniosek", 4000, "Np. Posadzić pomidory w większych odstępach", lines = 2, needed = "Napisz, co wynika z tego sezonu.")
+        if (note.eventId == null) SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
+        else if (event != null) Text("${event.icon} ${event.name}, ${event.day.full()}", color = Muted)
+        OutlinedTextField(
+            year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Z sezonu") }, singleLine = true, isError = from == null, supportingText = notYear(from),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
     }
     if (choosing) SubjectPicker(snapshot, "Czego dotyczy wniosek?", { choosing = false }, none = true) { subject = it; choosing = false }
 }

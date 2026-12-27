@@ -1,7 +1,6 @@
 package com.mwalczak.garden.ui
 
 import android.graphics.Paint
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -33,10 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Garden
@@ -46,10 +42,8 @@ import com.mwalczak.garden.data.Place
 import com.mwalczak.garden.data.RiseAndSet
 import com.mwalczak.garden.data.Sign
 import com.mwalczak.garden.data.Sky
-import com.mwalczak.garden.data.moonTimes
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.skyOf
-import com.mwalczak.garden.data.sunTimes
 import java.time.LocalDate
 
 /** The shovel came with Unicode 16 (2024), so phones before Android 16 can't draw it and get an older tool. */
@@ -61,53 +55,6 @@ val OnRestColor = Color(0xFF54305F)
 
 @Composable
 fun rememberSky(garden: Garden, day: LocalDate): Sky = remember(day, garden.location, garden.restPhases, garden.moonAdvice) { skyOf(day, garden) }
-
-/** The day's moon phase, whether to rest, and when the sun and the moon rise and set. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun DaySky(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
-    val location = garden.location
-    val sky = rememberSky(garden, day)
-    var choosing by remember { mutableStateOf(false) }
-    Column(modifier.padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${sky.phase.icon?.let { "$it " }.orEmpty()}${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}", Modifier.weight(1f))
-            if (location != null) {
-                Text(
-                    location.place, Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosing = true }.padding(vertical = 6.dp),
-                    color = Green, style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-        if (sky.rest) {
-            Text(
-                garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
-                color = OnRestColor, fontWeight = FontWeight.SemiBold,
-            )
-        }
-        if (location == null) {
-            TextButton({ choosing = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę") }
-        } else {
-            val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Times("☀️", "Słońce", sun)
-                Times("🌙", "Księżyc", moon)
-            }
-            if (day < LocalDate.now()) DayWeather(garden, location, day)
-        }
-    }
-    if (choosing) SkySheet(garden) { choosing = false }
-}
-
-/** What to know about a day: the gardening quarter and the dates of every year. */
-@Composable
-fun DaySigns(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
-    val sky = rememberSky(garden, day)
-    Column(modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        sky.quarter?.let { SignRow(it) }
-        YearlyDates(garden, day)
-    }
-}
 
 /** What the calendar reminds of on this day of every year; touching one opens it. */
 @Composable
@@ -126,7 +73,7 @@ fun SignRow(sign: Sign, modifier: Modifier = Modifier) = Row(modifier, Arrangeme
 }
 
 @Composable
-private fun Times(icon: String, name: String, times: RiseAndSet) = Text(
+fun Times(icon: String, name: String, times: RiseAndSet) = Text(
     "$icon ↑ ${times.rise ?: "–"} ↓ ${times.set ?: "–"}",
     Modifier.clearAndSetSemantics { contentDescription = "$name: wschód ${times.rise ?: "brak"}, zachód ${times.set ?: "brak"}" },
     softWrap = false,

@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
@@ -394,7 +396,6 @@ class ScreensTest {
         await("Podlewanie")
         await("−1 °C śnieg")
         await("Dziś od −5 do 1 °C · śnieg 3,4 mm, szansa 80% · możliwy przymrozek")
-        await("Jutro od 0 do 4 °C · bez opadów")
         picture("start")
         val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
         list.performScrollToNode(hasText("Ostatnie zdjęcia"))
@@ -621,7 +622,8 @@ class ScreensTest {
         list.performScrollToNode(hasText("O tej porze"))
         list.performScrollToNode(hasContentDescription("Następny dzień"))
         val moon = skyOf(LocalDate.now(), SAMPLE.garden).quarter!!
-        tapIcon(moon.name)
+        screen.onNodeWithContentDescription(moon.name).assertIsDisplayed()
+        tap("Szczegóły dnia")
         await(moon.about)
         tap("Wybierz miejscowość")
         await("Dni odpoczynku")
@@ -636,7 +638,7 @@ class ScreensTest {
         tap("Gotowe")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
         picture("today-sky")
-        tapIcon(moon.name)
+        tap("Ukryj szczegóły dnia")
         tapIcon("Oznacz jako zrobione: Przycinanie")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Cofnij wykonanie: Przycinanie").fetchSemanticsNodes().isNotEmpty() }
         // It stays in its place, so no message covers the list.
@@ -653,7 +655,7 @@ class ScreensTest {
         await("Podlewanie")
         tap("Kalendarz")
         await(YearMonth.now().title())
-        tapIcon(LocalDate.now().long())
+        // Today is chosen, as in the list.
         awaitIcon("Następny dzień")
         val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
         list.performScrollToNode(hasText("Przycinanie", substring = true))
@@ -764,7 +766,6 @@ class ScreensTest {
         await(heading(today))
         scroll("O tej porze")
         tap("Kalendarz")
-        tapIcon(today.long())
         awaitIcon("Następny dzień")
         // Into the next month, still with a day chosen.
         val next = YearMonth.from(today).plusMonths(1).atDay(1)
@@ -826,7 +827,6 @@ class ScreensTest {
         await(YearMonth.now().title())
         val today = LocalDate.now()
         screen.onAllNodesWithContentDescription(today.long(), substring = true).onFirst().assertContentDescriptionContains("Pankracy", substring = true)
-        tapIcon(today.long())
         awaitIcon("Następny dzień")
         val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień")))
         list.performScrollToNode(hasText("Dodaj coroczną datę"))
@@ -838,9 +838,10 @@ class ScreensTest {
         tap("Zapisz")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Nowa coroczna data").fetchSemanticsNodes().isEmpty() }
         assertTrue("POST /v1/gardens/g1/yearly-dates" in FakeServer.requests)
-        await("Imieniny ogrodu")
-        list.performScrollToNode(hasText("Pankracy"))
-        tap("Pankracy")
+        awaitIcon("Imieniny ogrodu")
+        list.performScrollToNode(hasContentDescription("Następny dzień"))
+        screen.onNodeWithText("Szczegóły dnia").performScrollTo().performClick()
+        screen.onNodeWithText("Pankracy").performScrollTo().performClick()
         await("Coroczna data")
         // Not the note "Usuń suche gałęzie." behind the sheet.
         screen.onNodeWithText("Usuń").performClick()
@@ -868,11 +869,16 @@ class ScreensTest {
         val next = YearMonth.now().plusMonths(1)
         tapIcon("Następny miesiąc")
         await(next.title())
-        tap("Prace na ten miesiąc")
+        // The only button for new work: of a day, or of the month looked at.
+        assertEquals(0, screen.onAllNodesWithText("Prace na", substring = true).fetchSemanticsNodes().size)
+        tap("Praca")
+        await(next.atDay(1).full())
+        screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni")
+        tap("Na miesiąc")
         await("Każda praca")
-        screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni\n\nPrzegląd narzędzi")
+        screen.onNode(hasSetTextAction()).assertTextContains("Bielenie pni").performTextReplacement("Bielenie pni\n\nPrzegląd narzędzi")
         picture("month-works-edit", "Każda praca w osobnym wierszu")
-        tap("Zapisz")
+        tapLast("Zapisz")
         await("0/2")
         screen.onNodeWithText("Bielenie pni").assertIsDisplayed()
         assertTrue("PUT /v1/gardens/g1/months/${next.monthValue}" in FakeServer.requests)
@@ -893,11 +899,89 @@ class ScreensTest {
                 GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"), yearlyDates = dates), tasks = tasks), day, day, {}) {} } }
             }
         }
-        await("Serwacy")
-        // The quarter is only an icon beside the date, with its name for those who can't see it.
-        screen.onNodeWithText("Środa, 13 maja", substring = true).assertIsDisplayed().assertContentDescriptionContains("Uprawa", substring = true)
-        assertEquals(0, screen.onAllNodesWithText("Uprawa").fetchSemanticsNodes().size)
+        awaitIcon("Serwacy")
+        screen.onNodeWithText("Środa, 13 maja", substring = true).assertIsDisplayed()
+        screen.onNodeWithContentDescription("Uprawa").assertIsDisplayed()
         picture("calendar-may")
+    }
+
+    @Test
+    fun `the same chosen day in the list and in the calendar`() {
+        FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        await("Podlewanie")
+        val today = LocalDate.now()
+        fun heading(day: LocalDate) = day.long().replaceFirstChar { it.uppercase() }
+        await("−1 °C śnieg")
+        await("Dziś od −5 do 1 °C")
+        picture("day-list")
+        tapIcon("Następny dzień")
+        await(heading(today.plusDays(1)))
+        await("Jutro od 0 do 4 °C")
+        assertEquals(0, screen.onAllNodesWithText("−1 °C", substring = true).fetchSemanticsNodes().size)
+        tapIcon("Następny dzień")
+        await("Brak prognozy na ten dzień.")
+        val day = today.plusDays(2)
+        tap("Kalendarz")
+        await(YearMonth.from(day).title())
+        await(heading(day))
+        await("Brak prognozy na ten dzień.")
+        picture("day-calendar")
+        screen.onNode(hasContentDescription(day.long(), substring = true) and isSelected()).assertExists()
+        // New work is for that day.
+        tap("Praca")
+        await("Zaplanuj pracę")
+        await(day.full())
+        tap("Anuluj")
+        tapIcon("Następny dzień")
+        tap("Lista")
+        await(heading(day.plusDays(1)))
+        tap("Dzisiaj")
+        await(heading(today))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `the chosen day and a form in large letters`() {
+        FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        await("−1 °C śnieg")
+        screen.onNodeWithContentDescription("Następny dzień").assertIsDisplayed()
+        picture("day-large")
+        tapIcon("Następny dzień")
+        await("Jutro od 0 do 4 °C")
+        tap("Dzisiaj")
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("🐛 Problem"))
+        picture("shortcuts-large")
+        tap("Praca")
+        await("Zaplanuj pracę")
+        screen.onNodeWithText("Anuluj").performScrollTo().assertIsDisplayed()
+        screen.onNodeWithText("Zapisz").assertIsDisplayed()
+        picture("task-large", "Zaplanuj pracę")
+    }
+
+    @Test
+    fun `a form asks before it gives up what was typed`() {
+        await("Podlewanie")
+        tap("Praca")
+        await("Zaplanuj pracę")
+        // Nothing was typed.
+        tap("Anuluj")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zaplanuj pracę").fetchSemanticsNodes().isEmpty() }
+        tap("Praca")
+        await("Zaplanuj pracę")
+        screen.onNode(hasSetTextAction()).performTextInput("Kompost")
+        tap("Anuluj")
+        await("Porzucić zmiany?")
+        picture("leaving", "Porzucić zmiany?")
+        tap("Wróć do formularza")
+        screen.onNode(hasSetTextAction()).assertTextContains("Kompost")
+        // Touching beside the form asks too.
+        screen.onNodeWithContentDescription("Zamknij arkusz").performSemanticsAction(SemanticsActions.OnClick)
+        await("Porzucić zmiany?")
+        tap("Porzuć")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zaplanuj pracę").fetchSemanticsNodes().isEmpty() }
+        assertTrue(FakeServer.bodies.isEmpty())
     }
 
     @Test
@@ -917,7 +1001,8 @@ class ScreensTest {
         tapIcon("Następny dzień")
         // Not known is not 0.
         await("brak danych o temperaturze · bez opadów · brak danych o śniegu")
-        tap("Pogoda w innych latach")
+        screen.onNodeWithText("Szczegóły dnia").performScrollTo().performClick()
+        screen.onNodeWithText("Pogoda w innych latach").performScrollTo().performClick()
         await("2021")
         await("brak")
         picture("weather-years", "10 lat")
@@ -1076,7 +1161,10 @@ class ScreensTest {
         await("Podlewanie")
         tapIcon("Zapisz wynik: Kontrola (Mszyce)")
         await("Co widać")
-        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        screen.onNodeWithText("Zapisz").performClick()
+        await("Wybierz, co widać.")
+        await("Uzupełnij pola oznaczone na czerwono.")
+        assertTrue(FakeServer.bodies.isEmpty())
         tap("Problem ustąpił")
         screen.onAllNodesWithText("Nasilenie").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         tap("Pogorszenie")
@@ -1134,7 +1222,8 @@ class ScreensTest {
         tap("Zapisz użycie")
         await("Ile zostało")
         tap("Strefa")
-        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        await("Wskaż strefę.")
         tap("Wybierz strefę")
         await("1. Warzywnik")
         tapLast("1. Warzywnik")
@@ -1192,7 +1281,7 @@ class ScreensTest {
         tapIcon("Przywróć na listę: Biohumus")
         awaitIcon("Kupione: Biohumus")
         assertEquals("""{"bought_on":null}""", FakeServer.changes.last())
-        tap("Dodaj")
+        tapIcon("Dodaj do listy zakupów")
         await("Co kupić")
         tapLast("Środek")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Siarczan magnezu")
@@ -1253,8 +1342,11 @@ class ScreensTest {
         await("Stihl RMA 339")
         picture("equipment")
         // A name is enough.
-        tap("Dodaj")
+        tapIcon("Dodaj sprzęt")
         await("Nowy sprzęt")
+        // What is missing is said under its field.
+        tap("Zapisz")
+        await("Podaj nazwę.")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Taczka")
         picture("equipment-form", "Nowy sprzęt")
         screen.onNodeWithText("Zapisz").performClick()
@@ -2041,9 +2133,10 @@ class ScreensTest {
         await("lato 2025")
         screen.onNodeWithText("Nieznane zwierzę").assertIsDisplayed()
         picture("sightings")
-        tap("Dodaj zwierzę")
+        tapIcon("Dodaj zwierzę")
         await("Nowe zwierzę")
-        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        screen.onNodeWithText("Zapisz").performClick()
+        await("Podaj nazwę albo dodaj zdjęcie.")
         screen.onNode(hasSetTextAction()).performTextInput("Ropucha")
         assertEquals(0, screen.onAllNodesWithText("Okres").fetchSemanticsNodes().size)
         tap("Pory roku")
@@ -2059,7 +2152,7 @@ class ScreensTest {
         val sent = FakeServer.bodies.last()
         assertTrue("Ropucha" in sent && "winter" in sent && "seen_to" !in sent)
         // The next form starts empty.
-        tap("Dodaj zwierzę")
+        tapIcon("Dodaj zwierzę")
         await("Nowe zwierzę")
         screen.onAllNodesWithText("Ropucha").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         tapIcon("Wstecz")

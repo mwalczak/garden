@@ -6,28 +6,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Snapshot
@@ -49,7 +38,7 @@ import java.time.YearMonth
 /** So many are shown until the rest is opened. */
 private const val SHOWN = 2
 
-/** Hints for a month of every year, ticked off each year anew. */
+/** Hints for a month of every year, ticked off each year anew. Without any, there is nothing. */
 @Composable
 fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -58,12 +47,7 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
     val done = saved.done.filter { it.year == month.year }.map { it.work }.toSet()
     var open by remember(month) { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
-    if (works.isEmpty()) {
-        TextButton({ editing = true }, modifier, contentPadding = PaddingValues(horizontal = 16.dp)) {
-            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-            Text("Prace na ten miesiąc", Modifier.padding(start = 4.dp))
-        }
-    } else {
+    if (works.isNotEmpty()) {
         Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val count = works.count { it in done }
@@ -104,23 +88,19 @@ private fun MonthWorksSheet(works: List<String>, month: Int, onClose: () -> Unit
     val number = remember { month }
     var text by remember { mutableStateOf(works.joinToString("\n")) }
     var problem by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding(), Arrangement.spacedBy(12.dp)) {
-            Text("Prace na ${monthName(number)}", style = MaterialTheme.typography.titleLarge)
-            Text("Wskazówki na ten miesiąc w każdym roku. Nie mają dnia i nigdy nie są zaległe, a co roku odhaczasz je od nowa.", color = Muted)
-            OutlinedTextField(
-                text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Każda praca w osobnym wierszu") },
-                placeholder = { Text("Np. Usuń z drzew zaschnięte owoce (mumie)") }, minLines = 4,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            )
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(
-                {
-                    problem = null
-                    ui.act(onClose, { problem = it }) { ui.app.gardens.setMonth(number, text.lines().filter { it.isNotBlank() }) }
-                },
-                Modifier.padding(bottom = 16.dp), enabled = !ui.busy,
-            ) { Text("Zapisz") }
-        }
+    val saving = Saving(true, problem = problem) {
+        problem = null
+        ui.act(onClose, { problem = it }) { ui.app.gardens.setMonth(number, text.lines().filter { it.isNotBlank() }) }
+    }
+    EditSheet("Prace na ${monthName(number)}", text, onClose, saving) {
+        Text(MONTH_WORKS, color = Muted)
+        MonthWorksField(text) { text = it }
     }
 }
+
+const val MONTH_WORKS = "Wskazówki na ten miesiąc w każdym roku. Nie mają dnia i nigdy nie są zaległe, a co roku odhaczasz je od nowa."
+
+@Composable
+fun MonthWorksField(text: String, onChange: (String) -> Unit) = TextField(
+    text, onChange, "Każda praca w osobnym wierszu", 10_000, "Np. Usuń z drzew zaschnięte owoce (mumie)", lines = 4,
+)

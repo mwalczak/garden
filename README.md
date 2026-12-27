@@ -152,7 +152,9 @@ cd android                                     # needs the Android SDK and JDK 2
 
 The phone is for the garden itself: what to do today, taking photos and looking things up. A bar at the bottom leads to
 Start (the weather, today's work, what can be added, memories), the plan, the plants, the gallery and the rest of the app; only screens that need all the room hide it.
-Each tab is found as it was left. Work is shown as a list or as a calendar, which has the month's work, coming repeats and
+Each tab is found as it was left. The list and the calendar share the chosen day and its panel (`ui/DayPanel.kt`). Forms are
+made with `EditSheet` (`ui/Forms.kt`), which has the buttons, says what is missing and asks before changes are given up.
+Work is shown as a list or as a calendar, which has the month's work, coming repeats and
 plantings; both go from day to day with arrows or a swipe. Days with photos are framed, and show them. Photos being added or
 changed can be put in an event of the calendar; a new one waits on the phone with its photos until there is a connection.
 Filters of the gallery are in a panel at the bottom and work together: season, month, year, section, plant and words of names and notes. The season of a photo

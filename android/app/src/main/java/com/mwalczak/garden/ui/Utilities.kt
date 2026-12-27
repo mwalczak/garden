@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,17 +32,14 @@ import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -562,15 +557,6 @@ private fun LineDetails(snapshot: Snapshot, all: Utilities, line: WaterLine?, ci
     if (areas.size > 1) Text("Części ogrodu: ${areas.mapNotNull { snapshot.area(it)?.name }.joinToString()}", style = MaterialTheme.typography.bodyMedium)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        content()
-    }
-}
-
 @Composable
 private fun NameField(name: String, example: String, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) = OutlinedTextField(
     name, { onChange(it.take(100)) }, modifier, label = { Text("Nazwa (opcjonalnie)") }, placeholder = { Text(example) }, singleLine = true,
@@ -583,35 +569,42 @@ private fun NotesField(notes: String, onChange: (String) -> Unit) = OutlinedText
 )
 
 @Composable
-private fun PointSheet(point: UtilityPoint, onClose: () -> Unit, onDone: (UtilityPoint) -> Unit) = Sheet(point.kind.label, onClose) {
+private fun PointSheet(point: UtilityPoint, onClose: () -> Unit, onDone: (UtilityPoint) -> Unit) {
     var name by remember { mutableStateOf(point.name.orEmpty()) }
     var notes by remember { mutableStateOf(point.notes.orEmpty()) }
     var reach by remember { mutableStateOf(point.radius?.toString()?.removeSuffix(".0")?.replace('.', ',').orEmpty()) }
     val radius = reach.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.1..50.0 }
     val wrong = reach.isNotBlank() && radius == null
-    NameField(name, if (point.kind == UtilityKind.Power) "Np. Gniazdko przy tarasie" else "Np. ${point.kind.label} przy tarasie") { name = it }
-    if (point.kind == UtilityKind.Sprinkler) OutlinedTextField(
-        reach, { reach = it.take(5) }, label = { Text("Zasięg w metrach (opcjonalnie)") }, singleLine = true, isError = wrong, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-    )
-    NotesField(notes) { notes = it }
-    Button({ onDone(point.copy(name = name.trim().ifEmpty { null }, notes = notes.trim().ifEmpty { null }, radius = radius)) }, enabled = !wrong) { Text("Gotowe") }
+    // It is only noted here; the whole plan of water and power is saved at once.
+    val saving = Saving(!wrong, "Gotowe") { onDone(point.copy(name = name.trim().ifEmpty { null }, notes = notes.trim().ifEmpty { null }, radius = radius)) }
+    EditSheet(point.kind.label, listOf(name, notes, reach), onClose, saving) {
+        NameField(name, if (point.kind == UtilityKind.Power) "Np. Gniazdko przy tarasie" else "Np. ${point.kind.label} przy tarasie") { name = it }
+        if (point.kind == UtilityKind.Sprinkler) OutlinedTextField(
+            reach, { reach = it.take(5) }, Modifier.fillMaxWidth(), label = { Text("Zasięg w metrach (opcjonalnie)") }, singleLine = true, isError = wrong,
+            supportingText = if (wrong) ({ Text("Wpisz liczbę od 0,1 do 50.") }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
+        NotesField(notes) { notes = it }
+    }
 }
 
 @Composable
-private fun CircuitSheet(circuit: WaterCircuit, all: Utilities, onClose: () -> Unit, onDone: (WaterCircuit) -> Unit) = Sheet(if (all.circuit(circuit.id) == null) "Nowy obieg" else "Zmień obieg", onClose) {
+private fun CircuitSheet(circuit: WaterCircuit, all: Utilities, onClose: () -> Unit, onDone: (WaterCircuit) -> Unit) {
     var number by remember { mutableStateOf("${circuit.number}") }
     var name by remember { mutableStateOf(circuit.name.orEmpty()) }
     var notes by remember { mutableStateOf(circuit.notes.orEmpty()) }
     val wanted = number.toIntOrNull()?.takeIf { it in 1..999 }
     val taken = all.circuits.any { it.number == wanted && it.id != circuit.id }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            number, { number = it.filter(Char::isDigit).take(3) }, Modifier.width(96.dp), label = { Text("Numer") }, singleLine = true, isError = wanted == null || taken,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-        NameField(name, "Np. Szklarnia i skrzynie", Modifier.weight(1f)) { name = it }
+    val saving = Saving(wanted != null && !taken, "Gotowe") { onDone(circuit.copy(number = wanted!!, name = name.trim().ifEmpty { null }, notes = notes.trim().ifEmpty { null })) }
+    EditSheet(if (all.circuit(circuit.id) == null) "Nowy obieg" else "Zmień obieg", listOf(number, name, notes), onClose, saving) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                number, { number = it.filter(Char::isDigit).take(3) }, Modifier.width(96.dp), label = { Text("Numer") }, singleLine = true, isError = wanted == null || taken,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            NameField(name, "Np. Szklarnia i skrzynie", Modifier.weight(1f)) { name = it }
+        }
+        if (taken) Mistake("Obieg z tym numerem już jest.") else if (wanted == null) Mistake("Podaj numer od 1 do 999.")
+        else Text("Numer obiegu nie ma związku z numerami stref.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        NotesField(notes) { notes = it }
     }
-    Text(if (taken) "Obieg z tym numerem już jest." else "Numer obiegu nie ma związku z numerami stref.", color = if (taken) Clay else Muted, style = MaterialTheme.typography.bodyMedium)
-    NotesField(notes) { notes = it }
-    Button({ onDone(circuit.copy(number = wanted!!, name = name.trim().ifEmpty { null }, notes = notes.trim().ifEmpty { null })) }, enabled = wanted != null && !taken) { Text("Gotowe") }
 }

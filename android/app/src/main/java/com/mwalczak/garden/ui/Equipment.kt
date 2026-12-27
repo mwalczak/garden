@@ -23,12 +23,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,16 +87,13 @@ fun EquipmentScreen(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDa
     Scaffold(
         containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Sprzęt i narzędzia", ui.nav::back) },
         floatingActionButton = {
-            ExtendedFloatingActionButton({ ui.form = HealthForm.OfEquipment() }, containerColor = Green, contentColor = Card) {
-                Icon(Icons.Rounded.Add, null)
-                Text("Dodaj", Modifier.padding(start = 8.dp))
-            }
+            AddFab("sprzęt") { ui.form = HealthForm.OfEquipment() }
         },
     ) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
             if (snapshot.equipment.isEmpty()) {
                 item("nothing") {
-                    Text("Zapisz narzędzia i maszyny z ogrodu. Wystarczy nazwa, np. Grabki, a gwarancję, dokumenty i serwis dodasz, kiedy zechcesz.", Modifier.padding(vertical = 8.dp), color = Muted)
+                    EmptyList("Zapisz narzędzia i maszyny z ogrodu. Wystarczy nazwa, np. Grabki, a gwarancję, dokumenty i serwis dodasz, kiedy zechcesz.")
                 }
                 return@LazyColumn
             }
@@ -288,7 +283,7 @@ private fun open(context: Context, document: Equipment.Document, file: File): Bo
 
 @Composable
 fun MoneyField(amount: String, label: String, onAmount: (String) -> Unit) = OutlinedTextField(
-    amount, { onAmount(it.take(12)) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, isError = !amountIsValid(amount),
+    amount, { onAmount(it.take(12)) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, isError = !amountIsValid(amount), supportingText = notNumber(amount),
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
 )
 
@@ -318,13 +313,14 @@ fun EquipmentSheet(old: Equipment?) {
             )
             Next(Subject(""), About(equipmentId = id)) { if (old == null) ui.nav.open(Screen.EquipmentCard(id)) }
         },
+        listOf(name, category, status, manufacturer, model, boughtOn, price, warranty, keptIn, notes),
         photo = if (old == null) "Zapisz i dodaj zdjęcie" else null,
         deletion = old?.let {
             Deletion("Usuń sprzęt", "Usunąć sprzęt?", "Razem z historią, dokumentami i zdjęciami. Tego nie da się cofnąć. Żeby zachować historię, ustaw zamiast tego status „Wycofany”.", "equipment", it.id)
         },
     ) {
         if (old == null) Text("Wystarczy nazwa. Resztę możesz dopisać później.", color = Muted)
-        TextField(name, { name = it }, "Nazwa", 200, "np. Grabki")
+        TextField(name, { name = it }, "Nazwa", 200, "np. Grabki", needed = "Podaj nazwę.")
         Chips("Kategoria", EquipmentCategory.entries.map { it to "${it.icon} ${it.label}" }, category) { if (it != null) category = it }
         if (!all) Link("Dodaj szczegóły") { all = true } else {
             Chips("Status", EquipmentStatus.entries.map { it to it.label }, status) { if (it != null) status = it }
@@ -355,10 +351,11 @@ fun EntrySheet(form: HealthForm.OfEntry) {
             ui.app.gardens.saveRecord("equipment-entries", old?.id, body(*of, "kind" to kind.id(), "done_on" to day, "description" to description.trim(), "cost" to amountOf(cost)))
             Next { ui.say("Wpis zapisany.") }
         },
+        listOf(kind, day, description, cost),
         deletion = old?.let { Deletion("Usuń wpis", "Usunąć wpis?", "Tego nie da się cofnąć.", "equipment-entries", it.id) },
     ) {
         Chips("Rodzaj", EntryKind.entries.map { it to "${it.icon} ${it.label}" }, kind) { if (it != null) kind = it }
-        TextField(description, { description = it }, "Co zrobiono", 4000, "np. ostrzenie noża, wymiana oleju, przegląd")
+        TextField(description, { description = it }, "Co zrobiono", 4000, "np. ostrzenie noża, wymiana oleju, przegląd", needed = "Napisz, co zrobiono.")
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         MoneyField(cost, "Koszt (zł, opcjonalnie)") { cost = it }
     }
@@ -377,6 +374,7 @@ fun DocumentSheet(form: HealthForm.OfDocument) {
             ui.app.gardens.addDocument(one.id, kind, text(name) ?: if (kind == DocumentKind.Other) "Dokument" else kind.label, picked)
             Next { ui.say("Dokument zapisany.") }
         },
+        listOf(kind, name),
     ) {
         if (!picked.pdf) coil3.compose.AsyncImage(picked.file, "Podgląd dokumentu", Modifier.fillMaxWidth().size(220.dp))
         Chips("Rodzaj", DocumentKind.entries.map { it to it.label }, kind) { if (it != null) kind = it }

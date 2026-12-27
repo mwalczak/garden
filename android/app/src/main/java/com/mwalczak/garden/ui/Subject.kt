@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,9 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -30,7 +26,6 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -47,7 +41,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -317,18 +310,14 @@ private fun PlantCountSheet(species: Species, section: GardenSection, onClose: (
     var count by remember { mutableStateOf(species.plantsIn(section)?.toString().orEmpty()) }
     val number = count.toIntOrNull()
     var problem by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text("Ile roślin tu rośnie?", style = MaterialTheme.typography.titleLarge)
-            Text("${species.emoji} ${species.name}, ${section.title}")
-            OutlinedTextField(
-                count, { count = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Liczba roślin") }, singleLine = true,
-                isError = number == 0, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            Text("Zostaw puste, jeśli nie wiesz. Znaczniki na planie nie zmieniają tej liczby.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button({ problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.setPlantCount(species.id, section.id, number) } }, enabled = !ui.busy && number != 0) { Text("Zapisz") }
-        }
+    val saving = Saving(number != 0, problem = problem) { problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.setPlantCount(species.id, section.id, number) } }
+    EditSheet("Ile roślin tu rośnie?", count, onClose, saving) {
+        Text("${species.emoji} ${species.name}, ${section.title}")
+        OutlinedTextField(
+            count, { count = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Liczba roślin") }, singleLine = true,
+            isError = number == 0, supportingText = if (number == 0) ({ Text("Wpisz co najmniej 1 albo zostaw puste.") }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        Text("Zostaw puste, jeśli nie wiesz. Znaczniki na planie nie zmieniają tej liczby.", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -464,27 +453,15 @@ private fun EditPlant(plant: Plant, onClose: () -> Unit) {
     val ui = LocalUi.current
     var plantedOn by remember { mutableStateOf(plant.plantedOn) }
     var notes by remember { mutableStateOf(plant.notes.orEmpty()) }
-    AlertDialog(
-        onClose,
-        title = { Text("Roślina") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DayButton(plantedOn, "Kiedy posadzona", clearable = true) { plantedOn = it }
-                OutlinedTextField(notes, { notes = it.take(4000) }, label = { Text("Notatki") }, minLines = 3)
-            }
-        },
-        confirmButton = {
-            Button(
-                {
-                    ui.act(onClose) {
-                        ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }))
-                    }
-                },
-                enabled = !ui.busy,
-            ) { Text("Zapisz") }
-        },
-        dismissButton = { TextButton(onClose) { Text("Anuluj") } },
-    )
+    var problem by remember { mutableStateOf<String?>(null) }
+    val saving = Saving(true, problem = problem) {
+        problem = null
+        ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null })) }
+    }
+    EditSheet("Roślina", listOf(plantedOn, notes), onClose, saving) {
+        Labelled("Posadzona") { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
+        TextField(notes, { notes = it }, "Notatki", 4000, lines = 3)
+    }
 }
 
 /** What to say under a photo about the plant's age. */

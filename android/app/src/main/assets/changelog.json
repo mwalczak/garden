@@ -504,5 +504,18 @@
       "Linie należą do obiegów z własnymi numerami; dotknij linii albo obiegu, żeby zobaczyć, co podlewa",
       "Kran i zbiornik, które już są na planie, powiążesz z warstwą, zamiast rysować je drugi raz"
     ]
+  },
+  {
+    "id": 52,
+    "date": "2026-12-27",
+    "title": "Jeden wygląd dnia i jeden przycisk „Praca”",
+    "items": [
+      "Lista i Kalendarz mają ten sam nagłówek dnia: datę między strzałkami, znak dnia, miejscowość, a pod nimi pogodę, Księżyc i Słońce",
+      "Pogoda dotyczy wybranego dnia, a prognoza sięga tygodnia; „Szczegóły dnia” pokażą więcej",
+      "Dzień wybrany w kalendarzu zostaje wybrany na liście i odwrotnie",
+      "„+ Praca” doda pracę na dzień albo na cały miesiąc; pustej listy prac na miesiąc już nie widać",
+      "Sprzęt, środki, zakupy i zwierzęta dodajesz tym samym przyciskiem „Dodaj”",
+      "Formularze mają obok siebie „Zapisz” i „Anuluj”, mówią pod polem, czego brakuje, i pytają, zanim porzucisz zmiany"
+    ]
   }
 ]

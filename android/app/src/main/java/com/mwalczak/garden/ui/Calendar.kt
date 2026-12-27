@@ -81,7 +81,6 @@ import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.overdue
 import com.mwalczak.garden.data.placeOf
-import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.title
@@ -98,10 +97,10 @@ private fun pageOf(month: YearMonth) = ChronoUnit.MONTHS.between(START, month).t
 private val WEEKDAYS = listOf("pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz.")
 private const val SHOWN_PER_DAY = 2
 
-/** Work month by month: the month's list, or one day's after touching it. `onDay` tells which day new work is for. */
+/** Work month by month: one day's, or the month's list without a `day`. `onMonth` tells which month is looked at. */
 @Composable
 fun CalendarView(
-    snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (LocalDate?) -> Unit, start: YearMonth = YearMonth.from(day ?: today), onEdit: (Task) -> Unit,
+    snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (LocalDate?) -> Unit, start: YearMonth = YearMonth.from(day ?: today), onMonth: (YearMonth) -> Unit = {}, onEdit: (Task) -> Unit,
 ) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
@@ -118,6 +117,8 @@ fun CalendarView(
     // A day left behind in another month is no longer chosen. Until the month has turned, it still is.
     LaunchedEffect(pager.settledPage) { if (day != null && YearMonth.from(day) != monthAt(pager.settledPage)) onDay(null) }
 
+    LaunchedEffect(month) { onMonth(month) }
+
     val listed = remember(snapshot, month, day, today) { if (day == null) ofMonth(snapshot, month, today) else ofDay(snapshot, day, today) }
     val ofTasks = photosOfTasks(snapshot)
     fun photos(entry: Entry) = (entry as? Entry.Work)?.let { ofTasks[it.task.id]?.size } ?: 0
@@ -130,7 +131,9 @@ fun CalendarView(
                 MonthTitle(month, Modifier.weight(1f)) { picking = true }
                 IconButton({ turn(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni miesiąc") }
                 IconButton({ turn(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny miesiąc") }
-                TextButton({ show(today) }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Dzisiaj", maxLines = 1, softWrap = false) }
+                // For a chosen day it stands beside its date; the arrows stay where they were.
+                val here = if (day == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {}
+                TextButton({ show(today) }, here, enabled = day == null, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Dzisiaj", maxLines = 1, softWrap = false) }
             }
         }
         item("works") { MonthWorks(snapshot, month) }
@@ -148,8 +151,7 @@ fun CalendarView(
         }
         if (day != null) {
             item("chosen") {
-                DayHeader(day, today, ::show, Modifier.padding(horizontal = 4.dp), rememberSky(snapshot.garden, day).quarter)
-                DaySky(snapshot.garden, day, Modifier.padding(horizontal = 16.dp))
+                DayPanel(snapshot.garden, day, today, { show(it) }, Modifier.padding(horizontal = 16.dp))
             }
         }
         if (day == null) item("gap") { Spacer(Modifier.height(8.dp)) }
@@ -168,7 +170,6 @@ fun CalendarView(
                 }
             }
         }
-        if (day != null) item("yearly") { Column { YearlyDates(snapshot.garden, day, Modifier.padding(horizontal = 16.dp)) } }
         if (listed.past.isNotEmpty()) {
             item("past") { Section("Co się działo", Modifier.padding(horizontal = 16.dp)) }
             items(listed.past, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }

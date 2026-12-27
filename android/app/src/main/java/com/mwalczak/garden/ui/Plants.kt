@@ -5,7 +5,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,12 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -46,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantKind
@@ -268,7 +263,7 @@ fun SpeciesOnPlan(snapshot: Snapshot, speciesId: String, modifier: Modifier = Mo
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewSpeciesDialog(name: String, onClose: () -> Unit, onCreated: (Species) -> Unit) {
+fun NewSpeciesSheet(name: String, onClose: () -> Unit, onCreated: (Species) -> Unit) {
     val ui = LocalUi.current
     var text by remember { mutableStateOf(name) }
     var kind by remember { mutableStateOf(PlantKind.Flower) }
@@ -276,31 +271,14 @@ fun NewSpeciesDialog(name: String, onClose: () -> Unit, onCreated: (Species) -> 
         PlantKind.Flower to "🌸", PlantKind.Tree to "🌳", PlantKind.Shrub to "🌿", PlantKind.Vegetable to "🥬",
         PlantKind.Fruit to "🍓", PlantKind.Herb to "🌱", PlantKind.Grass to "🌾", PlantKind.Structure to "🪨",
     ) }
-    AlertDialog(
-        onClose,
-        title = { Text("Nowa roślina na liście") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    text, { text = it.take(100) }, label = { Text("Nazwa") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (k in PlantKind.entries) FilterChip(kind == k, { kind = k }, { Text("${emojis[k]} ${k.label}") })
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                {
-                    var created: Species? = null
-                    ui.act({ onClose(); created?.let(onCreated) }) {
-                        created = ui.app.gardens.createSpecies(text.trim(), emojis.getValue(kind), kind)
-                    }
-                },
-                enabled = text.isNotBlank() && !ui.busy,
-            ) { Text("Dodaj") }
-        },
-        dismissButton = { TextButton(onClose) { Text("Anuluj") } },
-    )
+    var problem by remember { mutableStateOf<String?>(null) }
+    val saving = Saving(text.isNotBlank(), problem = problem) {
+        problem = null
+        var created: Species? = null
+        ui.act({ onClose(); created?.let(onCreated) }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), emojis.getValue(kind), kind) }
+    }
+    EditSheet("Nowa roślina na liście", listOf(text, kind), onClose, saving) {
+        TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
+        Chips("Rodzaj", PlantKind.entries.map { it to "${emojis[it]} ${it.label}" }, kind) { if (it != null) kind = it }
+    }
 }

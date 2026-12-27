@@ -38,9 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,7 +49,6 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.agenda
 import com.mwalczak.garden.data.heading
-import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.equipmentOf
 import com.mwalczak.garden.data.repeatLabel
@@ -67,8 +63,17 @@ import kotlinx.coroutines.launch
 fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = LocalDate.now()) {
     val ui = LocalUi.current
     var calendar by remember { mutableStateOf(ui.app.session.calendar) }
-    var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    // The same in both views; null is today, also after midnight.
+    var chosen by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    val day = chosen ?: today
+    /** The month the calendar shows without a chosen day. */
+    var whole by rememberSaveable { mutableStateOf<YearMonth?>(null) }
+    var month by remember { mutableStateOf(YearMonth.from(day)) }
     var editing by remember { mutableStateOf<TaskEdit?>(null) }
+    fun choose(next: LocalDate) {
+        chosen = next.takeIf { it != today }
+        whole = null
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -76,34 +81,46 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
                 for ((i, label) in listOf("Lista", "Kalendarz").withIndex()) {
                     val shown = calendar == (i == 1)
                     SegmentedButton(
-                        shown, { calendar = i == 1; ui.app.session.calendar = calendar }, SegmentedButtonDefaults.itemShape(i, 2),
+                        shown, { calendar = i == 1; ui.app.session.calendar = calendar; whole = null }, SegmentedButtonDefaults.itemShape(i, 2),
                         colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
                     ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
                 }
             }
-            TextButton({ editing = TaskEdit(null, null, day) }) {
-                Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
-                Text("Praca", Modifier.padding(start = 4.dp), softWrap = false)
-            }
+            AddWork { editing = if (calendar) newWork(day.takeIf { whole == null }, month, today) else newWork(day, YearMonth.from(day), today) }
         }
         if (calendar) {
-            CalendarView(snapshot, today, day, { day = it }) { editing = TaskEdit(it, null) }
+            CalendarView(snapshot, today, day.takeIf { whole == null }, { if (it == null) whole = month else choose(it) }, whole ?: YearMonth.from(day), { month = it }) { editing = TaskEdit(it, null) }
         } else {
-            AgendaList(snapshot, photos, today, day ?: today, { day = it.takeIf { it != today } }, { editing = TaskEdit(null, null, today) }) { editing = TaskEdit(it, null) }
+            AgendaList(snapshot, photos, today, day, ::choose) { editing = TaskEdit(it, null) }
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
 }
+
+/** New work of a day or a month; one button for both. */
+@Composable
+private fun AddWork(onClick: () -> Unit) = TextButton(onClick) {
+    Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
+    Text("Praca", Modifier.padding(start = 4.dp), softWrap = false)
+}
+
+/** For the chosen day; without one, for today or the first day of another month. */
+private fun newWork(day: LocalDate?, month: YearMonth, today: LocalDate) =
+    TaskEdit(null, null, day ?: today.takeIf { YearMonth.from(it) == month } ?: month.atDay(1), month = month)
 
 /** The calendar opened at a month from elsewhere, to go back there. */
 @Composable
 fun MonthScreen(snapshot: Snapshot, first: LocalDate, today: LocalDate = LocalDate.now()) {
     val ui = LocalUi.current
     var day by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    var month by remember { mutableStateOf(YearMonth.from(first)) }
     var editing by remember { mutableStateOf<TaskEdit?>(null) }
-    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Kalendarz", ui.nav::back) }) { inside ->
+    Scaffold(
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) },
+        topBar = { PageBar("Kalendarz", ui.nav::back) { AddWork { editing = newWork(day, month, today) } } },
+    ) { inside ->
         Box(Modifier.padding(inside).consumeWindowInsets(inside)) {
-            CalendarView(snapshot, today, day, { day = it }, YearMonth.from(first)) { editing = TaskEdit(it, null) }
+            CalendarView(snapshot, today, day, { day = it }, YearMonth.from(first), { month = it }) { editing = TaskEdit(it, null) }
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
@@ -114,38 +131,20 @@ private const val SOON = 5
 
 /** Today with what is ahead, or just another `day`. */
 @Composable
-private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, day: LocalDate, onDay: (LocalDate) -> Unit, onNewTask: () -> Unit, onEdit: (Task) -> Unit) {
+private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, day: LocalDate, onDay: (LocalDate) -> Unit, onEdit: (Task) -> Unit) {
     val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
     val listed = remember(snapshot, day, today) { ofDay(snapshot, day, today) }
     val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
     val ofTasks = photosOfTasks(snapshot)
     val allPhotos = allPhotos(snapshot)
-    val garden = snapshot.garden
-    val sky = rememberSky(garden, day)
-    val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
-    var showSky by rememberSaveable { mutableStateOf(false) }
     var showSoon by rememberSaveable { mutableStateOf(false) }
     var showLater by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
 
     LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
-        item("day") {
-            DayHeader(day, today, onDay)
-            Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
-                if (day != today) TextButton({ onDay(today) }) { Text("Dzisiaj") }
-                TextButton({ showSky = !showSky }, Modifier.semantics { contentDescription = (signs.map { it.name } + sky.phase.name).joinToString() }) {
-                    Text((signs.map { "${it.drawable} ${it.name}" } + listOfNotNull(sky.phase.icon)).joinToString("  "), Modifier.clearAndSetSemantics {})
-                }
-            }
-            if (showSky) {
-                DaySky(garden, day)
-                DaySigns(garden, day)
-            } else if (sky.rest) {
-                Text("${sky.phase.name}: ${garden.moonAdvice.restDay}", color = OnRestColor)
-            }
-        }
+        item("day") { DayPanel(snapshot.garden, day, today, onDay) }
         val row: @Composable LazyItemScope.(Entry) -> Unit = {
             EntryRow(snapshot, it, (it as? Entry.Work)?.let { work -> ofTasks[work.task.id]?.size } ?: 0, true, Modifier.animateItem(), onEdit)
         }
@@ -165,7 +164,7 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
         }
         item("overview") {
             // The list begins with the day and this, then comes the work.
-            StartOverview(snapshot, plan, { scope.launch { list.animateScrollToItem(2) } }, onNewTask)
+            StartOverview(snapshot, plan, { scope.launch { list.animateScrollToItem(2) } })
         }
         item("works") { Section("Do zrobienia") }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {

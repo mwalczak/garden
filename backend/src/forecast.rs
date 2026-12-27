@@ -18,7 +18,7 @@ pub const SOURCE: &str = "Open-Meteo.com";
 const FRESH_FOR: Duration = Duration::from_secs(30 * 60);
 /// Better than nothing when the service doesn't answer.
 const USABLE_FOR: Duration = Duration::from_secs(6 * 60 * 60);
-const DAYS: &str = "3";
+const DAYS: &str = "7";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -74,7 +74,7 @@ pub struct ForecastDay {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct Forecast {
     pub now: WeatherNow,
-    /// Today, tomorrow and the day after.
+    /// A week, from today.
     pub days: Vec<ForecastDay>,
 }
 
