@@ -655,8 +655,16 @@
     "items": [
       "W trybie ogrodowym dni kalendarza mają wyraźne granice, a karty odcinają się od tła",
       "Godziny faz Księżyca mieszczą się w całości, a dni sąsiednich miesięcy są czytelniejsze",
-      "Nazwa ogrodu zostaje w jednym wierszu, a przyciski obok ustawiają się do niej",
       "Przełączniki, nagłówki i przyciski nie łamią się ani nie ucinają przy powiększonym tekście na wąskim telefonie"
+    ]
+  },
+  {
+    "id": 66,
+    "date": "2026-12-27",
+    "title": "Cała nazwa ogrodu i wygodniejsze szukanie",
+    "items": [
+      "Nazwa ogrodu u góry znów mieści się w całości, a dłuższa zajmuje dwa wiersze",
+      "W „Szukaj w ogrodzie” podpowiedź i kursor są w jednej linii, a klawiatura ma przycisk „Szukaj”"
     ]
   }
 ]

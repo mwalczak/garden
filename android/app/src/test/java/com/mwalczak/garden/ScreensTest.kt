@@ -480,8 +480,10 @@ class ScreensTest {
         await("Dodaj")
         assertTrue(screen.onNodeWithText("Start").fetchSemanticsNode().size.height > usual)
         picture("outdoor-start")
-        // The name stays in one line, so the bar is as tall as ever; the buttons beside it are whole.
-        screen.onNodeWithText("Zielony", substring = true, useUnmergedTree = true).let { assertTrue(it.getBoundsInRoot().run { bottom - top } < 40.dp) }
+        // The name is whole on the narrowest screen, and so are the buttons beside it.
+        val drawn = ArrayList<TextLayoutResult>()
+        screen.onNodeWithText("Zielony", substring = true, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(drawn) }
+        assertFalse(drawn.single().hasVisualOverflow)
         screen.onNodeWithContentDescription("Zrób zdjęcie rośliny").assertIsDisplayed()
         tap("Kalendarz")
         await("Prace bez ustalonego dnia")
@@ -2766,7 +2768,8 @@ class ScreensTest {
     fun `the whole garden is searched from one field, which stays as it was`() {
         await("Podlewanie")
         tapIcon("Szukaj w ogrodzie")
-        await("co najmniej dwie litery")
+        await("Wpisz minimum 2 znaki.")
+        picture("search-empty")
         screen.onNode(hasSetTextAction()).performTextInput("lawend")
         await("Wyniki: ")
         picture("search")

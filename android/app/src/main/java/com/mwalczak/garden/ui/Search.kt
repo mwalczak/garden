@@ -61,10 +61,10 @@ fun SearchScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Szukaj w ogrodzie", ui.nav::back) }) { inside ->
         Column(Modifier.padding(inside).fillMaxSize().imePadding()) {
-            SearchField(query, { query = it.take(100); whole = emptyList() }, Modifier.padding(horizontal = 16.dp).focusRequester(focus), "Roślina, praca, zdjęcie, środek…")
+            SearchField(query, { query = it.take(100); whole = emptyList() }, Modifier.padding(horizontal = 16.dp).focusRequester(focus), "Czego szukasz?")
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
                 if (query.trim().length < Index.SHORTEST) item("hint") {
-                    EmptyList("Wpisz co najmniej dwie litery nazwy, opisu albo notatki. Polskie znaki nie są potrzebne.")
+                    Text("Wpisz minimum 2 znaki. Możesz pominąć polskie znaki.", Modifier.padding(vertical = 8.dp), color = Muted)
                 } else {
                     item("count") { Found(found.values.sumOf { it.size }, ::positions, filtered = true) }
                     if (found.isEmpty()) item("nothing") { EmptyList("Nic takiego nie ma w tym ogrodzie.") }

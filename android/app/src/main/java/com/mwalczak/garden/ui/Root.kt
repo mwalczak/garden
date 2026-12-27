@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
@@ -93,7 +95,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -219,38 +223,52 @@ private fun SignedIn() {
     if (snapshot != null) ui.note?.let { key(it.id) { NoteSheet(snapshot, it) { ui.note = null } } }
 }
 
-/** The garden's name in one line, and what can be done from every tab. Where the name needs the room, the buttons stand closer. */
+/**
+ * The garden's name, in one line wherever it can be, and what can be done from every tab. Where the name needs the room, the
+ * buttons stand closer and are smaller, though not the place to touch; a name still too long takes two lines.
+ */
 @Composable
 private fun HomeBar(snapshot: Snapshot?) {
     val nav = LocalUi.current.nav
     val name = snapshot?.garden?.name ?: "Ogród"
     val style = MaterialTheme.typography.titleLarge
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     val wide = LocalMinimumInteractiveComponentSize.current
     BoxWithConstraints(Modifier.fillMaxWidth().background(Paper).windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
-        val needed = remember(name, style, measurer) { measurer.measure(name, style, maxLines = 1, softWrap = false).size.width }
-        val left = maxWidth - with(LocalDensity.current) { needed.toDp() } - 16.dp - ARROW - 8.dp
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        val forBoth = maxWidth - 16.dp - ARROW - 8.dp
+        val line = remember(name, style, density) { with(density) { measurer.measure(name, style, maxLines = 1, softWrap = false).size.width.toDp() } }
+        val button = ((forBoth - line) / 3).coerceIn(42.dp, wide)
+        // As wide as its longer line, so that the arrow is next to it.
+        val width = remember(name, style, density, forBoth, button) {
+            with(density) {
+                val lines = measurer.measure(name, style, overflow = TextOverflow.Ellipsis, maxLines = 2, constraints = Constraints(maxWidth = (forBoth - button * 3).roundToPx()))
+                (0 until lines.lineCount).maxOf { lines.getLineRight(it) }.toDp() + 1.dp
+            }
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Row(
                     Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) { nav.open(Screen.Gardens) }.heightIn(min = wide).padding(start = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(name, Modifier.weight(1f, fill = false), color = Ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = style)
+                    Text(name, Modifier.widthIn(max = width), color = Ink, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style)
                     Icon(Icons.Rounded.ArrowDropDown, "Zmień ogród", Modifier.size(ARROW), tint = Ink)
                 }
             }
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides (left / 3).coerceIn(42.dp, wide)) {
-                FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
-                FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
+            // Each has its own `button` of room; a finger beside the circle counts too.
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                val circle = Modifier.width(button).wrapContentWidth().size(if (button < 46.dp) 36.dp else 40.dp)
+                FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }, circle) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
+                FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }, circle) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
                 // Here it covers nothing.
-                FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
+                FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, circle) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
             }
         }
     }
 }
 
-private val ARROW = 24.dp
+private val ARROW = 20.dp
 
 /** Bars at the top and bottom can't grow, so their labels grow only a little with the letters of the phone. */
 @Composable
