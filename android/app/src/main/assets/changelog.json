@@ -473,5 +473,15 @@
       "Przy pracy w kalendarzu wskaż sprzęt, np. kosiarkę, a po jej wykonaniu pojawi się w historii tego sprzętu",
       "Serwis zaplanujesz z karty sprzętu; koniec gwarancji jest w kalendarzu, a 30 dni wcześniej także na ekranie Start"
     ]
+  },
+  {
+    "id": 49,
+    "date": "2026-12-27",
+    "title": "Galeria bliżej zdjęć",
+    "items": [
+      "Nad zdjęciami są już tylko dwa rzędy: „Importuj”, „Porównaj” i „Do strefy”, a pod nimi wyszukiwanie i przycisk „Filtry”",
+      "„Filtry” otwierają panel z porą roku, miesiącem, rokiem, strefą i rośliną, a liczba na przycisku mówi, ile z nich działa",
+      "Słoneczko zniknęło z górnego paska; tryb ogrodowy włączysz w „Więcej”"
+    ]
   }
 ]

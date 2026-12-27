@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoStories
@@ -57,7 +56,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -249,10 +247,6 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                         }
                     },
                     actions = {
-                        val activity = LocalActivity.current
-                        IconToggleButton(outdoor, { turnOutdoor(ui, activity) }) {
-                            Icon(if (outdoor) Icons.Rounded.WbSunny else Icons.Outlined.WbSunny, if (outdoor) "Wyłącz tryb ogrodowy" else "Włącz tryb ogrodowy")
-                        }
                         // Here it covers nothing.
                         FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
                     },

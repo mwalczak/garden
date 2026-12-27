@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.assertCountEquals
@@ -337,6 +338,15 @@ class ScreensTest {
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
+    private fun openFilters() {
+        tap("Filtry")
+        await("Filtry zdjęć")
+    }
+    private fun closeFilters() {
+        tap("Pokaż wyniki")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Filtry zdjęć").fetchSemanticsNodes().isEmpty() }
+    }
+
     /** Saves the screen, or the sheet with the given text. */
     private fun picture(name: String, sheet: String? = null) {
         // Photos come from other threads.
@@ -390,9 +400,15 @@ class ScreensTest {
         await("Podlewanie")
         val app = screen.activity.application as GardenApp
         val usual = screen.onNodeWithText("Start").fetchSemanticsNode().size.height
-        tapIcon("Włącz tryb ogrodowy")
-        awaitIcon("Wyłącz tryb ogrodowy")
+        // The bar at the top has no switch for it.
+        assertEquals(0, screen.onAllNodesWithContentDescription("tryb ogrodowy", substring = true).fetchSemanticsNodes().size)
+        tap("Więcej")
+        await("Kalendarz")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tryb ogrodowy: wyłączony"))
+        tap("Tryb ogrodowy: wyłączony")
+        await("Tryb ogrodowy: włączony")
         assertTrue(app.session.outdoor)
+        tap("Start")
         await("Dodaj")
         assertTrue(screen.onNodeWithText("Start").fetchSemanticsNode().size.height > usual)
         picture("outdoor-start")
@@ -403,11 +419,11 @@ class ScreensTest {
         awaitIcon("Posadź roślinę")
         picture("outdoor-plan")
         tap("Galeria")
-        await("Szukaj po nazwie")
+        await("Szukaj")
         picture("outdoor-gallery")
         tap("Więcej")
-        await("Dziennik ogrodu")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tryb ogrodowy: włączony"))
+        // Left as it was, scrolled down.
+        await("Tryb ogrodowy: włączony")
         picture("outdoor-more")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Zdrowie"))
         tap("Zdrowie")
@@ -1358,14 +1374,16 @@ class ScreensTest {
         tap("Zapisz")
         await("2. Rabata")
         tap("Zdjęcia")
-        await("Przypisz do strefy")
+        await("Do strefy")
         // Only those of the section.
         assertEquals(1, screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size)
-        screen.onNodeWithText("Strefa").performClick()
+        openFilters()
+        tapLast("2. Rabata")
         await("Bez strefy")
         tap("Bez strefy")
+        closeFilters()
         await("Wyniki: ")
-        tap("Przypisz do strefy")
+        tap("Do strefy")
         await("Wybierz zdjęcia")
         val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
         repeat(2) { pictures[it].performClick() }
@@ -1376,9 +1394,11 @@ class ScreensTest {
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/photos/batch" in FakeServer.requests }
         assertEquals(2, "\"section_id\":\"z1\"".toRegex().findAll(FakeServer.bodies.single()).count())
         await("Przypisano: 2 zdjęcia.")
-        screen.onNodeWithText("Strefa").performClick()
+        openFilters()
+        tapLast("Bez strefy")
         await("1. Warzywnik")
         tapLast("1. Warzywnik")
+        closeFilters()
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size == 2 }
     }
 
@@ -1542,17 +1562,22 @@ class ScreensTest {
         await("Wszystkie: ")
         fun pictures() = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size
         screen.onNode(hasSetTextAction()).performTextInput("jablon")
-        await("„jablon”")
-        screen.onNodeWithText("Roślina").performClick()
+        await("Wyniki: ")
+        openFilters()
+        tap("Dowolna roślina")
         await("Zdjęcia której rośliny?")
         picture("photos-plant", "Zdjęcia której rośliny?")
         tapLast("Jabłoń")
         await("🍎 Jabłoń")
         val year = SAMPLE.photos.first { it.id == "f1" }.takenOn.year
-        screen.onNodeWithText("Rok").performClick()
+        tap("Dowolny rok")
         tapLast("$year")
         val expected = SAMPLE.photos.count { it.speciesId == "apple-s" && it.takenOn.year == year && it.productId == null }
+        await("Pokaż wyniki ($expected)")
+        picture("photos-filter-sheet", "Filtry zdjęć")
+        closeFilters()
         await("Wyniki: ${com.mwalczak.garden.data.photoCount(expected)}")
+        await("Filtry (2)")
         picture("photos-filters")
         // Back from a photo, everything is as it was.
         tapIcon("Zdjęcie: ")
@@ -1561,12 +1586,18 @@ class ScreensTest {
         await("Wyniki: ${com.mwalczak.garden.data.photoCount(expected)}")
         tapIcon("Usuń filtr: $year")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Usuń filtr: $year").fetchSemanticsNodes().isEmpty() }
-        screen.onNodeWithText("Bez oznaczeń").performClick()
+        openFilters()
+        tap("Bez oznaczeń (")
+        await("Pokaż wyniki (0)")
+        closeFilters()
         await("Żadne zdjęcie nie pasuje do tych filtrów.")
         assertEquals(0, pictures())
         picture("photos-none")
-        tap("Wyczyść filtry")
-        await("Wszystkie: ")
+        openFilters()
+        // The words stay.
+        tapLast("Wyczyść")
+        await("Pokaż wyniki (${SAMPLE.photos.count { it.speciesId == "apple-s" }})")
+        closeFilters()
         assertTrue(pictures() > 0)
     }
 
@@ -1578,15 +1609,17 @@ class ScreensTest {
         await("Podlewanie")
         tap("Galeria")
         await("Wszystkie: 3 zdjęcia")
-        screen.onNodeWithText("Pora roku").performClick()
+        openFilters()
         await("jesień")
         tapLast("wiosna")
-        await("Wyniki: 2 zdjęcia")
-        screen.onNodeWithText("Miesiąc").performClick()
+        await("Pokaż wyniki (2)")
+        tap("Dowolny miesiąc")
         await("marzec")
         // Only months of the season.
         assertEquals(0, screen.onAllNodesWithText("sierpień").fetchSemanticsNodes().size)
         tapLast("maj")
+        await("Pokaż wyniki (1)")
+        closeFilters()
         await("Wyniki: 1 zdjęcie")
         picture("photos-season")
         tapIcon("Usuń filtr: maj")
@@ -1732,18 +1765,20 @@ class ScreensTest {
         for (tab in listOf("Start", "Plan", "Rośliny", "Galeria", "Więcej")) screen.onNodeWithText(tab).assertIsDisplayed()
         picture("top-bar-narrow")
         tap("Galeria")
-        await("Szukaj po nazwie i opisie")
+        await("Szukaj")
     }
 
     @Test
     fun `a plant from the plan suggests the section of a photo`() {
         await("Podlewanie")
         tap("Galeria")
-        await("Importuj zdjęcia z telefonu")
+        awaitIcon("Importuj zdjęcia z telefonu")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wszystkie: ", substring = true))
-        screen.onNodeWithText("Roślina").performClick()
+        openFilters()
+        tap("Dowolna roślina")
         await("Zdjęcia której rośliny?")
         tap("Bez rośliny")
+        closeFilters()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
         tapIcon("Zdjęcie: ")
         awaitIcon("Zmień datę i notatkę")
@@ -1927,16 +1962,35 @@ class ScreensTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `the gallery begins with photos on a usual phone`() {
+        await("Podlewanie")
+        tap("Galeria")
+        await("Wszystkie: ")
+        val row = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).onFirst().fetchSemanticsNode()
+        val bar = screen.onNodeWithText("Start").fetchSemanticsNode()
+        assertTrue(row.positionInRoot.y + row.size.height < bar.positionInRoot.y)
+        assertEquals(row.size.width.toFloat(), row.size.height.toFloat(), 1f)
+        val actions = listOf("Importuj zdjęcia z telefonu", "Porównaj dwa zdjęcia", "Przypisz zdjęcia do strefy").map { screen.onNodeWithContentDescription(it) }
+        // In one line.
+        assertEquals(1, actions.map { it.fetchSemanticsNode().positionInRoot.y }.distinct().size)
+        for (action in actions) action.assertTouchHeightIsEqualTo(48.dp)
+        picture("gallery-usual")
+    }
+
+    @Test
     fun `all photos by month`() {
         await("Podlewanie")
         tap("Galeria")
-        await("Importuj zdjęcia z telefonu")
+        awaitIcon("Importuj zdjęcia z telefonu")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lawenda"))
         picture("photos")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wszystkie: ", substring = true))
-        screen.onNodeWithText("Roślina").performClick()
+        openFilters()
+        tap("Dowolna roślina")
         await("Zdjęcia której rośliny?")
         tap("Bez rośliny")
+        closeFilters()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
         tapIcon("Zdjęcie: ")
         await("Nawożenie")
@@ -1946,8 +2000,8 @@ class ScreensTest {
     fun `two photos of the garden are compared and matched`() {
         await("Podlewanie")
         tap("Galeria")
-        await("Porównaj dwa zdjęcia")
-        tap("Porównaj dwa zdjęcia")
+        awaitIcon("Porównaj dwa zdjęcia")
+        tapIcon("Porównaj dwa zdjęcia")
         await("Wybrane: 0 z 2")
         screen.onNodeWithText("Porównaj").assertIsNotEnabled()
         val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
@@ -1970,14 +2024,14 @@ class ScreensTest {
         tapIcon("Wstecz")
         await("Wybrane: 2 z 2")
         tap("Anuluj")
-        await("Porównaj dwa zdjęcia")
+        awaitIcon("Porównaj dwa zdjęcia")
     }
 
     @Test
     fun `from photos to their month in the calendar and back`() {
         await("Podlewanie")
         tap("Galeria")
-        await("Importuj zdjęcia z telefonu")
+        awaitIcon("Importuj zdjęcia z telefonu")
         val oldest = SAMPLE.photos.first { it.id == "f1" }.takenOn
         val month = YearMonth.from(oldest)
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("${month.year} ·", substring = true))

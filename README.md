@@ -149,7 +149,7 @@ Start (the weather, today's work, what can be added, memories), the plan, the pl
 Each tab is found as it was left. Work is shown as a list or as a calendar, which has the month's work, coming repeats and
 plantings; both go from day to day with arrows or a swipe. Days with photos are framed, and show them. Photos being added or
 changed can be put in an event of the calendar; a new one waits on the phone with its photos until there is a connection.
-Filters of the gallery work together: season, month, year, section, plant and words of names and notes. The season of a photo
+Filters of the gallery are in a panel at the bottom and work together: season, month, year, section, plant and words of names and notes. The season of a photo
 comes from the day it was taken, by whole months (spring is March to May), and isn't kept anywhere.
 
 Painting zones and arranging areas stay in the web app. Wide areas are shown upright, and a new plant or a bed is placed by
@@ -173,7 +173,7 @@ Nothing is written there: each entry opens where it comes from.
 *Do identyfikacji* lists the plants that nobody has recognised, *Kosz* what was deleted, and *Historia planu* the saved plans.
 Two plans are compared with one camera (`PlanCamera`), so they always have the same scale.
 
-The sun at the top turns the **garden mode** on, for full sun: more contrast (`ui/Theme.kt`) and everything 15% larger, which
+*Tryb ogrodowy* in *Więcej* turns the **garden mode** on, for full sun: more contrast (`ui/Theme.kt`) and everything 15% larger, which
 `MainActivity` does by overriding the screen's density, so that it also works in sheets and dialogs. In it, short texts may take
 two lines (`shortText`) instead of being cut.
 
