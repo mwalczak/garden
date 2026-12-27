@@ -42,6 +42,24 @@ fun Garden.sectionOf(plant: Plant?): GardenSection? = plant?.takeIf { it.archive
 /** The sections these plants stand in, each once, by number. */
 fun Garden.sectionsOf(plants: List<Plant>): List<GardenSection> = plants.mapNotNull(::sectionOf).distinct().sortedBy { it.number }
 
+/** The sections a species grows in, by number: where its plants stand, and where it was put without a place on the plan. */
+fun Garden.sectionsOf(species: Species): List<GardenSection> {
+    val standing = sectionsOf(plants.filter { it.speciesId == species.id })
+    return sections.filter { it.id in species.sectionIds || it in standing }
+}
+
+/** The sections a species has photos from but isn't in, to be confirmed by the user. */
+fun Garden.sectionsFromPhotos(species: Species, photos: List<ShownPhoto>): List<GardenSection> {
+    val from = photos.mapNotNullTo(HashSet()) { (photo) -> photo.sectionId.takeIf { photo.speciesId == species.id } }
+    return sections.filter { it.id in from } - sectionsOf(species).toSet()
+}
+
+/** What was put in a section and has no plant on the plan there. */
+fun Garden.withoutPlace(section: GardenSection): List<Species> {
+    val placed = plants.filter { sectionOf(it)?.id == section.id }.mapTo(HashSet()) { it.speciesId }
+    return species.filter { it.archivedAt == null && section.id in it.sectionIds && it.id !in placed }
+}
+
 /**
  * The section of a photo once another plant was chosen for it. A species suggests none, since it may grow in several, and
  * what the user picked stays when the plant suggests nothing.

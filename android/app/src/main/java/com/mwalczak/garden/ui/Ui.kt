@@ -73,6 +73,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
     var pointed by mutableStateOf<Subject?>(null)
     /** The bed that is to get its place when the plan opens. */
     var bedToPlace by mutableStateOf<String?>(null)
+    /** The species whose places are to be pointed out when the plan opens, and the section to point them out in. */
+    var speciesToPlace by mutableStateOf<Pair<String, String?>?>(null)
     val current get() = stack.last()
 
     fun open(screen: Screen) {
@@ -96,6 +98,11 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
 
     fun placeBed(id: String) {
         bedToPlace = id
+        home(Tab.Plan)
+    }
+
+    fun placeSpecies(id: String, section: String?) {
+        speciesToPlace = id to section
         home(Tab.Plan)
     }
 

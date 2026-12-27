@@ -154,7 +154,18 @@ class GardenStore(private val dir: File, private val api: Api) {
     suspend fun deleteSection(id: String) {
         api.deleteSection(gardenId(), id)
         editSections { all -> all.filter { it.id != id } }
-        edit { s -> s.copy(photos = s.photos.map { if (it.sectionId == id) it.copy(sectionId = null) else it }) }
+        edit { s ->
+            s.copy(
+                garden = s.garden.copy(species = s.garden.species.map { it.copy(sectionIds = it.sectionIds - id) }),
+                photos = s.photos.map { if (it.sectionId == id) it.copy(sectionId = null) else it },
+            )
+        }
+    }
+
+    /** Says in which sections a species grows, without places on the plan. */
+    suspend fun putSpeciesInSections(id: String, sections: List<String>) {
+        val saved = api.putSpeciesInSections(gardenId(), id, sections)
+        edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species.map { if (it.id == id) saved else it })) }
     }
 
     /** Makes these all the square metres of a section on each of the areas; other sections lose them. */

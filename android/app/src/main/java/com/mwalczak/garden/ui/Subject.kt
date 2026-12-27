@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.ShownPhoto
@@ -66,6 +67,8 @@ import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.sectionOf
+import com.mwalczak.garden.data.sectionsFromPhotos
 import com.mwalczak.garden.data.sectionsOf
 import com.mwalczak.garden.data.workOn
 import java.time.LocalDate
@@ -98,7 +101,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
             PageBar("${species.emoji} ${species.name}", ui.nav::back) {
-                SubjectMenu(species, plant, plants.size, photos.size) { editing = true }
+                SubjectMenu(species, plant, plants.size, photos.size, snapshot.garden.sectionOf(plant)) { editing = true }
             }
         },
     ) { inside ->
@@ -156,20 +159,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     else if (photos.isNotEmpty()) OutlinedButton({ gallery = true }) { Text("Zdjęcia gatunku (${photos.size})") }
                 }
             }
-            val here = if (plant == null) plants else listOfNotNull(plant.takeIf { archived == null })
-            if (here.isNotEmpty()) wide("where") {
-                Column {
-                    Section("Gdzie rośnie") { TextButton({ ui.nav.showOnPlan(subject) }) { Text("Pokaż na planie") } }
-                    val sections = snapshot.garden.sectionsOf(here)
-                    for (section in sections) {
-                        Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            SectionDot(section)
-                            Text(section.title)
-                        }
-                    }
-                    if (sections.isEmpty()) Text(here.mapNotNull { snapshot.area(it.areaId)?.name }.distinct().joinToString(", "))
-                }
-            }
+            if (archived == null) wide("where") { Where(snapshot, species, plant, plants, photos) }
             wide("care") {
                 Section("Prace") { if (archived == null) TextButton({ editingTask = TaskEdit(null, subject) }) { Text("Zaplanuj") } }
             }
@@ -206,6 +196,53 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     }
     editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }
     if (editing && plant != null) EditPlant(plant) { editing = false }
+}
+
+/** Where a plant or its species grows. A species can be put in sections, and its places pointed out on the plan, each on its own. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Where(snapshot: Snapshot, species: Species, plant: Plant?, plants: List<Plant>, photos: List<ShownPhoto>) = Column {
+    val ui = LocalUi.current
+    val garden = snapshot.garden
+    val here = if (plant == null) plants else listOf(plant)
+    val sections = if (plant == null) garden.sectionsOf(species) else garden.sectionsOf(here)
+    var choosing by remember { mutableStateOf(false) }
+    var pointing by remember { mutableStateOf(false) }
+    Section("Gdzie rośnie") {
+        if (here.isNotEmpty()) TextButton({ ui.nav.showOnPlan(Subject(species.id, plant?.id)) }) { Text("Pokaż na planie") }
+    }
+    for (section in sections) {
+        Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            SectionDot(section)
+            Text(section.title)
+        }
+    }
+    if (sections.isEmpty()) {
+        val areas = here.mapNotNull { snapshot.area(it.areaId)?.name }.distinct()
+        if (areas.isEmpty()) Text("Jeszcze nie wiadomo.", color = Muted) else Text(areas.joinToString(", "))
+    }
+    if (plant != null) {
+        OutlinedButton({ ui.nav.open(Screen.Page(Subject(species.id))) }, Modifier.padding(top = 4.dp)) { Text("Strefy i miejsca gatunku") }
+        return@Column
+    }
+    for (section in garden.sectionsFromPhotos(species, photos)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Są zdjęcia ze strefy „${section.title}”. Rośnie tam?", Modifier.weight(1f), color = Muted)
+            TextButton({ ui.act { ui.app.gardens.putSpeciesInSections(species.id, species.sectionIds + section.id) } }, enabled = !ui.busy) { Text("Tak, dodaj") }
+        }
+    }
+    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (garden.sections.isNotEmpty()) OutlinedButton({ choosing = true }) { Text("Dodaj do strefy") }
+        // Those with square metres on the plan.
+        val marked = sections.filter { it.places.isNotEmpty() }
+        if (garden.areas.isNotEmpty()) Box {
+            OutlinedButton({ if (marked.size > 1) pointing = true else ui.nav.placeSpecies(species.id, marked.singleOrNull()?.id) }) { Text("Wskaż miejsce na planie") }
+            DropdownMenu(pointing, { pointing = false }, containerColor = Card) {
+                for (one in marked) DropdownMenuItem({ Text(one.title) }, { pointing = false; ui.nav.placeSpecies(species.id, one.id) }, leadingIcon = { SectionDot(one) })
+            }
+        }
+    }
+    if (choosing) SpeciesSectionsSheet(snapshot, species) { choosing = false }
 }
 
 /** Says that a plant or species is in the archive, and brings it back. */
@@ -296,7 +333,7 @@ private fun LazyGridScope.gallery(all: List<ShownPhoto>, photos: List<ShownPhoto
 }
 
 @Composable
-private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, onEdit: () -> Unit) {
+private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?, onEdit: () -> Unit) {
     val ui = LocalUi.current
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -312,7 +349,7 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
         }
     }
     if (deleting && plant != null) {
-        val kept = if (photos > 0) "Zdjęcia zostaną przy gatunku. " else ""
+        val kept = (if (photos > 0) "Zdjęcia zostaną przy gatunku. " else "") + if (section != null) "Gatunek zostanie w strefie „${section.title}”. " else ""
         val instead = if (archived) "" else " Jeśli chcesz zachować historię, przenieś ją do archiwum."
         Confirm(if (archived) "Usunąć roślinę na zawsze?" else "Usunąć roślinę z planu?", kept + "Tego nie da się cofnąć." + instead, "Usuń", { deleting = false }) {
             ui.act { ui.app.gardens.deletePlant(plant.id) }

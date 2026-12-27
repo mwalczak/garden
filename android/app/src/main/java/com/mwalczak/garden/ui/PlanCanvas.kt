@@ -72,7 +72,7 @@ class PlanCamera(val view: PlanView) {
     var offset by mutableStateOf(Offset.Zero)
         private set
     private var size by mutableStateOf(IntSize.Zero)
-    private var wanted: Pair<Double, Double>? = null
+    private var wanted: (() -> Unit)? = null
     /** Lets the middle of the screen reach every corner, for putting a plant there. */
     var free by mutableStateOf(false)
 
@@ -81,9 +81,11 @@ class PlanCamera(val view: PlanView) {
     fun resized(new: IntSize) {
         if (new == size || new.width == 0 || new.height == 0) return
         val first = scale == 0f
+        // What is under the mark in the middle stays there.
+        val shift = if (free) Offset((new.width - size.width) / 2f, (new.height - size.height) / 2f) else Offset.Zero
         size = new
-        if (first) fit() else moveTo(offset)
-        wanted?.let { (x, y) -> centreOn(x, y) }
+        if (first) fit() else moveTo(offset + shift)
+        wanted?.invoke()
     }
 
     fun fit() {
@@ -110,13 +112,29 @@ class PlanCamera(val view: PlanView) {
     /** Puts a point of the area in the middle, close enough to see what is around it. */
     fun centreOn(x: Double, y: Double) {
         if (size == IntSize.Zero) {
-            wanted = x to y
+            wanted = { centreOn(x, y) }
             return
         }
         wanted = null
         scale = max(scale, min(fit * 12, size.width / 10f))
         val (dx, dy) = view.toDrawing(x, y)
         moveTo(Offset(size.width / 2f - dx.toFloat() * scale, size.height / 2f - dy.toFloat() * scale))
+    }
+
+    /** Shows these square metres as large as they fit, with one of them in the middle. */
+    fun show(cells: List<CellPosition>) {
+        if (cells.isEmpty()) return
+        if (size == IntSize.Zero) {
+            wanted = { show(cells) }
+            return
+        }
+        wanted = null
+        val points = cells.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }
+        val (left, right) = points.minOf { it.first } to points.maxOf { it.first }
+        val (top, bottom) = points.minOf { it.second } to points.maxOf { it.second }
+        scale = min(size.width / (right - left + 1), size.height / (bottom - top + 1)).toFloat().times(0.85f).coerceIn(fit, max(fit * 12, 60f))
+        val (x, y) = points.minBy { hypot(it.first - (left + right) / 2, it.second - (top + bottom) / 2) }
+        moveTo(Offset(size.width / 2f - x.toFloat() * scale, size.height / 2f - y.toFloat() * scale))
     }
 
     /** The point of the area in the middle of the screen. */

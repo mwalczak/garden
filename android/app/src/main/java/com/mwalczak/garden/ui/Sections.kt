@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -52,11 +55,14 @@ import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.NO_SECTION
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.inSection
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantCount
 import com.mwalczak.garden.data.sectionOf
+import com.mwalczak.garden.data.sectionsOf
+import com.mwalczak.garden.data.withoutPlace
 
 /** Photos shown under the plan; the gallery has the rest. */
 private const val PHOTOS_SHOWN = 12
@@ -169,26 +175,63 @@ fun SectionSheet(snapshot: Snapshot, section: GardenSection, onClose: () -> Unit
     }
 }
 
+/** Says in which sections a species grows, without a place on the plan. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Unit) {
+    val ui = LocalUi.current
+    var chosen by remember { mutableStateOf(species.sectionIds) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val standing = remember(snapshot, species) { snapshot.garden.sectionsOf(snapshot.garden.plants.filter { it.speciesId == species.id }) }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("W których strefach rośnie?", style = MaterialTheme.typography.titleLarge)
+            Text("Miejsce na planie wskażesz osobno, kiedy zechcesz.", Modifier.padding(vertical = 4.dp), color = Muted)
+            for (section in snapshot.garden.sections) {
+                // Where its plants stand it grows anyway.
+                val planted = section in standing
+                val on = planted || section.id in chosen
+                Row(
+                    Modifier.fillMaxWidth().toggleable(on, enabled = !planted, role = Role.Checkbox) { chosen = if (it) chosen + section.id else chosen - section.id }.padding(vertical = 4.dp),
+                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                ) {
+                    Checkbox(on, null, Modifier.padding(8.dp), enabled = !planted)
+                    SectionDot(section)
+                    Column {
+                        Text(section.title)
+                        if (planted) Text("rośnie tam na planie", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button({ problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.putSpeciesInSections(species.id, chosen) } }, Modifier.padding(top = 8.dp), enabled = !ui.busy) { Text("Zapisz") }
+        }
+    }
+}
+
 /** What grows in a section and its photos, the newest first. */
 @Composable
 fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhoto>, onClose: () -> Unit, onChange: () -> Unit, onMark: () -> Unit) = Panel {
     val ui = LocalUi.current
     val plants = remember(snapshot, section) { snapshot.garden.plants.filter { snapshot.garden.sectionOf(it)?.id == section.id } }
+    val unplaced = remember(snapshot, section) { snapshot.garden.withoutPlace(section) }
     val photos = remember(all, section.id) { all.inSection(section.id).asReversed() }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         SectionDot(section)
         Column(Modifier.weight(1f)) {
             Text(section.title, style = MaterialTheme.typography.titleMedium)
-            val what = if (plants.isEmpty()) "Nic tu jeszcze nie rośnie" else plantCount(plants.size)
+            val what = listOfNotNull(plantCount(plants.size).takeIf { plants.isNotEmpty() }, "bez miejsca na planie: ${unplaced.size}".takeIf { unplaced.isNotEmpty() })
+                .joinToString(" · ").ifEmpty { "Nic tu jeszcze nie rośnie" }.replaceFirstChar(Char::uppercase)
             Text("$what · ${if (photos.isEmpty()) "bez zdjęć" else photoCount(photos.size)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
-    if (plants.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+    if (plants.isNotEmpty() || unplaced.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         for ((id, same) in plants.groupBy { it.speciesId }.toList().sortedByDescending { it.second.size }) {
             val species = snapshot.species[id] ?: continue
             AssistChip({ ui.nav.open(Screen.Page(Subject(id, same.singleOrNull()?.id))) }, { Text("${species.emoji} ${species.name}" + if (same.size > 1) " (${same.size})" else "") })
         }
+        for (species in unplaced) AssistChip({ ui.nav.open(Screen.Page(Subject(species.id))) }, { Text("${species.emoji} ${species.name}") })
     }
     if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(photos.take(PHOTOS_SHOWN), { it.photo.id }) { shown ->

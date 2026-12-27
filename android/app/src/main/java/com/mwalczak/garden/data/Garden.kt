@@ -142,11 +142,12 @@ fun Snapshot.placeOf(task: Task): String? = subjectOf(task)?.let { "${it.emoji} 
 
 /** A species in the list of what grows in the garden. */
 data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>) {
-    /** Opens the only plant itself, unless some photos show the species in general. */
+    val grows get() = plants.isNotEmpty() || photos.isNotEmpty() || species.sectionIds.isNotEmpty()
+    /** Opens the only plant itself, unless some photos show the species in general or it was put in sections. */
     val subject: Subject
         get() {
             val only = plants.singleOrNull()?.id
-            return Subject(species.id, only?.takeIf { id -> photos.all { it.photo.plantId == id } })
+            return Subject(species.id, only?.takeIf { id -> species.sectionIds.isEmpty() && photos.all { it.photo.plantId == id } })
         }
 }
 
@@ -164,7 +165,7 @@ fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, s
     val bySpecies = photos.groupBy { it.photo.speciesId }
     return snapshot.garden.species.filter { it.archivedAt == null && matches(it.name, search) }.sortedWith(byName)
         .map { s -> SpeciesRow(s, plants[s.id].orEmpty(), bySpecies[s.id].orEmpty()) }
-        .filter { row -> areaId == null || row.plants.any { it.areaId == areaId } }
+        .filter { row -> areaId == null || row.plants.any { it.areaId == areaId } || snapshot.garden.sections.any { it.id in row.species.sectionIds && it.cellsOn(areaId).isNotEmpty() } }
 }
 
 /** What is in the archive of a species: the species itself or only some of its plants, with all photos of the species. */

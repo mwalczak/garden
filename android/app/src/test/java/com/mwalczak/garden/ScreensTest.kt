@@ -73,6 +73,7 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.User
 import com.mwalczak.garden.data.YearlyDate
+import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.shownPhotos
@@ -87,6 +88,7 @@ import com.mwalczak.garden.ui.Screen
 import com.mwalczak.garden.ui.Ui
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -170,6 +172,8 @@ object FakeServer : Dispatcher() {
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/checks") || path.endsWith("/occurrences") || path.endsWith("/problems") -> answer("""{"id":"o2"}""", 201)
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
+            path.endsWith("/plants") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new${requests.size}","""), 201)
+            "/species/" in path && "section_ids" in changes.lastOrNull().orEmpty() -> answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = json.parseToJsonElement(changes.last()).jsonObject["section_ids"]!!.jsonArray.map { it.jsonPrimitive.content })))
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
             path.endsWith("/months/${SAMPLE.months.single().month}/done") -> {
                 val tick = json.parseToJsonElement(request.body!!.utf8()).jsonObject
@@ -828,7 +832,8 @@ class ScreensTest {
         tap("Pomidor")
         await("Zdrowie")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dodaj"))
-        tap("Dodaj")
+        // Not "Dodaj do strefy".
+        screen.onAllNodesWithText("Dodaj")[0].performClick()
         await("Szkodnik lub choroba")
         tap("Jeszcze nie wiem")
         await("Nowy na liście")
@@ -936,6 +941,58 @@ class ScreensTest {
         tap("Bez wskazanej strefy")
         tapLast("1. Warzywnik")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size == 2 }
+    }
+
+    @Test
+    fun `a plant is put in a section, and its places are pointed out later`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Bazylia")
+        tap("Bazylia")
+        await("Jeszcze nie wiadomo.")
+        tap("Dodaj do strefy")
+        await("W których strefach rośnie?")
+        tapLast("1. Warzywnik")
+        picture("species-sections", "W których strefach rośnie?")
+        tap("Zapisz")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Jeszcze nie wiadomo.").fetchSemanticsNodes().isEmpty() }
+        assertEquals("""{"section_ids":["z1"]}""", FakeServer.changes.single())
+        // Nothing was put on the plan.
+        assertTrue(FakeServer.requests.none { it == "POST /v1/gardens/g1/plants" })
+        screen.onNodeWithText("1. Warzywnik").assertIsDisplayed()
+        picture("species-in-section")
+        FakeServer.bodies.clear()
+        tap("Wskaż miejsce na planie")
+        await("Rośnie tutaj")
+        picture("species-pointing")
+        tap("Rośnie tutaj")
+        await("wskazane miejsca: 1")
+        tap("Rośnie tutaj")
+        await("wskazane miejsca: 2")
+        val sent = json.parseToJsonElement(FakeServer.bodies.last()).jsonObject
+        assertEquals("z1", SAMPLE.garden.sections.at(sent["area_id"]!!.jsonPrimitive.content, sent["x"]!!.jsonPrimitive.double, sent["y"]!!.jsonPrimitive.double)?.id)
+        // Nobody said when it was planted.
+        assertEquals("null", sent["planted_on"].toString())
+        tapLast("Gotowe")
+        await("Zmień granice")
+        await("Bazylia (2)")
+        picture("section-with-pointed")
+    }
+
+    @Test
+    fun `photos suggest the section of a species`() {
+        FakeServer.photos = SAMPLE.photos + Photo("s1", "basil-s", null, LocalDate.now(), sectionId = "z2")
+        (RuntimeEnvironment.getApplication() as GardenApp).let { app -> kotlinx.coroutines.runBlocking { app.gardens.refresh() } }
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Bazylia")
+        tap("Bazylia")
+        await("Są zdjęcia ze strefy „Strefa 2”")
+        picture("species-suggested")
+        tap("Tak, dodaj")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Są zdjęcia ze strefy", substring = true).fetchSemanticsNodes().isEmpty() }
+        assertEquals("""{"section_ids":["z2"]}""", FakeServer.changes.single())
+        await("Strefa 2")
     }
 
     @Test

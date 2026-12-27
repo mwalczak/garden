@@ -125,7 +125,8 @@ list or as a calendar, which has the month's work, coming repeats and plantings;
 swipe. Days with photos are framed, and show them. Photos being added or changed can be put in an event of the calendar;
 a new one waits on the phone with its photos until there is a connection. Painting zones and arranging areas stay
 in the web app. Wide areas are shown upright, and a plant or a bed is placed by moving the plan under a fixed mark.
-Sections are marked with a finger: while it marks, two fingers move the plan.
+Sections are marked with a finger: while it marks, two fingers move the plan. On a species' page it
+is put in sections and its places on the plan are pointed out separately; sections it has photos from are only suggested.
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 

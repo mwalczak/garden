@@ -144,7 +144,7 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
     val ui = LocalUi.current
     var area by rememberSaveable { mutableStateOf<String?>(null) }
     val rows = remember(snapshot, photos, area, search) { speciesRows(snapshot, photos, area, search) }
-    val (growing, unused) = rows.partition { it.plants.isNotEmpty() || it.photos.isNotEmpty() }
+    val (growing, unused) = rows.partition { it.grows }
     LazyColumn(
         Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -178,7 +178,7 @@ fun SpeciesItem(row: SpeciesRow, onClick: () -> Unit) = Row(
         Text((if (latest != null) "${row.species.emoji} " else "") + row.species.name, style = MaterialTheme.typography.titleMedium)
         val facts = listOfNotNull(
             row.species.kind.label.takeIf { row.plants.isEmpty() },
-            plantCount(row.plants.size).takeIf { row.plants.isNotEmpty() },
+            plantCount(row.plants.size).takeIf { row.plants.isNotEmpty() } ?: "bez miejsca na planie".takeIf { row.species.sectionIds.isNotEmpty() },
             latest?.let { "${photoCount(row.photos.size)}, ostatnie ${it.photo.takenOn.relative()}" },
         )
         Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)

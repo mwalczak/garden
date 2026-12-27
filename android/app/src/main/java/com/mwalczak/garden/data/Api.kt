@@ -133,6 +133,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun archiveSpecies(garden: String, id: String, archived: Boolean): Unit =
         send("PATCH", "/v1/gardens/$garden/species/$id", body("archived" to archived))
 
+    /** `sections`: the whole new list. */
+    suspend fun putSpeciesInSections(garden: String, id: String, sections: List<String>): Species =
+        send("PATCH", "/v1/gardens/$garden/species/$id", body("section_ids" to json.encodeToJsonElement(sections)))
+
     suspend fun deleteSpecies(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/species/$id")
 
     suspend fun deletePlant(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/plants/$id")

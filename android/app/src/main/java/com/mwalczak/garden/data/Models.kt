@@ -109,6 +109,8 @@ data class Species(
     val notes: String? = null,
     /** Since when it is in the archive; null for one in use. */
     @Serializable(MomentAsDay::class) val archivedAt: LocalDate? = null,
+    /** The sections it was put in, besides those its plants stand in. */
+    val sectionIds: List<String> = emptyList(),
 )
 
 /** A circle of diameter `spread` centred at (`x`, `y`), in metres from the area's top left corner. */

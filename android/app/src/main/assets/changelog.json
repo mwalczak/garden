@@ -299,5 +299,16 @@
       "Karta gatunku ma przycisk do wszystkich jego zdjęć, także tych bez wskazanej rośliny",
       "Na karcie pojedynczej rośliny jej zdjęcia są osobno, a przycisk „Zdjęcia gatunku” prowadzi do pozostałych"
     ]
+  },
+  {
+    "id": 32,
+    "date": "2026-12-27",
+    "title": "Roślina w strefie bez miejsca na planie",
+    "items": [
+      "Na karcie gatunku, pod „Gdzie rośnie”, przycisk „Dodaj do strefy” zapisuje jedną lub kilka stref bez stawiania znaczników na planie",
+      "„Wskaż miejsce na planie” otwiera powiększoną strefę; miejsca możesz dodać później, kilka jedno po drugim",
+      "Po usunięciu znacznika z planu roślina zostaje w swojej strefie, razem ze zdjęciami",
+      "Gdy gatunek ma zdjęcia z jakiejś strefy, aplikacja zapyta, czy tam rośnie"
+    ]
   }
 ]

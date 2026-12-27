@@ -78,8 +78,8 @@ import com.mwalczak.garden.data.speciesRows
 import java.time.LocalDate
 import java.util.UUID
 
-/** A plant looking for its place: new, or already on the plan. */
-private data class Placing(val species: Species, val plant: Plant?)
+/** A plant looking for its place: new, or already on the plan. `pointed`: how many of a species that grows there already got theirs one after another. */
+private data class Placing(val species: Species, val plant: Plant?, val pointed: Int? = null)
 
 private val SPREADS = listOf(0.5 to "0,5 m", 1.0 to "1 m", 2.0 to "2 m", 3.0 to "3 m")
 
@@ -200,6 +200,23 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         ui.nav.bedToPlace = null
         place(bed)
     }
+    LaunchedEffect(ui.nav.speciesToPlace, current) {
+        val (id, sectionId) = ui.nav.speciesToPlace ?: return@LaunchedEffect
+        val section = saved.firstOrNull { it.id == sectionId }
+        // It begins again once an area with the section is on screen.
+        val there = section?.places?.map { it.areaId }.orEmpty()
+        if (there.isNotEmpty() && area.id !in there && areas.any { it.id == there[0] }) {
+            areaId = there[0]
+            return@LaunchedEffect
+        }
+        ui.nav.speciesToPlace = null
+        val species = snapshot.species[id] ?: return@LaunchedEffect
+        if (section != null) show(section) else { stop(); clear() }
+        spread = 1.0
+        placing = Placing(species, null, pointed = 0)
+        current.free = true
+        current.show(section?.cellsOn(area.id).orEmpty())
+    }
     BackHandler(placing != null || placingBed != null || marking != null || selected != null || selectedBed != null || selectedSection != null || pointed != null) { stop(); clear() }
 
     Column(modifier.fillMaxSize()) {
@@ -291,8 +308,11 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 }
                 val (sx, sy) = snap(x, y, spread, area)
                 var id = what.plant?.id
-                ui.act({ stop(); selected = id }) {
-                    if (what.plant == null) {
+                ui.act({ if (what.pointed != null) placing = what.copy(pointed = what.pointed + 1) else { stop(); selected = id } }) {
+                    if (what.pointed != null) {
+                        // It has been growing there for who knows how long.
+                        ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, null)
+                    } else if (what.plant == null) {
                         id = ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, LocalDate.now()).id
                     } else {
                         ui.app.gardens.updatePlant(what.plant.id, body("x" to sx, "y" to sy, "spread" to spread))
@@ -340,14 +360,18 @@ fun Panel(content: @Composable () -> Unit) = Surface(color = Card, shadowElevati
 @Composable
 private fun PlacingPanel(placing: Placing, spread: Double, onSpread: (Double) -> Unit, onCancel: () -> Unit, onPlace: () -> Unit) = Panel {
     val ui = LocalUi.current
-    Text("Przesuń plan tak, żeby ${placing.species.emoji} ${placing.species.name} trafiło na swoje miejsce.")
+    val name = "${placing.species.emoji} ${placing.species.name}"
+    Text(
+        if ((placing.pointed ?: 0) == 0) "Przesuń plan tak, żeby $name trafiło na swoje miejsce."
+        else "$name: wskazane miejsca: ${placing.pointed}. Przesuń plan na następne albo dotknij „Gotowe”.",
+    )
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         val sizes = if (SPREADS.any { it.first == spread }) SPREADS else SPREADS + (spread to "${spread.toString().replace('.', ',')} m")
         for ((metres, label) in sizes) FilterChip(spread == metres, { onSpread(metres) }, { Text(label) })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onPlace, enabled = !ui.busy) { Text(if (placing.plant == null) "Posadź tutaj" else "Przenieś tutaj") }
-        TextButton(onCancel) { Text("Anuluj") }
+        Button(onPlace, enabled = !ui.busy) { Text(if (placing.pointed != null) "Rośnie tutaj" else if (placing.plant == null) "Posadź tutaj" else "Przenieś tutaj") }
+        TextButton(onCancel) { Text(if ((placing.pointed ?: 0) > 0) "Gotowe" else "Anuluj") }
     }
 }
 

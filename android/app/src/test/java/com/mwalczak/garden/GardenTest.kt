@@ -20,7 +20,11 @@ import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.placeAround
 import com.mwalczak.garden.data.plantsWithoutCrop
 import com.mwalczak.garden.data.repeated
+import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.sectionsFromPhotos
+import com.mwalczak.garden.data.sectionsOf
+import com.mwalczak.garden.data.withoutPlace
 import com.mwalczak.garden.data.compared
 import com.mwalczak.garden.data.firstSigns
 import com.mwalczak.garden.data.shiftBetween
@@ -496,5 +500,22 @@ class GardenTest {
 
         val shown = listOf("a", "b", null).mapIndexed { i, section -> ShownPhoto(Photo("$i", takenOn = day("2026-05-01"), sectionId = section), null) }
         assertEquals(listOf(3, 1, 1), listOf(null, "a", NO_SECTION).map { shown.inSection(it).size })
+    }
+
+    @Test
+    fun `a species grows where its plants stand and where it was put`() {
+        val (vegetables, second) = SAMPLE.garden.sections
+        fun names(garden: Garden, species: String) = garden.sectionsOf(garden.species.first { it.id == species }).map { it.id }
+        assertEquals(listOf("z2"), names(SAMPLE.garden, "lavender-s"))
+        val garden = SAMPLE.garden.copy(species = SAMPLE.garden.species.map { if (it.id == "lavender-s" || it.id == "basil-s") it.copy(sectionIds = listOf("z2", "z1")) else it })
+        assertEquals(listOf("z1", "z2"), names(garden, "lavender-s"))
+        // Lavender stands in the second one.
+        assertEquals(listOf(listOf("lavender-s", "basil-s"), listOf("basil-s")), listOf(vegetables, second).map { s -> garden.withoutPlace(s).map { it.id } })
+        val photos = listOf("z1", "z2", null).mapIndexed { i, section -> ShownPhoto(Photo("$i", "lavender-s", takenOn = day("2026-05-01"), sectionId = section), null) }
+        assertEquals(listOf("z1"), SAMPLE.garden.sectionsFromPhotos(SAMPLE.garden.species[1], photos).map { it.id })
+        // On the list of what grows there, and opened as a species, which is where its sections are.
+        val row = speciesRows(SAMPLE.copy(garden = garden), emptyList(), "back", "").first { it.species.id == "basil-s" }
+        assertTrue(row.grows)
+        assertNull(row.subject.plantId)
     }
 }
