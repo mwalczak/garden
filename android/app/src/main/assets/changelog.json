@@ -310,5 +310,47 @@
       "Po usunięciu znacznika z planu roślina zostaje w swojej strefie, razem ze zdjęciami",
       "Gdy gatunek ma zdjęcia z jakiejś strefy, aplikacja zapyta, czy tam rośnie"
     ]
+  },
+  {
+    "id": 33,
+    "date": "2026-12-27",
+    "title": "Miejsca gatunku pogrupowane według stref i liczba roślin",
+    "items": [
+      "Na karcie gatunku, pod „Gdzie rośnie”, każda strefa ma jeden wiersz z liczbą znaczników; dotknij go, żeby zobaczyć położenie, daty i historię poszczególnych miejsc",
+      "Strefa bez znacznika ma przycisk „Wskaż miejsce”",
+      "Po rozwinięciu strefy możesz podać, ile roślin tam rośnie. Ta liczba jest niezależna od znaczników na planie; bez niej zobaczysz „nie podano”",
+      "Obie liczby widać też na liście roślin i na planie, po dotknięciu strefy lub rośliny"
+    ]
+  },
+  {
+    "id": 34,
+    "date": "2026-12-27",
+    "title": "Plan na pełnym ekranie i blokada przesuwania",
+    "items": [
+      "Przycisk pełnego ekranu chowa wszystko poza planem; po powrocie widzisz to samo miejsce w tym samym powiększeniu",
+      "Roślin nie da się już przesunąć przypadkiem. Dotknij ołówka „Edytuj”, przeciągnij rośliny palcem i wybierz „Zapisz” albo „Anuluj”"
+    ]
+  },
+  {
+    "id": 35,
+    "date": "2026-12-27",
+    "title": "Pięć zakładek na dole: Start, Plan, Rośliny, Galeria, Więcej",
+    "items": [
+      "„Start” to dotychczasowe „Dziś”, z listą prac i kalendarzem",
+      "W „Więcej” są kalendarz, zdrowie, sezony, mieszkańcy i goście, import zdjęć i ustawienia",
+      "Pasek zostaje też na kartach roślin i innych stronach, a zakładki pamiętają, miejsce na liście i wyszukiwany tekst",
+      "Aparat jest teraz u góry, obok nazwy ogrodu"
+    ]
+  },
+  {
+    "id": 36,
+    "date": "2026-12-27",
+    "title": "Łączenie filtrów w galerii",
+    "items": [
+      "Rok, miesiąc, strefę i roślinę możesz wybrać jednocześnie i dodać wyszukiwanie po nazwie i opisie",
+      "Widać liczbę wyników i aktywne filtry; usuń jeden z nich albo „Wyczyść wszystkie”",
+      "Osobno znajdziesz zdjęcia bez strefy, bez rośliny i bez żadnych oznaczeń",
+      "Po powrocie ze zdjęcia filtry i miejsce na liście zostają"
+    ]
   }
 ]

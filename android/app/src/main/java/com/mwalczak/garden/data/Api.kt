@@ -123,6 +123,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun updatePlant(garden: String, id: String, change: JsonObject): Plant =
         send("PATCH", "/v1/gardens/$garden/plants/$id", change)
 
+    /** Saves where these plants stand and how large they are: all of them, or none. */
+    suspend fun movePlants(garden: String, plants: List<Plant>): Unit =
+        send("POST", "/v1/gardens/$garden/plants/batch", body("update" to plants.map { body("id" to it.id, "x" to it.x, "y" to it.y, "spread" to it.spread) }))
+
     /** Puts plants in the archive, or back on the plan. */
     suspend fun archivePlants(garden: String, ids: List<String>, archived: Boolean) {
         for (some in ids.chunked(1000)) {
@@ -136,6 +140,10 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     /** `sections`: the whole new list. */
     suspend fun putSpeciesInSections(garden: String, id: String, sections: List<String>): Species =
         send("PATCH", "/v1/gardens/$garden/species/$id", body("section_ids" to json.encodeToJsonElement(sections)))
+
+    /** `count`: null when it isn't known. */
+    suspend fun setPlantCount(garden: String, id: String, section: String, count: Int?): Species =
+        send("PATCH", "/v1/gardens/$garden/species/$id", body("plant_counts" to listOf(body("section_id" to section, "count" to count))))
 
     suspend fun deleteSpecies(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/species/$id")
 

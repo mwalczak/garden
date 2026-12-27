@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.NOTE_ICON
+import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -255,7 +256,7 @@ private fun Pictures(snapshot: Snapshot, photos: List<ShownPhoto>, about: About?
             Column(Modifier.width(96.dp)) {
                 Thumb(shown, Modifier.size(96.dp, 112.dp)) {
                     onOpen()
-                    ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, about, general = if (about == null) false else null))
+                    ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, about, filter = if (about == null) PhotoFilter() else null))
                 }
                 Text(
                     if (about != null) shown.photo.notes?.takeIf { it != said }.orEmpty() else snapshot.caption(shown.photo), Modifier.padding(top = 2.dp), color = Muted,

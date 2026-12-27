@@ -93,9 +93,17 @@ private val FilterSaver = Saver<HistoryFilter, String>(
     save = { json.encodeToString(HistoryFilter.serializer(), it) }, restore = { json.decodeFromString(HistoryFilter.serializer(), it) },
 )
 
+@Composable
+fun HealthScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
+    val ui = LocalUi.current
+    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Zdrowie", ui.nav::back) }) { inside ->
+        Box(Modifier.padding(inside)) { HealthTab(snapshot, photos) }
+    }
+}
+
 /** Pests and diseases: what happened, what there is to use, and the list to choose from. */
 @Composable
-fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
+private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
     var part by rememberSaveable { mutableIntStateOf(0) }
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
     var all by rememberSaveable { mutableStateOf(false) }

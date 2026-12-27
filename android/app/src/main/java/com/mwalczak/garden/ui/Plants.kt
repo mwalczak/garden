@@ -60,7 +60,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.archiveRows
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.photoCount
-import com.mwalczak.garden.data.plantCount
+import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.speciesRows
 
@@ -178,7 +178,8 @@ fun SpeciesItem(row: SpeciesRow, onClick: () -> Unit) = Row(
         Text((if (latest != null) "${row.species.emoji} " else "") + row.species.name, style = MaterialTheme.typography.titleMedium)
         val facts = listOfNotNull(
             row.species.kind.label.takeIf { row.plants.isEmpty() },
-            plantCount(row.plants.size).takeIf { row.plants.isNotEmpty() } ?: "bez miejsca na planie".takeIf { row.species.sectionIds.isNotEmpty() },
+            markCount(row.plants.size).takeIf { row.plants.isNotEmpty() } ?: "bez miejsca na planie".takeIf { row.species.sectionIds.isNotEmpty() },
+            row.known.takeIf { row.plants.isNotEmpty() || row.species.sectionIds.isNotEmpty() },
             latest?.let { "${photoCount(row.photos.size)}, ostatnie ${it.photo.takenOn.relative()}" },
         )
         Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)

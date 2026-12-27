@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -75,25 +76,45 @@ class PlanCamera(val view: PlanView) {
     private var wanted: (() -> Unit)? = null
     /** Lets the middle of the screen reach every corner, for putting a plant there. */
     var free by mutableStateOf(false)
+    /** Where the drawing was on a screen of another size, until it is moved, so that it comes back there. */
+    private val before = HashMap<IntSize, Offset>()
 
     private val fit get() = min(size.width.toFloat() / view.width, size.height.toFloat() / view.height) * 0.96f
 
     fun resized(new: IntSize) {
         if (new == size || new.width == 0 || new.height == 0) return
         val first = scale == 0f
-        // What is under the mark in the middle stays there.
-        val shift = if (free) Offset((new.width - size.width) / 2f, (new.height - size.height) / 2f) else Offset.Zero
+        val old = size
+        // What is in the middle stays there, also when the bars around the plan go away.
+        val shift = if (old != IntSize.Zero && (free || centred)) Offset((new.width - old.width) / 2f, (new.height - old.height) / 2f) else Offset.Zero
+        val whole = centred && scale == fit
+        before[old] = offset
         size = new
-        if (first) fit() else moveTo(offset + shift)
+        if (first) fit() else if (whole) scaleTo(fit) else moveTo(before[new].takeIf { !free } ?: (offset + shift))
         wanted?.invoke()
     }
 
-    fun fit() {
-        scale = fit
+    /** The plan has the screen for itself. Its size changes then, there and back, and what is shown should not. */
+    var alone = false
+        set(value) {
+            field = value
+            if (value) centred = true
+        }
+    private var centred = false
+
+    private fun scaleTo(new: Float) {
+        scale = new
         moveTo(Offset.Zero)
     }
 
+    fun fit() {
+        before.clear()
+        scaleTo(fit)
+    }
+
     fun zoom(centre: Offset, pan: Offset, by: Float) {
+        before.clear()
+        if (!alone) centred = false
         val new = (scale * by).coerceIn(min(fit, scale), max(fit * 12, 60f))
         val moved = centre - (centre - offset) * (new / scale) + pan
         scale = new
@@ -116,6 +137,7 @@ class PlanCamera(val view: PlanView) {
             return
         }
         wanted = null
+        before.clear()
         scale = max(scale, min(fit * 12, size.width / 10f))
         val (dx, dy) = view.toDrawing(x, y)
         moveTo(Offset(size.width / 2f - dx.toFloat() * scale, size.height / 2f - dy.toFloat() * scale))
@@ -129,12 +151,21 @@ class PlanCamera(val view: PlanView) {
             return
         }
         wanted = null
+        before.clear()
         val points = cells.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }
         val (left, right) = points.minOf { it.first } to points.maxOf { it.first }
         val (top, bottom) = points.minOf { it.second } to points.maxOf { it.second }
         scale = min(size.width / (right - left + 1), size.height / (bottom - top + 1)).toFloat().times(0.85f).coerceIn(fit, max(fit * 12, 60f))
         val (x, y) = points.minBy { hypot(it.first - (left + right) / 2, it.second - (top + bottom) / 2) }
         moveTo(Offset(size.width / 2f - x.toFloat() * scale, size.height / 2f - y.toFloat() * scale))
+    }
+
+    /** Keeps which part is shown, for coming back to the plan. */
+    companion object {
+        fun saver(view: PlanView) = listSaver<PlanCamera, Float>(
+            save = { listOf(it.scale, it.offset.x, it.offset.y) },
+            restore = { (scale, x, y) -> PlanCamera(view).also { it.scale = scale; it.offset = Offset(x, y) } },
+        )
     }
 
     /** The point of the area in the middle of the screen. */
@@ -169,6 +200,8 @@ fun PlanCanvas(
     selectedSection: String? = null,
     /** While cells are being marked, one finger marks them, and only two move the plan. `Boolean`: the finger has just begun. */
     onMark: ((List<CellPosition>, Boolean) -> Unit)? = null,
+    /** While plants are being moved: a plant dragged with one finger, where it is now. Without it no gesture moves plants. */
+    onDrag: ((Plant) -> Unit)? = null,
     /** `Bed`: the smallest one around the point, when no plant is there; `GardenSection`: the one there, without a plant. */
     onTap: (Plant?, Bed?, GardenSection?) -> Unit,
 ) {
@@ -176,6 +209,9 @@ fun PlanCanvas(
     val ground = remember(area) { strips(area.zones) }
     val marked = remember(sections, area.id) { sections.map { it to it.cellsOn(area.id) }.filter { it.second.isNotEmpty() }.map { (s, cells) -> Marked(s, cells, border(cells), pieces(cells)) } }
     val mark by rememberUpdatedState(onMark)
+    val drag by rememberUpdatedState(onDrag)
+    val standing by rememberUpdatedState(plants)
+    val chosen by rememberUpdatedState(selected)
     // Small plants on top, so a tree never hides what grows under it.
     val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
@@ -185,8 +221,14 @@ fun PlanCanvas(
     Canvas(
         modifier.fillMaxSize().clipToBounds().onSizeChanged(camera::resized)
             .semantics { contentDescription = "Plan: ${area.name}, ${area.width} na ${area.height} metrów" }
-            .pointerInput(camera, onMark == null) {
+            .pointerInput(camera, onMark == null, onDrag == null) {
                 if (mark != null) marking(camera) { cells, first -> mark?.invoke(cells, first) }
+                else if (drag != null) dragging(camera, { at ->
+                    val (x, y) = camera.at(at)
+                    val slop = 12.dp.toPx() / camera.scale.toDouble()
+                    // The chosen one goes first, also from under a smaller one.
+                    plantAt(standing.filter { it.id == chosen }, x, y, slop) ?: plantAt(standing, x, y, slop)
+                }) { drag?.invoke(it) }
                 else detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) }
             }
             .pointerInput(camera, plants, highlighted, beds, sections, onMark == null) {
@@ -301,6 +343,35 @@ private class Above(private val box: Rect) : PopupPositionProvider {
             (if (above >= 0) above else anchorBounds.top + box.bottom + gap).toInt(),
         )
     }
+}
+
+/** One finger on a plant moves it; next to plants it moves the plan, as two do anywhere. */
+private suspend fun PointerInputScope.dragging(camera: PlanCamera, plantAt: (Offset) -> Plant?, onDrag: (Plant) -> Unit) = awaitEachGesture {
+    val start = awaitFirstDown(requireUnconsumed = false).position
+    val plant = plantAt(start)
+    val from = camera.at(start)
+    var begun = false
+    var moving = false
+    do {
+        val event = awaitPointerEvent()
+        val fingers = event.changes.filter { it.pressed }
+        val at = fingers.firstOrNull()?.position ?: start
+        if (!begun && (fingers.size > 1 || (at - start).getDistance() > viewConfiguration.touchSlop)) {
+            begun = true
+            moving = plant != null && fingers.size == 1
+        }
+        if (fingers.size > 1) moving = false
+        if (begun && fingers.isNotEmpty()) {
+            if (moving && plant != null) {
+                val (x, y) = camera.at(at)
+                onDrag(plant.copy(x = plant.x + x - from.first, y = plant.y + y - from.second))
+            } else {
+                camera.zoom(event.calculateCentroid(), event.calculatePan(), event.calculateZoom())
+            }
+            // Not a tap any more.
+            event.changes.forEach { it.consume() }
+        }
+    } while (fingers.isNotEmpty())
 }
 
 /** One finger marks cells, by touch or by dragging; two move and zoom the plan. */

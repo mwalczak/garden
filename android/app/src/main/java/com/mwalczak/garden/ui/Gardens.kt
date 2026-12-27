@@ -31,7 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.GardenSummary
-import com.mwalczak.garden.data.plantCount
+import com.mwalczak.garden.data.markCount
 
 @Composable
 fun GardensScreen() {
@@ -44,7 +44,7 @@ fun GardensScreen() {
 
     fun open(id: String) {
         app.session.gardenId = id
-        ui.nav.home(Tab.Today)
+        ui.nav.home(Tab.Start)
         ui.act { app.gardens.open(id) }
     }
     LaunchedEffect(attempt) {
@@ -87,7 +87,7 @@ fun GardensScreen() {
                     Column(Modifier.padding(16.dp)) {
                         Text(garden.name, style = MaterialTheme.typography.titleLarge)
                         val owner = if (garden.role == "member") garden.ownerName?.let { " · właściciel: $it" }.orEmpty() else ""
-                        Text(plantCount(garden.plants) + owner, color = Muted)
+                        Text(markCount(garden.plants) + " na planie" + owner, color = Muted)
                     }
                 }
             }

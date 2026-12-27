@@ -125,7 +125,7 @@ fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject
     LaunchedEffect(state == null) {
         if (state != null || !saved) return@LaunchedEffect
         import.clear()
-        ui.nav.replace(if (first != null && first.speciesId.isNotEmpty()) Screen.Page(first, gallery = true) else Screen.Photos())
+        if (first != null && first.speciesId.isNotEmpty()) ui.nav.replace(Screen.Page(first, gallery = true)) else ui.nav.home(Tab.Gallery)
         ui.say("Zapisano. Zdjęcia wysyłają się w tle.")
     }
     if (leaving) Confirm("Zakończyć import?", "Zdjęcia, których nie udało się jeszcze zapisać, zostają w telefonie.", "Zakończ", { leaving = false }) {

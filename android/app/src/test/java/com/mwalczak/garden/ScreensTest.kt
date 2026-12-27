@@ -68,6 +68,7 @@ import com.mwalczak.garden.data.GardenSummary
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.PendingPhoto
+import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
@@ -88,6 +89,7 @@ import com.mwalczak.garden.ui.Screen
 import com.mwalczak.garden.ui.Ui
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -174,6 +176,10 @@ object FakeServer : Dispatcher() {
             "/sightings" in path && request.method != "GET" -> if (request.method == "DELETE" && !path.endsWith("/photo")) answer("", 204) else answer(json.encodeToString(SAMPLE.sightings[1]))
             path.endsWith("/plants") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new${requests.size}","""), 201)
             "/species/" in path && "section_ids" in changes.lastOrNull().orEmpty() -> answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = json.parseToJsonElement(changes.last()).jsonObject["section_ids"]!!.jsonArray.map { it.jsonPrimitive.content })))
+            "/species/" in path && "plant_counts" in changes.lastOrNull().orEmpty() -> {
+                val counts = json.decodeFromJsonElement<List<PlantCount>>(json.parseToJsonElement(changes.last()).jsonObject["plant_counts"]!!)
+                answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = counts.map { it.sectionId }, plantCounts = counts)))
+            }
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
             path.endsWith("/months/${SAMPLE.months.single().month}/done") -> {
                 val tick = json.parseToJsonElement(request.body!!.utf8()).jsonObject
@@ -618,7 +624,7 @@ class ScreensTest {
     @Test
     fun `first signs of the season and conclusions for the next`() {
         await("Podlewanie")
-        tapIcon("Menu")
+        tap("Więcej")
         tap("Sezony")
         await("Pierwszy krokus")
         await("6 dni wcześniej niż w 2019")
@@ -656,7 +662,7 @@ class ScreensTest {
     @Test
     fun `what grew in a bed, and what will`() {
         await("Podlewanie")
-        tapIcon("Menu")
+        tap("Więcej")
         tap("Sezony")
         await("Płodozmian")
         tap("Płodozmian")
@@ -754,7 +760,7 @@ class ScreensTest {
         tapIcon("Menu")
         await("Przenieś do archiwum")
         tap("Przenieś do archiwum")
-        await("Z planu znikną wszystkie jej sztuki (3).")
+        await("Z planu znikną wszystkie jej znaczniki (3).")
         screen.onAllNodesWithText("Przenieś").onFirst().performClick()
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
         assertEquals("""{"archived":true}""", FakeServer.changes.single())
@@ -781,6 +787,7 @@ class ScreensTest {
     @Test
     fun `pests and diseases`() {
         await("Podlewanie")
+        tap("Więcej")
         tap("Zdrowie")
         await("Warto sprawdzić wcześniej")
         picture("health")
@@ -879,7 +886,7 @@ class ScreensTest {
         await("Pokaż strefy na planie")
         picture("sections", "Strefy ogrodu")
         tapLast("Strefa 2")
-        await("2 rośliny · 1 zdjęcie")
+        await("2 znaczniki · 1 zdjęcie")
         tapIcon("Strefy")
         await("Pokaż strefy na planie")
         tap("Nowa strefa")
@@ -915,7 +922,7 @@ class ScreensTest {
         tapIcon("Strefy")
         await("Pokaż strefy na planie")
         tapLast("Strefa 2")
-        await("2 rośliny · 1 zdjęcie")
+        await("2 znaczniki · 1 zdjęcie")
         picture("section")
         tap("Nazwa i numer")
         await("Zmień strefę")
@@ -925,8 +932,10 @@ class ScreensTest {
         await("Przypisz do strefy")
         // Only those of the section.
         assertEquals(1, screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size)
-        tap("2. Rabata")
-        tapLast("Bez wskazanej strefy")
+        screen.onNodeWithText("Strefa").performClick()
+        await("Bez strefy")
+        tap("Bez strefy")
+        await("Wyniki: ")
         tap("Przypisz do strefy")
         await("Wybierz zdjęcia")
         val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
@@ -938,7 +947,8 @@ class ScreensTest {
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/photos/batch" in FakeServer.requests }
         assertEquals(2, "\"section_id\":\"z1\"".toRegex().findAll(FakeServer.bodies.single()).count())
         await("Przypisano: 2 zdjęcia.")
-        tap("Bez wskazanej strefy")
+        screen.onNodeWithText("Strefa").performClick()
+        await("1. Warzywnik")
         tapLast("1. Warzywnik")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size == 2 }
     }
@@ -962,7 +972,7 @@ class ScreensTest {
         screen.onNodeWithText("1. Warzywnik").assertIsDisplayed()
         picture("species-in-section")
         FakeServer.bodies.clear()
-        tap("Wskaż miejsce na planie")
+        tap("Wskaż miejsce")
         await("Rośnie tutaj")
         picture("species-pointing")
         tap("Rośnie tutaj")
@@ -975,8 +985,160 @@ class ScreensTest {
         assertEquals("null", sent["planted_on"].toString())
         tapLast("Gotowe")
         await("Zmień granice")
-        await("Bazylia (2)")
+        await("Bazylia: 2 znaczniki, roślin: nie podano")
         picture("section-with-pointed")
+    }
+
+    @Test
+    fun `places of a species are grouped by section, apart from the number of its plants`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Lawenda")
+        await("3 znaczniki · liczba roślin: nie podano")
+        tap("Lawenda")
+        await("2 znaczniki · roślin: nie podano")
+        await("Poza strefami")
+        // One row for each, until it is opened.
+        assertEquals(0, screen.onAllNodesWithText("m od lewej", substring = true).fetchSemanticsNodes().size)
+        picture("species-places")
+        tap("Strefa 2")
+        await("Przed domem: 2,5 m od lewej, 10,5 m od góry")
+        assertEquals(2, screen.onAllNodesWithText("m od lewej", substring = true).fetchSemanticsNodes().size)
+        picture("species-places-open")
+        tap("Podaj liczbę roślin")
+        await("Ile roślin tu rośnie?")
+        screen.onNode(hasSetTextAction()).performTextInput("50")
+        tap("Zapisz")
+        await("2 znaczniki · roślin: 50")
+        assertEquals("""{"plant_counts":[{"section_id":"z2","count":50}]}""", FakeServer.changes.single())
+        // Nobody said how many grow outside sections.
+        await("3 znaczniki · co najmniej 50 roślin")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wskaż kolejne miejsce"))
+        tap("Przed domem: 2,5 m")
+        await("Pojedyncza roślina")
+        await("Cały gatunek w tej strefie: 2 znaczniki, roślin: 50")
+    }
+
+    @Test
+    fun `plants move only while the plan is edited, and the plan can fill the screen`() {
+        await("Podlewanie")
+        tap("Plan")
+        await("Przed domem")
+        fun plan() = screen.onNodeWithContentDescription("Plan: Przed domem", substring = true)
+        /** Drags the apple tree, which stands at 4 × 3 m of an area lying upright and as large as it fits. */
+        fun drag() = plan().performTouchInput {
+            val scale = minOf(width / 12f, height / 24f) * 0.96f
+            val tree = Offset((width - 12 * scale) / 2 + (12 - 3) * scale, (height - 24 * scale) / 2 + 4 * scale)
+            swipe(tree, tree + Offset(0f, 5 * scale))
+        }
+        drag()
+        awaitIcon("Edytuj")
+        assertEquals(0, screen.onAllNodesWithText("Zmieniono", substring = true).fetchSemanticsNodes().size)
+        tapIcon("Edytuj")
+        await("Przeciągnij roślinę")
+        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        // The bars give way to it.
+        assertEquals(0, screen.onAllNodesWithText("Więcej").fetchSemanticsNodes().size)
+        screen.waitForIdle()
+        drag()
+        await("Zmieniono: 1 znacznik")
+        await("Jabłoń, średnica:")
+        picture("plan-editing")
+        tap("Anuluj")
+        await("Więcej")
+        assertTrue(FakeServer.bodies.isEmpty())
+        tapIcon("Edytuj")
+        await("Przeciągnij roślinę")
+        screen.waitForIdle()
+        drag()
+        await("Zmieniono: 1 znacznik")
+        screen.onNodeWithText("2 m").performClick()
+        tap("Zapisz")
+        await("Zapisano: 1 znacznik.")
+        val moved = json.parseToJsonElement(FakeServer.bodies.single()).jsonObject["update"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("apple", "9.0", "3.0", "2.0"), listOf("id", "x", "y", "spread").map { moved[it]!!.jsonPrimitive.content })
+        // Locked again.
+        awaitIcon("Edytuj")
+
+        plan().performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(120f, 0f), center + Offset(40f, 0f), center + Offset(120f, 0f)) }
+        // The message about saving covers a part of it.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zapisano: 1 znacznik.").fetchSemanticsNodes().isEmpty() }
+        picture("plan-zoomed")
+        // Without the buttons, of which the one just touched looks different.
+        fun pixels() = plan().captureToImage().asAndroidBitmap().let { b -> (b.width * 4 / 5).let { w -> IntArray(w * b.height).also { b.getPixels(it, 0, w, 0, 0, w, b.height) }.toList() } }
+        val before = pixels()
+        tapIcon("Pełny ekran")
+        awaitIcon("Zamknij pełny ekran")
+        assertEquals(0, screen.onAllNodesWithText("Więcej").fetchSemanticsNodes().size + screen.onAllNodesWithText("Zielony Zakątek").fetchSemanticsNodes().size)
+        picture("plan-whole")
+        tapIcon("Zamknij pełny ekran")
+        await("Więcej")
+        picture("plan-zoomed-again")
+        // The same part of it, as large as before.
+        assertTrue(before == pixels())
+    }
+
+    @Test
+    fun `tabs are found as they were left`() {
+        await("Podlewanie")
+        await("Kalendarz")
+        tap("Rośliny")
+        await("Szukaj rośliny")
+        screen.onNode(hasSetTextAction()).performTextInput("lawen")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().isEmpty() }
+        tap("Więcej")
+        await("Ustawienia ogrodu")
+        for (item in listOf("Kalendarz", "Zdrowie", "Sezony", "Mieszkańcy i goście", "Wyloguj")) screen.onNodeWithText(item).assertExists()
+        picture("more")
+        tap("Zdrowie")
+        await("Środki")
+        // The bar stays, and leads back at once.
+        picture("health-with-bar")
+        tap("Rośliny")
+        await("Lawenda")
+        assertEquals(0, screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().size)
+        tap("Lawenda")
+        await("Gdzie rośnie")
+        tap("Start")
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Lawenda")
+        assertEquals(0, screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `filters of the gallery work together`() {
+        await("Podlewanie")
+        tap("Galeria")
+        await("Wszystkie: ")
+        fun pictures() = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size
+        screen.onNode(hasSetTextAction()).performTextInput("jablon")
+        await("„jablon”")
+        screen.onNodeWithText("Roślina").performClick()
+        await("Zdjęcia której rośliny?")
+        picture("photos-plant", "Zdjęcia której rośliny?")
+        tapLast("Jabłoń")
+        await("🍎 Jabłoń")
+        val year = SAMPLE.photos.first { it.id == "f1" }.takenOn.year
+        screen.onNodeWithText("Rok").performClick()
+        tapLast("$year")
+        val expected = SAMPLE.photos.count { it.speciesId == "apple-s" && it.takenOn.year == year && it.productId == null }
+        await("Wyniki: ${com.mwalczak.garden.data.photoCount(expected)}")
+        picture("photos-filters")
+        // Back from a photo, everything is as it was.
+        tapIcon("Zdjęcie: ")
+        await("po posadzeniu")
+        tapIcon("Wstecz")
+        await("Wyniki: ${com.mwalczak.garden.data.photoCount(expected)}")
+        tapIcon("Usuń filtr: $year")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Usuń filtr: $year").fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithText("Bez oznaczeń").performScrollTo().performClick()
+        await("Żadne zdjęcie nie pasuje do tych filtrów.")
+        assertEquals(0, pictures())
+        picture("photos-none")
+        tap("Wyczyść filtry")
+        await("Wszystkie: ")
+        assertTrue(pictures() > 0)
     }
 
     @Test
@@ -1047,10 +1209,11 @@ class ScreensTest {
     fun `the gallery is one touch away on a narrow screen`() {
         await("Podlewanie")
         screen.onNodeWithContentDescription("Zmień ogród", useUnmergedTree = true).assertIsDisplayed()
-        screen.onNodeWithContentDescription("Menu").assertIsDisplayed()
+        screen.onNodeWithContentDescription("Zrób zdjęcie rośliny").assertIsDisplayed()
+        for (tab in listOf("Start", "Plan", "Rośliny", "Galeria", "Więcej")) screen.onNodeWithText(tab).assertIsDisplayed()
         picture("top-bar-narrow")
         tap("Galeria")
-        await("Zdjęcia ogrodu")
+        await("Szukaj po nazwie i opisie")
     }
 
     @Test
@@ -1058,8 +1221,10 @@ class ScreensTest {
         await("Podlewanie")
         tap("Galeria")
         await("Importuj zdjęcia z telefonu")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ogród, bez roślin"))
-        tap("Ogród, bez roślin")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wszystkie: ", substring = true))
+        screen.onNodeWithText("Roślina").performClick()
+        await("Zdjęcia której rośliny?")
+        tap("Bez rośliny")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
         tapIcon("Zdjęcie: ")
         awaitIcon("Zmień datę i notatkę")
@@ -1094,7 +1259,7 @@ class ScreensTest {
     @Test
     fun `animals seen in the garden`() {
         await("Podlewanie")
-        tapIcon("Menu")
+        tap("Więcej")
         tap("Mieszkańcy i goście")
         await("lato 2025")
         screen.onNodeWithText("Nieznane zwierzę").assertIsDisplayed()
@@ -1184,7 +1349,7 @@ class ScreensTest {
     fun `many photos from the phone`() {
         await("Podlewanie")
         val app = screen.activity.application as GardenApp
-        tapIcon("Menu")
+        tap("Więcej")
         tap("Importuj zdjęcia z telefonu")
         await("Wybierz cały album")
         picture("import-start")
@@ -1249,8 +1414,10 @@ class ScreensTest {
         await("Importuj zdjęcia z telefonu")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Lawenda"))
         picture("photos")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Ogród, bez roślin"))
-        tap("Ogród, bez roślin")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wszystkie: ", substring = true))
+        screen.onNodeWithText("Roślina").performClick()
+        await("Zdjęcia której rośliny?")
+        tap("Bez rośliny")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
         tapIcon("Zdjęcie: ")
         await("Nawożenie")
@@ -1306,7 +1473,7 @@ class ScreensTest {
         awaitIcon("Następny dzień")
         screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień"))).performScrollToNode(hasText("Świeżo posadzona"))
         tapIcon("Wstecz")
-        await("Zdjęcia ogrodu")
+        await("${month.year} ·")
         assertEquals(before, name().fetchSemanticsNode().positionInRoot)
     }
 
@@ -1321,7 +1488,7 @@ class ScreensTest {
         screen.activityRule.scenario.recreate()
         await("Podlewanie")
         screen.onAllNodesWithText("Co nowego").fetchSemanticsNodes().let { assertEquals(0, it.size) }
-        tapIcon("Menu")
+        tap("Więcej")
         tap("Co nowego")
         await("Pierwsza wersja")
         picture("news-all", "Pierwsza wersja")

@@ -43,6 +43,8 @@ fun count(n: Int, one: String, few: String, many: String): String {
     return "$n $form"
 }
 fun plantCount(n: Int) = count(n, "roślina", "rośliny", "roślin")
+/** Of marks on the plan, each of which may stand for more than one plant. */
+fun markCount(n: Int) = count(n, "znacznik", "znaczniki", "znaczników")
 fun photoCount(n: Int) = count(n, "zdjęcie", "zdjęcia", "zdjęć")
 fun yearCount(n: Int) = count(n, "rok", "lata", "lat")
 
@@ -136,12 +138,32 @@ fun Task.concerns(subject: Subject): Boolean = when {
     else -> false
 }
 
+/** Where a plant stands, e.g. "Przed domem: 4,5 m od lewej, 3 m od góry". */
+fun Snapshot.placeOf(plant: Plant): String {
+    fun metres(n: Double) = n.toBigDecimal().setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString().replace('.', ',')
+    return "${area(plant.areaId)?.name.orEmpty()}: ${metres(plant.x)} m od lewej, ${metres(plant.y)} m od góry"
+}
+
+/** What was done and seen at one plant, not at its whole species, the newest first, e.g. "✓ Podlewanie, wczoraj". */
+fun Snapshot.historyOf(plant: Plant): List<String> {
+    val done = tasks.filter { it.plantId == plant.id && it.doneOn != null }.map { it.doneOn!! to "✓ ${it.heading().first}, ${it.doneOn.relative()}" }
+    val seen = health.history(HistoryFilter(Subject(plant.speciesId, plant.id))).map { record ->
+        val problem = when (record) {
+            is HealthRecord.Seen -> record.occurrence.problemId
+            is HealthRecord.Prevention -> record.check.problemId
+        }
+        val name = health.problemName(problem)
+        record.day to if (record is HealthRecord.Seen) "$name, ${record.day.relative()}" else "Kontrola: $name, ${record.day.relative()}"
+    }
+    return (done + seen).sortedByDescending { it.first }.map { it.second }
+}
+
 /** What a task is about, e.g. "Pomidor" or "Front Yard"; null for the whole garden. */
 fun Snapshot.subjectOf(task: Task): Species? = species[task.speciesId] ?: plants[task.plantId]?.let { species[it.speciesId] }
 fun Snapshot.placeOf(task: Task): String? = subjectOf(task)?.let { "${it.emoji} ${it.name}" } ?: area(task.areaId)?.name
 
 /** A species in the list of what grows in the garden. */
-data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>) {
+data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>, /** How many plants there are, as far as the user said. */ val known: String = "") {
     val grows get() = plants.isNotEmpty() || photos.isNotEmpty() || species.sectionIds.isNotEmpty()
     /** Opens the only plant itself, unless some photos show the species in general or it was put in sections. */
     val subject: Subject
@@ -164,7 +186,7 @@ fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, s
     val plants = snapshot.garden.plants.groupBy { it.speciesId }
     val bySpecies = photos.groupBy { it.photo.speciesId }
     return snapshot.garden.species.filter { it.archivedAt == null && matches(it.name, search) }.sortedWith(byName)
-        .map { s -> SpeciesRow(s, plants[s.id].orEmpty(), bySpecies[s.id].orEmpty()) }
+        .map { s -> SpeciesRow(s, plants[s.id].orEmpty(), bySpecies[s.id].orEmpty(), snapshot.garden.plantsText(s)) }
         .filter { row -> areaId == null || row.plants.any { it.areaId == areaId } || snapshot.garden.sections.any { it.id in row.species.sectionIds && it.cellsOn(areaId).isNotEmpty() } }
 }
 

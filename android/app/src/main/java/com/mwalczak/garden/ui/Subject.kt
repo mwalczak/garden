@@ -1,5 +1,7 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -16,8 +20,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -25,9 +34,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -38,9 +49,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.HistoryFilter
@@ -63,9 +77,12 @@ import com.mwalczak.garden.data.byYear
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.history
+import com.mwalczak.garden.data.historyOf
 import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.photoCount
-import com.mwalczak.garden.data.plantCount
+import com.mwalczak.garden.data.placeOf
+import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.sectionsFromPhotos
@@ -147,7 +164,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                         Text(listOfNotNull("pojedyncza roślina", planted, snapshot.area(plant.areaId)?.name.takeIf { archived != null }).joinToString(" · ").replaceFirstChar(Char::uppercase), color = Muted)
                         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                     } else {
-                        Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else plantCount(plants.size)}", color = Muted)
+                        Text("${species.kind.label} · ${if (plants.isEmpty()) "nie ma jej na planie" else markCount(plants.size)}" + if (archived == null && (plants.isNotEmpty() || species.sectionIds.isNotEmpty())) " · ${snapshot.garden.plantsText(species)}" else "", color = Muted)
                     }
                     species.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
                 }
@@ -198,33 +215,36 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     if (editing && plant != null) EditPlant(plant) { editing = false }
 }
 
-/** Where a plant or its species grows. A species can be put in sections, and its places pointed out on the plan, each on its own. */
+/**
+ * Where a plant or its species grows. A species has one row for each section, which opens to show its places. It can be put in
+ * sections, and its places pointed out on the plan, each on its own.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Where(snapshot: Snapshot, species: Species, plant: Plant?, plants: List<Plant>, photos: List<ShownPhoto>) = Column {
     val ui = LocalUi.current
     val garden = snapshot.garden
-    val here = if (plant == null) plants else listOf(plant)
-    val sections = if (plant == null) garden.sectionsOf(species) else garden.sectionsOf(here)
-    var choosing by remember { mutableStateOf(false) }
-    var pointing by remember { mutableStateOf(false) }
     Section("Gdzie rośnie") {
-        if (here.isNotEmpty()) TextButton({ ui.nav.showOnPlan(Subject(species.id, plant?.id)) }) { Text("Pokaż na planie") }
-    }
-    for (section in sections) {
-        Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            SectionDot(section)
-            Text(section.title)
-        }
-    }
-    if (sections.isEmpty()) {
-        val areas = here.mapNotNull { snapshot.area(it.areaId)?.name }.distinct()
-        if (areas.isEmpty()) Text("Jeszcze nie wiadomo.", color = Muted) else Text(areas.joinToString(", "))
+        if (plant != null || plants.isNotEmpty()) TextButton({ ui.nav.showOnPlan(Subject(species.id, plant?.id)) }) { Text("Pokaż na planie") }
     }
     if (plant != null) {
+        garden.sectionOf(plant)?.let {
+            Row(Modifier.padding(vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                SectionDot(it)
+                Text(it.title)
+            }
+            Text("Cały gatunek w tej strefie: ${markCount(plants.count { p -> garden.sectionOf(p) == it })}, ${species.plantsText(it)}", color = Muted)
+        }
+        Text(snapshot.placeOf(plant), color = Muted)
         OutlinedButton({ ui.nav.open(Screen.Page(Subject(species.id))) }, Modifier.padding(top = 4.dp)) { Text("Strefy i miejsca gatunku") }
         return@Column
     }
+    val sections = garden.sectionsOf(species)
+    val bySection = remember(garden, plants) { plants.groupBy { garden.sectionOf(it)?.id } }
+    var choosing by remember { mutableStateOf(false) }
+    for (section in sections) key(section.id) { Places(snapshot, species, section, bySection[section.id].orEmpty()) }
+    bySection[null]?.let { Places(snapshot, species, null, it) }
+    if (sections.isEmpty() && plants.isEmpty()) Text("Jeszcze nie wiadomo.", color = Muted)
     for (section in garden.sectionsFromPhotos(species, photos)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Są zdjęcia ze strefy „${section.title}”. Rośnie tam?", Modifier.weight(1f), color = Muted)
@@ -233,16 +253,82 @@ private fun Where(snapshot: Snapshot, species: Species, plant: Plant?, plants: L
     }
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (garden.sections.isNotEmpty()) OutlinedButton({ choosing = true }) { Text("Dodaj do strefy") }
-        // Those with square metres on the plan.
-        val marked = sections.filter { it.places.isNotEmpty() }
-        if (garden.areas.isNotEmpty()) Box {
-            OutlinedButton({ if (marked.size > 1) pointing = true else ui.nav.placeSpecies(species.id, marked.singleOrNull()?.id) }) { Text("Wskaż miejsce na planie") }
-            DropdownMenu(pointing, { pointing = false }, containerColor = Card) {
-                for (one in marked) DropdownMenuItem({ Text(one.title) }, { pointing = false; ui.nav.placeSpecies(species.id, one.id) }, leadingIcon = { SectionDot(one) })
+        // A section has a button of its own.
+        if (garden.areas.isNotEmpty() && sections.isEmpty()) OutlinedButton({ ui.nav.placeSpecies(species.id, null) }) { Text("Wskaż miejsce na planie") }
+    }
+    if (choosing) SpeciesSectionsSheet(snapshot, species) { choosing = false }
+}
+
+/** One section of a species, or its places outside sections (null), with how much of it grows there; opens to show each place. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Places(snapshot: Snapshot, species: Species, section: GardenSection?, plants: List<Plant>) {
+    val ui = LocalUi.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    var counting by remember { mutableStateOf(false) }
+    // One without square metres on the plan is still somewhere in the garden.
+    val point = { ui.nav.placeSpecies(species.id, section?.id?.takeIf { section.places.isNotEmpty() }) }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Zwiń" else "Rozwiń") { open = !open }.padding(vertical = 6.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            if (section != null) SectionDot(section)
+            Column(Modifier.weight(1f)) {
+                Text(section?.title ?: if (snapshot.garden.sections.isEmpty()) "Na planie" else "Poza strefami", style = MaterialTheme.typography.titleMedium)
+                val marks = if (plants.isEmpty()) "bez miejsca na planie" else markCount(plants.size)
+                Text(listOfNotNull(marks, section?.let(species::plantsText)).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (plants.isEmpty() && !open) TextButton(point) { Text("Wskaż miejsce") }
+            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Zwiń" else "Rozwiń", tint = Muted)
+        }
+        if (open) Column(Modifier.padding(start = 24.dp, bottom = 8.dp)) {
+            for (plant in plants) Place(snapshot, plant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (section != null) OutlinedButton({ counting = true }) { Text(if (species.plantsIn(section) == null) "Podaj liczbę roślin" else "Zmień liczbę roślin") }
+                if (section != null) OutlinedButton(point) { Text(if (plants.isEmpty()) "Wskaż miejsce" else "Wskaż kolejne miejsce") }
             }
         }
     }
-    if (choosing) SpeciesSectionsSheet(snapshot, species) { choosing = false }
+    if (counting && section != null) PlantCountSheet(species, section) { counting = false }
+}
+
+/** One place on the plan: where exactly, since when, and what was done or seen there. */
+@Composable
+private fun Place(snapshot: Snapshot, plant: Plant) {
+    val ui = LocalUi.current
+    val history = remember(snapshot, plant) { snapshot.historyOf(plant) }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Otwórz") { ui.nav.open(Screen.Page(Subject(plant.speciesId, plant.id))) }.padding(vertical = 6.dp)) {
+        Text(snapshot.placeOf(plant))
+        Text(plant.plantedOn?.let { "Posadzone ${it.full()}" } ?: "Data posadzenia nieznana", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        for (line in history.take(HISTORY_SHOWN)) Text(line, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (history.size > HISTORY_SHOWN) Text("i jeszcze ${history.size - HISTORY_SHOWN}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+private const val HISTORY_SHOWN = 3
+
+/** Says how many plants grow in a section, whatever is on the plan. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlantCountSheet(species: Species, section: GardenSection, onClose: () -> Unit) {
+    val ui = LocalUi.current
+    var count by remember { mutableStateOf(species.plantsIn(section)?.toString().orEmpty()) }
+    val number = count.toIntOrNull()
+    var problem by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).imePadding().navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Text("Ile roślin tu rośnie?", style = MaterialTheme.typography.titleLarge)
+            Text("${species.emoji} ${species.name}, ${section.title}")
+            OutlinedTextField(
+                count, { count = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Liczba roślin") }, singleLine = true,
+                isError = number == 0, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            Text("Zostaw puste, jeśli nie wiesz. Znaczniki na planie nie zmieniają tej liczby.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button({ problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.setPlantCount(species.id, section.id, number) } }, enabled = !ui.busy && number != 0) { Text("Zapisz") }
+        }
+    }
 }
 
 /** Says that a plant or species is in the archive, and brings it back. */
@@ -358,7 +444,7 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
         Confirm("Usunąć gatunek na zawsze?", "Tego nie da się cofnąć.", "Usuń", { deleting = false }) { ui.act { ui.app.gardens.deleteSpecies(species.id) } }
     }
     if (archiving) {
-        val what = if (plant != null) "Zniknie z planu i z listy." else if (planted > 0) "Z planu znikną wszystkie jej sztuki ($planted)." else "Zniknie z listy."
+        val what = if (plant != null) "Zniknie z planu i z listy." else if (planted > 0) "Z planu znikną wszystkie jej znaczniki ($planted)." else "Zniknie z listy."
         Confirm("Przenieść do archiwum?", "$what Zdjęcia i historia zostaną, a z archiwum można ją przywrócić.", "Przenieś", { archiving = false }) {
             ui.act({ ui.say("Przeniesiono do archiwum.") }) {
                 if (plant != null) ui.app.gardens.archivePlants(listOf(plant.id), true) else ui.app.gardens.archiveSpecies(species.id, true)

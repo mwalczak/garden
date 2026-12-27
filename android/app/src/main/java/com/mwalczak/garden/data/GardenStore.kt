@@ -156,7 +156,7 @@ class GardenStore(private val dir: File, private val api: Api) {
         editSections { all -> all.filter { it.id != id } }
         edit { s ->
             s.copy(
-                garden = s.garden.copy(species = s.garden.species.map { it.copy(sectionIds = it.sectionIds - id) }),
+                garden = s.garden.copy(species = s.garden.species.map { it.copy(sectionIds = it.sectionIds - id, plantCounts = it.plantCounts.filter { c -> c.sectionId != id }) }),
                 photos = s.photos.map { if (it.sectionId == id) it.copy(sectionId = null) else it },
             )
         }
@@ -164,9 +164,16 @@ class GardenStore(private val dir: File, private val api: Api) {
 
     /** Says in which sections a species grows, without places on the plan. */
     suspend fun putSpeciesInSections(id: String, sections: List<String>) {
-        val saved = api.putSpeciesInSections(gardenId(), id, sections)
-        edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species.map { if (it.id == id) saved else it })) }
+        show(api.putSpeciesInSections(gardenId(), id, sections))
     }
+
+    /** Says how many plants of a species grow in a section, which puts it there; null for not known. */
+    suspend fun setPlantCount(id: String, section: String, count: Int?) {
+        show(api.setPlantCount(gardenId(), id, section, count))
+    }
+
+    private suspend fun show(saved: Species) =
+        edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species.map { if (it.id == saved.id) saved else it })) }
 
     /** Makes these all the square metres of a section on each of the areas; other sections lose them. */
     suspend fun markSection(id: String, cells: Map<String, Set<CellPosition>>) {
@@ -263,6 +270,13 @@ class GardenStore(private val dir: File, private val api: Api) {
     }
 
     /** Puts plants in the archive, or back on the plan with their species. Reloads, since their open tasks go and come with them. */
+    /** Saves where these plants stand now and how large they are. */
+    suspend fun movePlants(moved: List<Plant>) {
+        api.movePlants(gardenId(), moved)
+        val new = moved.associateBy { it.id }
+        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { p -> new[p.id]?.let { p.copy(x = it.x, y = it.y, spread = it.spread) } ?: p })) }
+    }
+
     suspend fun archivePlants(ids: List<String>, archived: Boolean) {
         api.archivePlants(gardenId(), ids, archived)
         refresh()

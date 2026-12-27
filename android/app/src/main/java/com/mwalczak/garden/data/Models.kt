@@ -111,7 +111,14 @@ data class Species(
     @Serializable(MomentAsDay::class) val archivedAt: LocalDate? = null,
     /** The sections it was put in, besides those its plants stand in. */
     val sectionIds: List<String> = emptyList(),
-)
+    /** How many plants of it grow in a section, where the user said so. Those on the plan are marks, of which one may stand for many. */
+    val plantCounts: List<PlantCount> = emptyList(),
+) {
+    fun plantsIn(section: GardenSection): Int? = plantCounts.firstOrNull { it.sectionId == section.id }?.count
+}
+
+@Serializable
+data class PlantCount(val sectionId: String, val count: Int)
 
 /** A circle of diameter `spread` centred at (`x`, `y`), in metres from the area's top left corner. */
 @Serializable

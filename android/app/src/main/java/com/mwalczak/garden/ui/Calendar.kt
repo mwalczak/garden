@@ -67,6 +67,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.count
+import com.mwalczak.garden.data.markCount
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.daysWithPhotos
 import com.mwalczak.garden.data.entries
@@ -338,7 +339,7 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
         ) { onEdit(entry.task) }
         is Entry.Planting -> Fact(
             { Text(entry.species.emoji, fontSize = 22.sp) }, "Posadzono: ${entry.species.name}",
-            "${entry.day.relative()} · ${count(entry.plants.size, "sztuka", "sztuki", "sztuk")}", modifier,
+            "${entry.day.relative()} · ${markCount(entry.plants.size)}", modifier,
         ) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(

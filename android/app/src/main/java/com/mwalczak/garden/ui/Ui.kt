@@ -18,6 +18,7 @@ import com.mwalczak.garden.data.Day
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.HistoryFilter
+import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.SeasonNote
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.YearlyDate
@@ -30,19 +31,19 @@ import java.util.UUID
 
 @Serializable
 sealed interface Screen {
-    /** Today, plants and the plan, behind the bottom bar. */
+    /** What the tabs of the bottom bar show. */
     @Serializable data object Home : Screen
     @Serializable data object Gardens : Screen
     /** A plant or a species, with its photos through the years. */
     @Serializable data class Page(val subject: Subject, val gallery: Boolean = false) : Screen
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
-    @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Not null: among all photos of the garden, or only those without a plant. */ val general: Boolean? = null, /** With `general`, only those of this section. */ val section: String? = null) : Screen
+    @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Among the photos of the garden that fit it. */ val filter: PhotoFilter? = null) : Screen
     @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two of all photos of the garden. */ val chosen: List<String>? = null) : Screen
     /** Without a subject, the plant is chosen after taking the photo. With `forSighting`, the photo goes back to the form of an animal. */
     @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forSighting: Boolean = false) : Screen
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null) : Screen
-    /** All photos of the garden by year and month. */
-    @Serializable data class Photos(val section: String? = null) : Screen
+    /** The photos of a section by year and month; the gallery of the whole garden is a tab. */
+    @Serializable data class Photos(val section: String) : Screen
     /** The calendar at the month that begins on `first`. */
     @Serializable data class Month(val first: Day) : Screen
     /** Many photos from the phone at once, at first of the given plant. */
@@ -51,6 +52,8 @@ sealed interface Screen {
     @Serializable data class Occurrence(val id: String) : Screen
     /** The history of a plant, a problem or a product. */
     @Serializable data class History(val filter: HistoryFilter) : Screen
+    /** Pests, diseases and what there is to use against them. */
+    @Serializable data object Health : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Signs) : Screen
     /** What grew in a bed by year. */
     @Serializable data class BedHistory(val id: String) : Screen
@@ -63,12 +66,21 @@ sealed interface Screen {
 /** First signs compared between years, conclusions for the next season, and what grew in the beds. */
 enum class SeasonsPart(val label: String, val add: String) { Signs("Oznaki", "Dodaj oznakę"), Notes("Wnioski", "Dodaj wniosek"), Crops("Płodozmian", "Dodaj miejsce") }
 
-enum class Tab(val label: String) { Today("Dziś"), Plants("Rośliny"), Plan("Plan"), Health("Zdrowie") }
+enum class Tab(val label: String) { Start("Start"), Plan("Plan"), Plants("Rośliny"), Gallery("Galeria"), More("Więcej") }
+
+/** Screens that need all the room, or are left only by finishing or giving up; the others keep the bottom bar. */
+val Screen.alone get() = this is Screen.Viewer || this is Screen.Compare || this is Screen.Camera || this is Screen.Save || this is Screen.Import || this is Screen.SightingForm
 
 /** The screens open one over another. Survives Android closing the app in the background. */
-class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
+class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
     val stack = mutableStateListOf<Screen>().apply { addAll(start) }
     var tab by mutableStateOf(tab)
+    /** The plan fills the screen. */
+    var wholePlan by mutableStateOf(false)
+    /** Plants are being moved on the plan, until that is saved or given up. */
+    var editingPlan by mutableStateOf(false)
+    /** The plan has the screen for itself, without the bars. */
+    val planAlone get() = current == Screen.Home && tab == Tab.Plan && (wholePlan || editingPlan)
     /** The plant to show on the plan when it opens. */
     var pointed by mutableStateOf<Subject?>(null)
     /** The bed that is to get its place when the plan opens. */
@@ -94,6 +106,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
         stack.clear()
         stack += Screen.Home
         this.tab = tab
+        wholePlan = false
+        editingPlan = false
     }
 
     fun placeBed(id: String) {
@@ -117,7 +131,8 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Today) {
     companion object {
         val Saver = Saver<Nav, String>(
             save = { json.encodeToString(Saved.serializer(), Saved(it.stack.toList(), it.tab)) },
-            restore = { text -> json.decodeFromString(Saved.serializer(), text).let { Nav(it.stack, it.tab) } },
+            // What an older version of the app left may not be understood any more.
+            restore = { text -> runCatching { json.decodeFromString(Saved.serializer(), text).let { Nav(it.stack, it.tab) } }.getOrElse { Nav() } },
         )
     }
 }

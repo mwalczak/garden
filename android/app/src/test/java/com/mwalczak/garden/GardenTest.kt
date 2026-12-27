@@ -5,11 +5,18 @@ import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.NO_PLANT
 import com.mwalczak.garden.data.NO_SECTION
+import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.border
 import com.mwalczak.garden.data.inSection
 import com.mwalczak.garden.data.marked
+import com.mwalczak.garden.data.partsOf
+import com.mwalczak.garden.data.photosOf
+import com.mwalczak.garden.data.plantsText
+import com.mwalczak.garden.data.stillThere
 import com.mwalczak.garden.data.suggestedSection
 import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
@@ -517,5 +524,38 @@ class GardenTest {
         val row = speciesRows(SAMPLE.copy(garden = garden), emptyList(), "back", "").first { it.species.id == "basil-s" }
         assertTrue(row.grows)
         assertNull(row.subject.plantId)
+    }
+
+    @Test
+    fun `how many plants there are is only what the user said`() {
+        val lavender = SAMPLE.garden.species.first { it.id == "lavender-s" }
+        fun text(garden: Garden, vararg counts: Pair<String, Int>) =
+            garden.plantsText(lavender.copy(sectionIds = counts.map { it.first }, plantCounts = counts.map { PlantCount(it.first, it.second) }))
+        assertEquals("liczba roślin: nie podano", text(SAMPLE.garden))
+        // One of the marks is outside sections.
+        assertEquals("co najmniej 50 roślin", text(SAMPLE.garden, "z2" to 50))
+        val inside = SAMPLE.garden.copy(plants = SAMPLE.garden.plants.filter { it.id != "l3" })
+        assertEquals(listOf("50 roślin", "52 rośliny", "co najmniej 2 rośliny"), listOf(text(inside, "z2" to 50), text(inside, "z2" to 50, "z1" to 2), text(inside, "z1" to 2)))
+    }
+
+    @Test
+    fun `filters of photos work together`() {
+        val photos = listOf(
+            Photo("a", "lavender-s", takenOn = day("2026-05-01"), notes = "Przycięta", sectionId = "z2"),
+            Photo("b", "lavender-s", takenOn = day("2025-05-20")),
+            Photo("c", "", takenOn = day("2025-06-01"), sectionId = "z1"),
+            Photo("d", "", takenOn = day("2024-06-01"), notes = "Śnieg"),
+            Photo("e", "", takenOn = day("2024-06-01"), productId = "p1"),
+        ).map { ShownPhoto(it) }
+        fun ids(filter: PhotoFilter) = SAMPLE.photosOf(photos, filter).joinToString("") { it.photo.id }
+        assertEquals("abcd", ids(PhotoFilter()))
+        assertEquals(listOf("ab", "b", "cd"), listOf(PhotoFilter(month = 5), PhotoFilter(month = 5, year = 2025), PhotoFilter(month = 6)).map(::ids))
+        assertEquals(listOf("bd", "cd", "d", "b"), listOf(PhotoFilter(section = NO_SECTION), PhotoFilter(species = NO_PLANT), PhotoFilter(section = NO_SECTION, species = NO_PLANT), PhotoFilter(section = NO_SECTION, species = "lavender-s")).map(::ids))
+        // A name, a note without its accents, and a section.
+        assertEquals(listOf("ab", "a", "d", "c", ""), listOf("lawenda", "przycieta law", "snieg", "warzywnik", "róża").map { ids(PhotoFilter(search = it)) })
+        val filter = PhotoFilter("x", 2025, 6, NO_SECTION, NO_PLANT)
+        assertEquals(listOf("„x”", "2025", "czerwiec", "Bez oznaczeń"), SAMPLE.partsOf(filter).map { it.label })
+        assertEquals(PhotoFilter("x", 2025, 6), SAMPLE.partsOf(filter).last().without)
+        assertEquals(PhotoFilter(section = "z1"), SAMPLE.stillThere(PhotoFilter(section = "z1", species = "gone")))
     }
 }

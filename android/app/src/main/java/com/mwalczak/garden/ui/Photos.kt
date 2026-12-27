@@ -74,11 +74,10 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.full
-import com.mwalczak.garden.data.gardenPhotos
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
-import com.mwalczak.garden.data.inSection
+import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.suggestedSection
 import kotlinx.coroutines.delay
@@ -87,7 +86,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Viewer) {
     val ui = LocalUi.current
-    val photos = remember(allPhotos, screen) { screen.general?.let { allPhotos.gardenPhotos(it).inSection(screen.section) } ?: allPhotos.of(screen.subject, screen.about) }
+    val photos = remember(allPhotos, screen) { screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: allPhotos.of(screen.subject, screen.about) }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }
@@ -115,7 +114,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             }
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
-                Text(if (screen.general != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                Text(if (screen.filter != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
@@ -300,7 +299,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                         ) to it.file
                     })
                     // Back to where the photo was started from, or to the plant when it was chosen here.
-                    if (screen.subject == null) ui.nav.replace(if (of.speciesId.isEmpty()) Screen.Photos() else Screen.Page(of, gallery = true)) else ui.nav.back()
+                    if (screen.subject == null) (if (of.speciesId.isEmpty()) ui.nav.home(Tab.Gallery) else ui.nav.replace(Screen.Page(of, gallery = true))) else ui.nav.back()
                     ui.say("Zapisano.")
                 },
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp),

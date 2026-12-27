@@ -6,33 +6,48 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.LocalFlorist
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Yard
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -59,7 +74,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -71,6 +88,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.shownPhotos
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 @Composable
@@ -108,33 +126,45 @@ private fun SignedIn() {
         app.sendPhotos()
     }
     BackHandler(nav.stack.size > 1) { nav.back() }
-    BackHandler(nav.stack.size == 1 && nav.current == Screen.Home && nav.tab != Tab.Today) { nav.tab = Tab.Today }
+    BackHandler(nav.stack.size == 1 && nav.current == Screen.Home && nav.tab != Tab.Start) { nav.tab = Tab.Start }
 
     val kept = rememberSaveableStateHolder()
     val screen = nav.current
     val snapshot = remember(state.snapshot, pending) { state.snapshot?.with(pending) }
-    // The depth tells apart the same screen opened twice.
-    kept.SaveableStateProvider("${nav.stack.size} $screen") {
-        when {
-            screen == Screen.Gardens -> GardensScreen()
-            screen == Screen.Home -> HomeScreen(snapshot, photos, all)
-            snapshot == null -> Loading()
-            else -> when (screen) {
-                is Screen.Page -> SubjectScreen(snapshot, photos, screen.subject, screen.gallery)
-                is Screen.Viewer -> ViewerScreen(snapshot, all, screen)
-                is Screen.Compare -> CompareScreen(snapshot, all, screen)
-                is Screen.Camera -> CameraScreen(snapshot, all, screen)
-                is Screen.Save -> SaveScreen(snapshot, all, screen)
-                is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
-                is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
-                is Screen.Photos -> GardenPhotosScreen(snapshot, all, screen.section)
-                is Screen.Month -> MonthScreen(snapshot, screen.first)
-                is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
-                is Screen.Seasons -> SeasonsScreen(snapshot, screen)
-                is Screen.BedHistory -> BedScreen(snapshot, screen.id)
-                Screen.Sightings -> SightingsScreen(snapshot)
-                is Screen.SightingForm -> SightingFormScreen(snapshot, screen)
-                Screen.Home, Screen.Gardens -> Unit
+    Scaffold(
+        containerColor = Paper,
+        // The screens leave room for the system's bars themselves.
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (!screen.alone && screen != Screen.Gardens && !nav.planAlone) TabBar()
+        },
+    ) { inside ->
+        // The depth tells apart the same screen opened twice.
+        Box(Modifier.padding(inside).consumeWindowInsets(inside)) {
+            kept.SaveableStateProvider("${nav.stack.size} $screen") {
+                when {
+                    screen == Screen.Gardens -> GardensScreen()
+                    screen == Screen.Home -> HomeScreen(snapshot, photos, all)
+                    snapshot == null -> Loading()
+                    else -> when (screen) {
+                        is Screen.Page -> SubjectScreen(snapshot, photos, screen.subject, screen.gallery)
+                        is Screen.Viewer -> ViewerScreen(snapshot, all, screen)
+                        is Screen.Compare -> CompareScreen(snapshot, all, screen)
+                        is Screen.Camera -> CameraScreen(snapshot, all, screen)
+                        is Screen.Save -> SaveScreen(snapshot, all, screen)
+                        is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
+                        is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
+                        is Screen.Photos -> GardenPhotosScreen(snapshot, all, screen.section)
+                        is Screen.Month -> MonthScreen(snapshot, screen.first)
+                        is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
+                        Screen.Health -> HealthScreen(snapshot, all)
+                        is Screen.Seasons -> SeasonsScreen(snapshot, screen)
+                        is Screen.BedHistory -> BedScreen(snapshot, screen.id)
+                        Screen.Sightings -> SightingsScreen(snapshot)
+                        is Screen.SightingForm -> SightingFormScreen(snapshot, screen)
+                        Screen.Home, Screen.Gardens -> Unit
+                    }
+                }
             }
         }
     }
@@ -146,6 +176,34 @@ private fun SignedIn() {
     if (snapshot != null) ui.note?.let { key(it.id) { NoteSheet(snapshot, it) { ui.note = null } } }
 }
 
+/** The five main places of the app. From a screen opened over them, a touch leads back to them. */
+@Composable
+private fun TabBar() {
+    val nav = LocalUi.current.nav
+    NavigationBar(containerColor = Card) {
+        for (tab in Tab.entries) {
+            val here = nav.tab == tab
+            NavigationBarItem(
+                selected = here,
+                onClick = { nav.home(tab) },
+                label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                icon = {
+                    Icon(
+                        when (tab) {
+                            Tab.Start -> if (here) Icons.Rounded.Home else Icons.Outlined.Home
+                            Tab.Plan -> if (here) Icons.Rounded.Map else Icons.Outlined.Map
+                            Tab.Plants -> if (here) Icons.Rounded.LocalFlorist else Icons.Outlined.LocalFlorist
+                            Tab.Gallery -> if (here) Icons.Rounded.PhotoLibrary else Icons.Outlined.PhotoLibrary
+                            Tab.More -> Icons.Rounded.MoreHoriz
+                        },
+                        null,
+                    )
+                },
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<ShownPhoto>) {
@@ -153,11 +211,12 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
     val nav = ui.nav
     val state by ui.app.gardens.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val kept = rememberSaveableStateHolder()
     Scaffold(
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
-            Column {
+            if (!nav.planAlone) Column {
                 TopAppBar(
                     title = {
                         TextButton({ nav.open(Screen.Gardens) }) {
@@ -169,9 +228,8 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                         }
                     },
                     actions = {
-                        // The garden's name gives way to it on a narrow screen.
-                        FilledTonalButton({ nav.open(Screen.Photos()) }, contentPadding = PaddingValues(horizontal = 12.dp)) { Text("Galeria", maxLines = 1) }
-                        MainMenu()
+                        // Here it covers nothing.
+                        FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper),
                 )
@@ -184,45 +242,18 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                 }
             }
         },
-        bottomBar = {
-            NavigationBar(containerColor = Card) {
-                for (tab in Tab.entries) {
-                    NavigationBarItem(
-                        selected = nav.tab == tab,
-                        onClick = { nav.tab = tab },
-                        label = { Text(tab.label) },
-                        icon = {
-                            Icon(
-                                when (tab) {
-                                    Tab.Today -> Icons.Outlined.Checklist
-                                    Tab.Plants -> Icons.Outlined.LocalFlorist
-                                    Tab.Plan -> Icons.Outlined.Map
-                                    Tab.Health -> Icons.Outlined.HealthAndSafety
-                                },
-                                null,
-                            )
-                        },
-                    )
-                }
-                Box(Modifier.weight(1f).align(Alignment.CenterVertically), Alignment.Center) {
-                    FloatingActionButton(
-                        { if (snapshot != null) nav.open(Screen.Camera(null)) },
-                        containerColor = Green, contentColor = Card,
-                    ) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
-                }
-            }
-        },
     ) { inside ->
         val modifier = Modifier.padding(inside).consumeWindowInsets(inside)
-        when {
-            snapshot == null -> if (state.loading) Loading(modifier) else Empty("Nie udało się wczytać ogrodu.", modifier)
-            // The plan is moved with a finger, so pulling must not refresh it.
-            nav.tab == Tab.Plan -> PlanTab(snapshot, photos, all, modifier)
-            else -> PullToRefreshBox(state.loading, { scope.launch { ui.app.gardens.refresh() } }, modifier.fillMaxSize()) {
-                when (nav.tab) {
-                    Tab.Today -> TodayTab(snapshot, photos)
-                    Tab.Health -> HealthTab(snapshot, all)
-                    else -> PlantsTab(snapshot, photos)
+        // Each tab is found as it was left, also scrolled as far.
+        kept.SaveableStateProvider("${state.id} ${nav.tab}") {
+            when {
+                nav.tab == Tab.More -> MoreTab(snapshot != null, modifier)
+                snapshot == null -> if (state.loading) Loading(modifier) else Empty("Nie udało się wczytać ogrodu.", modifier)
+                // The plan is moved with a finger, so pulling must not refresh it.
+                nav.tab == Tab.Plan -> PlanTab(snapshot, photos, all, modifier)
+                nav.tab == Tab.Gallery -> GalleryTab(snapshot, all, modifier)
+                else -> PullToRefreshBox(state.loading, { scope.launch { ui.app.gardens.refresh() } }, modifier.fillMaxSize()) {
+                    if (nav.tab == Tab.Start) TodayTab(snapshot, photos) else PlantsTab(snapshot, photos)
                 }
             }
         }
@@ -271,31 +302,30 @@ private fun Waiting() {
     }
 }
 
+/** The rest of the app; without the garden only what doesn't need it. */
 @Composable
-private fun MainMenu() {
+private fun MoreTab(loaded: Boolean, modifier: Modifier) {
     val ui = LocalUi.current
     val context = LocalContext.current
-    var open by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var news by remember { mutableStateOf(false) }
-    Box {
-        IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
-        DropdownMenu(open, { open = false }, containerColor = Card) {
-            fun item(action: () -> Unit) = { open = false; action() }
-            DropdownMenuItem({ Text("Importuj zdjęcia z telefonu") }, item { ui.nav.open(Screen.Import(null)) })
-            DropdownMenuItem({ Text("Sezony") }, item { ui.nav.open(Screen.Seasons()) })
-            DropdownMenuItem({ Text("Mieszkańcy i goście") }, item { ui.nav.open(Screen.Sightings) })
-            DropdownMenuItem({ Text("Moje ogrody") }, item { ui.nav.open(Screen.Gardens) })
-            DropdownMenuItem({ Text("Otwórz w przeglądarce") }, item { browse(context, BuildConfig.WEB_URL) })
-            DropdownMenuItem({ Text("Zgłoś błąd lub pomysł") }, item { browse(context, "${BuildConfig.WEB_URL}/zglos?platform=android") })
-            DropdownMenuItem({ Text("Co nowego") }, item { news = true })
-            DropdownMenuItem({ Text("Wyloguj") }, item { leaving = true })
-            HorizontalDivider()
-            Text(
-                "Wersja ${BuildConfig.VERSION_NAME}", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                color = Muted, style = MaterialTheme.typography.bodySmall,
-            )
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (loaded) {
+            item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
+            item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
+            item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
+            item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
+            item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }
         }
+        item { Section("Ustawienia", Modifier.padding(horizontal = 16.dp)) }
+        ui.app.session.gardenId?.let { id ->
+            item { MoreItem(Icons.Rounded.Settings, "Ustawienia ogrodu", "Części ogrodu, lista roślin i położenie, w przeglądarce") { browse(context, "${BuildConfig.WEB_URL}/ogrod/$id/ustawienia") } }
+        }
+        item { MoreItem(Icons.Rounded.Yard, "Moje ogrody") { ui.nav.open(Screen.Gardens) } }
+        item { MoreItem(Icons.Rounded.Language, "Otwórz w przeglądarce") { browse(context, BuildConfig.WEB_URL) } }
+        item { MoreItem(Icons.Rounded.Lightbulb, "Zgłoś błąd lub pomysł") { browse(context, "${BuildConfig.WEB_URL}/zglos?platform=android") } }
+        item { MoreItem(Icons.Rounded.NewReleases, "Co nowego", "Wersja ${BuildConfig.VERSION_NAME}") { news = true } }
+        item { MoreItem(Icons.AutoMirrored.Rounded.Logout, "Wyloguj") { leaving = true } }
     }
     if (news) NewsDialog(ui.app.news.entries) { news = false }
     if (leaving) {
@@ -314,6 +344,18 @@ private fun MainMenu() {
                 ui.app.api.signOut()
             }
         }
+    }
+}
+
+@Composable
+private fun MoreItem(icon: ImageVector, title: String, about: String? = null, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(16.dp, 8.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Icon(icon, null, tint = Green)
+    Column {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (about != null) Text(about, color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

@@ -122,13 +122,18 @@ cd android                                     # needs the Android SDK and JDK 2
 
 ## Android app
 
-The phone is for the garden itself: what to do today, taking photos and looking things up. Work is shown as a
-list or as a calendar, which has the month's work, coming repeats and plantings; both go from day to day with arrows or a
-swipe. Days with photos are framed, and show them. Photos being added or changed can be put in an event of the calendar;
-a new one waits on the phone with its photos until there is a connection. Painting zones and arranging areas stay
-in the web app. Wide areas are shown upright, and a plant or a bed is placed by moving the plan under a fixed mark.
-Sections are marked with a finger: while it marks, two fingers move the plan. On a species' page it
-is put in sections and its places on the plan are pointed out separately; sections it has photos from are only suggested.
+The phone is for the garden itself: what to do today, taking photos and looking things up. A bar at the bottom leads to
+Start (today's work), the plan, the plants, the gallery and the rest of the app; only screens that need all the room hide it.
+Each tab is found as it was left. Work is shown as a list or as a calendar, which has the month's work, coming repeats and
+plantings; both go from day to day with arrows or a swipe. Days with photos are framed, and show them. Photos being added or
+changed can be put in an event of the calendar; a new one waits on the phone with its photos until there is a connection.
+Filters of the gallery work together: year, month, section, plant and words of names and notes.
+
+Painting zones and arranging areas stay in the web app. Wide areas are shown upright, and a new plant or a bed is placed by
+moving the plan under a fixed mark. The plan can fill the screen. No gesture moves plants until editing is turned on; then they
+are dragged, and saved or given up together. Sections are marked with a finger: while it marks, two fingers move the plan. On a
+species' page it is put in sections, one row for each, and its places on the plan are pointed out separately; sections it has
+photos from are only suggested.
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection.
 

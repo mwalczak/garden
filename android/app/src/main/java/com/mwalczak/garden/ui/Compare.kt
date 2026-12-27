@@ -62,7 +62,8 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.full
-import com.mwalczak.garden.data.gardenPhotos
+import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.of
 
 /** How a photo is moved and enlarged for comparing, in parts of the frame. The photo itself stays as it is. */
@@ -85,7 +86,7 @@ private fun Modifier.framed(by: Framing) = graphicsLayer {
 fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Compare) {
     val ui = LocalUi.current
     val (subject, about, chosen) = screen
-    val photos = remember(allPhotos, screen) { if (chosen != null) allPhotos.gardenPhotos(false) else allPhotos.of(subject, about) }
+    val photos = remember(allPhotos, screen) { if (chosen != null) snapshot.photosOf(allPhotos, PhotoFilter()) else allPhotos.of(subject, about) }
     LaunchedEffect(photos.size) { if (photos.size < 2) ui.nav.back() }
     if (photos.size < 2) return
     // `photos` go from the oldest.
