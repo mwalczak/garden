@@ -8,6 +8,7 @@ mod events;
 mod forecasts;
 mod gardens;
 mod health;
+mod marks;
 mod months;
 mod occurrences;
 mod photos;
@@ -74,7 +75,7 @@ with every other `/v1` request. A user has **gardens**, visible to them and the 
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
 what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Sections** are its numbered parts, of any shape, such as a vegetable garden. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Utilities** are water and power on the plan, with drip **circuits**. **Photos** show how plants grow over the years. Deleted plants and photos stay in the **trash** for 30 days. **Plan versions** are what the plan looked like before. **Occurrences** \
-of pests and diseases (**problems**) on plants or in sections have their **treatments**, with the user's own **products**, and **checks**. The **shopping list** is what to buy for the garden. **Equipment** is the tools and machines with their service and papers. **Sightings** are animals seen in the garden.\n\n\
+of pests and diseases (**problems**) on plants or in sections have their **treatments**, with the user's own **products**, and **checks**. The **shopping list** is what to buy for the garden. **Equipment** is the tools and machines with their service and papers. **Sightings** are animals seen in the garden. **Tags** can be put on most of it, and each user has their own **favourites**.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
 **Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
@@ -94,6 +95,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "beds", description = "Places where crops change from year to year, and what grew there"),
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
         (name = "health", description = "Pests and diseases of plants, what was done about them, and the user's products"),
+        (name = "marks", description = "The caller's favourites, and tags shared by all who manage the garden"),
         (name = "shopping", description = "What to buy for the garden"),
         (name = "equipment", description = "Tools and machines, their service, warranties and papers"),
         (name = "sightings", description = "Animals seen in the garden"),
@@ -170,6 +172,10 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(forecasts::list))
         .routes(routes!(forecasts::accept))
         .routes(routes!(forecasts::reject))
+        .routes(routes!(marks::favourites, marks::put_favourite))
+        .routes(routes!(marks::tags))
+        .routes(routes!(marks::rename_tag, marks::delete_tag))
+        .routes(routes!(marks::put_tagged))
         .routes(routes!(shopping::list, shopping::create))
         .routes(routes!(shopping::update, shopping::delete))
         .routes(routes!(equipment::list, equipment::create))

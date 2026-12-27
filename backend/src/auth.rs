@@ -202,6 +202,8 @@ pub fn email_key(email: &str) -> String {
 #[derive(Clone, Debug)]
 pub struct GardenAccess {
     pub id: Uuid,
+    /// The caller.
+    pub user_id: Uuid,
     pub role: GardenRole,
     /// The caller's address, as members are compared.
     pub email_key: String,
@@ -231,7 +233,7 @@ impl FromRequestParts<AppState> for GardenAccess {
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::not_found("garden"))?;
-        Ok(Self { id, role, email_key })
+        Ok(Self { id, user_id: user.id, role, email_key })
     }
 }
 

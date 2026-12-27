@@ -64,6 +64,10 @@ With `G` = `/v1/gardens/{garden_id}`:
   pests and diseases with their treatments and checks. A season is a year: `from=2026-01-01&to=2026-12-31`.
 - `GET G/utilities`: water and power on the plan: `points` (`tap`, `source`, `tank`, `sprinkler`, `power`), drip `circuits` with their
   own numbers, and `lines`: `drip` is where a drip line really runs, `watered` only the outline of what it more or less waters.
+- `GET G/tags`: the garden's own tags ("do przesadzenia"), each with what it is `on`: `kind` (`species`, `plant`, `photo`, `task`,
+  `event`, `occurrence`, `treatment`, `check`, `sighting`) and `id`. `PUT G/tagged` with `kind`, `id` and all of its `tags` by name
+  sets them; a new name makes a new tag. `PATCH` and `DELETE G/tags/{id}` rename and delete a tag everywhere.
+- `GET G/favourites`: the species and photos with the user's own star; `PUT` the same with `kind`, `id` and `favourite`.
 - `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
 - `GET G/equipment`: tools and machines, with their `status`, warranty, history (`entries`), papers and photos. A task with an
   `equipment_id` belongs to the history of that tool once it is done; plan a service of a tool in the same way.

@@ -2117,6 +2117,80 @@ async fn shopping_list(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn favourites_and_tags(db: PgPool) {
+    let app = TestApp::new(db);
+    let [ola, jan, ewa] =
+        [app.user("ola@example.com").await, app.user("jan@example.com").await, app.user("ewa@example.com").await];
+    let (garden, area, species) = app.garden(&ola).await;
+    app.post(&format!("{garden}/members"), &ola, json!({ "email": "jan@example.com" })).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let put = async |path: &str, who: &str, body: Value| app.call(Method::PUT, &at(path), who, body).await;
+    let plant = app.post(&at("plants"), &ola, json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 })).await;
+
+    // A star is of one user only.
+    let star = |on: bool| json!({ "kind": "species", "id": species, "favourite": on });
+    for on in [true, true] {
+        assert_eq!(put("favourites", &ola, star(on)).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(app.get(&at("favourites"), &ola).await, json!([{ "kind": "species", "id": species }]));
+    assert_eq!(app.get(&at("favourites"), &jan).await, json!([]));
+    assert_eq!(put("favourites", &ola, star(false)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.get(&at("favourites"), &ola).await, json!([]));
+    assert!(app.get(&garden, &ola).await["species"].as_array().unwrap().iter().any(|s| s["id"] == json!(species)));
+    let wrong = json!({ "kind": "plant", "id": plant["id"], "favourite": true });
+    assert_eq!(put("favourites", &ola, wrong).await.0, StatusCode::BAD_REQUEST);
+    let unknown = json!({ "kind": "photo", "id": species, "favourite": true });
+    assert_eq!(put("favourites", &ola, unknown).await.0, StatusCode::NOT_FOUND);
+
+    // Tags are of the garden; upper and lower case are the same.
+    let tagged = |kind: &str, id: &Value, tags: &[&str]| json!({ "kind": kind, "id": id, "tags": tags });
+    let species = json!(species);
+    let (status, _) = put("tagged", &ola, tagged("species", &species, &["Obserwować", " do przycięcia "])).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, all) = put("tagged", &jan, tagged("plant", &plant["id"], &["obserwować", "obserwować"])).await;
+    let names = |all: &Value| all.as_array().unwrap().iter().map(|t| t["name"].clone()).collect::<Vec<_>>();
+    assert_eq!(names(&all), ["do przycięcia", "Obserwować"]);
+    assert_eq!(all[1]["on"].as_array().unwrap().len(), 2);
+    let (_, all) = put("tagged", &ola, tagged("species", &species, &["Obserwować"])).await;
+    assert_eq!(all[0]["on"], json!([]));
+    for (body, status) in [
+        (tagged("species", &species, &[" "]), StatusCode::BAD_REQUEST),
+        (tagged("photo", &species, &["x"]), StatusCode::NOT_FOUND),
+        (tagged("bed", &species, &["x"]), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(put("tagged", &ola, body).await.0, status);
+    }
+
+    let tag = at(&format!("tags/{}", all[1]["id"].as_str().unwrap()));
+    let rename = async |name: &str| app.call(Method::PATCH, &tag, &ola, json!({ "name": name })).await.0;
+    assert_eq!(rename("Do przycięcia").await, StatusCode::CONFLICT);
+    assert_eq!(rename("pilnować").await, StatusCode::NO_CONTENT);
+    let all = app.get(&at("tags"), &jan).await;
+    assert_eq!(
+        (names(&all).len(), &all[1]["name"], all[1]["on"].as_array().unwrap().len()),
+        (2, &json!("pilnować"), 2)
+    );
+
+    // Back from the trash, a plant has its tags again.
+    let mark = plant["id"].as_str().unwrap();
+    app.call(Method::DELETE, &at(&format!("plants/{mark}")), &ola, Value::Null).await;
+    app.call(Method::POST, &at(&format!("trash/{mark}/restore")), &ola, Value::Null).await;
+    assert_eq!(app.get(&at("tags"), &ola).await[1]["on"].as_array().unwrap().len(), 2);
+
+    assert_eq!(app.call(Method::DELETE, &tag, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(names(&app.get(&at("tags"), &ola).await), ["do przycięcia"]);
+    assert_eq!(app.get(&garden, &ola).await["plants"].as_array().unwrap().len(), 1);
+    for path in ["tags", "favourites"] {
+        assert_eq!(app.call(Method::GET, &at(path), &ewa, Value::Null).await.0, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(put("tagged", &ewa, tagged("species", &species, &["x"])).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        put("favourites", &ewa, json!({ "kind": "species", "id": species, "favourite": true })).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test]
 async fn problems_expected_back(db: PgPool) {
     let app = TestApp::new(db);
     let ola = app.user("ola@example.com").await;
