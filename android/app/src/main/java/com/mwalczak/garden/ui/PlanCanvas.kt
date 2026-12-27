@@ -33,11 +33,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -212,8 +212,8 @@ fun PlanCanvas(
     selectedSection: String? = null,
     /** While cells are being marked, one finger marks them, and only two move the plan. `Boolean`: the finger has just begun. */
     onMark: ((List<CellPosition>, Boolean) -> Unit)? = null,
-    /** While plants are being moved: a plant dragged with one finger, where it is now. Without it no gesture moves plants. */
-    onDrag: ((Plant) -> Unit)? = null,
+    /** While plants are being moved: a plant dragged with one finger, where it is now. `Boolean`: the finger has just begun. Without it no gesture moves plants. */
+    onDrag: ((Plant, Boolean) -> Unit)? = null,
     /** A finger held at a point of the area, whatever is there; `false` when nothing answers to it, and it counts as a tap. */
     onHold: ((Double, Double) -> Boolean)? = null,
     /** Plants, sections and the ground are grey, to be only the background of `over`, which is drawn on them. */
@@ -254,7 +254,13 @@ fun PlanCanvas(
                     val slop = 12.dp.toPx() / camera.scale.toDouble()
                     // The chosen one goes first, also from under a smaller one.
                     val plant = plantAt(standing.filter { it.id == chosen }, x, y, slop) ?: plantAt(standing, x, y, slop)
-                    plant?.let { { dx, dy -> drag?.invoke(plant.copy(x = plant.x + dx, y = plant.y + dy)) } }
+                    var first = true
+                    plant?.let {
+                        { dx, dy ->
+                            drag?.invoke(plant.copy(x = plant.x + dx, y = plant.y + dy), first)
+                            first = false
+                        }
+                    }
                 }
                 else detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) }
             }

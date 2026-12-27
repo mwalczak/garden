@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -50,14 +51,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.GardenSection
-import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.inSection
-import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.markCount
+import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.sectionsOf
@@ -230,15 +231,16 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
 
 /** How to mark a section with a finger, and the buttons that end it. */
 @Composable
-fun MarkingPanel(section: GardenSection, count: Int, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
+fun MarkingPanel(section: GardenSection, count: Int, undo: @Composable () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
     val ui = LocalUi.current
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         SectionDot(section)
         Text("${section.title}: $count m²", style = MaterialTheme.typography.titleMedium)
     }
     Text("Dotykaj pól albo przeciągaj po nich palcem. Zaznaczone pole dotknięte jeszcze raz wypada ze strefy. Dwoma palcami przesuniesz i powiększysz plan.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onSave, enabled = !ui.busy) { Text("Zapisz strefę") }
+        undo()
         TextButton(onCancel) { Text("Anuluj") }
     }
 }

@@ -7,17 +7,27 @@ import { fullDay, today } from '../dates'
 import { useGarden } from '../garden'
 import { checkArchive } from '../health'
 import { keys, PLANT_KINDS, markCount, ZONES } from '../labels'
-import { paintCells } from '../plan'
+import { cellsBy, paintCells } from '../plan'
 import { PlanCanvas, type Tool } from '../PlanCanvas'
 import { useSendPhotos } from '../Photos'
 import { SectionDetails, SectionPalette, SectionsLegend } from '../Sections'
-import { markCells, sectionName, sectionOf, withoutPlant } from '../sections'
+import { cellsOn, markCells, sectionName, sectionOf, withoutPlant } from '../sections'
 import { SpeciesForm } from '../SpeciesForm'
 import { TaskForm } from '../TaskForm'
 import { ConfirmButton, Dialog, Field, useAction, useToast } from '../ui'
 
 const MIN_SCALE = 14
 const MAX_SCALE = 90
+/** A change of the plan that can be taken back. */
+interface Change {
+  area: string
+  /** The bed it is about, if any: nothing can be taken back once it is deleted. */
+  bed?: string
+  /** Shows the plan without the change. */
+  show: () => void
+  save: () => Promise<unknown>
+}
+
 /** Whether this browser hides the sections on the plan. */
 const HIDDEN_KEY = 'garden.sections-hidden'
 
@@ -41,6 +51,9 @@ export function PlanPage() {
   const [zoom, setZoom] = useState<number | null>(null)
   const [available, setAvailable] = useState(0)
   const board = useRef<HTMLDivElement>(null)
+  const [changes, setChanges] = useState<Change[]>([])
+  /** Changes are saved one after another, so that taking one back never overtakes it. */
+  const saving = useRef<Promise<unknown>>(Promise.resolve())
 
   const area = garden.areas.find((a) => a.id === areaId) ?? garden.areas[0]
   const plants = useMemo(() => garden.plants.filter((p) => p.area_id === area?.id), [garden.plants, area?.id])
@@ -82,22 +95,62 @@ export function PlanPage() {
 
   /** Saves a change already shown on screen; when that fails, shows the saved state again. */
   const save = async (action: () => Promise<unknown>) => {
-    if (!(await run(action))) await reload()
+    const saved = saving.current.then(() => run(action))
+    saving.current = saved
+    if (await saved) return
+    setChanges([])
+    await reload()
+  }
+  const remember = (change: Change) => setChanges((all) => [...all, change])
+  const undo = () => {
+    const last = changes.at(-1)
+    if (!last) return
+    setChanges((all) => all.slice(0, -1))
+    if (last.area !== area.id) {
+      setAreaId(last.area)
+      setSelected(null)
+    }
+    last.show()
+    void save(last.save)
   }
   const updatePlant = (id: string, body: Partial<Plant>) => {
+    const before = garden.plants.find((p) => p.id === id)
+    // Its place and size; the rest isn't of the plan.
+    if (before && ('x' in body || 'spread' in body)) {
+      const { x, y, spread } = before
+      remember({
+        area: before.area_id,
+        show: () => change((g) => ({ ...g, plants: g.plants.map((p) => (p.id === id ? { ...p, x, y, spread } : p)) })),
+        save: () => calls.updatePlant(id, { x, y, spread }),
+      })
+    }
     change((g) => ({ ...g, plants: g.plants.map((p) => (p.id === id ? { ...p, ...body } : p)) }))
     void save(() => calls.updatePlant(id, body))
   }
   const archivePlant = (plant: Plant) => {
     const archived = { ...plant, archived_at: new Date().toISOString() }
     change((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== plant.id), archived_plants: [...g.archived_plants, archived] }))
+    remember({
+      area: plant.area_id,
+      show: () => change((g) => ({ ...g, plants: [...g.plants, plant], archived_plants: g.archived_plants.filter((p) => p.id !== plant.id) })),
+      save: () => calls.archivePlants([plant.id], false),
+    })
     void save(async () => {
       await calls.archivePlants([plant.id], true)
       toast('Przeniesiono do archiwum. Znajdziesz ją w zakładce Rośliny.')
     })
   }
-  const removePlant = (id: string) => {
+  const removePlant = (plant: Plant) => {
+    const { id } = plant
     change((g) => withoutPlant(g, id))
+    remember({
+      area: plant.area_id,
+      show: () => change((g) => ({ ...g, plants: [...g.plants, plant] })),
+      save: async () => {
+        await calls.restorePlant(id)
+        await reload()
+      },
+    })
     void save(() => calls.deletePlant(id))
   }
   const place = (x: number, y: number) => {
@@ -108,6 +161,16 @@ export function PlanPage() {
     void run(async () => {
       const created = await calls.createPlant(body)
       change((g) => ({ ...g, plants: [...g.plants, created] }))
+      const { section_ids } = tool.species
+      remember({
+        area: area.id,
+        show: () => change((g) => ({ ...g, plants: g.plants.filter((p) => p.id !== created.id) })),
+        save: async () => {
+          await calls.deletePlant(created.id)
+          // Deleting a plant leaves its species in the section it stood in, where it may not have been before.
+          await calls.updateSpecies(created.species_id, { section_ids })
+        },
+      })
     })
   }
   const toggleSections = () => {
@@ -120,15 +183,32 @@ export function PlanPage() {
     if (tool.type === 'section') {
       const id = tool.section
       if (id === null && garden.sections.length === 0) return toast('Najpierw dodaj strefę.')
+      const before = cellsBy(cells, (c) => garden.sections.find((s) => cellsOn(s, area.id).some((o) => o.row === c.row && o.col === c.col))?.id ?? null)
       change((g) => ({ ...g, sections: markCells(g.sections, area.id, cells, id) }))
+      remember({
+        area: area.id,
+        show: () => change((g) => ({ ...g, sections: [...before].reduce((all, [was, on]) => markCells(all, area.id, on, was), g.sections) })),
+        save: async () => {
+          for (const [was, on] of before) await calls.markSection(area.id, was, on)
+        },
+      })
       void save(() => calls.markSection(area.id, id, cells))
     }
     if (tool.type !== 'zone') return
     const { zone } = tool
-    change((g) => ({
+    const before = cellsBy(cells, (c) => area.zones.find((o) => o.row === c.row && o.col === c.col)?.zone ?? null)
+    const shown = (cells: CellPosition[], zone: Zone | null) => change((g) => ({
       ...g,
       areas: g.areas.map((a) => (a.id === area.id ? { ...a, zones: paintCells(a.zones, cells, zone) } : a)),
     }))
+    shown(cells, zone)
+    remember({
+      area: area.id,
+      show: () => before.forEach(shown),
+      save: async () => {
+        for (const [was, on] of before) await calls.paint(area.id, was, on)
+      },
+    })
     void save(() => calls.paint(area.id, zone, cells))
   }
 
@@ -157,6 +237,7 @@ export function PlanPage() {
               </button>
             ))}
           </div>
+          {!readOnly && <button className="undo" disabled={changes.length === 0} onClick={undo}>↶ Cofnij</button>}
           {garden.sections.length > 0 && (
             <label className="check"><input type="checkbox" checked={!hidden} onChange={toggleSections} /> Pokaż strefy</label>
           )}
@@ -274,6 +355,7 @@ export function PlanPage() {
             onRemove={() => run(async () => {
               await calls.deleteBed(bed.id)
               setBeds((all) => all.filter((b) => b.id !== bed.id))
+              setChanges((all) => all.filter((c) => c.bed !== bed.id))
             })}
           />
         )}
@@ -296,7 +378,7 @@ export function PlanPage() {
               plant={plant}
               onUpdate={(b) => updatePlant(plant.id, b)}
               onArchive={() => archivePlant(plant)}
-              onRemove={() => removePlant(plant.id)}
+              onRemove={() => removePlant(plant)}
               onSection={(id) => {
                 setSelected(null)
                 setSelectedSection(id)
@@ -316,6 +398,13 @@ export function PlanPage() {
           unmarked={changingBed.id ? [] : allBeds.filter((b) => !b.place)}
           onClose={() => setChangingBed(null)}
           onSaved={(saved) => {
+            const before = allBeds.find((b) => b.id === saved.id)
+            remember({
+              area: before?.place ? before.area_id : saved.area_id,
+              bed: saved.id,
+              show: () => setBeds((all) => all.flatMap((b) => (b.id !== saved.id ? [b] : before ? [before] : []))),
+              save: () => (before ? calls.updateBed(saved.id, { name: before.name, area_id: before.area_id, place: before.place }) : calls.deleteBed(saved.id)),
+            })
             setBeds((all) => [...all.filter((b) => b.id !== saved.id), saved])
             setChangingBed(null)
             setSelectedBed(saved.id)

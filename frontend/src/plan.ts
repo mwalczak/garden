@@ -44,6 +44,13 @@ export function paintCells(zones: Cell[], painted: CellPosition[], zone: Zone | 
   return zone === null ? kept : [...kept, ...painted.map((c) => ({ ...c, zone }))]
 }
 
+/** Cells by what was on them, for putting it back. */
+export function cellsBy<T>(cells: CellPosition[], what: (cell: CellPosition) => T): Map<T, CellPosition[]> {
+  const groups = new Map<T, CellPosition[]>()
+  for (const cell of cells) groups.set(what(cell), [...(groups.get(what(cell)) ?? []), cell])
+  return groups
+}
+
 export interface Strip { row: number; col: number; length: number; zone: Zone }
 
 /** Joins neighbouring cells of a row with the same zone, so the plan draws tens of shapes instead of hundreds. */

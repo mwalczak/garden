@@ -191,7 +191,7 @@ private fun Area.place(x: Double, y: Double): LinePoint {
  */
 @Composable
 fun ColumnScope.UtilitiesPlan(
-    snapshot: Snapshot, area: Area, camera: PlanCamera, sections: List<GardenSection>, water: Boolean, power: Boolean, onOff: () -> Unit,
+    snapshot: Snapshot, area: Area, camera: PlanCamera, sections: List<GardenSection>, water: Boolean, power: Boolean, onArea: (String) -> Unit, onOff: () -> Unit,
     /** More buttons over the plan, while nothing is being changed. */ buttons: @Composable () -> Unit,
 ) {
     val ui = LocalUi.current
@@ -218,9 +218,27 @@ fun ColumnScope.UtilitiesPlan(
     val line = lines.firstOrNull { it.id == chosen }
     val circuit = all.circuit(line?.circuitId ?: chosen).takeIf { water }
     val changes = draft?.changesSince(before)
+    /** The draft and what was being added to it. */
+    val steps = remember { Steps<Pair<Utilities?, Adding?>>() }
+    var on by remember { mutableStateOf(area.id) }
 
+    fun keep() = steps.keep(draft to adding, area.id)
     fun change(new: Utilities) {
+        keep()
         draft = new
+    }
+    fun undo() {
+        val (state, areaId) = steps.back(draft to adding) ?: return
+        draft = state.first
+        adding = state.second
+        vertex = null
+        on = areaId
+        onArea(areaId)
+    }
+    /** Points of a line not yet ended can be brought back. */
+    fun stopAdding() {
+        if ((adding as? Adding.Line)?.points?.isNotEmpty() == true) keep()
+        adding = null
     }
     fun choose(id: String?) {
         chosen = id
@@ -234,6 +252,7 @@ fun ColumnScope.UtilitiesPlan(
     }
     fun leave() {
         draft = null
+        steps.clear()
         adding = null
         vertex = null
         ui.nav.editingPlan = false
@@ -245,12 +264,15 @@ fun ColumnScope.UtilitiesPlan(
         describing = point
     }
     LaunchedEffect(area.id) {
-        adding = null
-        vertex = null
+        if (on != area.id) {
+            adding = null
+            vertex = null
+            on = area.id
+        }
     }
     BackHandler(!editing && chosen != null) { choose(null) }
     BackHandler(editing) { if (changes?.size == 0) leave() else leaving = true }
-    BackHandler(adding != null) { adding = null }
+    BackHandler(adding != null) { stopAdding() }
 
     /** The point there, or else a pipe, or else a watered patch. */
     fun at(x: Double, y: Double, slop: Double): String? =
@@ -262,7 +284,10 @@ fun ColumnScope.UtilitiesPlan(
     fun touch(x: Double, y: Double, slop: Double): Boolean {
         when (val what = adding) {
             is Adding.Point -> area.place(x, y).let { add(UtilityPoint(UUID.randomUUID().toString(), what.kind, areaId = area.id, x = it.x, y = it.y)) }
-            is Adding.Line -> adding = what.copy(points = what.points + area.place(x, y))
+            is Adding.Line -> {
+                keep()
+                adding = what.copy(points = what.points + area.place(x, y))
+            }
             null -> {
                 val corner = if (editing) vertexAt(x, y, slop) else null
                 if (corner != null) {
@@ -279,24 +304,31 @@ fun ColumnScope.UtilitiesPlan(
     }
     fun grab(x: Double, y: Double, slop: Double): ((Double, Double) -> Unit)? {
         if (adding != null) return null
+        var first = true
+        /** The whole gesture is one change. */
+        fun drag(new: Utilities) {
+            if (first) keep()
+            first = false
+            draft = new
+        }
         if (line != null) {
             vertexAt(x, y, slop)?.let { i ->
                 val from = line.points[i]
                 return { dx, dy ->
                     vertex = i
-                    change(all.with(line.copy(points = line.points.toMutableList().also { it[i] = area.place(from.x + dx, from.y + dy) })))
+                    drag(all.with(line.copy(points = line.points.toMutableList().also { it[i] = area.place(from.x + dx, from.y + dy) })))
                 }
             }
             val (i, middle) = line.pieces.map { (a, b) -> LinePoint((a.x + b.x) / 2, (a.y + b.y) / 2) }.withIndex().minByOrNull { (_, p) -> hypot(p.x - x, p.y - y) } ?: return null
             if (hypot(middle.x - x, middle.y - y) <= slop && line.points.size < 500) return { dx, dy ->
                 vertex = i + 1
-                change(all.with(line.copy(points = line.points.toMutableList().also { it.add(i + 1, area.place(middle.x + dx, middle.y + dy)) })))
+                drag(all.with(line.copy(points = line.points.toMutableList().also { it.add(i + 1, area.place(middle.x + dx, middle.y + dy)) })))
             }
         }
         val held = points.filter { it.plantId == null }.map { it to hypot(it.x - x, it.y - y) }.filter { it.second <= slop }.minWithOrNull(compareBy({ it.first.id != chosen }, { it.second }))?.first ?: return null
         return { dx, dy ->
             choose(held.id)
-            area.place(held.x + dx, held.y + dy).let { change(all.with(held.copy(x = it.x, y = it.y))) }
+            area.place(held.x + dx, held.y + dy).let { drag(all.with(held.copy(x = it.x, y = it.y))) }
         }
     }
 
@@ -356,7 +388,7 @@ fun ColumnScope.UtilitiesPlan(
                     else -> circuit!!.title
                 },
                 { if (point != null && what == null) UtilityMark(icons, point.kind) else if (circuit != null && what == null) CircuitMark(icons, circuit) },
-            ) { if (what != null) adding = null else choose(null) }
+            ) { if (what != null) stopAdding() else choose(null) }
             when {
                 what is Adding.Point -> {
                     Text("Dotknij na planie miejsca, w którym jest. Potem możesz je nazwać i przesunąć.")
@@ -368,19 +400,16 @@ fun ColumnScope.UtilitiesPlan(
                     Text(
                         if (what.kind == WaterLineKind.Drip) "Dotykaj po kolei miejsc, przez które naprawdę biegnie przewód." else "Dotykaj po kolei rogów orientacyjnego obszaru, który jest podlewany.",
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            {
-                                val into = all.circuit(last)?.id ?: all.circuits.singleOrNull()?.id
-                                val new = WaterLine(UUID.randomUUID().toString(), area.id, into, what.kind, what.points)
-                                change(all.with(new))
-                                adding = null
-                                choose(new.id)
-                            },
-                            enabled = what.points.size >= what.kind.least,
-                        ) { Text("Gotowe") }
-                        TextButton({ adding = what.copy(points = what.points.dropLast(1)) }, enabled = what.points.isNotEmpty()) { Text("Cofnij punkt") }
-                    }
+                    Button(
+                        {
+                            val into = all.circuit(last)?.id ?: all.circuits.singleOrNull()?.id
+                            val new = WaterLine(UUID.randomUUID().toString(), area.id, into, what.kind, what.points)
+                            change(all.with(new))
+                            adding = null
+                            choose(new.id)
+                        },
+                        enabled = what.points.size >= what.kind.least,
+                    ) { Text("Gotowe") }
                 }
                 point != null -> PointDetails(snapshot, point)
                 line != null || circuit != null -> LineDetails(snapshot, all, line, circuit)
@@ -420,8 +449,9 @@ fun ColumnScope.UtilitiesPlan(
                 else -> AddMenu(icons, water, power, all.circuits, { adding = it }, { numbering = WaterCircuit(UUID.randomUUID().toString(), all.freeNumber) }) { choose(it) }
             }
         }
-        if (changes != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (changes != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             Button({ ui.act({ leave(); ui.say("Zapisano.") }) { ui.app.gardens.saveUtilities(changes) } }, enabled = changes.size > 0 && adding == null && !ui.busy) { Text("Zapisz") }
+            UndoButton(steps.any(draft to adding) && !ui.busy) { undo() }
             TextButton({ if (changes.size == 0) leave() else leaving = true }) { Text("Anuluj") }
             if (changes.size > 0) Text("Zmian: ${changes.size}", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }

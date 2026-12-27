@@ -253,6 +253,7 @@ object FakeServer : Dispatcher() {
             }
             path.endsWith("/plan-versions") -> if (request.method == "POST") answer(json.encodeToString(VERSIONS[0]), 201) else answer(json.encodeToString(VERSIONS))
             "/plan-versions/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SavedPlan(OLD_PLAN)))
+            "/plants/" in path && request.method == "DELETE" -> answer("", 204)
             "/plants/" in path && request.method == "PATCH" -> {
                 val change = json.parseToJsonElement(changes.last()).jsonObject
                 fun text(name: String) = change[name]?.jsonPrimitive?.contentOrNull
@@ -1597,6 +1598,13 @@ class ScreensTest {
         picture("section-marking")
         // The same square metre again takes it out, and the next touch puts it back.
         repeat(2) { plan.performTouchInput { click(center + Offset(0f, height * 0.1f)) } }
+        // Taken back one by one, the whole drag at once, and drawn again.
+        repeat(2) { tap("Cofnij") }
+        assertEquals(0, screen.onAllNodesWithText("3. Taras: 0 m²").fetchSemanticsNodes().size)
+        tap("Cofnij")
+        await("3. Taras: 0 m²")
+        screen.onNodeWithText("Cofnij").assertIsNotEnabled()
+        plan.performTouchInput { swipe(center, center + Offset(0f, height * 0.2f)) }
         // Two fingers only move the plan.
         val marked = screen.onNodeWithText("3. Taras: ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         plan.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(80f, 0f), center + Offset(40f, 0f), center + Offset(80f, 0f)) }
@@ -1669,6 +1677,11 @@ class ScreensTest {
         tap("Wskaż miejsce")
         await("Rośnie tutaj")
         picture("species-pointing")
+        tap("Rośnie tutaj")
+        await("wskazane miejsca: 1")
+        tap("Cofnij")
+        await("Przesuń plan tak")
+        assertEquals(1, FakeServer.requests.count { it.startsWith("DELETE /v1/gardens/g1/plants/") })
         tap("Rośnie tutaj")
         await("wskazane miejsca: 1")
         tap("Rośnie tutaj")
@@ -1834,13 +1847,15 @@ class ScreensTest {
         onFront(10.0, 10.0)
         onFront(12.0, 3.0)
         picture("utilities-drawing")
-        tap("Cofnij punkt")
+        tap("Cofnij")
         tap("Gotowe")
         await("Rzeczywista trasa przewodu, 6 m")
         // In the middle there is a new point to be dragged.
         onFront(7.0, 10.0, to = 7.0 to 8.0)
         await("Usuń punkt")
         picture("utilities-editing")
+        onFront(7.0, 8.0, to = 8.0 to 6.0)
+        tap("Cofnij")
         tap("Zapisz")
         await("Zapisano.")
         val sent = json.decodeFromString<UtilityChanges>(FakeServer.changes.single())
@@ -1895,6 +1910,16 @@ class ScreensTest {
         await("Zmieniono: 1 znacznik")
         await("Jabłoń, średnica:")
         picture("plan-editing")
+        screen.onNodeWithText("2 m").performClick()
+        // The size goes back alone, then the whole gesture.
+        tap("Cofnij")
+        await("Zmieniono: 1 znacznik")
+        tap("Cofnij")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zmieniono", substring = true).fetchSemanticsNodes().isEmpty() }
+        screen.onNodeWithText("Cofnij").assertIsNotEnabled()
+        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        drag()
+        await("Zmieniono: 1 znacznik")
         tap("Anuluj")
         await("Więcej")
         assertTrue(FakeServer.bodies.isEmpty())

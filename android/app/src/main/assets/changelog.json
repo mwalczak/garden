@@ -529,5 +529,15 @@
       "Przypisując zdjęcie do rośliny, dodasz od razu nową pozycję na liście, bez miejsca na planie",
       "Jest nowy rodzaj „Grzyby” 🍄; wystarczy ogólna nazwa „Grzyb”"
     ]
+  },
+  {
+    "id": 54,
+    "date": "2026-12-27",
+    "title": "„Cofnij” na planie",
+    "items": [
+      "Przy przesuwaniu roślin, zaznaczaniu strefy oraz rysowaniu wody i prądu przycisk „Cofnij” odwraca ostatnią zmianę, a cały gest wraca naraz",
+      "Gdy wskazujesz na planie kolejne miejsca rośliny, „Cofnij” usuwa ostatnio dodane",
+      "Powiększenie, położenie planu i wcześniejsze zmiany zostają"
+    ]
   }
 ]

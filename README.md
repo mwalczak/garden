@@ -163,7 +163,7 @@ comes from the day it was taken, by whole months (spring is March to May), and i
 
 Painting zones and arranging areas stay in the web app. Wide areas are shown upright, and a new plant or a bed is placed by
 moving the plan under a fixed mark. The plan can fill the screen. No gesture moves plants until editing is turned on; then they
-are dragged, and saved or given up together. Sections are marked with a finger: while it marks, two fingers move the plan. On a
+are dragged, and saved or given up together; "Cofnij" takes back the last change of any of these drafts (`Steps` in `ui/Undo.kt`), a whole gesture at once. Sections are marked with a finger: while it marks, two fingers move the plan. On a
 species' page it is put in sections, one row for each, and its places on the plan are pointed out separately; sections it has
 photos from are only suggested.
 

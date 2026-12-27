@@ -476,6 +476,8 @@ export const api = {
       },
       archiveSpecies: (id: string, archived: boolean) => call<Species>('PATCH', `${base}/species/${id}`, { archived }),
       deletePlant: (id: string) => call<void>('DELETE', `${base}/plants/${id}`),
+      /** Brings back a deleted plant, with its photos and tasks. */
+      restorePlant: (id: string) => call<void>('POST', `${base}/trash/${id}/restore`),
       sharing: () => call<Sharing>('GET', `${base}/sharing`),
       openLink: () => call<unknown>('PUT', `${base}/public-link`),
       closeLink: () => call<void>('DELETE', `${base}/public-link`),

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { addDays, addMonths, monthGrid, relativeDay, yearBefore, yearlyOn } from './dates'
 import { plantCount } from './labels'
-import { paintCells, rectangle, snap, strips } from './plan'
+import { cellsBy, paintCells, rectangle, snap, strips } from './plan'
 import { MAIN_PHASES, moonTimes, skyOf, sunTimes } from './sky'
 import almanac from './sky.test.json'
 
@@ -43,6 +43,14 @@ test('painting replaces zones and strips join them', () => {
     { row: 0, col: 2, length: 2, zone: 'grass' },
     { row: 1, col: 0, length: 3, zone: 'grass' },
   ])
+})
+
+test('cells painted over go back to what was on each', () => {
+  const zones = paintCells(rectangle({ row: 0, col: 0 }, { row: 0, col: 1 }).map((c) => ({ ...c, zone: 'grass' as const })), [{ row: 0, col: 1 }], 'water')
+  const painted = rectangle({ row: 0, col: 0 }, { row: 1, col: 1 })
+  const before = cellsBy(painted, (c) => zones.find((z) => z.row === c.row && z.col === c.col)?.zone ?? null)
+  const back = [...before].reduce((all, [zone, cells]) => paintCells(all, cells, zone), paintCells(zones, painted, 'water'))
+  expect(back.sort((a, b) => a.col - b.col)).toEqual(zones)
 })
 
 /** Minutes between two clock times; `null` only matches `null`. */

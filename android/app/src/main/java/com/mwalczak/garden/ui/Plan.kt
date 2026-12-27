@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,7 +88,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /** A new plant looking for its place. `pointed`: how many of a species that grows there already got theirs one after another. */
-private data class Placing(val species: Species, val pointed: Int? = null, /** Nobody has recognised it yet; `species` is only what to show meanwhile. */ val unknown: Boolean = false, val name: String? = null)
+private data class Placing(val species: Species, /** Plants made so far, when it grows in many places already. */ val pointed: List<String>? = null, /** Nobody has recognised it yet; `species` is only what to show meanwhile. */ val unknown: Boolean = false, val name: String? = null)
 
 private val SPREADS = listOf(0.5 to "0,5 m", 1.0 to "1 m", 2.0 to "2 m", 3.0 to "3 m")
 
@@ -130,6 +131,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     var marking by remember { mutableStateOf<String?>(null) }
     var marks by remember { mutableStateOf<Map<String, Set<CellPosition>>>(emptyMap()) }
     var adding by remember { mutableStateOf(true) }
+    /** The finger marks, and hasn't marked anything yet. */
+    var beginning by remember { mutableStateOf(false) }
+    val marksBefore = remember { Steps<Map<String, Set<CellPosition>>>() }
     val saved = snapshot.garden.sections
     val sections = remember(saved, marking, marks, sectionsShown) {
         val id = marking
@@ -142,6 +146,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     val editing = ui.nav.editingPlan && !water && !power
     /** Plants moved so far while editing, where they are now. */
     var moved by remember { mutableStateOf<Map<String, Plant>>(emptyMap()) }
+    val movedBefore = remember { Steps<Map<String, Plant>>() }
     var leaving by remember { mutableStateOf(false) }
     val plants = remember(snapshot.garden.plants, area.id, moved) { snapshot.garden.plants.filter { it.areaId == area.id }.map { moved[it.id] ?: it } }
     SideEffect { current.alone = ui.nav.planAlone }
@@ -180,6 +185,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         placingBed = null
         marking = null
         marks = emptyMap()
+        marksBefore.clear()
         current.free = false
     }
     fun start(what: Placing) {
@@ -202,17 +208,22 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         stop()
         clear()
         moved = emptyMap()
+        movedBefore.clear()
         selected = plant
         ui.nav.editingPlan = true
     }
     fun lock() {
         ui.nav.editingPlan = false
         moved = emptyMap()
+        movedBefore.clear()
         clear()
     }
-    fun move(plant: Plant) {
+    /** `first`: a new change begins, not the next moment of a gesture. */
+    fun move(plant: Plant, first: Boolean) {
+        if (first) movedBefore.keep(moved, area.id)
         val (x, y) = snap(plant.x, plant.y, plant.spread, area)
-        moved = moved + (plant.id to plant.copy(x = x, y = y))
+        val now = plant.copy(x = x, y = y)
+        moved = if (now == snapshot.plants[plant.id]) moved - plant.id else moved + (plant.id to now)
         selected = plant.id
     }
     fun mark(section: GardenSection) {
@@ -266,7 +277,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         val species = snapshot.species[id] ?: return@LaunchedEffect
         if (section != null) show(section) else { stop(); clear() }
         spread = 1.0
-        placing = Placing(species, pointed = 0)
+        placing = Placing(species, pointed = emptyList())
         current.free = true
         current.show(section?.cellsOn(area.id).orEmpty())
     }
@@ -287,7 +298,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             }
         }
         if (water || power) {
-            UtilitiesPlan(snapshot, area, current, sections, water, power, { showUtilities(false, false) }) {
+            UtilitiesPlan(snapshot, area, current, sections, water, power, { areaId = it }, { showUtilities(false, false) }) {
                 FullScreenButton()
                 FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
                 FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Warstwy") }
@@ -304,11 +315,18 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 onMark = marking?.let { id ->
                     { cells, first ->
                         val had = marks[area.id] ?: saved.firstOrNull { it.id == id }?.cellsOn(area.id).orEmpty().toSet()
-                        if (first && cells.isNotEmpty()) adding = cells[0] !in had
-                        marks = marks + (area.id to if (adding) had + cells else had - cells.toSet())
+                        if (first) beginning = true
+                        if (cells.isNotEmpty()) {
+                            if (beginning) {
+                                marksBefore.keep(marks, area.id)
+                                adding = cells[0] !in had
+                                beginning = false
+                            }
+                            marks = marks + (area.id to if (adding) had + cells else had - cells.toSet())
+                        }
                     }
                 },
-                onDrag = if (editing) ::move else null,
+                onDrag = if (editing) { plant, first -> move(plant, first) } else null,
                 // Also where plants cover the section, and when sections aren't drawn.
                 onHold = if (editing || place != null || placingBed != null) null else { x, y ->
                     val section = saved.at(area.id, x, y)
@@ -360,11 +378,15 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         val section = saved.firstOrNull { it.id == selectedSection }
         val marked = saved.firstOrNull { it.id == marking }
         when {
-            editing -> EditingPanel(plant?.let { moved[it.id] ?: it }, plant?.let { snapshot.species[it.speciesId] }, moved.size, { spread -> plant?.let { move((moved[it.id] ?: it).copy(spread = spread)) } }, ::lock) {
+            editing -> EditingPanel(plant?.let { moved[it.id] ?: it }, plant?.let { snapshot.species[it.speciesId] }, moved.size, { spread -> plant?.let { move((moved[it.id] ?: it).copy(spread = spread), first = true) } }, {
+                UndoButton(movedBefore.any(moved) && !ui.busy) { movedBefore.back(moved)?.let { (before, on) -> moved = before; areaId = on } }
+            }, ::lock) {
                 val changed = moved.values.toList()
                 ui.act({ lock(); ui.say("Zapisano: ${markCount(changed.size)}.") }) { ui.app.gardens.movePlants(changed) }
             }
-            marked != null -> MarkingPanel(marked, sections.first { it.id == marked.id }.places.sumOf { it.cells.size }, ::stop) {
+            marked != null -> MarkingPanel(marked, sections.first { it.id == marked.id }.places.sumOf { it.cells.size }, {
+                UndoButton(marksBefore.any(marks) && !ui.busy) { marksBefore.back(marks)?.let { (before, on) -> marks = before; areaId = on } }
+            }, ::stop) {
                 val cells = marks
                 ui.act({ show(marked.copy(places = sections.first { it.id == marked.id }.places)) }) { ui.app.gardens.markSection(marked.id, cells) }
             }
@@ -379,7 +401,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                     ui.app.gardens.saveBed(what.copy(areaId = area.id, place = placeAround(x, y, bedWidth, bedHeight, area)), new = false)
                 }
             }
-            placing != null -> PlacingPanel(placing!!, spread, { spread = it }, ::stop) {
+            placing != null -> PlacingPanel(placing!!, spread, { spread = it }, { last ->
+                ui.act({ placing = placing?.let { it.copy(pointed = it.pointed?.minus(last)) } }) { ui.app.gardens.deletePlant(last) }
+            }, ::stop) {
                 val what = placing!!
                 val (x, y) = current.centre()
                 if (x !in 0.0..area.width.toDouble() || y !in 0.0..area.height.toDouble()) {
@@ -388,12 +412,12 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 }
                 val (sx, sy) = snap(x, y, spread, area)
                 var id: String? = null
-                ui.act({ if (what.pointed != null) placing = what.copy(pointed = what.pointed + 1) else { stop(); selected = id } }) {
+                ui.act({ if (what.pointed != null) placing = what.copy(pointed = what.pointed + listOfNotNull(id)) else { stop(); selected = id } }) {
                     if (what.unknown) {
                         id = ui.app.gardens.createUnknownPlant(area.id, what.name, sx, sy, spread).id
                     } else if (what.pointed != null) {
                         // It has been growing there for who knows how long.
-                        ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, null)
+                        id = ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, null).id
                     } else {
                         id = ui.app.gardens.createPlant(area.id, what.species.id, sx, sy, spread, LocalDate.now()).id
                     }
@@ -450,15 +474,16 @@ fun Panel(content: @Composable () -> Unit) = Surface(color = Card, shadowElevati
 
 /** How to move plants, the size of the chosen one, and the buttons that end it. */
 @Composable
-private fun EditingPanel(plant: Plant?, species: Species?, moved: Int, onSpread: (Double) -> Unit, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
+private fun EditingPanel(plant: Plant?, species: Species?, moved: Int, onSpread: (Double) -> Unit, undo: @Composable () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
     val ui = LocalUi.current
     Text("Przeciągnij roślinę palcem na nowe miejsce. Dwa palce przesuwają plan.")
     if (plant != null) {
         Text("${species?.emoji.orEmpty()} ${species?.name.orEmpty()}, średnica:", style = MaterialTheme.typography.bodyMedium)
         Sizes(plant.spread, onSpread)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Button(onSave, enabled = moved > 0 && !ui.busy) { Text("Zapisz") }
+        undo()
         TextButton(onCancel) { Text("Anuluj") }
         if (moved > 0) Text("Zmieniono: ${markCount(moved)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
@@ -471,17 +496,18 @@ private fun Sizes(spread: Double, onSpread: (Double) -> Unit) = Row(Modifier.hor
 }
 
 @Composable
-private fun PlacingPanel(placing: Placing, spread: Double, onSpread: (Double) -> Unit, onCancel: () -> Unit, onPlace: () -> Unit) = Panel {
+private fun PlacingPanel(placing: Placing, spread: Double, onSpread: (Double) -> Unit, onUndo: (String) -> Unit, onCancel: () -> Unit, onPlace: () -> Unit) = Panel {
     val ui = LocalUi.current
     val name = "${placing.species.emoji} ${placing.species.name}"
     Text(
-        if ((placing.pointed ?: 0) == 0) "Przesuń plan tak, żeby $name trafiło na swoje miejsce."
-        else "$name: wskazane miejsca: ${placing.pointed}. Przesuń plan na następne albo dotknij „Gotowe”.",
+        if (placing.pointed.isNullOrEmpty()) "Przesuń plan tak, żeby $name trafiło na swoje miejsce."
+        else "$name: wskazane miejsca: ${placing.pointed.size}. Przesuń plan na następne albo dotknij „Gotowe”.",
     )
     Sizes(spread, onSpread)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onPlace, enabled = !ui.busy) { Text(if (placing.pointed != null || placing.unknown) "Rośnie tutaj" else "Posadź tutaj") }
-        TextButton(onCancel) { Text(if ((placing.pointed ?: 0) > 0) "Gotowe" else "Anuluj") }
+        if (placing.pointed != null) UndoButton(placing.pointed.isNotEmpty() && !ui.busy) { onUndo(placing.pointed.last()) }
+        TextButton(onCancel) { Text(if (placing.pointed.isNullOrEmpty()) "Anuluj" else "Gotowe") }
     }
 }
 
