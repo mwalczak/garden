@@ -115,7 +115,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             }
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
-                Text(if (screen.filter != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                Text(if (screen.filter != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }

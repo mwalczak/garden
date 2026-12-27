@@ -38,6 +38,7 @@ import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.describe
 import com.mwalczak.garden.data.title
+import com.mwalczak.garden.data.whole
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.time.YearMonth
@@ -58,6 +59,31 @@ private fun <K, V> ask(question: K, answer: suspend () -> V): Asked<K, V> {
         }
     }
     return if (asked.question == question) asked else Asked()
+}
+
+/** The weather now, today and tomorrow. */
+@Composable
+fun WeatherNow(garden: Garden, place: Location, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val asked = ask(garden.id to place) { listOfNotNull(ui.app.weather.forecast(garden.id, place)) }
+    val forecast = asked.answer?.firstOrNull()
+    Column(modifier) {
+        if (forecast == null) {
+            Text(if (asked.answer == null && asked.problem == null) "Wczytuję pogodę…" else "Pogoda jest teraz niedostępna.", color = Muted)
+            return@Column
+        }
+        val now = forecast.now
+        Text(
+            listOfNotNull(now.conditions?.icon, now.temperature?.let { "${whole(it)} °C" }, now.conditions?.label).joinToString(" "),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        val today = LocalDate.now()
+        for (day in forecast.days) {
+            val name = when (day.day) { today -> "Dziś"; today.plusDays(1) -> "Jutro"; else -> continue }
+            Text("$name ${day.describe()}", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("Open-Meteo.com", color = Muted, style = MaterialTheme.typography.labelSmall)
+    }
 }
 
 /** What the weather was on a past day, and how the same time was in other years. */

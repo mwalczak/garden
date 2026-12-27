@@ -150,6 +150,10 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         selected = subject.plantId
         pointed = subject
     }
+    LaunchedEffect(ui.nav.plantToAdd) {
+        if (ui.nav.plantToAdd) choosing = true
+        ui.nav.plantToAdd = false
+    }
     LaunchedEffect(pointed, current) {
         val plant = snapshot.plants[pointed?.plantId]
         if (plant != null && plant.areaId == area.id) current.centreOn(plant.x, plant.y)
@@ -481,7 +485,7 @@ private fun BedPanel(snapshot: Snapshot, bed: Bed, section: GardenSection?, onCl
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button({ ui.nav.open(Screen.BedHistory(bed.id)) }) { Text("Historia upraw") }
         OutlinedButton(onMove) { Text("Przesuń") }
-        if (section != null) TextButton(onSection) { Text(section.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (section != null) TextButton(onSection) { Text(section.title, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
     }
 }
 

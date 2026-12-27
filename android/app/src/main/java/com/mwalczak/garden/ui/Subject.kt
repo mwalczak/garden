@@ -132,7 +132,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                         SegmentedButton(
                             gallery == (i == 1), { gallery = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
                             colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                        ) { Text(label, maxLines = 1) }
+                        ) { Text(label, maxLines = shortText) }
                     }
                 }
             }

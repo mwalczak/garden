@@ -38,7 +38,9 @@ fun DayHeader(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modi
         BoxWithConstraints(Modifier.weight(1f), Alignment.Center) {
             val year = if (day.year == today.year) "" else " ${day.year}"
             // The longest one there is, so that the letters are the same on every day.
-            val style = fitting(listOf("Poniedziałek, 28 października$year" + if (sign == null) "" else " 🍎"), constraints.maxWidth)
+            // In the garden mode the letters stay large, in two lines if they have to be.
+            val longest = "Poniedziałek, 28 października$year" + if (sign == null) "" else " 🍎"
+            val style = if (outdoor) MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 23.sp) else fitting(listOf(longest), constraints.maxWidth)
             Text(
                 day.long().replaceFirstChar { it.uppercase() } + year + sign?.let { " ${it.drawable}" }.orEmpty(),
                 sign?.let { s -> Modifier.semantics { contentDescription = "${day.long()}$year, ${s.name}" } } ?: Modifier,

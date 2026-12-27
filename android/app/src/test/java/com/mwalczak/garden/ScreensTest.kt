@@ -69,6 +69,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.GardenSummary
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Location
+import com.mwalczak.garden.ui.outdoor
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.Photo
@@ -113,6 +114,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.time.Duration
 import java.time.LocalDate
@@ -165,6 +167,7 @@ object FakeServer : Dispatcher() {
             "/yearly-dates" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"id":"${if (request.method == "POST") "d2" else "d1"}","""))
             path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
             "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
+            path.endsWith("/weather/forecast") -> answer("""{"source":"Open-Meteo.com","forecast":{"now":{"temperature":-1.4,"conditions":"snow"},"days":[{"day":"${LocalDate.now()}","temp_min":-4.6,"temp_max":1.2,"precipitation":3.4,"precipitation_chance":80,"conditions":"snow"},{"day":"${LocalDate.now().plusDays(1)}","temp_min":0.4,"temp_max":3.6,"precipitation":0,"precipitation_chance":5,"conditions":"clear"}]}}""")
             path.endsWith("/weather") -> {
                 val from = LocalDate.parse(request.url.queryParameter("from"))
                 answer("""{"source":"Open-Meteo.com","days":[{"day":"$from","temp_min":-3.2,"temp_max":4.0,"precipitation":2.4,"snow_depth":12},{"day":"${from.plusDays(1)}","temp_min":null,"temp_max":null,"precipitation":0.0,"snow_depth":null}]}""")
@@ -293,6 +296,106 @@ class ScreensTest {
 
     private fun pass(minutes: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(minutes))
     private fun updateOffered() = screen.onAllNodesWithText("Jest nowa wersja aplikacji.").fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `the garden at a glance`() {
+        FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        await("Podlewanie")
+        await("−1 °C śnieg")
+        await("Dziś od −5 do 1 °C · śnieg 3,4 mm, szansa 80% · możliwy przymrozek")
+        await("Jutro od 0 do 4 °C · bez opadów")
+        picture("start")
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("Ostatnie zdjęcia"))
+        picture("start-photos")
+        list.performScrollToNode(hasContentDescription("Aktywne problemy: 1"))
+        awaitIcon("Prace na dziś: 3, w tym zaległe: 1")
+        tapIcon("Prace na dziś")
+        await("Do zrobienia")
+        list.performScrollToNode(hasContentDescription("Aktywne problemy: 1"))
+        tapIcon("Aktywne problemy: 1")
+        await("Historia zdrowia")
+        await("Mszyce")
+        assertEquals(0, screen.onAllNodesWithText("maj 2023", substring = true).fetchSemanticsNodes().size)
+        tapIcon("Wstecz")
+        awaitIcon("Aktywne problemy: 1")
+        tap("🐛 Problem")
+        await("Szkodnik lub choroba")
+        screen.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        screen.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `the garden mode for full sun`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val usual = screen.onNodeWithText("Start").fetchSemanticsNode().size.height
+        tapIcon("Włącz tryb ogrodowy")
+        awaitIcon("Wyłącz tryb ogrodowy")
+        assertTrue(app.session.outdoor)
+        await("Dodaj")
+        assertTrue(screen.onNodeWithText("Start").fetchSemanticsNode().size.height > usual)
+        picture("outdoor-start")
+        tap("Rośliny")
+        await("Moje rośliny")
+        picture("outdoor-plants")
+        tap("Plan")
+        awaitIcon("Posadź roślinę")
+        picture("outdoor-plan")
+        tap("Galeria")
+        await("Szukaj po nazwie")
+        picture("outdoor-gallery")
+        tap("Więcej")
+        await("Dziennik ogrodu")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tryb ogrodowy: włączony"))
+        picture("outdoor-more")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Zdrowie"))
+        tap("Zdrowie")
+        await("Warto sprawdzić wcześniej")
+        tap("Środki")
+        await("Szare mydło")
+        picture("outdoor-products")
+        tap("Szare mydło")
+        await("Zapisz użycie")
+        tap("Zapisz użycie")
+        await("Ile zostało")
+        picture("outdoor-form", "Ile zostało")
+        // Remembered: the next start of the app begins with it.
+        screen.activityRule.scenario.recreate()
+        await("Szare mydło")
+        assertTrue(outdoor)
+    }
+
+    @Test
+    fun `a plant is added from the start`() {
+        await("🌱 Roślina")
+        tap("🌱 Roślina")
+        await("Co sadzisz?")
+    }
+
+    @Test
+    fun `the garden's journal`() {
+        await("Podlewanie")
+        tap("Więcej")
+        tap("Dziennik ogrodu")
+        await("Gnojówka z pokrzywy: użyto")
+        picture("journal")
+        tap("Cały ogród")
+        await("1. Warzywnik")
+        tapLast("Strefa 2")
+        await("Posadzono: Lawenda")
+        assertEquals(0, screen.onAllNodesWithText("Gnojówka", substring = true).fetchSemanticsNodes().size)
+        tap("Strefa 2")
+        await("1. Warzywnik")
+        tapLast("Cały ogród")
+        tap("Wszystkie lata")
+        tapLast("${LocalDate.now().year - 1}")
+        await("Pień owinięty")
+        tap("Pień owinięty")
+        await("Zmień pracę")
+    }
 
     @Test
     fun `an update shows up while the app is open`() {
@@ -823,8 +926,8 @@ class ScreensTest {
 
     @Test
     fun `a homemade product is made again and used`() {
-        await("Kończy się termin ważności")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Gnojówka z pokrzywy"))
+        await("Podlewanie")
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Gnojówka z pokrzywy"))
         tap("Gnojówka z pokrzywy")
         await("2. Mieszaj co dzień.")
         picture("homemade")
@@ -1186,8 +1289,8 @@ class ScreensTest {
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().isEmpty() }
         tap("Więcej")
         await("Ustawienia ogrodu")
-        for (item in listOf("Kalendarz", "Zdrowie", "Sezony", "Mieszkańcy i goście", "Wyloguj")) screen.onNodeWithText(item).assertExists()
         picture("more")
+        for (item in listOf("Wyloguj", "Kalendarz", "Dziennik ogrodu", "Sezony", "Mieszkańcy i goście", "Zdrowie")) screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(item))
         tap("Zdrowie")
         await("Środki")
         // The bar stays, and leads back at once.
@@ -1395,7 +1498,7 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w320dp-h640dp-420dpi")
     fun `the gallery is one touch away on a narrow screen`() {
-        await("Podlewanie")
+        awaitIcon("Aktywne problemy: 1")
         screen.onNodeWithContentDescription("Zmień ogród", useUnmergedTree = true).assertIsDisplayed()
         screen.onNodeWithContentDescription("Zrób zdjęcie rośliny").assertIsDisplayed()
         for (tab in listOf("Start", "Plan", "Rośliny", "Galeria", "Więcej")) screen.onNodeWithText(tab).assertIsDisplayed()
@@ -1677,6 +1780,7 @@ class ScreensTest {
         await("Podlewanie")
         screen.onAllNodesWithText("Co nowego").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         tap("Więcej")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Co nowego"))
         tap("Co nowego")
         await("Pierwsza wersja")
         picture("news-all", "Pierwsza wersja")

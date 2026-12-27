@@ -30,6 +30,11 @@ class Session(context: Context) {
         get() = store.getBoolean("sections_hidden", false)
         set(value) = store.edit { putBoolean("sections_hidden", value) }
 
+    /** More contrast and larger buttons, for full sun. */
+    var outdoor: Boolean
+        get() = store.getBoolean("outdoor", false)
+        set(value) = store.edit { putBoolean("outdoor", value) }
+
     fun start(token: String, user: User) {
         // Someone else's last garden is not theirs.
         val same = store.getString("last_user", null) == user.id

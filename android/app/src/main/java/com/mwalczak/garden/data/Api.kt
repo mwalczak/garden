@@ -172,6 +172,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun weather(garden: String, from: LocalDate, to: LocalDate): WeatherHistory = get("/v1/gardens/$garden/weather?from=$from&to=$to")
 
+    suspend fun weatherForecast(garden: String): WeatherToCome = get("/v1/gardens/$garden/weather/forecast")
+
     suspend fun weatherYears(garden: String, from: LocalDate, to: LocalDate, years: Int): WeatherYears =
         get("/v1/gardens/$garden/weather/years?from=$from&to=$to&years=$years")
 

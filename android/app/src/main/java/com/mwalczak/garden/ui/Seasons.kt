@@ -107,7 +107,7 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                         SegmentedButton(
                             part == one, { part = one }, SegmentedButtonDefaults.itemShape(i, SeasonsPart.entries.size),
                             colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                        ) { Text(one.label, maxLines = 1) }
+                        ) { Text(one.label, maxLines = shortText) }
                     }
                 }
             }

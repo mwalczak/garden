@@ -117,7 +117,7 @@ private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
                 SegmentedButton(
                     part == i, { part = i }, SegmentedButtonDefaults.itemShape(i, 3),
                     colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
             }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
@@ -216,7 +216,7 @@ fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>,
     Box {
         FilterChip(
             chosen != null, { open = true },
-            { Text(options.firstOrNull { it.first == chosen }?.second ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            { Text(options.firstOrNull { it.first == chosen }?.second ?: label, maxLines = shortText, overflow = TextOverflow.Ellipsis) },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(20.dp)) },
         )
         DropdownMenu(open, { open = false }, containerColor = Card) {

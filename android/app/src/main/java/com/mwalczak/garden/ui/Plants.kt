@@ -84,7 +84,7 @@ fun PlantsTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
                 SegmentedButton(
                     archive == (i == 1), { archive = i == 1 }, SegmentedButtonDefaults.itemShape(i, 2),
                     colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                ) { Text(label, maxLines = 1) }
+                ) { Text(label, maxLines = shortText) }
             }
         }
         if (archive) Archive(snapshot, photos, search) { search = it } else Growing(snapshot, photos, search) { search = it }

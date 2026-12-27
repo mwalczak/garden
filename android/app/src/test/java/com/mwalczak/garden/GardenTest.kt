@@ -69,6 +69,7 @@ import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.journal
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.matches
@@ -309,6 +310,23 @@ class GardenTest {
         assertEquals("🍅 Pomidor", SAMPLE.placeOf(SAMPLE.health.occurrence("o2")!!.treatments.single()))
         // It has no day, so the calendar doesn't make one up.
         assertTrue(SAMPLE.entries(LocalDate.of(2023, 1, 1), LocalDate.of(2023, 12, 31), LocalDate.now()).none { it is Entry.Event && it.occurrenceId == "o3" })
+    }
+
+    @Test
+    fun `the journal joins what was written down elsewhere`() {
+        val today = LocalDate.now()
+        val photos = shownPhotos(SAMPLE, emptyList())
+        val days = SAMPLE.journal(photos)
+        assertEquals(days.map { it.day }.sortedDescending(), days.map { it.day })
+        assertTrue(days.none { it.day > today })
+        // Work counts on the day it was done, not when it was due.
+        assertEquals(listOf("t4"), days.first { it.day == today.minusDays(39) }.entries.map { it.key })
+        assertEquals(listOf("w1"), days.first { it.day == today.minusDays(39) }.photos.map { it.photo.id })
+        assertEquals(1, days.sumOf { it.sightings.size })
+        val vegetables = SAMPLE.journal(photos, "z1").flatMap { it.entries }
+        assertTrue(vegetables.any { it is Entry.Event && it.productId == "nettle" } && vegetables.any { it is Entry.Event && it.occurrenceId == "o2" })
+        assertTrue(vegetables.none { it is Entry.Event && it.occurrenceId == "o1" })
+        assertEquals(listOf("f6"), SAMPLE.journal(photos, "z2").flatMap { it.photos }.map { it.photo.id })
     }
 
     @Test

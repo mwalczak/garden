@@ -67,7 +67,7 @@ import java.time.ZoneOffset
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
-    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    title = { Text(title, maxLines = shortText, overflow = TextOverflow.Ellipsis) },
     navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
     actions = actions,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper),
@@ -174,7 +174,7 @@ fun ChoiceField(label: String, value: String, icon: ImageVector, modifier: Modif
 ) {
     Column(Modifier.weight(1f)) {
         Text(label, color = Muted, style = MaterialTheme.typography.bodySmall)
-        Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, maxLines = shortText, overflow = TextOverflow.Ellipsis)
     }
     Icon(icon, null, tint = Muted)
 }

@@ -132,7 +132,7 @@ cd android                                     # needs the Android SDK and JDK 2
 ## Android app
 
 The phone is for the garden itself: what to do today, taking photos and looking things up. A bar at the bottom leads to
-Start (today's work), the plan, the plants, the gallery and the rest of the app; only screens that need all the room hide it.
+Start (the weather, today's work, what can be added, memories), the plan, the plants, the gallery and the rest of the app; only screens that need all the room hide it.
 Each tab is found as it was left. Work is shown as a list or as a calendar, which has the month's work, coming repeats and
 plantings; both go from day to day with arrows or a swipe. Days with photos are framed, and show them. Photos being added or
 changed can be put in an event of the calendar; a new one waits on the phone with its photos until there is a connection.
@@ -153,6 +153,13 @@ general. A photo that looks like one of the garden's from the same day is marked
 chosen (`data/Import.kt`; the pictures are compared on the phone). *Galeria* at the top of the screen shows all photos by year and month, and a
 month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`). They can be
 narrowed to a section, and many put in one at once.
+
+*Dziennik ogrodu* joins, day by day, the work done, events, plant health, plantings, animals and photos (`data/Journal.kt`).
+Nothing is written there: each entry opens where it comes from.
+
+The sun at the top turns the **garden mode** on, for full sun: more contrast (`ui/Theme.kt`) and everything 15% larger, which
+`MainActivity` does by overriding the screen's density, so that it also works in sheets and dialogs. In it, short texts may take
+two lines (`shortText`) instead of being cut.
 
 *Zdrowie* has the pests and diseases, treatments, checks and products (see "Plant health"). A planned check is ticked off
 by writing down its result. Photos of symptoms and labels are kept apart from those that show how a plant grew,

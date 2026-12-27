@@ -1,5 +1,6 @@
 package com.mwalczak.garden.ui
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -26,8 +27,10 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.HealthAndSafety
@@ -43,12 +46,14 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Yard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -160,6 +165,7 @@ private fun SignedIn() {
                         is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
                         Screen.Health -> HealthScreen(snapshot, all)
                         is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
+                        Screen.Journal -> JournalScreen(snapshot, all)
                         Screen.Shopping -> ShoppingScreen(snapshot)
                         is Screen.Seasons -> SeasonsScreen(snapshot, screen)
                         is Screen.BedHistory -> BedScreen(snapshot, screen.id)
@@ -190,7 +196,7 @@ private fun TabBar() {
             NavigationBarItem(
                 selected = here,
                 onClick = { nav.home(tab) },
-                label = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(tab.label, maxLines = shortText, overflow = TextOverflow.Ellipsis) },
                 icon = {
                     Icon(
                         when (tab) {
@@ -226,12 +232,16 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
                         TextButton({ nav.open(Screen.Gardens) }) {
                             Text(
                                 snapshot?.garden?.name ?: "Ogród", style = MaterialTheme.typography.titleLarge, color = Ink,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                maxLines = shortText, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                             )
                             Icon(Icons.Rounded.ArrowDropDown, "Zmień ogród", tint = Ink)
                         }
                     },
                     actions = {
+                        val activity = LocalActivity.current
+                        IconToggleButton(outdoor, { turnOutdoor(ui, activity) }) {
+                            Icon(if (outdoor) Icons.Rounded.WbSunny else Icons.Outlined.WbSunny, if (outdoor) "Wyłącz tryb ogrodowy" else "Włącz tryb ogrodowy")
+                        }
                         // Here it covers nothing.
                         FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
                     },
@@ -262,6 +272,12 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
             }
         }
     }
+}
+
+/** The screen is made anew in its other size, and opens where it was. */
+private fun turnOutdoor(ui: Ui, activity: Activity?) {
+    ui.app.session.outdoor = !outdoor
+    activity?.recreate()
 }
 
 @Composable
@@ -311,11 +327,13 @@ private fun Waiting() {
 private fun MoreTab(loaded: Boolean, modifier: Modifier) {
     val ui = LocalUi.current
     val context = LocalContext.current
+    val activity = LocalActivity.current
     var leaving by remember { mutableStateOf(false) }
     var news by remember { mutableStateOf(false) }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (loaded) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
+            item { MoreItem(Icons.Rounded.AutoStories, "Dziennik ogrodu", "Zdjęcia, wykonane prace i obserwacje dzień po dniu") { ui.nav.open(Screen.Journal) } }
             item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
             item { MoreItem(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia") { ui.nav.open(Screen.Shopping) } }
             item { MoreItem(Icons.Rounded.Eco, "Sezony", "Pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
@@ -325,6 +343,9 @@ private fun MoreTab(loaded: Boolean, modifier: Modifier) {
         item { Section("Ustawienia", Modifier.padding(horizontal = 16.dp)) }
         ui.app.session.gardenId?.let { id ->
             item { MoreItem(Icons.Rounded.Settings, "Ustawienia ogrodu", "Części ogrodu, lista roślin i położenie, w przeglądarce") { browse(context, "${BuildConfig.WEB_URL}/ogrod/$id/ustawienia") } }
+        }
+        item {
+            MoreItem(Icons.Rounded.WbSunny, "Tryb ogrodowy: ${if (outdoor) "włączony" else "wyłączony"}", "Większy kontrast i większe przyciski w pełnym słońcu") { turnOutdoor(ui, activity) }
         }
         item { MoreItem(Icons.Rounded.Yard, "Moje ogrody") { ui.nav.open(Screen.Gardens) } }
         item { MoreItem(Icons.Rounded.Language, "Otwórz w przeglądarce") { browse(context, BuildConfig.WEB_URL) } }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,6 +61,7 @@ import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.launch
 
 /** What to do in the garden now, and how it looked at this time in earlier years. */
 @Composable
@@ -76,7 +79,7 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
                     SegmentedButton(
                         shown, { calendar = i == 1; ui.app.session.calendar = calendar }, SegmentedButtonDefaults.itemShape(i, 2),
                         colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {},
-                    ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    ) { Text(label, maxLines = shortText, overflow = TextOverflow.Ellipsis) }
                 }
             }
             TextButton({ editing = TaskEdit(null, null, day) }) {
@@ -87,7 +90,7 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
         if (calendar) {
             CalendarView(snapshot, today, day, { day = it }) { editing = TaskEdit(it, null) }
         } else {
-            AgendaList(snapshot, photos, today, day ?: today, { day = it.takeIf { it != today } }) { editing = TaskEdit(it, null) }
+            AgendaList(snapshot, photos, today, day ?: today, { day = it.takeIf { it != today } }, { editing = TaskEdit(null, null, today) }) { editing = TaskEdit(it, null) }
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
@@ -107,9 +110,12 @@ fun MonthScreen(snapshot: Snapshot, first: LocalDate, today: LocalDate = LocalDa
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
 }
 
+/** So much work of the next two weeks is shown until the rest is opened. */
+private const val SOON = 5
+
 /** Today with what is ahead, or just another `day`. */
 @Composable
-private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, day: LocalDate, onDay: (LocalDate) -> Unit, onEdit: (Task) -> Unit) {
+private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate, day: LocalDate, onDay: (LocalDate) -> Unit, onNewTask: () -> Unit, onEdit: (Task) -> Unit) {
     val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
     val listed = remember(snapshot, day, today) { ofDay(snapshot, day, today) }
@@ -120,9 +126,12 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val sky = rememberSky(garden, day)
     val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
     var showSky by rememberSaveable { mutableStateOf(false) }
+    var showSoon by rememberSaveable { mutableStateOf(false) }
     var showLater by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
 
-    LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
         item("day") {
             DayHeader(day, today, onDay)
             Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
@@ -155,13 +164,28 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
             past()
             return@LazyColumn
         }
+        item("overview") {
+            // The list begins with the day and this, then comes the work.
+            StartOverview(snapshot, plan, { scope.launch { list.animateScrollToItem(2) } }, onNewTask)
+        }
+        item("works") { Section("Do zrobienia") }
         if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
             item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }
         }
         tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
         forecasts(snapshot, snapshot.health.forecasts)
+        if (plan.soon.isNotEmpty()) {
+            item { Section("Najbliższe prace") }
+            tasks(snapshot, if (showSoon) plan.soon else plan.soon.take(SOON), ofTasks, onEdit)
+            if (plan.soon.size > SOON && !showSoon) item("more soon") { TextButton({ showSoon = true }) { Text("Całe dwa tygodnie (${plan.soon.size})") } }
+        }
+        if (plan.later.isNotEmpty()) {
+            item { TextButton({ showLater = !showLater }) { Text(if (showLater) "Ukryj późniejsze" else "Późniejsze (${plan.later.size})") } }
+            if (showLater) tasks(snapshot, plan.later, ofTasks, onEdit)
+        }
         expiring(snapshot, allPhotos, today)
         past()
+        item("latest photos") { LatestPhotos(snapshot, allPhotos) }
         if (earlier.isNotEmpty()) {
             item {
                 Section("O tej porze")
@@ -173,21 +197,13 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
                             }
                             Text(yearsAgo(shown.photo.takenOn, today), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                             Text(
-                                snapshot.species[shown.photo.speciesId]?.name.orEmpty(), color = Muted, maxLines = 1,
+                                snapshot.species[shown.photo.speciesId]?.name.orEmpty(), color = Muted, maxLines = shortText,
                                 style = MaterialTheme.typography.bodySmall, overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
             }
-        }
-        if (plan.soon.isNotEmpty()) {
-            item { Section("Najbliższe dwa tygodnie") }
-            tasks(snapshot, plan.soon, ofTasks, onEdit)
-        }
-        if (plan.later.isNotEmpty()) {
-            item { TextButton({ showLater = !showLater }) { Text(if (showLater) "Ukryj późniejsze" else "Późniejsze (${plan.later.size})") } }
-            if (showLater) tasks(snapshot, plan.later, ofTasks, onEdit)
         }
     }
 }

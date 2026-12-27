@@ -1,5 +1,7 @@
 package com.mwalczak.garden
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -9,11 +11,32 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.ui.GardenTheme
+import com.mwalczak.garden.ui.OUTDOOR_SCALE
 import com.mwalczak.garden.ui.Root
+import com.mwalczak.garden.ui.outdoor
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as GardenApp
+
+    /** In the garden mode everything is larger, also in sheets and dialogs, which take their size from the activity. */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        outdoor = (base.applicationContext as GardenApp).session.outdoor
+        if (!outdoor) return
+        val now = base.resources.configuration
+        applyOverrideConfiguration(
+            Configuration().apply {
+                // Left as it is.
+                fontScale = 0f
+                densityDpi = (now.densityDpi * OUTDOOR_SCALE).roundToInt()
+                screenWidthDp = (now.screenWidthDp / OUTDOOR_SCALE).roundToInt()
+                screenHeightDp = (now.screenHeightDp / OUTDOOR_SCALE).roundToInt()
+                smallestScreenWidthDp = (now.smallestScreenWidthDp / OUTDOOR_SCALE).roundToInt()
+            },
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

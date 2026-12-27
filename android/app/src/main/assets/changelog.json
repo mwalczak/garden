@@ -404,5 +404,33 @@
       "W „Więcej” jest lista zakupów: rośliny, środki i akcesoria z ilością i uwagami",
       "Odhacz, co kupione, a gdy trzeba, przywróć pozycję na listę"
     ]
+  },
+  {
+    "id": 42,
+    "date": "2026-12-27",
+    "title": "Nowy ekran Start",
+    "items": [
+      "Na górze widzisz pogodę na dziś i jutro, fazę Księżyca oraz liczbę prac i aktywnych problemów; dotknij liczby, żeby zobaczyć listę",
+      "Szybkie dodawanie zdjęcia, rośliny, pracy i problemu",
+      "Niżej są najbliższe prace, wspomnienia sprzed roku i ostatnie zdjęcia"
+    ]
+  },
+  {
+    "id": 43,
+    "date": "2026-12-27",
+    "title": "Dziennik ogrodu",
+    "items": [
+      "W „Więcej” jest dziennik: zdjęcia, wykonane prace i obserwacje dzień po dniu, bez wpisywania ich drugi raz",
+      "Filtruj strefą i rokiem, a dotknięcie wpisu otwiera oryginał"
+    ]
+  },
+  {
+    "id": 44,
+    "date": "2026-12-27",
+    "title": "Tryb ogrodowy",
+    "items": [
+      "Dotknij słońca u góry ekranu, żeby zwiększyć kontrast, przyciski i odstępy, gdy pracujesz w pełnym słońcu",
+      "Aplikacja pamięta ten wybór po ponownym uruchomieniu"
+    ]
   }
 ]

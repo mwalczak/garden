@@ -83,7 +83,7 @@ fun Photo.isOf(entry: Entry): Boolean = when (entry) {
 }
 
 /** Events, plant health and plantings. */
-private fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events.filter { it.day in from..to }.sortedBy { it.id }.map { Entry.Occasion(it) } +
+fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events.filter { it.day in from..to }.sortedBy { it.id }.map { Entry.Occasion(it) } +
     healthEvents().filter { it.day in from..to } +
     plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
