@@ -3,6 +3,7 @@ mod auth;
 mod beds;
 mod calendar;
 mod checks;
+mod equipment;
 mod events;
 mod forecasts;
 mod gardens;
@@ -72,7 +73,7 @@ with every other `/v1` request. A user has **gardens**, visible to them and the 
 measured in metres, whose square metres are painted with zones), its own list of **species**, **plants** placed on \
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
 what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Sections** are its numbered parts, of any shape, such as a vegetable garden. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Photos** show how plants grow over the years. Deleted plants and photos stay in the **trash** for 30 days. **Plan versions** are what the plan looked like before. **Occurrences** \
-of pests and diseases (**problems**) on plants or in sections have their **treatments**, with the user's own **products**, and **checks**. The **shopping list** is what to buy for the garden. **Sightings** are animals seen in the garden.\n\n\
+of pests and diseases (**problems**) on plants or in sections have their **treatments**, with the user's own **products**, and **checks**. The **shopping list** is what to buy for the garden. **Equipment** is the tools and machines with their service and papers. **Sightings** are animals seen in the garden.\n\n\
 **AI agents:** each user has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
 guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
 **Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
@@ -92,6 +93,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
         (name = "health", description = "Pests and diseases of plants, what was done about them, and the user's products"),
         (name = "shopping", description = "What to buy for the garden"),
+        (name = "equipment", description = "Tools and machines, their service, warranties and papers"),
         (name = "sightings", description = "Animals seen in the garden"),
         (name = "sharing", description = "Managing a garden together, and showing it through a public link"),
         (name = "calendar", description = "Plantings and care tasks by date"),
@@ -167,6 +169,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(forecasts::reject))
         .routes(routes!(shopping::list, shopping::create))
         .routes(routes!(shopping::update, shopping::delete))
+        .routes(routes!(equipment::list, equipment::create))
+        .routes(routes!(equipment::update, equipment::delete))
+        .routes(routes!(equipment::create_entry))
+        .routes(routes!(equipment::update_entry, equipment::delete_entry))
+        .routes(routes!(equipment::create_document).layer(DefaultBodyLimit::max(photos::MAX_BODY)))
+        .routes(routes!(equipment::delete_document))
+        .routes(routes!(equipment::document_file))
         .routes(routes!(sightings::list, sightings::create).layer(DefaultBodyLimit::max(photos::MAX_BODY)))
         .routes(routes!(sightings::update, sightings::delete))
         .routes(routes!(sightings::put_photo, sightings::delete_photo).layer(DefaultBodyLimit::max(photos::MAX_BODY)))

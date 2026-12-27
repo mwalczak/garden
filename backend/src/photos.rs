@@ -106,11 +106,34 @@ impl PhotoStore {
         }
     }
 
-    /// Removes a photo's files. A file that stays behind harms nobody, so a failure is only logged.
+    fn pdf_path(&self, garden_id: Uuid, id: Uuid) -> PathBuf {
+        self.dir.join(garden_id.to_string()).join(format!("{id}.pdf"))
+    }
+
+    /// Keeps a document as it is.
+    pub async fn save_pdf(&self, garden_id: Uuid, id: Uuid, file: Vec<u8>) -> anyhow::Result<()> {
+        let path = self.pdf_path(garden_id, id);
+        tokio::fs::create_dir_all(path.parent().expect("has a directory"))
+            .await
+            .context("making the garden's directory")?;
+        tokio::fs::write(&path, file).await.with_context(|| format!("writing {}", path.display()))
+    }
+
+    /// The document; `None` if it is missing.
+    pub async fn read_pdf(&self, garden_id: Uuid, id: Uuid) -> anyhow::Result<Option<Vec<u8>>> {
+        match tokio::fs::read(self.pdf_path(garden_id, id)).await {
+            Ok(file) => Ok(Some(file)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).context("reading a document"),
+        }
+    }
+
+    /// Removes the files of a photo or a document. A file that stays behind harms nobody, so a failure is only logged.
     pub async fn remove(&self, garden_id: Uuid, id: Uuid) {
         for version in [Version::Full, Version::Small] {
             log_failure(tokio::fs::remove_file(self.path(garden_id, id, version)).await);
         }
+        log_failure(tokio::fs::remove_file(self.pdf_path(garden_id, id)).await);
     }
 
     /// Removes the files of a deleted garden.

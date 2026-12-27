@@ -96,6 +96,10 @@ to scale and keep track of what was planted and what needs doing.
   again is a **batch**. A product can also be used without any problem, on a plant, a species, a section or the whole garden.
 - **Shopping list**: plants, products and accessories to buy. What was bought stays, to be put on the list again. Only the
   Android app shows it.
+- **Equipment**: tools and machines, of which only the name is needed, with photos, papers (PDFs and pictures) and the
+  **entries** of their history. A task can have an `equipment_id` and a cost: a service to be reminded of, or work done with
+  the tool, which is then in its history too. A retired tool keeps everything; deleting one takes its history, photos and
+  papers at once. The public link shows none of it. Only the Android app shows it.
 - **Forecast**: when the same confirmed problem was noticed on the same plant within 31 days of the same date in two
   seasons in a row, the API proposes to look at the plant two weeks before it may be back. Forecasts are worked out on
   each request (`backend/src/routes/forecasts.rs`); only the decision is stored. Accepting adds one task.

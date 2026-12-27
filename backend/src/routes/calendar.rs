@@ -120,7 +120,7 @@ pub async fn load(db: &sqlx::PgPool, garden_id: Uuid, Range { from, to }: Range)
             .fetch_all(db)
             .await?;
     let photos = sqlx::query_as(
-        "SELECT * FROM photos WHERE garden_id = $1 AND product_id IS NULL
+        "SELECT * FROM photos WHERE garden_id = $1 AND product_id IS NULL AND equipment_id IS NULL
            AND (task_id = ANY($2) OR event_id = ANY($3) OR taken_on BETWEEN $4 AND $5)
          ORDER BY taken_on, created_at, id",
     )
@@ -169,6 +169,8 @@ mod tests {
             repeat_days,
             occurrence_id: None,
             problem_id: None,
+            equipment_id: None,
+            cost: None,
         };
         let dates = |t: &Task| -> Vec<String> {
             repeats(t, day("2026-05-01"), day("2026-05-31")).iter().map(|u| u.date.to_string()).collect()

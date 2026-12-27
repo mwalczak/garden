@@ -2634,3 +2634,134 @@ async fn versions_of_the_plan(db: PgPool) {
     assert_eq!(app.call(Method::DELETE, &one, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
     assert_eq!(app.get(&garden, &ola).await["plants"], now["plants"]);
 }
+
+#[sqlx::test]
+async fn equipment_with_history_and_papers(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, _) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let call = async |method: Method, path: &str, body: Value| app.call(method, path, &ola, body).await;
+
+    // A name is enough.
+    let rake = app.post(&at("equipment"), &ola, json!({ "name": " Grabki " })).await;
+    assert_eq!(
+        (&rake["name"], &rake["category"], &rake["status"]),
+        (&json!("Grabki"), &json!("other"), &json!("working"))
+    );
+    for wrong in [json!({ "name": " " }), json!({ "name": "Piła", "price": -1 })] {
+        assert_eq!(call(Method::POST, &at("equipment"), wrong).await.0, StatusCode::BAD_REQUEST);
+    }
+    let mower = json!({ "name": "Kosiarka", "category": "machine", "manufacturer": "Stihl", "model": "RMA 339",
+        "bought_on": "2025-04-02", "price": 1299.5, "warranty_until": "2027-04-02", "kept_in": "szopa" });
+    let mower = id(&app.post(&at("equipment"), &ola, mower).await);
+    let fields = json!({ "kept_in": null, "status": "to_repair" });
+    let changed = call(Method::PATCH, &at(&format!("equipment/{mower}")), fields).await.1;
+    assert_eq!(
+        (&changed["kept_in"], &changed["status"], &changed["model"]),
+        (&Value::Null, &json!("to_repair"), &json!("RMA 339"))
+    );
+
+    // The history: written down, and work done with it.
+    let entry = |of: &str, day: &str| {
+        json!({ "equipment_id": of, "kind": "maintenance", "done_on": day,
+        "description": "Ostrzenie noża", "cost": 40 })
+    };
+    let first = id(&app.post(&at("equipment-entries"), &ola, entry(&mower, "2026-03-01")).await);
+    app.post(&at("equipment-entries"), &ola, entry(&mower, "2026-09-01")).await;
+    let fixed =
+        call(Method::PATCH, &at(&format!("equipment-entries/{first}")), json!({ "cost": null, "kind": "repair" }))
+            .await
+            .1;
+    assert_eq!(
+        (&fixed["cost"], &fixed["kind"], &fixed["done_on"]),
+        (&Value::Null, &json!("repair"), &json!("2026-03-01"))
+    );
+    let of_jans = app.call(Method::POST, &format!("{jans}/equipment-entries"), &jan, entry(&mower, "2026-03-01")).await;
+    assert_eq!(of_jans.0, StatusCode::BAD_REQUEST);
+    let mowing = json!({ "kind": "other", "notes": "Koszenie", "area_id": area, "equipment_id": mower, "due_on": "2026-05-01",
+        "repeat_days": 7, "cost": 5 });
+    let mowing = id(&app.post(&at("tasks"), &ola, mowing).await);
+    let done = app.post(&at(&format!("tasks/{mowing}/complete")), &ola, json!({ "done_on": "2026-05-02" })).await;
+    assert_eq!((&done["next"]["equipment_id"], &done["next"]["cost"]), (&json!(mower), &Value::Null));
+    let with_it = app.get(&at(&format!("tasks?equipment_id={mower}&open=false")), &ola).await;
+    assert_eq!((with_it.as_array().unwrap().len(), &with_it[0]["cost"]), (1, &json!(5.0)));
+
+    // A photo of it is only there.
+    let photo = [("equipment_id", mower.as_str()), ("taken_on", "2026-05-01")];
+    let picture = turned_jpeg(40, 30);
+    let (status, photo) = app.send_photo(&garden, &ola, &photo, Some(&picture)).await;
+    assert_eq!(status, StatusCode::CREATED, "{photo}");
+    let both = [("equipment_id", mower.as_str()), ("task_id", &mowing), ("taken_on", "2026-05-01")];
+    assert_eq!(app.send_photo(&garden, &ola, &both, Some(&picture)).await.0, StatusCode::BAD_REQUEST);
+    let moved = call(Method::PATCH, &at(&format!("photos/{}", id(&photo))), json!({ "task_id": mowing })).await;
+    assert_eq!(moved.0, StatusCode::BAD_REQUEST);
+    for list in ["photos", "photos?all=true"] {
+        assert_eq!(app.get(&at(list), &ola).await, json!([]), "{list}");
+    }
+    let calendar = app.get(&at("calendar?from=2026-05-01&to=2026-05-31"), &ola).await;
+    assert_eq!(calendar["photos"], json!([]));
+
+    // Papers: a PDF stays as it is, a picture is made smaller.
+    let papers = at("equipment-documents");
+    let pdf = b"%PDF-1.7 paragon";
+    let texts = |name: &'static str| [("equipment_id", mower.as_str()), ("kind", "receipt"), ("name", name)];
+    let send = async |name, file: &[u8]| app.send_form(Method::POST, &papers, &ola, &texts(name), Some(file)).await;
+    let (status, receipt) = send("Paragon", pdf).await;
+    assert_eq!((status, &receipt["pdf"]), (StatusCode::CREATED, &json!(true)));
+    let (_, scan) = send("Gwarancja", &picture).await;
+    assert_eq!(scan["pdf"], json!(false));
+    assert_eq!(send("Skrypt", b"<script>").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(send(" ", pdf).await.0, StatusCode::BAD_REQUEST);
+    let file = async |path: String, token: &str| {
+        let request =
+            Request::get(path).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::empty()).unwrap();
+        let response = app.router.clone().oneshot(request).await.unwrap();
+        let kind = response.headers()[header::CONTENT_TYPE].to_str().unwrap().to_owned();
+        (response.status(), kind, response.into_body().collect().await.unwrap().to_bytes())
+    };
+    let of = |document: &Value| format!("equipment-documents/{}/file", id(document));
+    let (status, kind, bytes) = file(at(&of(&receipt)), &ola).await;
+    assert_eq!((status, kind.as_str(), &bytes[..]), (StatusCode::OK, "application/pdf", &pdf[..]));
+    assert_eq!(file(at(&of(&scan)), &ola).await.1, "image/jpeg");
+    for (path, token) in
+        [(at(&of(&receipt)), &jan), (format!("{jans}/{}", of(&receipt)), &jan), (at(&of(&receipt)), &String::new())]
+    {
+        assert!(file(path.clone(), token).await.0.is_client_error(), "{path}");
+    }
+
+    // Retired, it keeps everything.
+    call(Method::PATCH, &at(&format!("equipment/{mower}")), json!({ "status": "retired" })).await;
+    let all = app.get(&at("equipment"), &ola).await;
+    let kept = &all[1];
+    let count = |what: &str| kept[what].as_array().unwrap().len();
+    assert_eq!((&all[0]["name"], &kept["status"]), (&json!("Grabki"), &json!("retired")));
+    assert_eq!((count("entries"), count("documents"), count("photos")), (2, 2, 1));
+    assert_eq!(kept["entries"][0]["done_on"], "2026-09-01");
+    assert_eq!(app.get(&format!("{jans}/equipment"), &jan).await, json!([]));
+
+    // The public link shows none of it.
+    let link = call(Method::PUT, &at("public-link"), Value::Null).await.1["public_token"].as_str().unwrap().to_owned();
+    let public = app.get(&format!("/v1/public/{link}/calendar?from=2026-05-01&to=2026-05-31"), "").await;
+    let seen = &public["tasks"][0];
+    assert_eq!((&seen["equipment_id"], &seen["cost"], &seen["notes"]), (&Value::Null, &Value::Null, &Value::Null));
+    assert!(!app.get(&format!("/v1/public/{link}"), "").await.to_string().contains("Kosiarka"));
+
+    // Deleted, it leaves no files, also of a photo in the trash; the work stays.
+    assert_eq!(
+        call(Method::DELETE, &at(&format!("photos/{}", id(&photo))), Value::Null).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(app.get(&at("trash"), &ola).await[0]["name"], "Kosiarka");
+    assert_eq!(
+        call(Method::DELETE, &at(&format!("equipment-documents/{}", id(&scan))), Value::Null).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(app.photo_files(), 3);
+    assert_eq!(call(Method::DELETE, &at(&format!("equipment/{mower}")), Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!((app.photo_files(), app.get(&at("trash"), &ola).await), (0, json!([])));
+    let left = app.get(&at("tasks?open=false"), &ola).await;
+    assert_eq!((&left[0]["id"], &left[0]["equipment_id"]), (&json!(mowing), &Value::Null));
+}

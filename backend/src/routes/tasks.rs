@@ -5,7 +5,7 @@ use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::trash;
+use super::{equipment::check_money, trash};
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -32,6 +32,10 @@ pub struct Task {
     pub occurrence_id: Option<Uuid>,
     /// A reminder of a preventive check of `plant_id`: whether this pest or disease is back.
     pub problem_id: Option<Uuid>,
+    /// The tool it was or will be done with, or the one to be serviced. Once done, it belongs to the tool's history.
+    pub equipment_id: Option<Uuid>,
+    /// What it cost, such as a service of the tool.
+    pub cost: Option<f64>,
 }
 
 fn check_repeat(days: Option<i32>) -> ApiResult<Option<i32>> {
@@ -54,6 +58,8 @@ pub struct TaskFilter {
     pub area_id: Option<Uuid>,
     pub species_id: Option<Uuid>,
     pub plant_id: Option<Uuid>,
+    /// Only tasks with this tool.
+    pub equipment_id: Option<Uuid>,
 }
 
 /// List tasks, by the day they were done or are due.
@@ -72,7 +78,8 @@ pub async fn list(
                AND ($3::date IS NULL OR COALESCE(done_on, due_on) >= $3)
                AND ($4::date IS NULL OR COALESCE(done_on, due_on) <= $4)
                AND ($5::text IS NULL OR kind = $5) AND ($6::uuid IS NULL OR area_id = $6)
-               AND ($7::uuid IS NULL OR species_id = $7) AND ($8::uuid IS NULL OR plant_id = $8) AND ",
+               AND ($7::uuid IS NULL OR species_id = $7) AND ($8::uuid IS NULL OR plant_id = $8)
+               AND ($9::uuid IS NULL OR equipment_id = $9) AND ",
         not_archived!(),
         " ORDER BY COALESCE(done_on, due_on), id"
     ))
@@ -84,6 +91,7 @@ pub async fn list(
     .bind(filter.area_id)
     .bind(filter.species_id)
     .bind(filter.plant_id)
+    .bind(filter.equipment_id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(tasks))
@@ -106,6 +114,10 @@ pub struct CreateTask {
     pub occurrence_id: Option<Uuid>,
     /// Makes it a reminder of a preventive check for this pest or disease.
     pub problem_id: Option<Uuid>,
+    /// The tool it was or will be done with, or the one to be serviced.
+    pub equipment_id: Option<Uuid>,
+    /// Not copied to the next task when this one repeats.
+    pub cost: Option<f64>,
 }
 
 /// Plan a task, or record one already done.
@@ -130,10 +142,10 @@ pub async fn create(
 pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> ApiResult<Task> {
     let task: Task = sqlx::query_as(
         "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, due_on, done_on, repeat_days,
-           occurrence_id, problem_id)
+           occurrence_id, problem_id, equipment_id, cost)
          VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN COALESCE($5, $6, $7) IS NULL
            THEN (SELECT plant_id FROM occurrences WHERE garden_id = $2 AND id = $11) ELSE $7 END,
-           $8, $9, $10, $11, $12) RETURNING *",
+           $8, $9, $10, $11, $12, $13, $14) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
@@ -147,6 +159,8 @@ pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) ->
     .bind(check_repeat(body.repeat_days)?)
     .bind(body.occurrence_id)
     .bind(body.problem_id)
+    .bind(body.equipment_id)
+    .bind(check_money("cost", body.cost)?)
     .fetch_one(&mut *db)
     .await?;
     if let Some(done_on) = task.done_on {
@@ -163,8 +177,9 @@ async fn plan_next(db: &mut PgConnection, garden_id: Uuid, task: &Task, done_on:
         .ok_or_else(|| ApiError::bad_request("the date is out of range"))?;
     let next = sqlx::query_as(
         "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id,
-           repeat_days, due_on, previous_id)
-         SELECT $1, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id, repeat_days, $4, id
+           equipment_id, repeat_days, due_on, previous_id)
+         SELECT $1, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id, equipment_id,
+           repeat_days, $4, id
          FROM tasks WHERE garden_id = $2 AND id = $3 RETURNING *",
     )
     .bind(Uuid::now_v7())
@@ -196,6 +211,12 @@ pub struct UpdateTask {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub plant_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub equipment_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<f64>)]
+    pub cost: Option<Option<f64>>,
 }
 
 /// Change a task.
@@ -220,7 +241,9 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTa
            repeat_days = CASE WHEN $7 THEN $8 ELSE repeat_days END,
            area_id = CASE WHEN $9 THEN $10 ELSE area_id END,
            species_id = CASE WHEN $11 THEN $12 ELSE species_id END,
-           plant_id = CASE WHEN $13 THEN $14 ELSE plant_id END, updated_at = now()
+           plant_id = CASE WHEN $13 THEN $14 ELSE plant_id END,
+           equipment_id = CASE WHEN $15 THEN $16 ELSE equipment_id END,
+           cost = CASE WHEN $17 THEN $18 ELSE cost END, updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -237,6 +260,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTa
     .bind(body.species_id.flatten())
     .bind(body.plant_id.is_some())
     .bind(body.plant_id.flatten())
+    .bind(body.equipment_id.is_some())
+    .bind(body.equipment_id.flatten())
+    .bind(body.cost.is_some())
+    .bind(check_money("cost", body.cost.flatten())?)
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("task"))

@@ -24,7 +24,7 @@ const KEPT_DAYS: i32 = 30;
 const ABOUT_PLANTS: [&str; 7] = ["tasks", "photos", "occurrences", "treatments", "checks", "events", "season_notes"];
 
 /// What a photo's columns point at, but for its species.
-const OF_PHOTOS: [(&str, &str); 7] = [
+const OF_PHOTOS: [(&str, &str); 8] = [
     ("plant_id", "plants"),
     ("occurrence_id", "occurrences"),
     ("check_id", "checks"),
@@ -32,6 +32,7 @@ const OF_PHOTOS: [(&str, &str); 7] = [
     ("event_id", "events"),
     ("section_id", "sections"),
     ("product_id", "products"),
+    ("equipment_id", "equipment"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -48,7 +49,7 @@ pub struct TrashItem {
     /// The plant's or the photo's.
     pub id: Uuid,
     pub kind: TrashKind,
-    /// The plant's temporary name, or its species, also of a plant in the photo.
+    /// The plant's temporary name, or its species, also of a plant in the photo; or the tool in it.
     pub name: Option<String>,
     pub emoji: Option<String>,
     /// The area the plant stood on.
@@ -74,12 +75,13 @@ pub async fn list(
     EditableGarden(garden_id): EditableGarden,
 ) -> ApiResult<Json<Vec<TrashItem>>> {
     let items = sqlx::query_as(
-        "SELECT t.id, t.kind, COALESCE(t.content->>'temporary_name', s.name, t.species->>'name') AS name,
+        "SELECT t.id, t.kind, COALESCE(t.content->>'temporary_name', s.name, t.species->>'name', e.name) AS name,
            COALESCE(s.emoji, t.species->>'emoji') AS emoji, a.name AS area,
            t.content->>'archived_at' IS NOT NULL AS archived, (t.content->>'taken_on')::date AS taken_on,
            t.content->>'notes' AS notes, t.deleted_at, t.deleted_at + make_interval(days => $2) AS gone_at
          FROM trash t
          LEFT JOIN species s ON s.garden_id = t.garden_id AND s.id = (t.content->>'species_id')::uuid
+         LEFT JOIN equipment e ON e.garden_id = t.garden_id AND e.id = (t.content->>'equipment_id')::uuid
          LEFT JOIN areas a ON a.garden_id = t.garden_id AND a.id = (t.content->>'area_id')::uuid
          WHERE t.garden_id = $1 AND t.deleted_at > now() - make_interval(days => $2) ORDER BY t.deleted_at DESC, t.id",
     )
@@ -146,6 +148,24 @@ pub async fn put_photos(db: &mut PgConnection, garden_id: Uuid, ids: &[Uuid]) ->
         .execute(db)
         .await?;
     Ok(kept.rows_affected())
+}
+
+/// Takes the photos of a record that is being deleted out of the trash, and gives their ids, to remove the files. `column` is
+/// the one that points at the record.
+pub async fn forget_photos_of(
+    db: &mut PgConnection,
+    garden_id: Uuid,
+    column: &'static str,
+    id: Uuid,
+) -> sqlx::Result<Vec<Uuid>> {
+    sqlx::query_scalar(
+        "DELETE FROM trash WHERE garden_id = $1 AND kind = 'photo' AND content->>$2 = $3::text RETURNING id",
+    )
+    .bind(garden_id)
+    .bind(column)
+    .bind(id)
+    .fetch_all(db)
+    .await
 }
 
 /// Bring back a deleted plant or photo.
@@ -300,8 +320,9 @@ async fn restore_photo(db: &mut PgConnection, garden_id: Uuid, id: Uuid, mut con
         .bind(target)
         .fetch_one(&mut *db)
         .await?;
-        if !exists && column == "product_id" {
-            return Err(ApiError::conflict("the product in the photo was deleted"));
+        // A photo of nothing else would become one of the garden.
+        if !exists && matches!(column, "product_id" | "equipment_id") {
+            return Err(ApiError::conflict("the product or tool in the photo was deleted"));
         }
         if !exists {
             content[column] = Value::Null;

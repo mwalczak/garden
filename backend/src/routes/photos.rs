@@ -38,6 +38,8 @@ pub struct Photo {
     pub check_id: Option<Uuid>,
     /// The product whose label is in the photo.
     pub product_id: Option<Uuid>,
+    /// The tool or machine in the photo, which shows nothing else then.
+    pub equipment_id: Option<Uuid>,
     /// The task the photo was added to, planned or done.
     pub task_id: Option<Uuid>,
     /// The event of the calendar it is in.
@@ -62,6 +64,8 @@ pub struct PhotoFilter {
     pub occurrence_id: Option<Uuid>,
     /// Photos of this product's label. Labels are left out otherwise.
     pub product_id: Option<Uuid>,
+    /// Photos of this tool or machine. They are left out otherwise.
+    pub equipment_id: Option<Uuid>,
     /// Photos of this task.
     pub task_id: Option<Uuid>,
     /// Photos of this event.
@@ -70,7 +74,7 @@ pub struct PhotoFilter {
     pub section_id: Option<Uuid>,
     /// `true`: photos of all tasks.
     pub of_tasks: Option<bool>,
-    /// `true`: all photos of the garden, but labels.
+    /// `true`: all photos of the garden, but labels and equipment.
     pub all: Option<bool>,
     /// Only photos taken on this day or later.
     pub from: Option<NaiveDate>,
@@ -81,7 +85,7 @@ pub struct PhotoFilter {
 /// List photos, oldest first.
 ///
 /// With `plant_id`, `species_id` or `occurrence_id`, those added to tasks too. Without any of these, or `product_id`,
-/// `task_id`, `event_id`, `section_id`, `of_tasks` or `all`, only photos of plants and species that are in no task.
+/// `equipment_id`, `task_id`, `event_id`, `section_id`, `of_tasks` or `all`, only photos of plants and species that are in no task.
 #[utoipa::path(
     get, operation_id = "listPhotos", path = "/v1/gardens/{garden_id}/photos", tag = "photos",
     params(("garden_id" = Uuid, Path), PhotoFilter),
@@ -98,8 +102,8 @@ pub async fn list(
            AND ($5::date IS NULL OR taken_on <= $5) AND ($6::uuid IS NULL OR occurrence_id = $6)
            AND ($8::uuid IS NULL OR task_id = $8) AND (NOT $9 OR task_id IS NOT NULL)
            AND ($11::uuid IS NULL OR event_id = $11) AND ($12::uuid IS NULL OR section_id = $12)
-           AND product_id IS NOT DISTINCT FROM $7
-           AND ($10 OR $9 OR num_nonnulls($2, $3, $6, $7, $8, $11, $12) > 0 OR (task_id IS NULL AND species_id IS NOT NULL))
+           AND product_id IS NOT DISTINCT FROM $7 AND equipment_id IS NOT DISTINCT FROM $13
+           AND ($10 OR $9 OR num_nonnulls($2, $3, $6, $7, $8, $11, $12, $13) > 0 OR (task_id IS NULL AND species_id IS NOT NULL))
          ORDER BY taken_on, created_at, id",
     )
     .bind(garden_id)
@@ -114,6 +118,7 @@ pub async fn list(
     .bind(filter.all.unwrap_or_default())
     .bind(filter.event_id)
     .bind(filter.section_id)
+    .bind(filter.equipment_id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(photos))
@@ -136,6 +141,8 @@ pub struct PhotoForm {
     check_id: Option<Uuid>,
     /// For a photo of a product's label. Give nothing else.
     product_id: Option<Uuid>,
+    /// For a photo of a tool or a machine. Give nothing else.
+    equipment_id: Option<Uuid>,
     /// The work in the calendar the photo is added to, planned or done. Give also a plant or a species when one is in
     /// the photo, and it will be among its photos too. A photo of neither shows the garden in general.
     task_id: Option<Uuid>,
@@ -181,6 +188,7 @@ impl Fields {
                 "occurrence_id" => fields.shows.occurrence_id = Some(id()?),
                 "check_id" => fields.shows.check_id = Some(id()?),
                 "product_id" => fields.shows.product_id = Some(id()?),
+                "equipment_id" => fields.shows.equipment_id = Some(id()?),
                 "task_id" => fields.shows.task_id = Some(id()?),
                 "event_id" => fields.shows.event_id = Some(id()?),
                 "section_id" => fields.section_id = Some(id()?),
@@ -205,6 +213,8 @@ struct Shows {
     #[sqlx(default)]
     product_id: Option<Uuid>,
     #[sqlx(default)]
+    equipment_id: Option<Uuid>,
+    #[sqlx(default)]
     task_id: Option<Uuid>,
     #[sqlx(default)]
     event_id: Option<Uuid>,
@@ -217,14 +227,14 @@ impl Shows {
     /// Fills in the rest, e.g. the species of the plant.
     async fn complete(self, db: &mut PgConnection, garden_id: Uuid) -> ApiResult<Self> {
         let plant_or_species = self.plant_id.or(self.species_id);
-        let given = [plant_or_species, self.occurrence_id, self.check_id, self.product_id];
+        let given = [plant_or_species, self.occurrence_id, self.check_id, self.product_id, self.equipment_id];
         if given.iter().flatten().count() > 1 {
             return Err(ApiError::bad_request(
-                "give only one of plant_id, species_id, occurrence_id, check_id, product_id",
+                "give only one of plant_id, species_id, occurrence_id, check_id, product_id, equipment_id",
             ));
         }
-        if [self.product_id, self.task_id, self.event_id].iter().flatten().count() > 1 {
-            return Err(ApiError::bad_request("give only one of product_id, task_id, event_id"));
+        if [self.product_id, self.equipment_id, self.task_id, self.event_id].iter().flatten().count() > 1 {
+            return Err(ApiError::bad_request("give only one of product_id, equipment_id, task_id, event_id"));
         }
         for (id, what, query) in [
             (self.task_id, "task", "SELECT EXISTS (SELECT 1 FROM tasks WHERE garden_id = $1 AND id = $2)"),
@@ -242,6 +252,12 @@ impl Shows {
                  WHERE garden_id = $1 AND id = $2",
                 id,
                 "product",
+            ),
+            Self { equipment_id: Some(id), .. } => (
+                "SELECT NULL::uuid AS species_id, NULL::uuid AS plant_id, id AS equipment_id FROM equipment
+                 WHERE garden_id = $1 AND id = $2",
+                id,
+                "equipment",
             ),
             Self { check_id: Some(id), .. } => (
                 "SELECT COALESCE(c.species_id, o.species_id) AS species_id, COALESCE(c.plant_id, o.plant_id) AS plant_id,
@@ -275,15 +291,16 @@ impl Shows {
     }
 }
 
+/// `alone`: the product or the tool in the photo.
 async fn check_section(
     db: &mut PgConnection,
     garden_id: Uuid,
     section: Option<Uuid>,
-    product: Option<Uuid>,
+    alone: Option<Uuid>,
 ) -> ApiResult<()> {
     let Some(id) = section else { return Ok(()) };
-    if product.is_some() {
-        return Err(ApiError::bad_request("a photo of a product's label is in no section"));
+    if alone.is_some() {
+        return Err(ApiError::bad_request("a photo of a product's label or of a tool is in no section"));
     }
     sections::check(db, garden_id, id).await
 }
@@ -325,7 +342,8 @@ pub async fn create(
             return Ok((StatusCode::OK, Json(photo)));
         }
         fields.shows.complete(&mut db, garden_id).await?;
-        check_section(&mut db, garden_id, fields.section_id, fields.shows.product_id).await?;
+        check_section(&mut db, garden_id, fields.section_id, fields.shows.product_id.or(fields.shows.equipment_id))
+            .await?;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM photos WHERE garden_id = $1")
             .bind(garden_id)
             .fetch_one(&mut *db)
@@ -341,8 +359,8 @@ pub async fn create(
         let shows = fields.shows.complete(&mut db, garden_id).await?;
         Ok(sqlx::query_as(
             "INSERT INTO photos (id, garden_id, species_id, plant_id, occurrence_id, check_id, product_id, task_id, taken_on,
-               notes, width, height, event_id, section_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (id) DO NOTHING RETURNING *",
+               notes, width, height, event_id, section_id, equipment_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) ON CONFLICT (id) DO NOTHING RETURNING *",
         )
         .bind(id)
         .bind(garden_id)
@@ -358,6 +376,7 @@ pub async fn create(
         .bind(height as i32)
         .bind(shows.event_id)
         .bind(fields.section_id.or(shows.section_id))
+        .bind(shows.equipment_id)
         .fetch_optional(&mut *db)
         .await?)
     }
@@ -488,6 +507,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
         occurrence_id: body.occurrence_id.flatten(),
         check_id: body.check_id.flatten(),
         product_id: None,
+        equipment_id: None,
         // Into one entry of the calendar, out of the other.
         task_id: body.task_id.unwrap_or(old.task_id.filter(|_| body.event_id.flatten().is_none())),
         event_id: body.event_id.unwrap_or(old.event_id.filter(|_| body.task_id.flatten().is_none())),
@@ -495,10 +515,11 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     };
     let moved = new.plant_id.or(new.species_id).or(new.occurrence_id).or(new.check_id).is_some();
     let links = [&body.plant_id, &body.species_id, &body.occurrence_id, &body.check_id, &body.task_id, &body.event_id];
-    if old.product_id.is_some() && links.iter().any(|field| field.is_some()) {
-        return Err(ApiError::bad_request("a photo of a product's label can't show anything else"));
+    let alone = old.product_id.or(old.equipment_id);
+    if alone.is_some() && links.iter().any(|field| field.is_some()) {
+        return Err(ApiError::bad_request("a photo of a product's label or of a tool can't show anything else"));
     }
-    check_section(&mut *db, garden_id, body.section_id.flatten(), old.product_id).await?;
+    check_section(&mut *db, garden_id, body.section_id.flatten(), alone).await?;
     if new.plant_id.is_some() && new.species_id.is_some() {
         return Err(ApiError::bad_request("give plant_id or species_id, not both"));
     }
@@ -519,6 +540,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
             occurrence_id: old.occurrence_id.filter(|_| !off_occurrence),
             check_id: old.check_id.filter(|_| !off_occurrence && body.check_id.is_none()),
             product_id: old.product_id,
+            equipment_id: old.equipment_id,
             task_id: new.task_id,
             event_id: new.event_id,
             section_id: None,

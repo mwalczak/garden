@@ -140,6 +140,57 @@ pub enum ShoppingKind {
     Accessory,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum EquipmentCategory {
+    HandTool,
+    Machine,
+    Irrigation,
+    /// Batteries and chargers.
+    Battery,
+    Accessory,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum EquipmentStatus {
+    Working,
+    ToRepair,
+    /// Lent to somebody.
+    Lent,
+    /// Not used any more. It stays with its history.
+    Retired,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum EquipmentEntryKind {
+    Use,
+    Maintenance,
+    Repair,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentKind {
+    Receipt,
+    Invoice,
+    Manual,
+    Other,
+}
+
+impl DocumentKind {
+    /// From a field of a form.
+    pub fn parse(value: &str) -> Option<Self> {
+        serde_json::from_value(value.into()).ok()
+    }
+}
+
 /// What a check showed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(type_name = "text", rename_all = "snake_case")]

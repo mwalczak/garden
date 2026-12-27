@@ -62,6 +62,8 @@ With `G` = `/v1/gardens/{garden_id}`:
 - `GET G/occurrences?plant_id=…&species_id=…&problem_id=…&product_id=…&diagnosis=…&from=…&to=…&open=true` (all optional):
   pests and diseases with their treatments and checks. A season is a year: `from=2026-01-01&to=2026-12-31`.
 - `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
+- `GET G/equipment`: tools and machines, with their `status`, warranty, history (`entries`), papers and photos. A task with an
+  `equipment_id` belongs to the history of that tool once it is done; plan a service of a tool in the same way.
 - `GET G/products?available=true`: what the user has that is neither used up nor expired. Homemade ones have `ingredients`,
   `recipe` and `batches`. `GET G/problems`: the list of
   pests and diseases.
