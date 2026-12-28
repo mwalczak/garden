@@ -118,8 +118,6 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
     val planAlone get() = current == Screen.Home && tab == Tab.Plan && (wholePlan || editingPlan)
     /** The plant to show on the plan when it opens. */
     var pointed by mutableStateOf<Subject?>(null)
-    /** Something is to be looked for on the plan. */
-    var findOnPlan by mutableStateOf(false)
     /** The section to show on the plan when it opens. */
     var pointedSection by mutableStateOf<String?>(null)
     /** A plant is to be chosen to put on the plan when it opens. */

@@ -815,5 +815,15 @@
       "Konkretny okaz wybierasz w „Lokalizacjach” na tej samej karcie. Po wejściu z planu jest już wybrany",
       "Galeria pokazuje od razu wszystkie zdjęcia gatunku i jego okazów. Możesz je zawęzić do strefy albo okazu, a nowe dodasz jednym przyciskiem: aparatem lub z telefonu"
     ]
+  },
+  {
+    "id": 82,
+    "date": "2026-12-28",
+    "title": "Trzy główne narzędzia planu",
+    "items": [
+      "Nad planem są trzy podpisane narzędzia: „Szukaj”, „Warstwy” i „Edytuj”. Przyciski nie zasłaniają już planu",
+      "„Edytuj” pokazuje to, co zmieniasz na włączonej warstwie: znaczniki i granice stref albo krany, zraszacze, linie i punkty prądu",
+      "Dodawanie na plan, pełny ekran, obracanie, pokazanie całości i historia planu są w menu ⋮ obok"
+    ]
   }
 ]

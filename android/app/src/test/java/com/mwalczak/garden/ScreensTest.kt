@@ -439,6 +439,13 @@ class ScreensTest {
         screen.waitForIdle()
     }
 
+    /** One of the tools of the plan that are in its menu. */
+    private fun planTool(name: String) {
+        tapIcon("Więcej narzędzi planu")
+        tapLast(name)
+        screen.waitForIdle()
+    }
+
     /** A page from the tab "Więcej". */
     private fun openMore(page: String) {
         tapLast("Więcej")
@@ -540,7 +547,7 @@ class ScreensTest {
         await("Moje rośliny")
         picture("outdoor-plants")
         tap("Plan")
-        awaitIcon("Dodaj na plan")
+        awaitIcon("Więcej narzędzi planu")
         picture("outdoor-plan")
         tap("Galeria")
         await("Szukaj")
@@ -2444,7 +2451,7 @@ class ScreensTest {
         tap("Plan")
         await("Przed domem")
         picture("plan")
-        tapIcon("Dodaj na plan")
+        planTool("Dodaj na plan")
         await("Co dodajesz na plan?")
         picture("choose", "Co dodajesz na plan?")
         screen.onNode(hasSetTextAction()).performTextInput("lawen")
@@ -2656,7 +2663,7 @@ class ScreensTest {
     /** Touches the plan of the front at metres, or drags from one place to another. */
     private fun onFront(x: Double, y: Double, to: Pair<Double, Double>? = null) {
         screen.waitForIdle()
-        tapIcon("Pokaż całość")
+        if (screen.onAllNodesWithContentDescription("Pokaż całość").fetchSemanticsNodes().isNotEmpty()) tapIcon("Pokaż całość") else planTool("Pokaż całość")
         screen.waitForIdle()
         screen.onNodeWithContentDescription("Plan: Przed domem", substring = true).performTouchInput {
             val scale = minOf(width / 12f, height / 24f) * 0.96f
@@ -2700,7 +2707,7 @@ class ScreensTest {
         tap("Prąd: punkty")
         closeLayers()
         await("Punkt zasilania")
-        tapIcon("Pokaż całość")
+        planTool("Pokaż całość")
         picture("utilities")
         tap("Legenda")
         // Every circuit has its whole list of places, one under another.
@@ -2737,7 +2744,7 @@ class ScreensTest {
         await("Cały obieg: 10 m linii kroplującej")
         screen.onNodeWithContentDescription("Zamknij").performClick()
         tap("Wyłącz warstwę")
-        awaitIcon("Dodaj na plan")
+        awaitIcon("Więcej narzędzi planu")
         assertTrue(FakeServer.changes.isEmpty())
     }
 
@@ -2749,7 +2756,7 @@ class ScreensTest {
         onFront(15.0, 8.5)
         await("Kran z wodą")
         assertEquals(0, screen.onAllNodesWithText("osadz", substring = true).fetchSemanticsNodes().size)
-        tap("Edytuj")
+        tapLast("Edytuj")
         await("Średnica znacznika na planie")
         await("Aby przesunąć plan, użyj dwóch palców.")
         picture("thing-editing")
@@ -2864,6 +2871,11 @@ class ScreensTest {
         assertEquals(0, screen.onAllNodesWithText("Zmieniono", substring = true).fetchSemanticsNodes().size)
         tapIcon("Edytuj")
         await("Przeciągnij znacznik")
+        // What else can be done on the layer with plants and sections.
+        await("Dodaj na plan")
+        await("Nowa strefa")
+        await("Granice strefy")
+        picture("plan-edit-tools")
         screen.onNodeWithText("Zapisz").assertIsNotEnabled()
         // The bars give way to it.
         assertEquals(0, screen.onAllNodesWithText("Więcej").fetchSemanticsNodes().size)
@@ -2905,7 +2917,7 @@ class ScreensTest {
         // Without the buttons, of which the one just touched looks different.
         fun pixels() = plan().captureToImage().asAndroidBitmap().let { b -> (b.width * 4 / 5).let { w -> IntArray(w * b.height).also { b.getPixels(it, 0, w, 0, 0, w, b.height) }.toList() } }
         val before = pixels()
-        tapIcon("Pełny ekran")
+        planTool("Pełny ekran")
         awaitIcon("Zamknij pełny ekran")
         assertEquals(0, screen.onAllNodesWithText("Więcej").fetchSemanticsNodes().size + screen.onAllNodesWithText("Zielony Zakątek").fetchSemanticsNodes().size)
         picture("plan-whole")
@@ -3153,7 +3165,7 @@ class ScreensTest {
         fun TouchInjectionScope.at(x: Float, y: Float) = (minOf(width / 6f, height / 8f) * 0.96f).let { Offset((width - 6 * it) / 2 + x * it, (height - 8 * it) / 2 + y * it) }
         for (whole in listOf(false, true)) {
             if (whole) {
-                tapIcon("Pełny ekran")
+                planTool("Pełny ekran")
                 awaitIcon("Zamknij pełny ekran")
             }
             screen.waitForIdle()

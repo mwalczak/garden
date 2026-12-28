@@ -3,6 +3,7 @@ package com.mwalczak.garden.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,12 +29,17 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ScreenRotationAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -39,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -53,10 +62,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.BED_ICON
@@ -238,10 +253,6 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         if (ui.nav.plantToAdd) choosing = true
         ui.nav.plantToAdd = false
     }
-    LaunchedEffect(ui.nav.findOnPlan) {
-        if (ui.nav.findOnPlan) searching = true
-        ui.nav.findOnPlan = false
-    }
     LaunchedEffect(ui.nav.unknownToAdd) {
         if (ui.nav.unknownToAdd) namingUnknown = true
         ui.nav.unknownToAdd = false
@@ -347,6 +358,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         current.free = true
         current.show(section?.cellsOn(area.id).orEmpty())
     }
+    fun newSection() {
+        naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } })
+    }
     BackHandler(ui.nav.wholePlan) { ui.nav.wholePlan = false }
     BackHandler(finding != null) { endFinding() }
     BackHandler(placing != null || placingBed != null || marking != null || selected != null || selectedBed != null || selectedSection != null || pointed != null) { stop(); clear() }
@@ -366,14 +380,17 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 }
             }
         }
+        val tools = @Composable { edits: String, onEdit: () -> Unit ->
+            PlanTools(
+                { searching = true }, { choosingSection = true }, edits, onEdit, { showUtilities(false, false); choosing = true }, { current.fit() }, { turned = !turned },
+            )
+        }
         if (water || power) {
-            UtilitiesPlan(snapshot, area, current, sections, water, power, { areaId = it }, { showUtilities(false, false) }) {
-                FullScreenButton()
-                FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
-                FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Warstwy") }
-            }
+            UtilitiesPlan(snapshot, area, current, sections, water, power, { areaId = it }, { showUtilities(false, false) }) { tools("Edytuj wodę i prąd", it) }
             return@Column
         }
+        val browsing = !editing && placing == null && placingBed == null && marking == null
+        if (browsing) tools("Edytuj") { edit() }
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
             val place = placing
             val looked = finding?.species
@@ -433,17 +450,10 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                     }
                 }
             }
-            Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                if (!editing) FullScreenButton()
-                // Otherwise it is in the bar at the top.
-                if (ui.nav.wholePlan && !editing && place == null && placingBed == null && marking == null) FilledTonalIconButton({ searching = true }) { Icon(Icons.Rounded.Search, "Szukaj na planie") }
+            // While something is being changed, there are no tools above the plan.
+            if (!browsing) Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 FilledTonalIconButton({ current.fit() }) { Icon(Icons.Rounded.FitScreen, "Pokaż całość") }
-                if (place == null && placingBed == null && !editing) {
-                    if (marking == null) FilledTonalIconButton({ edit() }) { Icon(Icons.Rounded.Edit, "Edytuj") }
-                    FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
-                    if (marking == null) FilledTonalIconButton({ choosingSection = true }) { Icon(Icons.Rounded.Layers, "Warstwy") }
-                    if (marking == null) FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Dodaj na plan") }
-                }
+                if (marking != null) FilledTonalIconButton({ turned = !turned }) { Icon(Icons.Rounded.ScreenRotationAlt, "Obróć plan") }
             }
             SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter))
         }
@@ -454,6 +464,12 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         when {
             editing -> EditingPanel(plant?.let { moved[it.id] ?: it }, plant?.let { snapshot.species[it.speciesId] }, moved.size, { spread -> plant?.let { move((moved[it.id] ?: it).copy(spread = spread), first = true) } }, {
                 UndoButton(movedBefore.any(moved) && !ui.busy) { movedBefore.back(moved)?.let { (before, on) -> moved = before; areaId = on } }
+            }, {
+                AssistChip({ lock(); choosing = true }, { Text("Dodaj na plan") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
+                if (sectionsShown) {
+                    AssistChip({ lock(); newSection() }, { Text("Nowa strefa") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
+                    if (saved.isNotEmpty()) Pick("Granice strefy", null, saved.map { it to it.title }, null, { SectionDot(it) }) { if (it != null) { lock(); mark(it) } }
+                }
             }, ::lock) {
                 val changed = moved.values.toList()
                 ui.act({ lock(); ui.say("Zapisano: ${markCount(changed.size)}.") }) { ui.app.gardens.movePlants(changed) }
@@ -508,8 +524,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     }
     if (searching) FindSheet(snapshot, { searching = false }) { searching = false; find(it) }
     if (choosingSection) {
-        val new = { choosingSection = false; showUtilities(false, false); naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } }) }
-        SectionsSheet(snapshot, sectionsShown, { ui.app.session.sectionsHidden = !it; sectionsShown = it; if (!it) selectedSection = null }, water to power, { w, p -> stop(); clear(); showUtilities(w, p) }, { choosingSection = false }, new) {
+        SectionsSheet(snapshot, sectionsShown, { ui.app.session.sectionsHidden = !it; sectionsShown = it; if (!it) selectedSection = null }, water to power, { w, p -> stop(); clear(); showUtilities(w, p) }, { choosingSection = false }, { choosingSection = false; showUtilities(false, false); newSection() }) {
             choosingSection = false
             showUtilities(false, false)
             show(it)
@@ -579,12 +594,38 @@ private fun FindSheet(snapshot: Snapshot, onClose: () -> Unit, onPick: (String) 
     }
 }
 
+/** The three things done most while looking at the plan; the rest is in the menu. `edits`: what editing changes, by the layer shown. */
 @Composable
-private fun FullScreenButton() {
+private fun PlanTools(onSearch: () -> Unit, onLayers: () -> Unit, edits: String, onEdit: () -> Unit, onAdd: () -> Unit, onFit: () -> Unit, onTurn: () -> Unit) = Surface(color = Card) {
     val nav = LocalUi.current.nav
-    FilledTonalIconButton({ nav.wholePlan = !nav.wholePlan }) {
-        if (nav.wholePlan) Icon(Icons.Rounded.FullscreenExit, "Zamknij pełny ekran") else Icon(Icons.Rounded.Fullscreen, "Pełny ekran")
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = BESIDE), verticalAlignment = Alignment.CenterVertically) {
+        Tool(Icons.Rounded.Search, "Szukaj", "Szukaj na planie", Modifier.weight(1f), onSearch)
+        Tool(Icons.Rounded.Layers, "Warstwy", "Warstwy", Modifier.weight(1f), onLayers)
+        Tool(Icons.Rounded.Edit, "Edytuj", edits, Modifier.weight(1f), onEdit)
+        if (nav.wholePlan) IconButton({ nav.wholePlan = false }) { Icon(Icons.Rounded.FullscreenExit, "Zamknij pełny ekran") }
+        Box {
+            IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Więcej narzędzi planu") }
+            DropdownMenu(open, { open = false }, containerColor = Card) {
+                @Composable
+                fun item(icon: ImageVector, text: String, onClick: () -> Unit) = DropdownMenuItem({ Text(text) }, { open = false; onClick() }, leadingIcon = { Icon(icon, null) })
+                item(Icons.Rounded.Add, "Dodaj na plan", onAdd)
+                item(Icons.Rounded.FitScreen, "Pokaż całość", onFit)
+                item(Icons.Rounded.ScreenRotationAlt, "Obróć plan", onTurn)
+                if (!nav.wholePlan) item(Icons.Rounded.Fullscreen, "Pełny ekran") { nav.wholePlan = true }
+                item(Icons.Rounded.History, "Historia planu") { nav.open(Screen.PlanHistory) }
+            }
+        }
     }
+}
+
+@Composable
+private fun Tool(icon: ImageVector, label: String, what: String, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = what }.heightIn(min = 52.dp).padding(2.dp, NEAR),
+    Arrangement.Center, Alignment.CenterHorizontally,
+) {
+    Icon(icon, null, Modifier.size(22.dp), tint = Green)
+    Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable
@@ -594,12 +635,14 @@ fun Panel(content: @Composable () -> Unit) = BottomPanel {
 
 /** How to move plants, the size of the chosen one, and the buttons that end it. */
 @Composable
-private fun EditingPanel(plant: Plant?, species: Species?, moved: Int, onSpread: (Double) -> Unit, undo: @Composable () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
+private fun EditingPanel(plant: Plant?, species: Species?, moved: Int, onSpread: (Double) -> Unit, undo: @Composable () -> Unit, /** What else can be changed on this layer, until something is moved. */ others: @Composable () -> Unit, onCancel: () -> Unit, onSave: () -> Unit) = Panel {
     val ui = LocalUi.current
     Text("Przeciągnij znacznik jednym palcem. Aby przesunąć plan, użyj dwóch palców.")
     if (plant != null) {
         Text("${species?.emoji.orEmpty()} ${species?.name.orEmpty()}", style = MaterialTheme.typography.titleMedium)
         Sizes(species?.sort, plant.spread, onSpread)
+    } else if (moved == 0) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) { others() }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Button(onSave, enabled = moved > 0 && !ui.busy) { Text("Zapisz") }

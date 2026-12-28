@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FitScreen
@@ -233,7 +232,7 @@ private fun Area.place(x: Double, y: Double): LinePoint {
 @Composable
 fun ColumnScope.UtilitiesPlan(
     snapshot: Snapshot, area: Area, camera: PlanCamera, sections: List<GardenSection>, water: Boolean, power: Boolean, onArea: (String) -> Unit, onOff: () -> Unit,
-    /** More buttons over the plan, while nothing is being changed. */ buttons: @Composable () -> Unit,
+    /** What stands above the plan while nothing is being changed; it is given what begins that. */ tools: @Composable (onEdit: () -> Unit) -> Unit,
 ) {
     val ui = LocalUi.current
     val icons = rememberUtilityIcons()
@@ -378,6 +377,7 @@ fun ColumnScope.UtilitiesPlan(
         }
     }
 
+    if (!editing) tools { edit() }
     Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
         val linked = points.mapNotNullTo(HashSet()) { it.plantId }
         PlanCanvas(
@@ -416,13 +416,7 @@ fun ColumnScope.UtilitiesPlan(
             // Not references to the functions: those are equal whatever they see, so an old one would be kept.
             onTouch = { x, y, slop -> touch(x, y, slop) }, grab = if (editing) { x, y, slop -> grab(x, y, slop) } else null,
         ) { _, _, _ -> }
-        Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-            FilledTonalIconButton({ camera.fit() }) { Icon(Icons.Rounded.FitScreen, "Pokaż całość") }
-            if (!editing) {
-                FilledTonalIconButton({ edit() }) { Icon(Icons.Rounded.Edit, "Edytuj wodę i prąd") }
-                buttons()
-            }
-        }
+        if (editing) FilledTonalIconButton({ camera.fit() }, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(Icons.Rounded.FitScreen, "Pokaż całość") }
         SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter))
     }
     val layer = if (water && power) "Woda i prąd" else if (water) "Woda" else "Prąd"
