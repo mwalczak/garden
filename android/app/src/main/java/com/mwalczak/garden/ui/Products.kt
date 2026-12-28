@@ -26,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
@@ -88,7 +87,6 @@ fun LazyListScope.products(snapshot: Snapshot, photos: List<ShownPhoto>, stock: 
     }
     val shown = inCategory.filter { stock.all || it.available(today) }
     item("products") {
-        Section("Moje środki")
         if (products.isEmpty()) EmptyList("Zapisz, co masz w domu: nawozy, środki na mszyce i choroby grzybowe, a także własne preparaty z przepisem, np. gnojówkę z pokrzywy.")
         else FilterBar(
             stock.search, { onStock(stock.copy(search = it.take(100))) },
@@ -250,7 +248,7 @@ fun Fact(name: String, value: String?) {
 @Composable
 private fun Part(name: String, text: String?) {
     if (text != null) Column(Modifier.padding(vertical = 6.dp)) {
-        Text(name, color = Muted, style = MaterialTheme.typography.labelLarge)
+        Text(name, color = Muted, style = MaterialTheme.typography.bodyMedium)
         Text(text)
     }
 }

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -158,7 +157,7 @@ fun TextField(value: String, onChange: (String) -> Unit, label: String, limit: I
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T : Any> Chips(label: String, options: List<Pair<T, String>>, chosen: T?, clearable: Boolean = false, onPick: (T?) -> Unit) = Column {
-    Text(label, color = Muted, style = MaterialTheme.typography.labelLarge)
+    Text(label, color = Muted, style = MaterialTheme.typography.bodyMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((value, name) in options) FilterChip(value == chosen, { onPick(value.takeUnless { clearable && it == chosen }) }, { Text(name) })
     }
@@ -254,7 +253,7 @@ private fun NoticedSheet(snapshot: Snapshot, form: HealthForm.Noticed) {
         Lacking(where != Where.Section && subject?.plantId == null && old?.speciesId?.isNotEmpty() != true, "Wskaż roślinę.")
         Lacking(where == Where.Section && section == null, "Wskaż strefę.")
         Column {
-            Text("Co to jest", color = Muted, style = MaterialTheme.typography.labelLarge)
+            Text("Co to jest", color = Muted, style = MaterialTheme.typography.bodyMedium)
             Pick("Jeszcze nie wiem", "Jeszcze nie wiem", health.problems.map { it.id to "${it.kind.icon} ${it.name}" } + (NEW to "Nowy na liście…"), problem) { problem = it }
         }
         if (problem == NEW) {
@@ -282,7 +281,7 @@ private fun NoticedSheet(snapshot: Snapshot, form: HealthForm.Noticed) {
 
 @Composable
 fun Labelled(label: String, content: @Composable () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Text(label, color = Muted, style = MaterialTheme.typography.labelLarge)
+    Text(label, color = Muted, style = MaterialTheme.typography.bodyMedium)
     content()
 }
 

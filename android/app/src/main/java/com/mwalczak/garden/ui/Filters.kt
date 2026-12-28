@@ -1,14 +1,19 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,14 +57,15 @@ fun FilterBar(
 ) = Column(modifier) {
     var open by remember { mutableStateOf(false) }
     val active = criteria.size
-    Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         SearchField(search, onSearch, Modifier.weight(1f), hint)
         OutlinedButton(
-            { open = true }, Modifier.says(if (active > 0) "Filtry, aktywne: $active" else "Filtry"), contentPadding = TIGHT,
-            colors = if (active > 0) ButtonDefaults.outlinedButtonColors(containerColor = GreenSoft) else ButtonDefaults.outlinedButtonColors(),
+            // As tall and as round as the field.
+            { open = true }, Modifier.fillMaxHeight().says(if (active > 0) "Filtry, aktywne: $active" else "Filtry"), shape = MaterialTheme.shapes.large, contentPadding = TIGHT, border = BorderStroke(1.dp, Line),
+            colors = if (active > 0) ButtonDefaults.outlinedButtonColors(containerColor = GreenSoft) else ButtonDefaults.outlinedButtonColors(containerColor = Card),
         ) { Text(if (active > 0) "Filtry ($active)" else "Filtry") }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
         Found(found, said, filtered = active > 0 || narrowed || search.isNotBlank(), Modifier.weight(1f))
         tools()
     }
@@ -68,12 +73,13 @@ fun FilterBar(
         for (one in criteria) InputChip(true, one.drop, { Text(one.label) }, trailingIcon = { Icon(Icons.Rounded.Close, "Usuń filtr: ${one.label}", Modifier.size(18.dp)) })
         TextButton({ onClear(true) }) { Text("Wyczyść wszystkie") }
     }
+    Separator(Modifier.padding(bottom = 8.dp))
     if (open) FilterPanel(title, found, active > 0, { onClear(false) }, { open = false }, panel)
 }
 
 @Composable
 fun Found(n: Int, said: (Int) -> String, filtered: Boolean, modifier: Modifier = Modifier) =
-    Text(if (filtered) "Wyniki: ${said(n)}" else "Wszystkie: ${said(n)}", modifier.padding(top = 6.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
+    Text(if (filtered) "Wyniki: ${said(n)}" else "Wszystkie: ${said(n)}", modifier.padding(vertical = NEAR), color = Muted, style = MaterialTheme.typography.bodyMedium)
 
 /** Each choice works at once, so the button tells how much is left. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

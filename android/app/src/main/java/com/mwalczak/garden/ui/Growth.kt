@@ -20,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +58,7 @@ fun GrowthScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, id: String) {
         containerColor = Paper,
         topBar = { PageBar("Historia wzrostu", ui.nav::back) },
         bottomBar = {
-            if (comparing) Surface(color = Card, shadowElevation = 6.dp) {
+            if (comparing) BottomPanel {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 10.dp), Arrangement.spacedBy(6.dp)) {
                     Text(if (two.size < 2) "Wybierz dwa zdjęcia do porównania. Wybrane: ${two.size}" else "Wybrane: 2", color = Muted)
                     Button({ ui.nav.open(Screen.Compare(subject, chosen = two)) }, Modifier.fillMaxWidth(), enabled = two.size == 2) {

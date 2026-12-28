@@ -48,9 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -335,7 +333,7 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
     /** Duplicates are being decided on, before anything is saved. */
     var deciding by remember { mutableStateOf(false) }
     fun save() = import.saveChosen(subject, task?.id, event?.id, snapshot.filled(event, chosen.mapNotNull { it.takenOn }.minOrNull(), null, subject), sectionId)
-    Surface(color = Card, shadowElevation = 8.dp) {
+    BottomPanel {
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(16.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
             val saving = state.saving
             if (saving != null) {

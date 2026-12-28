@@ -29,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -83,12 +82,10 @@ fun EquipmentScreen(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDa
     var status by rememberSaveable { mutableStateOf<EquipmentStatus?>(null) }
     val shown = remember(snapshot, search, category, status) { snapshot.equipmentLike(search, category, status) }
     Scaffold(
-        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Sprzęt i narzędzia", ui.nav::back) },
-        floatingActionButton = {
-            AddFab("sprzęt") { ui.form = HealthForm.OfEquipment() }
-        },
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, 
+        topBar = { PageBar("Sprzęt i narzędzia", ui.nav::back) { BarAction("Dodaj sprzęt") { ui.form = HealthForm.OfEquipment() } } },
     ) { inside ->
-        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
+        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             if (snapshot.equipment.isEmpty()) {
                 item("nothing") {
                     EmptyList("Zapisz narzędzia i maszyny z ogrodu. Wystarczy nazwa, np. Grabki, a gwarancję, dokumenty i serwis dodasz, kiedy zechcesz.")

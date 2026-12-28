@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionContains
@@ -430,6 +431,13 @@ class ScreensTest {
     private fun tap(text: String) = screen.onAllNodesWithText(text, substring = true).onFirst().performClick()
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
+
+    /** What can be done with many photos, from the menu of the gallery. */
+    private fun openPhotoActions(action: String) {
+        tapIcon("Więcej działań")
+        await(action)
+        tapLast(action)
+    }
 
     private fun openFilters(title: String = "Filtry zdjęć") {
         tap("Filtry")
@@ -875,7 +883,7 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w320dp-h720dp-420dpi")
     fun `arrows of months stay in place`() {
-        await("Podlewanie")
+        await("Lista")
         tap("Kalendarz")
         await(YearMonth.now().title())
         fun arrow(name: String) = screen.onNodeWithContentDescription("$name miesiąc").fetchSemanticsNode().boundsInRoot
@@ -1391,10 +1399,10 @@ class ScreensTest {
         tap("Pierwszy przymrozek")
         await("Pierwsza oznaka sezonu")
         picture("sign", "Wydarzenie")
-        tap("Zapisz")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/events/e1" in FakeServer.requests }
 
-        tap("Dodaj oznakę")
+        tapIcon("Dodaj oznakę")
         await("Nazwa wydarzenia")
         screen.onNodeWithText("Nazwa wydarzenia").performTextInput("Pierwsza pszczoła")
         tap("Zapisz")
@@ -1404,7 +1412,7 @@ class ScreensTest {
         await("Z sezonu 2025")
         await("Większe odstępy między krzakami")
         picture("season-notes")
-        tap("Dodaj wniosek")
+        tapIcon("Dodaj wniosek")
         await("Czego dotyczy")
         screen.onNode(hasSetTextAction() and hasText("Wniosek")).performTextInput("Kupić agrowłókninę")
         picture("season-note", "Z sezonu")
@@ -1741,7 +1749,7 @@ class ScreensTest {
     fun `plants by kind, and back from one of them`() {
         await("Podlewanie")
         tap("Rośliny")
-        await("Szukaj rośliny")
+        await("Moje rośliny")
         tap("Filtry")
         await("Filtry roślin")
         tapLast("Warzywo")
@@ -1786,8 +1794,8 @@ class ScreensTest {
         assertEquals(0, screen.onAllNodesWithText("Borowik").fetchSemanticsNodes().size)
         screen.onNode(hasSetTextAction()).performTextInput("lawenda")
         await("Nic nie pasuje do wyszukiwania i filtrów.")
-        // The first is the group's, the last the bar's.
-        tap("Rośliny")
+        // The first is the title, then the group's, and the last the bar's.
+        screen.onAllNodesWithText("Rośliny")[1].performClick()
         await("do identyfikacji: 2")
         tap("❓ Do identyfikacji: 2")
         await("2 okazy bez rozpoznania.")
@@ -1911,7 +1919,7 @@ class ScreensTest {
         )
         refresh()
         tap("Galeria")
-        tap("Do uporządkowania (6)")
+        openPhotoActions("Do uporządkowania (6)")
         await("Bez strefy (4)")
         await("Bez rośliny (1)")
         await("Bez obu (1)")
@@ -1947,7 +1955,7 @@ class ScreensTest {
         tap("Ogólne (1)")
         await("Uporządkuj jednak (1)")
         tapIcon("Wstecz")
-        await("Do uporządkowania (1)")
+        awaitIcon("Więcej działań, do uporządkowania: 1")
     }
 
     @Test
@@ -2078,8 +2086,7 @@ class ScreensTest {
         assertEquals("""{"status":"resolved"}""", FakeServer.changes.single())
         tapIcon("Wstecz")
         await("Historia")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dodaj"))
-        screen.onNodeWithText("Dodaj").performClick()
+        tapIcon("Dodaj obserwację")
         await("Szkodnik lub choroba")
         screen.onAllNodesWithText("Strefa").onLast().performClick()
         tap("Wybierz strefę")
@@ -2158,6 +2165,67 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
     fun `no one-letter word ends a line in large letters`() = noLonelyWords()
+
+    /** What does not fit on the screen: text that is cut, and what can be touched but is small. */
+    private fun squeezed(): List<String> {
+        val dp = screen.density.density
+        val cut = screen.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { node ->
+            val laid = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(laid)
+            val text = laid.first()
+            val split = (1 until text.lineCount).any { line -> text.layoutInput.text.text.let { val at = text.getLineStart(line); at < it.length && it[at - 1].isLetter() && it[at].isLetter() } }
+            text.layoutInput.text.text.takeIf { split || text.didOverflowHeight || (0 until text.lineCount).any(text::isLineEllipsized) }
+        }
+        val small = screen.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { !it.touchBoundsInRoot.isEmpty && minOf(it.touchBoundsInRoot.width, it.touchBoundsInRoot.height) < 40 * dp - 1 }
+            .map { node -> "small: ${node.config.getOrNull(SemanticsProperties.ContentDescription) ?: node.config.getOrNull(SemanticsProperties.Text)} ${node.touchBoundsInRoot.size / dp}" }
+        return cut + small
+    }
+
+    /** Goes through the tabs, the pages of "Więcej" and the main panels. */
+    private fun fits(name: String) {
+        val found = LinkedHashMap<String, List<String>>()
+        fun look(where: String, sheet: String? = null) {
+            screen.waitForIdle()
+            // The days of the calendar only hint at what the list below says in full.
+            squeezed().distinct().filter { where != "calendar" || it.startsWith("small") }.let { if (it.isNotEmpty()) found[where] = it }
+            picture("$name-$where", sheet)
+        }
+        await("Lista")
+        look("start")
+        tap("Kalendarz"); await(YearMonth.now().title().substringBefore(' ')); look("calendar"); tap("Lista")
+        tapLast("Plan"); awaitIcon("Szukaj na planie"); look("plan")
+        tapLast("Rośliny"); await("Wszystkie: "); look("plants")
+        openFilters("Filtry roślin"); look("plants-filters", "Filtry roślin"); screen.onNodeWithContentDescription("Zamknij").performClick()
+        tapLast("Galeria"); awaitIcon("Importuj zdjęcia z telefonu"); look("gallery")
+        openPhotoActions("Przypisz zdjęcia do strefy"); tap("Zaznacz wszystkie"); look("gallery-choice"); tap("Anuluj")
+        tapLast("Więcej"); look("more")
+        for ((where, page) in listOf(
+            "identify" to "Do identyfikacji", "history" to "Historia planu", "health" to "Zdrowie", "shopping" to "Lista zakupów", "equipment" to "Sprzęt i narzędzia", "seasons" to "Sezony",
+            "animals" to "Mieszkańcy i goście", "import" to "Importuj zdjęcia z telefonu", "tags" to "Tagi", "trash" to "Kosz", "copy" to "Kopia ogrodu", "gardens" to "Moje ogrody",
+        )) {
+            screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(page))
+            tap(page)
+            awaitIcon("Wstecz")
+            look(where)
+            tapIcon("Wstecz")
+            screen.waitForIdle()
+        }
+        tapIcon("Dziennik ogrodu"); await("Wszystkie: "); look("journal"); tapIcon("Wstecz")
+        tapLast("Rośliny"); tap("Jabłoń"); awaitIcon("Wstecz"); look("plant")
+        tap("Galeria ("); screen.waitForIdle(); look("photos")
+        assertEquals("", found.entries.joinToString("\n") { (where, what) -> "$where: $what" })
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-420dpi", fontScale = 1.3f)
+    fun `everything fits on a narrow phone in large letters and full sun`() {
+        outdoor = true
+        fits("narrow")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.8f)
+    fun `everything fits in the largest letters`() = fits("largest")
 
     @Test
     fun `tools and machines`() {
@@ -2365,7 +2433,7 @@ class ScreensTest {
         tap("Zapisz")
         await("2. Rabata")
         tap("Zdjęcia")
-        await("Do strefy")
+        awaitIcon("Importuj zdjęcia z telefonu")
         // Only those of the section.
         assertEquals(1, screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size)
         openFilters()
@@ -2374,14 +2442,22 @@ class ScreensTest {
         tap("Bez strefy")
         closeFilters()
         await("Wyniki: ")
-        tap("Do strefy")
+        openPhotoActions("Przypisz zdjęcia do strefy")
         await("Wybierz zdjęcia")
         val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
         repeat(2) { pictures[it].performClick() }
         await("Wybrane: 2")
         picture("section-photos")
         FakeServer.bodies.clear()
-        screen.onNodeWithText("Przypisz").performClick()
+        tap("Przypisz do strefy")
+        await("Do której strefy?")
+        picture("section-choice", "Do której strefy?")
+        // Given up, the photos are still chosen.
+        screen.onNodeWithContentDescription("Zamknij").performClick()
+        await("Wybrane: 2")
+        tap("Przypisz do strefy")
+        await("Do której strefy?")
+        tapLast("1. Warzywnik")
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/photos/batch" in FakeServer.requests }
         assertEquals(2, "\"section_id\":\"z1\"".toRegex().findAll(FakeServer.bodies.single()).count())
         await("Przypisano: 2 zdjęcia.")
@@ -2532,7 +2608,7 @@ class ScreensTest {
         await("Strefa 2")
         picture("utilities-list")
         // The panel can be put away without the layer.
-        tap("Zwiń")
+        tapLast("Zwiń")
         await("Rozwiń")
         assertEquals(0, screen.onAllNodesWithText("Obieg 2").fetchSemanticsNodes().size)
         picture("utilities-folded")
@@ -2769,10 +2845,10 @@ class ScreensTest {
         tapIcon("Dziennik"); measure("journal")
         for ((where, item) in listOf("equipment" to "Sprzęt i narzędzia", "products" to "Zdrowie")) {
             tapLast("Więcej")
-            await("Kalendarz")
+            screen.waitForIdle()
             screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(item))
             tap(item)
-            if (where == "products") { await("Środki"); tap("Środki"); await("Moje środki") }
+            if (where == "products") { await("Środki"); tap("Środki"); awaitIcon("Dodaj środek") }
             measure(where)
         }
         assertEquals("$found", 1, found.values.toSet().size)
@@ -2783,7 +2859,7 @@ class ScreensTest {
         await("Podlewanie")
         await("Kalendarz")
         tap("Rośliny")
-        await("Szukaj rośliny")
+        await("Moje rośliny")
         screen.onNode(hasSetTextAction()).performTextInput("lawen")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().isEmpty() }
         tap("Więcej")
@@ -3521,9 +3597,9 @@ class ScreensTest {
         val bar = screen.onNodeWithText("Start").fetchSemanticsNode()
         assertTrue(row.positionInRoot.y + row.size.height < bar.positionInRoot.y)
         assertEquals(row.size.width.toFloat(), row.size.height.toFloat(), 1f)
-        val actions = listOf("Importuj zdjęcia z telefonu", "Porównaj dwa zdjęcia", "Przypisz zdjęcia do strefy").map { screen.onNodeWithContentDescription(it) }
+        val actions = listOf(screen.onNodeWithContentDescription("Importuj zdjęcia z telefonu"), screen.onNodeWithContentDescription("Więcej działań", substring = true))
         // In one line.
-        assertEquals(1, actions.map { it.fetchSemanticsNode().positionInRoot.y }.distinct().size)
+        assertEquals(1, actions.map { it.getBoundsInRoot().run { top + bottom } }.distinct().size)
         for (action in actions) action.assertTouchHeightIsEqualTo(48.dp)
         picture("gallery-usual")
     }
@@ -3550,8 +3626,8 @@ class ScreensTest {
     fun `two photos of the garden are compared and matched`() {
         await("Podlewanie")
         tap("Galeria")
-        awaitIcon("Porównaj dwa zdjęcia")
-        tapIcon("Porównaj dwa zdjęcia")
+        awaitIcon("Importuj zdjęcia z telefonu")
+        openPhotoActions("Porównaj dwa zdjęcia")
         await("Wybrane: 0 z 2")
         screen.onNodeWithText("Porównaj").assertIsNotEnabled()
         val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
@@ -3574,7 +3650,7 @@ class ScreensTest {
         tapIcon("Wstecz")
         await("Wybrane: 2 z 2")
         tap("Anuluj")
-        awaitIcon("Porównaj dwa zdjęcia")
+        awaitIcon("Importuj zdjęcia z telefonu")
     }
 
     @Test
@@ -3584,7 +3660,7 @@ class ScreensTest {
         awaitIcon("Importuj zdjęcia z telefonu")
         val oldest = SAMPLE.photos.first { it.id == "f1" }.takenOn
         val month = YearMonth.from(oldest)
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("${month.year} ·", substring = true))
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("${month.year}"))
         // The same month may be there in later years too.
         fun name() = screen.onAllNodesWithText(month.title().substringBefore(' ')).onLast()
         val before = name().fetchSemanticsNode().positionInRoot
@@ -3596,7 +3672,7 @@ class ScreensTest {
         awaitIcon("Następny dzień")
         screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Następny dzień"))).performScrollToNode(hasText("Świeżo posadzona"))
         tapIcon("Wstecz")
-        await("${month.year} ·")
+        awaitIcon("Zwiń: miesiące roku ${month.year}")
         assertEquals(before, name().fetchSemanticsNode().positionInRoot)
     }
 

@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -67,7 +67,7 @@ fun PlanHistoryScreen(snapshot: Snapshot) {
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             item {
                 Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ ui.nav.open(Screen.ComparePlans()) }, enabled = !last.isNullOrEmpty()) { Text("Porównaj lata") }
                         OutlinedButton({ saving = true }) { Text("Zapisz dzisiejszy") }
                     }
@@ -157,7 +157,7 @@ fun ComparePlansScreen(snapshot: Snapshot, first: String?) {
                 }
                 Version(plan, area?.id, camera, highlighted, Modifier.weight(1f))
             }
-            if (changes != null) Surface(color = Card, shadowElevation = 8.dp) {
+            if (changes != null) BottomPanel {
                 Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()).padding(16.dp, 8.dp), Arrangement.spacedBy(2.dp)) {
                     if (changes.none) Text("Na tej części ogrodu nic się nie zmieniło.")
                     else if (changes.changed.isNotEmpty()) FilterChip(pointing, { pointing = !pointing }, { Text("Wyróżnij zmienione rośliny") })

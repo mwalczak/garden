@@ -145,7 +145,7 @@ fun CalendarView(
         item("month") {
             // With larger letters the name of the month needs the room of the word, which becomes a picture.
             val tight = outdoor || LocalDensity.current.fontScale > 1.1f
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 MonthTitle(month, Modifier.weight(1f)) { picking = true }
                 CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
                     IconButton({ turn(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni miesiąc") }
@@ -159,14 +159,14 @@ fun CalendarView(
         }
         item("works") { MonthWorks(snapshot, month) }
         item("days") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = GRID).clearAndSetSemantics {}) {
-                for (name in WEEKDAYS) {
-                    Text(name, Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
-                }
-            }
             // A day is too narrow for much larger text; the list below shows it in full size.
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = GRID).clearAndSetSemantics {}) {
+                    for (name in WEEKDAYS) {
+                        Text(name, Modifier.weight(1f), color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Months(pager, snapshot, ::photos, pictured, today, day) { if (it == day) onDay(null) else show(it) }
             }
         }

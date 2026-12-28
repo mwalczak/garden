@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,7 +72,7 @@ fun GardensScreen() {
         ) {
             if (list.isEmpty()) {
                 item {
-                    Text("Załóż swój ogród", style = MaterialTheme.typography.headlineMedium)
+                    Text("Załóż swój ogród", style = MaterialTheme.typography.headlineSmall)
                     Text("Nazwij go i podaj wymiary pierwszej części. Resztę dodasz później w przeglądarce.", color = Muted)
                 }
             }

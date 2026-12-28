@@ -232,6 +232,10 @@ another app, which can read only that file; the cache is emptied when the app st
 The menu's *Mieszkańcy i goście* has the animals seen in the garden. They are saved straight to the server, so adding one
 needs a connection.
 
+All screens share one look: the sizes of letters and gaps are in `ui/Theme.kt`, and titles with their main action, buttons,
+switches, separators and bottom panels in `ui/Common.kt`, `ui/Filters.kt` and `ui/Sheet.kt`. A test (`everything fits…` in
+`ScreensTest.kt`) goes through the screens on a narrow phone, in large letters and full sun, looking for cut text.
+
 Pushes to `main` that change `android/` run the **Android** workflow, which tests the app, starts it on an emulator and publishes it as a GitHub
 release. While it is on the screen, the app looks there for newer builds every few minutes and offers to install them.
 

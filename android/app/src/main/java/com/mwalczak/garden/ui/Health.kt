@@ -31,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,24 +94,39 @@ private const val PRODUCTS = 1
 fun HealthScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
     val ui = LocalUi.current
     var part by rememberSaveable { mutableIntStateOf(0) }
+    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
     Scaffold(
-        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Zdrowie", ui.nav::back) },
-        floatingActionButton = { if (part == PRODUCTS) AddFab("środek") { ui.form = HealthForm.OfProduct() } },
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, 
+        topBar = {
+            PageBar("Zdrowie", ui.nav::back) {
+                when (part) {
+                    0 -> AddProblem(snapshot, filter)
+                    PRODUCTS -> BarAction("Dodaj środek") { ui.form = HealthForm.OfProduct() }
+                    else -> BarAction("Dodaj szkodnika lub chorobę") { ui.form = HealthForm.OfProblem() }
+                }
+            }
+        },
     ) { inside ->
-        Box(Modifier.padding(inside)) { HealthTab(snapshot, photos, part) { part = it } }
+        Box(Modifier.padding(inside)) { HealthTab(snapshot, photos, part, { part = it }, filter) { filter = it } }
     }
+}
+
+/** Notes a pest or a disease, on what the history is narrowed to. */
+@Composable
+private fun AddProblem(snapshot: Snapshot, filter: HistoryFilter) {
+    val ui = LocalUi.current
+    if (snapshot.garden.plants.isNotEmpty() || snapshot.garden.sections.isNotEmpty()) BarAction("Dodaj obserwację") { ui.form = HealthForm.Noticed(subject = filter.subject, sectionId = filter.sectionId) }
 }
 
 /** Pests and diseases: what happened, what there is to use, and the list to choose from. */
 @Composable
-private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>, part: Int, onPart: (Int) -> Unit) {
-    var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
+private fun HealthTab(snapshot: Snapshot, photos: List<ShownPhoto>, part: Int, onPart: (Int) -> Unit, filter: HistoryFilter, onFilter: (HistoryFilter) -> Unit) {
     var stock by rememberSaveable(stateSaver = StockSaver) { mutableStateOf(Stock()) }
     Column(Modifier.fillMaxSize()) {
         ViewSwitch(listOf("Historia", "Środki", "Problemy"), part, Modifier.fillMaxWidth().padding(horizontal = 16.dp), onPart)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             when (part) {
-                0 -> history(snapshot, photos, filter) { filter = it }
+                0 -> history(snapshot, photos, filter, onFilter)
                 PRODUCTS -> products(snapshot, photos, stock) { stock = it }
                 else -> problems(snapshot)
             }
@@ -126,7 +140,7 @@ fun HistoryScreen(snapshot: Snapshot, photos: List<ShownPhoto>, start: HistoryFi
     val ui = LocalUi.current
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(start) }
     Scaffold(
-        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Historia zdrowia", ui.nav::back) },
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Historia zdrowia", ui.nav::back) { AddProblem(snapshot, filter) } },
     ) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
             history(snapshot, photos, filter) { filter = it }
@@ -154,10 +168,7 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
         }
     }
     item("history") {
-        val ui = LocalUi.current
-        Section("Historia") {
-            if (snapshot.garden.plants.isNotEmpty() || snapshot.garden.sections.isNotEmpty()) AddButton("Dodaj") { ui.form = HealthForm.Noticed(subject = of, sectionId = filter.sectionId) }
-        }
+        Section("Historia")
     }
     val everything = health.history(HistoryFilter())
     val records = health.history(filter).filter { filter.search.isBlank() || matches(snapshot.words(it), filter.search.trim()) }
@@ -227,7 +238,7 @@ fun <T : Any> Pick(label: String, none: String?, options: List<Pair<T, String>>,
 }
 
 @Composable
-fun AddButton(text: String, onClick: () -> Unit) = TextButton(onClick) {
+fun AddButton(text: String, onClick: () -> Unit) = TextButton(onClick, contentPadding = PaddingValues(end = 12.dp), shape = MaterialTheme.shapes.small) {
     Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
     Text(text, Modifier.padding(start = 4.dp))
 }
@@ -250,7 +261,7 @@ fun Line(
 fun Badge(text: String, bad: Boolean = false) = Text(
     text,
     Modifier.background(if (bad) MaterialTheme.colorScheme.errorContainer else GreenSoft, MaterialTheme.shapes.small).padding(8.dp, 3.dp),
-    color = if (bad) MaterialTheme.colorScheme.onErrorContainer else Ink, style = MaterialTheme.typography.labelMedium,
+    color = if (bad) MaterialTheme.colorScheme.onErrorContainer else Ink, style = MaterialTheme.typography.bodyMedium,
 )
 
 @Composable
@@ -334,8 +345,7 @@ fun Link(text: String, onClick: () -> Unit) = TextButton(onClick, shape = Rectan
 private fun LazyListScope.problems(snapshot: Snapshot) {
     val health = snapshot.health
     item("problems") {
-        val ui = LocalUi.current
-        Section("Szkodniki i choroby") { AddButton("Dodaj") { ui.form = HealthForm.OfProblem() } }
+        Section("Szkodniki i choroby")
         Text(
             "Z tej listy wybierasz, zapisując problem na roślinie. Każdy może wystąpić wiele razy, na różnych roślinach.",
             color = Muted, style = MaterialTheme.typography.bodyMedium,
@@ -405,7 +415,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
             item("actions") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({ ui.form = HealthForm.Treated(o) }) { Text("Zapisz zabieg") }
-                    Button({ ui.form = HealthForm.Checked(o.subject, o.id, o.problemId) }) { Text("Zapisz kontrolę") }
+                    OutlinedButton({ ui.form = HealthForm.Checked(o.subject, o.id, o.problemId) }) { Text("Zapisz kontrolę") }
                     OutlinedButton({ ui.form = HealthForm.Planned(o) }) { Text("Zaplanuj kontrolę") }
                     OutlinedButton({ ui.nav.open(Screen.Camera(o.subject, about)) }) {
                         Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))

@@ -49,9 +49,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -398,7 +398,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = { PageBar(if (drafts.size <= 1) "Dodaj zdjęcie" else "Dodaj zdjęcia", ui.nav::back) },
         bottomBar = {
-            if (drafts.isEmpty()) OutlinedButton(ui.nav::back, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp)) { Text("Anuluj", Modifier.padding(6.dp)) }
+            if (drafts.isEmpty()) TextButton(ui.nav::back, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp)) { Text("Anuluj", Modifier.padding(6.dp)) }
             else Button({ check() }, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp), enabled = undated == 0 && event.ready && !ui.busy) { Text("Zapisz", Modifier.padding(6.dp)) }
         },
     ) { inside ->

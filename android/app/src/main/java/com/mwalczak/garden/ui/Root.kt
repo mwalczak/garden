@@ -401,6 +401,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
     var arranging by remember { mutableStateOf(false) }
     if (arranging) StartSheet { arranging = false }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { TabTitle("Więcej", Modifier.padding(horizontal = 16.dp)) }
         if (garden != null) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
             item { MoreItem(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano") { ui.nav.open(Screen.ToIdentify) } }

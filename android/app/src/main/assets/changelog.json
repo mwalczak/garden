@@ -751,5 +751,17 @@
       "W podglądzie zdjęcia widać przypisaną roślinę, strefę i opis, a dłuższy opis można rozwinąć",
       "Dotknięcie czasu od posadzenia otwiera historię wzrostu tej rośliny: jej zdjęcia od posadzenia, z których dwa porównasz suwakiem"
     ]
+  },
+  {
+    "id": 76,
+    "date": "2026-12-28",
+    "title": "Jeden wygląd wszystkich ekranów",
+    "items": [
+      "Wszystkie ekrany mają takie same tytuły, odstępy, przyciski i panele, na wzór Galerii",
+      "Przycisk dodawania stoi obok tytułu ekranu i nie zasłania już listy",
+      "W Galerii obok tytułu jest „+ Importuj”, a przypisywanie do stref, porównywanie i porządkowanie zdjęć znajdziesz w menu z trzema kropkami",
+      "Przy przypisywaniu zdjęć najpierw zaznaczasz je na miniaturach, a strefę wybierasz na końcu",
+      "Na wąskim telefonie i przy dużych literach przyciski i zakładki układają się w kilku wierszach zamiast ucinać tekst"
+    ]
   }
 ]

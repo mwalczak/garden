@@ -64,7 +64,7 @@ fun StarButton(snapshot: Snapshot, of: Marked, modifier: Modifier = Modifier, ic
 fun MarkFilters(snapshot: Snapshot, favourite: Boolean?, onFavourite: (Boolean) -> Unit, chosen: List<String>, onTags: (List<String>) -> Unit) {
     if (favourite != null) FilterChip(favourite, { onFavourite(!favourite) }, { Text(FAVOURITES) })
     if (snapshot.tags.isNotEmpty()) Column {
-        Text("Tagi", color = Muted, style = MaterialTheme.typography.labelLarge)
+        Text("Tagi", color = Muted, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (tag in snapshot.tags) FilterChip(tag.id in chosen, { onTags(if (tag.id in chosen) chosen - tag.id else chosen + tag.id) }, { Text("#${tag.name}") })
         }

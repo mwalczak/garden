@@ -83,7 +83,7 @@ fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
 fun SignName(sign: Sign, day: LocalDate) {
     if (sign.about.isEmpty()) return Row(Modifier.padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = sign.name }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         SignIcon(sign)
-        Text(sign.name, fontWeight = FontWeight.SemiBold)
+        Text(sign.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
     }
     // Each day begins without it.
     var told by remember(day, sign.name) { mutableStateOf(false) }
@@ -93,7 +93,7 @@ fun SignName(sign: Sign, day: LocalDate) {
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
             SignIcon(sign)
-            Text(sign.name, fontWeight = FontWeight.SemiBold)
+            Text(sign.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = Green)
         }
         if (told) Bubble(sign.about) { told = false }

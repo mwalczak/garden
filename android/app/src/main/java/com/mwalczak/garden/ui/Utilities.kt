@@ -45,9 +45,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -488,7 +486,7 @@ fun ColumnScope.UtilitiesPlan(
                     Text("Przeciągnij punkt, żeby go przesunąć, albo małą kropkę między punktami, żeby dodać nowy.", color = Muted, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         vertex?.takeIf { it in line.points.indices && line.points.size > line.kind.least }?.let { i ->
-                            OutlinedButton({ change(all.with(line.copy(points = line.points.filterIndexed { at, _ -> at != i }))); vertex = null }) { Text("Usuń punkt") }
+                            TextButton({ change(all.with(line.copy(points = line.points.filterIndexed { at, _ -> at != i }))); vertex = null }) { Text("Usuń punkt", color = MaterialTheme.colorScheme.error) }
                         }
                         TextButton({ change(all.without(line.id)); choose(null) }) { Text(if (line.kind == WaterLineKind.Drip) "Usuń linię" else "Usuń obszar", color = MaterialTheme.colorScheme.error) }
                     }
@@ -543,7 +541,7 @@ private fun LineMark(kind: WaterLineKind) = Canvas(Modifier.size(32.dp, 20.dp)) 
 
 /** Below the plan; it can be put away by a touch or a drag of its handle, which stays. */
 @Composable
-private fun FoldingPanel(title: String, folded: Boolean, onFold: (Boolean) -> Unit, foldable: Boolean, content: @Composable () -> Unit) = Surface(color = Card, shadowElevation = 8.dp) {
+private fun FoldingPanel(title: String, folded: Boolean, onFold: (Boolean) -> Unit, foldable: Boolean, content: @Composable () -> Unit) = BottomPanel {
     Column(Modifier.fillMaxWidth()) {
         if (foldable) {
             val enough = with(LocalDensity.current) { 16.dp.toPx() }

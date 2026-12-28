@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
@@ -24,12 +23,10 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
@@ -110,23 +107,18 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
                     DropdownMenu(open, { open = false }, containerColor = Card) {
                         DropdownMenuItem({ Text(if (bed.place == null) "Zaznacz na planie" else "Przesuń na planie") }, { open = false; ui.nav.placeBed(bed.id) })
-                        DropdownMenuItem({ Text("Usuń miejsce") }, { open = false; deleting = true })
+                        DropdownMenuItem({ Text("Usuń miejsce", color = MaterialTheme.colorScheme.error) }, { open = false; deleting = true })
                     }
                 }
             }
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton({ ui.crop = newCrop(bed, today.year) }, containerColor = Green, contentColor = Card) {
-                Icon(Icons.Rounded.Add, null)
-                Text("Dodaj uprawę", Modifier.padding(start = 8.dp))
-            }
-        },
     ) { inside ->
-        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
+        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             item("about") {
                 Column {
                     Text(listOfNotNull(snapshot.area(bed.areaId)?.name, bed.place?.size ?: "nie zaznaczono na planie").joinToString(", "), color = Muted)
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AddAction("Dodaj uprawę", label = "Dodaj uprawę") { ui.crop = newCrop(bed, today.year) }
                         OutlinedButton({ ui.crop = newCrop(bed, today.year + 1) }) { Text("Zaplanuj na ${today.year + 1}") }
                         if (bed.place == null) OutlinedButton({ ui.nav.placeBed(bed.id) }) { Text("Zaznacz na planie") }
                     }

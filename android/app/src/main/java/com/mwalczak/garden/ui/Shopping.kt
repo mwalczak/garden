@@ -39,12 +39,10 @@ fun ShoppingScreen(snapshot: Snapshot) {
     val ui = LocalUi.current
     val (toBuy, bought) = snapshot.shopping.partition { it.boughtOn == null }
     Scaffold(
-        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Lista zakupów", ui.nav::back) },
-        floatingActionButton = {
-            AddFab("do listy zakupów") { ui.shopping = ShoppingItem("", "", ShoppingKind.Plant) }
-        },
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, 
+        topBar = { PageBar("Lista zakupów", ui.nav::back) { BarAction("Dodaj do listy zakupów") { ui.shopping = ShoppingItem("", "", ShoppingKind.Plant) } } },
     ) { inside ->
-        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 96.dp)) {
+        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             if (toBuy.isEmpty()) item("nothing") {
                 EmptyList(if (bought.isEmpty()) "Dodaj rośliny, środki i akcesoria, które chcesz kupić do ogrodu." else "Wszystko kupione.")
             }

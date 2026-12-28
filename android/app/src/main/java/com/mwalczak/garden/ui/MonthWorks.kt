@@ -56,7 +56,7 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
                     Text("Prace bez ustalonego dnia", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
                     Text(
                         "$count/${works.size}", Modifier.semantics { contentDescription = "zrobione $count z ${works.size}" },
-                        color = Muted, softWrap = false, style = MaterialTheme.typography.labelLarge,
+                        color = Muted, softWrap = false, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień prace na ten miesiąc", Modifier.size(20.dp), tint = Muted) }

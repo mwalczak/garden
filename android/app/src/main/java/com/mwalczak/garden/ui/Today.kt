@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,7 +78,7 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             ViewSwitch(listOf("Lista", "Kalendarz"), if (calendar) 1 else 0, Modifier.weight(1f, fill = false).widthIn(max = 230.dp)) {
                 calendar = it == 1
                 ui.app.session.calendar = calendar
@@ -96,7 +97,7 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
 
 /** New work of a day or a month; one button for both. */
 @Composable
-private fun AddWork(onClick: () -> Unit) = TextButton(onClick) {
+private fun AddWork(modifier: Modifier = Modifier, onClick: () -> Unit) = Button(onClick, modifier, contentPadding = TIGHT) {
     Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
     Text("Praca", Modifier.padding(start = 4.dp), softWrap = false)
 }
@@ -114,7 +115,7 @@ fun MonthScreen(snapshot: Snapshot, first: LocalDate, today: LocalDate = LocalDa
     var editing by remember { mutableStateOf<TaskEdit?>(null) }
     Scaffold(
         containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = { PageBar("Kalendarz", ui.nav::back) { AddWork { editing = newWork(day, month, today) } } },
+        topBar = { PageBar("Kalendarz", ui.nav::back) { AddWork(Modifier.padding(end = 12.dp)) { editing = newWork(day, month, today) } } },
     ) { inside ->
         Box(Modifier.padding(inside).consumeWindowInsets(inside)) {
             CalendarView(snapshot, today, day, { day = it }, YearMonth.from(first), { month = it }) { editing = TaskEdit(it, null) }

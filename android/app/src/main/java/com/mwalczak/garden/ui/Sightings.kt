@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,15 +61,11 @@ fun SightingsScreen(snapshot: Snapshot) {
     Scaffold(
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = { PageBar("Mieszkańcy i goście", ui.nav::back) },
-        floatingActionButton = {
-            AddFab("zwierzę") { ui.nav.open(Screen.SightingForm(null)) }
-        },
+        topBar = { PageBar("Mieszkańcy i goście", ui.nav::back) { BarAction("Dodaj zwierzę") { ui.nav.open(Screen.SightingForm(null)) } } },
     ) { inside ->
         LazyVerticalGrid(
             GridCells.Adaptive(150.dp), Modifier.padding(inside).fillMaxSize(),
-            // The last ones can be moved from under the button.
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (snapshot.sightings.isEmpty()) item("nothing", { GridItemSpan(maxLineSpan) }) { EmptyList("Zapisz, jakie zwierzęta widujesz w ogrodzie. Wystarczy nazwa albo samo zdjęcie.") }
@@ -146,7 +141,7 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
                         Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
                         Text(if (has) "Zmień zdjęcie" else "Dodaj zdjęcie", Modifier.padding(start = 8.dp))
                     }
-                    if (has) TextButton({ taken = null; removed = true }) { Text("Usuń zdjęcie") }
+                    if (has) TextButton({ taken = null; removed = true }) { Text("Usuń zdjęcie", color = MaterialTheme.colorScheme.error) }
                 }
                 TextField(name, { name = it }, "Jakie to zwierzę", 200, "Np. jeż. Nie wiesz? Wystarczy zdjęcie.")
                 Lacking(name.isBlank() && taken == null && picture == null, "Podaj nazwę albo dodaj zdjęcie.")
@@ -174,7 +169,7 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeasonChips(seen: When, onChange: (When) -> Unit) = Column {
-    Text("Jedna lub kilka, bez podawania roku", color = Muted, style = MaterialTheme.typography.labelLarge)
+    Text("Jedna lub kilka, bez podawania roku", color = Muted, style = MaterialTheme.typography.bodyMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(seen.wholeYear, { onChange(seen.toggleYear()) }, { Text("cały rok") })
         for (season in Season.entries) FilterChip(season in seen.seasons, { onChange(seen.toggle(season)) }, { Text(season.label) })

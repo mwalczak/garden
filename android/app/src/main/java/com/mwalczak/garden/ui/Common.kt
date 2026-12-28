@@ -1,11 +1,15 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,29 +21,34 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -52,10 +61,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,14 +90,65 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 
+/** The title of a screen opened over others, with what can be done there. A long title takes more lines, as nothing of it may be lost. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PageBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = TopAppBar(
-    title = { Text(title, maxLines = shortText, overflow = TextOverflow.Ellipsis) },
-    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") } },
-    actions = actions,
-    colors = TopAppBarDefaults.topAppBarColors(containerColor = Paper),
-)
+fun PageBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) = Row(
+    Modifier.fillMaxWidth().background(Paper).windowInsetsPadding(TopAppBarDefaults.windowInsets).heightIn(min = 64.dp).padding(start = 4.dp, end = 4.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
+    ScreenTitle(title, Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 8.dp))
+    actions()
+}
+
+/** The title of a tab, with its main action beside. */
+@Composable
+fun TabTitle(title: String, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) = Row(modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
+    ScreenTitle(title, Modifier.weight(1f))
+    actions()
+}
+
+@Composable
+private fun ScreenTitle(title: String, modifier: Modifier) = BoxWithConstraints(modifier) {
+    // Smaller letters rather than a word broken in the middle.
+    Text(title, Modifier.semantics { heading() }, style = fitting(wordsOf(title), constraints.maxWidth, MaterialTheme.typography.headlineSmall))
+}
+
+/** What stays in one line however narrow the screen is. */
+private fun wordsOf(text: String) = tied(text).split(' ')
+
+/** A less important action. Its text is as dark as that of others; Material's grey looks switched off. */
+@Composable
+fun OutlinedButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = ButtonDefaults.outlinedShape,
+    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = Green), border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit,
+) = androidx.compose.material3.OutlinedButton(onClick, modifier, enabled, shape, colors, border = border, contentPadding = contentPadding, content = content)
+
+/** The main action of a list, beside its title; only a screen reader hears what it adds, as the title says it to the rest. */
+@Composable
+fun AddAction(what: String, modifier: Modifier = Modifier, label: String = "Dodaj", onClick: () -> Unit) = Button(onClick, modifier.semantics { contentDescription = what }, contentPadding = TIGHT) {
+    Icon(Icons.Rounded.Add, null, Modifier.size(20.dp))
+    Text(label, Modifier.padding(start = 4.dp).clearAndSetSemantics {})
+}
+
+/** The same in a `PageBar`, where it ends with the content below. */
+@Composable
+fun BarAction(what: String, onClick: () -> Unit) = AddAction(what, Modifier.padding(end = 12.dp), onClick = onClick)
+
+/** What stands at the bottom of a screen, over what scrolls. */
+@Composable
+fun BottomPanel(content: @Composable () -> Unit) = Surface(color = Card) {
+    Column {
+        Separator()
+        content()
+    }
+}
+
+/** Between what a list is narrowed by and the list. */
+@Composable
+fun Separator(modifier: Modifier = Modifier) = HorizontalDivider(modifier, color = Line)
 
 /** A photo from the server, or from the phone while it waits to be sent. */
 @Composable
@@ -141,19 +209,29 @@ fun SpeciesMark(species: Species?, photo: ShownPhoto?, size: Dp, modifier: Modif
     }
 }
 
-/** Views of one screen, side by side. Labels that need two lines make all of them as tall. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Views of one screen, side by side. Labels that need two lines make all of them as tall; where even a word would be broken, they stand one after another. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ViewSwitch(labels: List<String>, chosen: Int, modifier: Modifier = Modifier, onChoose: (Int) -> Unit) = SingleChoiceSegmentedButtonRow(modifier.height(IntrinsicSize.Min)) {
-    for ((i, label) in labels.withIndex()) SegmentedButton(
-        i == chosen, { onChoose(i) }, SegmentedButtonDefaults.itemShape(i, labels.size), Modifier.fillMaxHeight(),
-        colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {}, contentPadding = PaddingValues(if (labels.size > 2) 4.dp else 6.dp, 4.dp),
-    ) { Text(label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+fun ViewSwitch(labels: List<String>, chosen: Int, modifier: Modifier = Modifier, onChoose: (Int) -> Unit) = BoxWithConstraints(modifier) {
+    // A little smaller where they wouldn't fit side by side.
+    val style = if (labels.size > 3) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.labelLarge
+    val beside = if (labels.size > 2) 4.dp else 6.dp
+    val measurer = rememberTextMeasurer()
+    val room = constraints.maxWidth / labels.size - with(LocalDensity.current) { (beside * 2 + 1.dp).roundToPx() }
+    val fits = remember(labels, room, style, measurer) { labels.flatMap(::wordsOf).all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room } }
+    if (fits) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        for ((i, label) in labels.withIndex()) SegmentedButton(
+            i == chosen, { onChoose(i) }, SegmentedButtonDefaults.itemShape(i, labels.size), Modifier.fillMaxHeight(),
+            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {}, contentPadding = PaddingValues(beside, 4.dp),
+        ) { Text(label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style) }
+    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
+        for ((i, label) in labels.withIndex()) FilterChip(i == chosen, { onChoose(i) }, { Text(label) })
+    }
 }
 
 @Composable
 fun Section(text: String, modifier: Modifier = Modifier, /** How it works, for those who ask. */ info: String? = null, action: @Composable () -> Unit = {}) = Row(
-    modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
+    modifier.fillMaxWidth().padding(top = APART, bottom = NEAR),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
@@ -246,7 +324,7 @@ fun DayPicker(day: LocalDate?, clearable: Boolean, pastOnly: Boolean, onDismiss:
             Button({ onPick(state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }) }) { Text("Ustaw") }
         },
         dismissButton = {
-            if (clearable && day != null) TextButton({ onPick(null) }) { Text("Usuń datę") }
+            if (clearable && day != null) TextButton({ onPick(null) }) { Text("Usuń datę", color = MaterialTheme.colorScheme.error) }
             TextButton(onDismiss) { Text("Anuluj") }
         },
     ) { DatePicker(state) }

@@ -38,9 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -589,7 +587,7 @@ private fun FullScreenButton() {
 }
 
 @Composable
-fun Panel(content: @Composable () -> Unit) = Surface(color = Card, shadowElevation = 8.dp) {
+fun Panel(content: @Composable () -> Unit) = BottomPanel {
     Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) { content() }
 }
 
@@ -702,7 +700,7 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Button({ ui.nav.open(Screen.Page(subject)) }) { Text("Otwórz") }
-        OutlinedButton(onEdit) { Text("Edytuj") }
+        TextButton(onEdit) { Text("Edytuj") }
         IconButton({ ui.nav.open(Screen.Page(subject, gallery = true)) }) { Icon(Icons.Rounded.PhotoLibrary, "Galeria") }
         IconButton({ ui.nav.open(Screen.Camera(subject)) }) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie") }
     }

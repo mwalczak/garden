@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -29,7 +30,7 @@ var outdoor by mutableStateOf(false)
 const val OUTDOOR_SCALE = 1.15f
 
 /** How many lines a short text such as a title or a label may take: larger letters must not cut it. */
-val shortText get() = if (outdoor) 2 else 1
+val shortText @Composable get() = if (outdoor || LocalDensity.current.fontScale > 1.3f) 2 else 1
 
 private fun colour(usual: Long, outdoors: Long) = Color(if (outdoor) outdoors else usual)
 
@@ -60,9 +61,25 @@ private fun colors() = lightColorScheme(
     inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Color(0xFFB9D59A),
 )
 
-private val Fraunces = FontFamily(Font(R.font.fraunces, FontWeight.SemiBold))
-private fun title(size: Int, line: Int) =
-    TextStyle(fontFamily = Fraunces, fontWeight = FontWeight.SemiBold, fontSize = size.sp, lineHeight = line.sp)
+private val Fraunces = FontFamily(Font(R.font.fraunces, FontWeight.SemiBold), Font(R.font.fraunces_bold, FontWeight.Bold))
+private fun title(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold) = TextStyle(fontFamily = Fraunces, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+
+/**
+ * Screens have titles in `headlineSmall` and sections in `titleLarge`. Names, subtitles and buttons are `titleMedium` and
+ * `labelLarge`, what is read `bodyLarge`, and counts, dates and descriptions `bodyMedium`.
+ */
+private fun typography() = Typography().run {
+    val action = titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+    copy(
+        displaySmall = title(38, 42, FontWeight.Bold), headlineSmall = title(24, 30, FontWeight.Bold), titleLarge = title(20, 26),
+        titleMedium = action, titleSmall = action, labelLarge = action, bodySmall = bodyMedium,
+    )
+}
+
+/** Between what belongs together, between things to touch, and between sections. */
+val NEAR = 4.dp
+val BESIDE = 8.dp
+val APART = 24.dp
 
 @Composable
 fun GardenTheme(content: @Composable () -> Unit) {
@@ -70,12 +87,7 @@ fun GardenTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = colors,
         shapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp)),
-        typography = Typography().run {
-            copy(
-                displaySmall = title(38, 42), headlineMedium = title(28, 32), headlineSmall = title(24, 28),
-                titleLarge = title(21, 26),
-            )
-        },
+        typography = remember { typography() },
     ) {
         // Buttons take more room, so that a finger, also in a glove, doesn't touch the one beside.
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (outdoor) 56.dp else 48.dp, content = content)

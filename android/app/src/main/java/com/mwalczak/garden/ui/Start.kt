@@ -72,7 +72,7 @@ fun StartCounters(snapshot: Snapshot, plan: Agenda, parts: List<StartPart>, onWo
 fun StartAdding() {
     val ui = LocalUi.current
     Column(Modifier.padding(top = 10.dp)) {
-        Text("Dodaj", color = Muted, style = MaterialTheme.typography.labelLarge)
+        Text("Dodaj", color = Muted, style = MaterialTheme.typography.bodyMedium)
         // A chip is 32 dp tall in room for a finger, so with this the gaps are the same between chips and between rows.
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -92,7 +92,7 @@ private fun Counter(n: Int, name: String, more: String?, modifier: Modifier, onC
         .clearAndSetSemantics { contentDescription = listOfNotNull("$name: $n", more).joinToString() },
 ) {
     val color = if (bad) MaterialTheme.colorScheme.onErrorContainer else Ink
-    Text("$n", style = MaterialTheme.typography.headlineMedium, color = color)
+    Text("$n", style = MaterialTheme.typography.headlineSmall, color = color)
     Text(name, color = color)
     if (more != null) Text(more, color = color, style = MaterialTheme.typography.bodySmall)
 }

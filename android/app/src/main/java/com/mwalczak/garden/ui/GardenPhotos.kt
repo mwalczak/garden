@@ -29,19 +29,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,7 +62,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Lacking
@@ -87,11 +90,11 @@ import kotlinx.coroutines.launch
 
 /** The photos of one section, opened from elsewhere. */
 @Composable
-fun GardenPhotosScreen(snapshot: Snapshot, all: List<ShownPhoto>, section: String) = Gallery(snapshot, all, PhotoFilter(section = section), Modifier) { PageBar("Zdjęcia ogrodu", LocalUi.current.nav::back) }
+fun GardenPhotosScreen(snapshot: Snapshot, all: List<ShownPhoto>, section: String) = Gallery(snapshot, all, PhotoFilter(section = section), Modifier, tab = false)
 
 /** All photos of the garden. */
 @Composable
-fun GalleryTab(snapshot: Snapshot, all: List<ShownPhoto>, modifier: Modifier) = Gallery(snapshot, all, PhotoFilter(), modifier) {}
+fun GalleryTab(snapshot: Snapshot, all: List<ShownPhoto>, modifier: Modifier) = Gallery(snapshot, all, PhotoFilter(), modifier, tab = true)
 
 val PhotoFilterSaver = Saver<PhotoFilter, String>(
     save = { json.encodeToString(PhotoFilter.serializer(), it) }, restore = { json.decodeFromString(PhotoFilter.serializer(), it) },
@@ -100,13 +103,14 @@ val PhotoFilterSaver = Saver<PhotoFilter, String>(
 /** Photos by year and month, the newest first, with filters that work together. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilter, modifier: Modifier, topBar: @Composable () -> Unit) {
+private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilter, modifier: Modifier, tab: Boolean) {
     val ui = LocalUi.current
     var wanted by rememberSaveable(stateSaver = PhotoFilterSaver) { mutableStateOf(first) }
     /** Photos chosen to be compared, or to be put in a section when `marking`; null when a photo just opens. */
     var chosen by rememberSaveable { mutableStateOf<List<String>?>(null) }
     var marking by rememberSaveable { mutableStateOf(false) }
-    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    /** Asks for the section the chosen photos are put in. */
+    var placing by remember { mutableStateOf(false) }
     BackHandler(chosen != null) { chosen = null }
     val filter = remember(snapshot, wanted) { snapshot.stillThere(wanted) }
     val listed = remember(snapshot, all, filter) { snapshot.photosOf(all, filter) }
@@ -150,33 +154,48 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
         fold(listOf(month), false)
         starts.firstOrNull { it.first == month }?.let { (_, at) -> scope.launch { state.scrollToItem(at) } }
     }
+    val waiting = remember(snapshot, all) { all.count { it.pending == null && it.photo.lacking(snapshot.garden.sections.isNotEmpty()).let { l -> l != null && l != Lacking.General } } }
+    val actions = @Composable {
+        if (chosen == null) {
+            AddAction("Importuj zdjęcia z telefonu", label = "Importuj") { ui.nav.open(Screen.Import(null)) }
+            var open by remember { mutableStateOf(false) }
+            val marks = listed.isNotEmpty() && snapshot.garden.sections.isNotEmpty()
+            if (all.size > 1 || marks || waiting > 0) Box {
+                IconButton({ open = true }) {
+                    BadgedBox({ if (waiting > 0) Badge(containerColor = Clay) }) { Icon(Icons.Rounded.MoreVert, if (waiting > 0) "Więcej działań, do uporządkowania: $waiting" else "Więcej działań") }
+                }
+                DropdownMenu(open, { open = false }, containerColor = Card) {
+                    if (waiting > 0) DropdownMenuItem({ Text("Do uporządkowania ($waiting)") }, { open = false; ui.nav.open(Screen.Sorting) })
+                    if (marks) DropdownMenuItem({ Text("Przypisz zdjęcia do strefy") }, { open = false; marking = true; chosen = emptyList() })
+                    if (all.size > 1) DropdownMenuItem({ Text("Porównaj dwa zdjęcia") }, { open = false; marking = false; chosen = emptyList() })
+                }
+            }
+        }
+    }
+    if (placing) PlaceSheet(snapshot, { placing = false }) { section ->
+        placing = false
+        val picked = chosen.orEmpty()
+        ui.act({ chosen = null; ui.say("Przypisano: ${photoCount(picked.size)}.") }) { ui.app.gardens.putPhotosInSection(picked.toSet(), section) }
+    }
     Scaffold(
         modifier,
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = topBar,
+        topBar = { if (!tab) PageBar("Zdjęcia ogrodu", ui.nav::back) { actions() } },
         bottomBar = {
             val picked = chosen
-            if (picked != null && marking) Surface(color = Card, shadowElevation = 8.dp) {
-                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
+            if (picked != null) BottomPanel {
+                Column(Modifier.fillMaxWidth().then(if (tab) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 16.dp, vertical = 4.dp)) {
                     // Those still waiting on the phone can be changed once they are sent.
                     val sent = listed.filter { it.pending == null }.map { it.photo.id }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (picked.isEmpty()) "Wybierz zdjęcia" else "Wybrane: ${picked.size}", Modifier.weight(1f))
-                        TextButton({ chosen = if (picked.size == sent.size) emptyList() else sent }) { Text(if (picked.size == sent.size) "Odznacz wszystkie" else "Zaznacz wszystkie") }
+                    FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(if (!marking) "Wybrane: ${picked.size} z 2" else if (picked.isEmpty()) "Wybierz zdjęcia" else "Wybrane: ${picked.size}")
+                        if (marking) TextButton({ chosen = if (picked.size == sent.size) emptyList() else sent }) { Text(if (picked.size == sent.size) "Odznacz wszystkie" else "Zaznacz wszystkie") }
                     }
-                    SectionField(snapshot, target) { target = it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ ui.act({ chosen = null; ui.say("Przypisano: ${photoCount(picked.size)}.") }) { ui.app.gardens.putPhotosInSection(picked.toSet(), target) } }, enabled = picked.isNotEmpty() && !ui.busy) { Text("Przypisz") }
+                    FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                         TextButton({ chosen = null }) { Text("Anuluj") }
-                    }
-                }
-            } else if (picked != null) {
-                Surface(color = Card, shadowElevation = 8.dp) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Text("Wybrane: ${picked.size} z 2", Modifier.weight(1f))
-                        TextButton({ chosen = null }) { Text("Anuluj") }
-                        Button({ ui.nav.open(Screen.Compare(Subject(""), chosen = picked)) }, enabled = picked.size == 2) { Text("Porównaj") }
+                        if (marking) Button({ placing = true }, enabled = picked.isNotEmpty() && !ui.busy) { Text("Przypisz do strefy") }
+                        else Button({ ui.nav.open(Screen.Compare(Subject(""), chosen = picked)) }, enabled = picked.size == 2) { Text("Porównaj") }
                     }
                 }
             }
@@ -189,19 +208,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
         ) {
             item("actions", { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ ui.nav.open(Screen.Import(null)) }, Modifier.says("Importuj zdjęcia z telefonu"), contentPadding = TIGHT) { Text("Importuj") }
-                        if (all.size > 1 && chosen == null) {
-                            OutlinedButton({ marking = false; chosen = emptyList() }, Modifier.says("Porównaj dwa zdjęcia"), contentPadding = TIGHT) { Text("Porównaj") }
-                        }
-                        if (listed.isNotEmpty() && chosen == null && snapshot.garden.sections.isNotEmpty()) {
-                            OutlinedButton(
-                                { marking = true; target = snapshot.garden.sections.first().id; chosen = emptyList() }, Modifier.says("Przypisz zdjęcia do strefy"), contentPadding = TIGHT,
-                            ) { Text("Do strefy") }
-                        }
-                        val waiting = remember(snapshot, all) { all.count { it.pending == null && it.photo.lacking(snapshot.garden.sections.isNotEmpty()).let { l -> l != null && l != Lacking.General } } }
-                        if (waiting > 0 && chosen == null) OutlinedButton({ ui.nav.open(Screen.Sorting) }, contentPadding = TIGHT) { Text("Do uporządkowania ($waiting)") }
-                    }
+                    if (tab) TabTitle("Galeria") { actions() }
                     val criteria = snapshot.partsOf(filter.copy(search = "")).map { Criterion(it.label) { show(it.without.copy(search = filter.search)) } }
                     FilterBar(
                         filter.search, { show(filter.copy(search = it)) }, criteria, { words -> show(PhotoFilter(search = if (words) "" else filter.search)) }, listed.size,
@@ -221,25 +228,25 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
             }
             for ((year, months) in years) {
                 item("$year", { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.padding(top = if (year == years.keys.first()) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("$year · ${photoCount(months.values.sumOf { it.size })}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                        val all = months.keys.all { "$it" in folded }
-                        if (months.size > 1) TextButton({ fold(months.keys, !all) }, Modifier.says(if (all) "Rozwiń miesiące roku $year" else "Zwiń miesiące roku $year")) { Text(if (all) "Rozwiń" else "Zwiń") }
+                    val all = months.keys.all { "$it" in folded }
+                    Row(Modifier.padding(top = if (year == years.keys.first()) 0.dp else 16.dp), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
+                        Text("$year", style = MaterialTheme.typography.titleLarge)
+                        Text(photoCount(months.values.sumOf { it.size }), Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        Fold(all, "miesiące roku $year") { fold(months.keys, !all) }
                     }
                 }
                 for ((month, photos) in months) {
                     val closed = "$month" in folded
                     item("$month", { GridItemSpan(maxLineSpan) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                month.title().substringBefore(' '),
-                                Modifier.clickable(onClickLabel = "Pokaż w kalendarzu") { ui.nav.open(Screen.Month(month.atDay(1))) }.padding(top = 4.dp, bottom = 4.dp, end = 16.dp),
-                                color = Muted, textDecoration = TextDecoration.Underline,
-                            )
-                            Text("${month.atDay(1).season.label} · ${photos.size}", Modifier.weight(1f).padding(top = 4.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodySmall)
-                            IconButton({ fold(listOf(month), !closed) }) {
-                                Icon(if (closed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, "${if (closed) "Rozwiń" else "Zwiń"}: ${month.title()}", tint = Muted)
+                            Row(
+                                Modifier.weight(1f).clickable(onClickLabel = "Pokaż w kalendarzu") { ui.nav.open(Screen.Month(month.atDay(1))) }.heightIn(min = 48.dp),
+                                Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
+                            ) {
+                                Text(month.title().substringBefore(' '), style = MaterialTheme.typography.titleMedium)
+                                Text("${month.atDay(1).season.label} · ${photos.size}", color = Muted, style = MaterialTheme.typography.bodyMedium)
                             }
+                            Fold(closed, month.title()) { fold(listOf(month), !closed) }
                         }
                     }
                     if (!closed) items(photos, { it.photo.id }) { shown ->
@@ -248,7 +255,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                             val picked = chosen
                             val on = picked != null && id in picked
                             Box {
-                                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (on) Modifier.border(4.dp, Clay, MaterialTheme.shapes.small).semantics { selected = true } else Modifier)) {
+                                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (picked == null) Modifier else Modifier.semantics { selected = on })) {
                                 // A third one takes the place of the one chosen last.
                                 when {
                                     picked == null -> ui.nav.open(Screen.Viewer(Subject(""), id, filter = filter))
@@ -258,6 +265,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                     else -> chosen = picked + id
                                 }
                                 }
+                                if (picked != null) Pickable(on, Modifier.align(Alignment.TopStart))
                                 // On the smallest ones it would leave nothing to see, or to touch.
                                 if (picked == null && shown.pending == null && columns <= NAMED) StarButton(
                                     snapshot, Marked(MarkKind.Photo, id), Modifier.align(Alignment.BottomEnd).size(40.dp), Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), off = Color.White,
@@ -272,6 +280,34 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
             Timeline(state, starts, Modifier.align(Alignment.TopEnd)) { jumping = true }
         }
     }
+}
+
+/** Shows or hides what belongs to a year or a month. */
+@Composable
+private fun Fold(closed: Boolean, what: String, onFold: () -> Unit) = IconButton(onFold) {
+    Icon(if (closed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, "${if (closed) "Rozwiń" else "Zwiń"}: $what", tint = Muted)
+}
+
+/** Over a photo while some are being chosen: whether this one is. */
+@Composable
+fun Pickable(on: Boolean, modifier: Modifier = Modifier) = Box(
+    modifier.padding(6.dp).size(24.dp).background(if (on) Green else Color.Black.copy(alpha = 0.35f), CircleShape).border(2.dp, Color.White, CircleShape), Alignment.Center,
+) { if (on) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White) }
+
+/** The section photos are put in, or the whole garden. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaceSheet(snapshot: Snapshot, onClose: () -> Unit, onPick: (String?) -> Unit) = Sheet("Do której strefy?", onClose, gap = 0.dp) {
+    @Composable
+    fun Place(name: String, id: String?, mark: @Composable () -> Unit) = Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(id) }.heightIn(min = 52.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(24.dp), Alignment.Center) { mark() }
+        Text(name)
+    }
+    for (one in snapshot.garden.sections) Place(one.title, one.id) { SectionDot(one) }
+    Separator()
+    Place("$WHOLE_GARDEN, bez strefy", null) {}
 }
 
 /** How many photos can be side by side, and up to how many have room for a name. */

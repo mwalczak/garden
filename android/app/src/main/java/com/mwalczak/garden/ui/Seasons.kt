@@ -9,11 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -76,28 +72,25 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
     Scaffold(
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = { PageBar("Sezony", ui.nav::back) },
-        floatingActionButton = {
-            part.add?.let { add -> ExtendedFloatingActionButton(
-                {
-                    when (part) {
-                        SeasonsPart.Year -> {}
-                        SeasonsPart.Signs -> ui.event = newEvent(LocalDate.now(), firstSign = true)
-                        SeasonsPart.Notes -> ui.note = newNote()
-                        SeasonsPart.Crops -> {
-                            val area = snapshot.garden.areas.firstOrNull()
-                            if (area == null) ui.say("Najpierw dodaj część ogrodu w przeglądarce.") else ui.bed = Bed(UUID.randomUUID().toString(), area.id, "")
+        topBar = {
+            PageBar("Sezony", ui.nav::back) {
+                part.add?.let { add ->
+                    BarAction(add) {
+                        when (part) {
+                            SeasonsPart.Year -> {}
+                            SeasonsPart.Signs -> ui.event = newEvent(LocalDate.now(), firstSign = true)
+                            SeasonsPart.Notes -> ui.note = newNote()
+                            SeasonsPart.Crops -> {
+                                val area = snapshot.garden.areas.firstOrNull()
+                                if (area == null) ui.say("Najpierw dodaj część ogrodu w przeglądarce.") else ui.bed = Bed(UUID.randomUUID().toString(), area.id, "")
+                            }
                         }
                     }
-                }, containerColor = Green, contentColor = Card,
-            ) {
-                Icon(Icons.Rounded.Add, null)
-                Text(add, Modifier.padding(start = 8.dp))
-            } }
+                }
+            }
         },
     ) { inside ->
-        // The last ones can be moved from under the button.
-        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp)) {
+        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             item("tabs") {
                 ViewSwitch(SeasonsPart.entries.map { it.label }, part.ordinal, Modifier.fillMaxWidth()) { part = SeasonsPart.entries[it] }
             }

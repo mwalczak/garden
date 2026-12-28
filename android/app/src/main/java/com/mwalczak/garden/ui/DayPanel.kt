@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,7 +90,7 @@ fun DayTitle(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
             Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp), tint = Green)
-            Text(if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.weight(1f, fill = false), color = Green, style = MaterialTheme.typography.labelLarge)
+            Text(if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.weight(1f, fill = false), color = Green, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Green)
         }
         if (elsewhere != null) TextButton({ ui.app.weather.back() }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(garden.location?.let { "Wróć do: ${it.place}" } ?: "Zakończ podgląd") }

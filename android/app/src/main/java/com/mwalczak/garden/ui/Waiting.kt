@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
@@ -133,14 +132,14 @@ private fun ChangeCard(snapshot: Snapshot, change: Change) {
             }
             change.gone -> {
                 Button({ ui.act { ui.app.gardens.writeAnew(change) } }, enabled = !ui.busy) { Text("Zapisz jako nową wykonaną pracę") }
-                OutlinedButton({ discarding = true }, enabled = !ui.busy) { Text("Odrzuć") }
+                OutlinedButton({ discarding = true }, enabled = !ui.busy) { Text("Odrzuć", color = MaterialTheme.colorScheme.error) }
             }
             else -> {
                 if (change.problem != null) {
                     Button({ again { it.copy(problem = null) } }, enabled = !ui.busy) { Text("Spróbuj ponownie") }
                     if (change.canBeFree) OutlinedButton({ again { it.free() } }, enabled = !ui.busy) { Text("Zapisz bez powiązania") }
                 }
-                TextButton({ discarding = true }, enabled = !ui.busy, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
+                TextButton({ discarding = true }, enabled = !ui.busy, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
@@ -154,7 +153,7 @@ private fun PhotoCard(snapshot: Snapshot, photo: PendingPhoto) {
     val of = if (snapshot.garden.id == photo.gardenId) snapshot.species[photo.speciesId]?.name else "inny ogród"
     Waiting(listOfNotNull("Zdjęcie", of).joinToString(" · "), "z ${photo.takenOn.short()}", photo.problem) {
         if (photo.problem != null) Button({ ui.app.uploads.retry(photo.id); ui.app.sendWaiting() }) { Text("Spróbuj ponownie") }
-        TextButton({ discarding = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
+        TextButton({ discarding = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Usuń", color = MaterialTheme.colorScheme.error) }
     }
     if (discarding) Confirm("Usunąć zdjęcie?", "Nie ma go jeszcze na serwerze, więc tego nie da się cofnąć.", "Usuń", { discarding = false }) { ui.app.uploads.discard(photo.id) }
 }

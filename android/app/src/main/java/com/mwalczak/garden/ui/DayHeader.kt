@@ -44,13 +44,12 @@ fun DayHeader(day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modi
         IconButton({ onDay(day.plusDays(1)) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny dzień") }
     }
 
-/** The style of titles, in letters small enough for each of the `texts` to fit in one line. */
+/** The style of titles, or the given one, in letters small enough for each of the `texts` to fit in one line. */
 @Composable
-fun fitting(texts: List<String>, room: Int): TextStyle {
+fun fitting(texts: List<String>, room: Int, style: TextStyle = MaterialTheme.typography.titleLarge): TextStyle {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.titleLarge
     return remember(texts, room, style) {
-        val sizes = (style.fontSize.value.toInt() downTo 12).map { style.copy(fontSize = it.sp) }
+        val sizes = (style.fontSize.value.toInt() downTo 12).map { style.copy(fontSize = it.sp, lineHeight = style.lineHeight * (it / style.fontSize.value)) }
         sizes.firstOrNull { fits -> texts.all { measurer.measure(it, fits, maxLines = 1, softWrap = false).size.width <= room } } ?: sizes.last()
     }
 }

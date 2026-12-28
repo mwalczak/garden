@@ -4,8 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +25,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
@@ -40,7 +37,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,7 +89,9 @@ private val PlantFilterSaver = Saver<PlantFilter, String>(save = { json.encodeTo
 fun PlantsTab(snapshot: Snapshot, photos: List<ShownPhoto>) {
     var archive by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
+    val ui = LocalUi.current
     Column {
+        TabTitle("Rośliny", Modifier.padding(horizontal = 16.dp)) { AddAction("Dodaj roślinę", onClick = ui.nav::addPlant) }
         ViewSwitch(listOf("Moje rośliny", "Archiwum roślin"), if (archive) 1 else 0, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { archive = it == 1 }
         if (archive) Archive(snapshot, photos, search) { search = it } else Growing(snapshot, photos, search) { search = it }
     }
@@ -172,7 +170,7 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
                 snapshot.section(filter.section)?.let { Criterion(it.title) { wanted = filter.copy(section = null) } },
                 Criterion(FAVOURITES) { wanted = filter.copy(favourite = false) }.takeIf { filter.favourite },
             ) + snapshot.tags.filter { it.id in filter.tags }.map { Criterion("#${it.name}") { wanted = filter.copy(tags = filter.tags - it.id) } }
-            FilterBar(search, onSearch, criteria, ::clear, rows.size, hint = "Szukaj rośliny", title = "Filtry roślin", narrowed = filter.sort != null) {
+            FilterBar(search, onSearch, criteria, ::clear, rows.size, title = "Filtry roślin", narrowed = filter.sort != null) {
                 val kinds = snapshot.garden.species.filter { it.archivedAt == null }.map { it.kind }.toSet()
                 Chips("Rodzaj", PlantKind.entries.filter { it in kinds && (filter.sort == null || it.sort == filter.sort) }.map { it to it.label }, filter.kind, clearable = true) { wanted = filter.copy(kind = it) }
                 if (snapshot.garden.areas.size > 1) Chips("Część ogrodu", snapshot.garden.areas.map { it.id to it.name }, filter.area, clearable = true) { wanted = filter.copy(area = it) }
@@ -197,14 +195,10 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
 }
 
 /** What the list is of: everything, or only plants, mushrooms or things. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Groups(chosen: Sort?, onChoose: (Sort?) -> Unit) {
     val groups = listOf(null to "Wszystkie", Sort.Plant to "Rośliny", Sort.Fungus to "Grzyby", Sort.Thing to "Obiekty")
-    // Larger letters wouldn't fit side by side.
-    if (outdoor || LocalDensity.current.fontScale > 1.1f) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for ((sort, label) in groups) FilterChip(sort == chosen, { onChoose(sort) }, { Text(label, softWrap = false) })
-    } else ViewSwitch(groups.map { it.second }, groups.indexOfFirst { it.first == chosen }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) { onChoose(groups[it].first) }
+    ViewSwitch(groups.map { it.second }, groups.indexOfFirst { it.first == chosen }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) { onChoose(groups[it].first) }
 }
 
 /** With `marks`, its star and tags are shown too. */
@@ -258,12 +252,12 @@ fun SubjectPicker(
             LazyColumn(Modifier.weight(1f).imePadding()) {
                 val recent = recent.filter { snapshot.species[it.speciesId]?.archivedAt == null && snapshot.plants[it.plantId]?.archivedAt == null }
                 if (search.isBlank() && recent.isNotEmpty()) {
-                    item { Text("Ostatnio", color = Muted, style = MaterialTheme.typography.labelLarge) }
+                    item { Text("Ostatnio", color = Muted, style = MaterialTheme.typography.bodyMedium) }
                     items(recent, { "recent ${it.speciesId} ${it.plantId}" }) { subject ->
                         val s = snapshot.species[subject.speciesId] ?: return@items
                         SpeciesItem(SpeciesRow(s, listOfNotNull(snapshot.plants[subject.plantId]), emptyList())) { onPick(subject) }
                     }
-                    item { Text("Wszystkie", Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.labelLarge) }
+                    item { Text("Wszystkie", Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.bodyMedium) }
                 }
                 items(rows, { it.species.id }) { row ->
                     SpeciesItem(row) {

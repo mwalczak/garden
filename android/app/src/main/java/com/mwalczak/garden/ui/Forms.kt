@@ -7,12 +7,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.TextButton
@@ -29,9 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /** Whether saving was tried: from then on the fields say what they lack. */
@@ -129,13 +122,6 @@ fun rememberLeaving(typed: Any?, onLeave: () -> Unit, first: Any? = remember { t
     val before by rememberUpdatedState(first)
     val leave by rememberUpdatedState(onLeave)
     return remember { Leaving({ now != before }) { leave() } }
-}
-
-/** The main button of a list; only a screen reader hears what it adds, as the list says it to the rest. */
-@Composable
-fun AddFab(what: String, onClick: () -> Unit) = ExtendedFloatingActionButton(onClick, Modifier.semantics { contentDescription = "Dodaj $what" }, containerColor = Green, contentColor = Card) {
-    Icon(Icons.Rounded.Add, null)
-    Text("Dodaj", Modifier.padding(start = 8.dp).clearAndSetSemantics {})
 }
 
 /** What an empty list is for, near its header. */
