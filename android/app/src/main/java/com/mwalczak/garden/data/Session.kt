@@ -49,6 +49,19 @@ class Session(context: Context) {
         _phases.value = on
     }
 
+    private val _start = MutableStateFlow(startOf(_user.value))
+    /** How the user arranged the first screen; each user of the phone has their own. */
+    val start: StateFlow<StartLayout> = _start
+
+    private fun startOf(user: User?): StartLayout =
+        user?.let { store.getString("start ${it.id}", null) }?.let { runCatching { json.decodeFromString<StartLayout>(it) }.getOrNull() }?.whole ?: StartLayout()
+
+    fun arrange(layout: StartLayout) {
+        val user = _user.value ?: return
+        store.edit { if (layout == StartLayout()) remove("start ${user.id}") else putString("start ${user.id}", json.encodeToString(layout)) }
+        _start.value = layout
+    }
+
     /** Towns whose weather, sun and moon are looked at often, besides the garden's own. */
     var places: List<Place>
         get() = store.getString("places", null)?.let { runCatching { json.decodeFromString<List<Place>>(it) }.getOrNull() }.orEmpty()
@@ -64,6 +77,7 @@ class Session(context: Context) {
             if (!same) remove("garden").remove("places")
         }
         _user.value = user
+        _start.value = startOf(user)
     }
 
     fun end() {

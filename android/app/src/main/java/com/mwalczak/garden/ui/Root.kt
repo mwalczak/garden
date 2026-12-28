@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Handyman
@@ -382,6 +383,8 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
     val activity = LocalActivity.current
     var leaving by remember { mutableStateOf(false) }
     var news by remember { mutableStateOf(false) }
+    var arranging by remember { mutableStateOf(false) }
+    if (arranging) StartSheet { arranging = false }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         if (garden != null) {
             item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
@@ -397,6 +400,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
             item { MoreItem(Icons.Rounded.Delete, "Kosz", "Przywróć usunięte rośliny i zdjęcia") { ui.nav.open(Screen.Trash) } }
         }
         item { Section("Ustawienia", Modifier.padding(horizontal = 16.dp)) }
+        if (garden != null) item { MoreItem(Icons.Rounded.DashboardCustomize, "Widok Start", "Sekcje pierwszego ekranu i ich kolejność") { arranging = true } }
         ui.app.session.gardenId?.let { id ->
             item { MoreItem(Icons.Rounded.Settings, "Ustawienia ogrodu", "Części ogrodu, lista roślin i położenie, w przeglądarce") { browse(context, "${BuildConfig.WEB_URL}/ogrod/$id/ustawienia") } }
         }

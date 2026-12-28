@@ -39,9 +39,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.StartPart
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.agenda
@@ -52,6 +54,7 @@ import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.yearsAgo
+import com.mwalczak.garden.data.yearsBetween
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.launch
@@ -129,7 +132,6 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val ui = LocalUi.current
     val plan = remember(snapshot.tasks, today) { agenda(snapshot.tasks, today) }
     val listed = remember(snapshot, day, today) { ofDay(snapshot, day, today) }
-    val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today) }
     val ofTasks = photosOfTasks(snapshot)
     val allPhotos = allPhotos(snapshot)
     var showSoon by rememberSaveable { mutableStateOf(false) }
@@ -137,64 +139,107 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
 
+    val layout by ui.app.session.start.collectAsStateWithLifecycle()
+    var arranging by remember { mutableStateOf(false) }
+    if (arranging) StartSheet { arranging = false }
+
     LazyColumn(Modifier.fillMaxSize().onDaySwipe { onDay(day.plusDays(it)) }, list, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
-        item("day") { DayPanel(snapshot, day, today, onDay) }
         val row: @Composable LazyItemScope.(Entry) -> Unit = {
             EntryRow(snapshot, it, (it as? Entry.Work)?.let { work -> ofTasks[work.task.id]?.size } ?: 0, true, Modifier.animateItem(), onEdit)
         }
-        fun past() {
-            if (listed.past.isNotEmpty()) {
-                item("past") { Section("Co się działo") }
-                items(listed.past, { it.key }, itemContent = row)
-            }
-            item("pictures") { DayPictures(snapshot, day) }
-            item("last year") { LastYear(snapshot, day, onEdit = onEdit) }
-        }
-        if (day != today) {
-            if (listed.todo.isEmpty()) item("nothing") { Text("Brak prac na ten dzień.", Modifier.padding(vertical = 8.dp), color = Muted) }
-            items(listed.todo, { it.key }, itemContent = row)
-            past()
-            return@LazyColumn
-        }
-        item("overview") {
-            // The list begins with the day and this, then comes the work.
-            StartOverview(snapshot, plan, { scope.launch { list.animateScrollToItem(2) } })
-        }
-        item("works") { Section("Do zrobienia") }
-        if (plan.overdue.isEmpty() && plan.today.isEmpty()) {
-            item { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }
-        }
-        tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
-        forecasts(snapshot, snapshot.health.forecasts)
-        if (plan.soon.isNotEmpty()) {
-            item { Section("Najbliższe prace") }
-            tasks(snapshot, if (showSoon) plan.soon else plan.soon.take(SOON), ofTasks, onEdit)
-            if (plan.soon.size > SOON && !showSoon) item("more soon") { TextButton({ showSoon = true }) { Text("Całe dwa tygodnie (${plan.soon.size})") } }
-        }
-        if (plan.later.isNotEmpty()) {
-            item { TextButton({ showLater = !showLater }) { Text(if (showLater) "Ukryj późniejsze" else "Późniejsze (${plan.later.size})") } }
-            if (showLater) tasks(snapshot, plan.later, ofTasks, onEdit)
-        }
-        expiring(snapshot, allPhotos, today)
-        warranties(snapshot, allPhotos, today)
-        past()
-        item("latest photos") { LatestPhotos(snapshot, allPhotos) }
-        if (earlier.isNotEmpty()) {
-            item {
-                Section("O tej porze")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    items(earlier, { it.photo.id }) { shown ->
-                        Column(Modifier.size(150.dp, 236.dp)) {
-                            Thumb(shown, Modifier.size(150.dp, 190.dp)) {
-                                ui.nav.open(Screen.Viewer(Subject(shown.photo.speciesId, shown.photo.plantId), shown.photo.id))
+        val now = day == today
+        val blocks = layout.blocks
+        /** Where the counters stand first, with what can be added below them. */
+        val first = blocks.firstOrNull { StartPart.Today in it || StartPart.Problems in it }
+        item("day") { DayTitle(snapshot, day, today, onDay) }
+        if (now && first == null) item("adding") { StartAdding() }
+        // What isn't a matter of choice keeps its place among the parts, also where they are hidden.
+        for (part in layout.order) {
+            val shown = layout.shows(part)
+            val block = blocks.firstOrNull { it.first() == part }
+            when (part) {
+                StartPart.Weather, StartPart.Sky -> if (block != null) item("sky $part") { DayCard(snapshot, day, today, block, Modifier.padding(top = if (block == blocks[0]) 0.dp else 10.dp)) }
+
+                StartPart.Today, StartPart.Problems -> {
+                    if (now && block != null) {
+                        item("counters $part") {
+                            StartCounters(snapshot, plan, block) {
+                                // The work begins right after these and what can be added.
+                                val here = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "counters $part" }?.index
+                                if (here != null) scope.launch { list.animateScrollToItem(here + if (block == first) 2 else 1) }
                             }
-                            Text(yearsAgo(shown.photo.takenOn, today), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-                            Text(
-                                snapshot.species[shown.photo.speciesId]?.name.orEmpty(), color = Muted, maxLines = shortText,
-                                style = MaterialTheme.typography.bodySmall, overflow = TextOverflow.Ellipsis,
-                            )
+                        }
+                        if (block == first) item("adding") { StartAdding() }
+                    }
+                    if (part == StartPart.Today) {
+                        if (!now) {
+                            if (listed.todo.isEmpty()) item("nothing") { Text("Brak prac na ten dzień.", Modifier.padding(vertical = 8.dp), color = Muted) }
+                            items(listed.todo, { it.key }, itemContent = row)
+                        } else {
+                            if (shown) {
+                                item("works") { Section("Do zrobienia") }
+                                if (plan.overdue.isEmpty() && plan.today.isEmpty()) item("no works") { Text("Na dziś nic nie zaplanowano.", Modifier.padding(vertical = 8.dp), color = Muted) }
+                                tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
+                            }
+                            forecasts(snapshot, snapshot.health.forecasts)
                         }
                     }
+                }
+
+                StartPart.Soon -> if (now) {
+                    if (shown && plan.soon.isNotEmpty()) {
+                        item("soon") { Section("Najbliższe prace") }
+                        tasks(snapshot, if (showSoon) plan.soon else plan.soon.take(SOON), ofTasks, onEdit)
+                        if (plan.soon.size > SOON && !showSoon) item("more soon") { TextButton({ showSoon = true }) { Text("Całe dwa tygodnie (${plan.soon.size})") } }
+                    }
+                    if (shown && plan.later.isNotEmpty()) {
+                        item("later") { TextButton({ showLater = !showLater }) { Text(if (showLater) "Ukryj późniejsze" else "Późniejsze (${plan.later.size})") } }
+                        if (showLater) tasks(snapshot, plan.later, ofTasks, onEdit)
+                    }
+                    expiring(snapshot, allPhotos, today)
+                    warranties(snapshot, allPhotos, today)
+                }
+
+                StartPart.LastYear -> {
+                    if (listed.past.isNotEmpty()) {
+                        item("past") { Section("Co się działo") }
+                        items(listed.past, { it.key }, itemContent = row)
+                    }
+                    item("pictures") { DayPictures(snapshot, day) }
+                    if (shown) item("last year") { LastYear(snapshot, day, onEdit = onEdit) }
+                }
+
+                StartPart.Photos -> if (now && shown) item("latest photos") { LatestPhotos(snapshot, allPhotos) }
+
+                StartPart.Week -> if (shown) {
+                    item("earlier weeks") { EarlierWeeks(snapshot, day, layout.shows(StartPart.LastYear), onEdit = onEdit) }
+                    if (now) item("at this time") { AtThisTime(snapshot, photos, today) }
+                }
+            }
+        }
+        if (now) item("arrange") { TextButton({ arranging = true }, Modifier.padding(top = 12.dp)) { Text("Dostosuj widok Start") } }
+    }
+}
+
+/** Photos of the same season in earlier years, but for those of the same week, which are shown with it; nothing when there are none. */
+@Composable
+private fun AtThisTime(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate) {
+    val ui = LocalUi.current
+    val earlier = remember(photos, today) { thisTimeInEarlierYears(photos, today).filter { yearsBetween(it.photo.takenOn, today) == null } }
+    if (earlier.isEmpty()) return
+    Column {
+        Section("O tej porze")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+            items(earlier, { it.photo.id }) { shown ->
+                Column(Modifier.size(150.dp, 236.dp)) {
+                    Thumb(shown, Modifier.size(150.dp, 190.dp)) {
+                        ui.nav.open(Screen.Viewer(Subject(shown.photo.speciesId, shown.photo.plantId), shown.photo.id))
+                    }
+                    Text(yearsAgo(shown.photo.takenOn, today), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                    Text(
+                        snapshot.species[shown.photo.speciesId]?.name.orEmpty(), color = Muted, maxLines = shortText,
+                        style = MaterialTheme.typography.bodySmall, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

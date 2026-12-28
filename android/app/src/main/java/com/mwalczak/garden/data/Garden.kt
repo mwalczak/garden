@@ -30,6 +30,8 @@ fun LocalDate.full(): String = format(fullDay)
 fun LocalDate.dayAndMonth(): String = format(dayAndMonth)
 /** How the app writes dates: "12 paź" this year and "12 paź 2025" in others. */
 fun LocalDate.short(today: LocalDate = LocalDate.now()): String = format(if (year == today.year) dayAndMonth else withYear)
+/** Always with the year, for what is from another one. */
+fun LocalDate.withYear(): String = format(withYear)
 fun LocalDate.long(): String = format(longDay)
 fun LocalDate.relative(today: LocalDate = LocalDate.now()): String = when {
     this == today -> "dzisiaj"

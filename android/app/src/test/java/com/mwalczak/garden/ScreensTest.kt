@@ -42,6 +42,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -94,6 +95,8 @@ import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.SavedPlan
 import com.mwalczak.garden.data.Session
 import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.StartLayout
+import com.mwalczak.garden.data.StartPart
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Tag
 import com.mwalczak.garden.data.Task
@@ -119,6 +122,7 @@ import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
+import com.mwalczak.garden.data.withYear
 import com.mwalczak.garden.data.withoutReminders
 import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.GardenTheme
@@ -485,7 +489,7 @@ class ScreensTest {
         tap("Tryb ogrodowy: wyłączony")
         await("Tryb ogrodowy: włączony")
         assertTrue(app.session.outdoor)
-        tap("Start")
+        tapLast("Start")
         await("Dodaj")
         assertTrue(screen.onNodeWithText("Start").fetchSemanticsNode().size.height > usual)
         picture("outdoor-start")
@@ -699,7 +703,7 @@ class ScreensTest {
     fun `work for today is ticked off`() {
         await("Podlewanie")
         picture("today")
-        val list = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Podlewanie", substring = true)))
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
         list.performScrollToNode(hasText("O tej porze"))
         list.performScrollToNode(hasContentDescription("Następny dzień"))
         val moon = skyOf(LocalDate.now(), SAMPLE.garden).quarter!!
@@ -885,11 +889,53 @@ class ScreensTest {
     }
 
     @Test
+    fun `the first screen as the user wants it`() {
+        FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        await("−1 °C śnieg")
+        val session = (screen.activity.application as GardenApp).session
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
+        // The week in earlier years, with the year of everything, and without what a year ago has said.
+        list.performScrollToNode(hasText("Ten tydzień w poprzednich latach"))
+        list.performScrollToNode(hasText("3 lata temu"))
+        await(LocalDate.now().minusYears(3).plusDays(3).withYear())
+        picture("start-weeks")
+        list.performScrollToNode(hasText("Dostosuj widok Start"))
+        tap("Dostosuj widok Start")
+        await("Przywróć domyślny układ")
+        picture("start-arranging", "Przywróć domyślny układ")
+        tap("Słońce i Księżyc")
+        tap("Prace na dziś")
+        screen.onNode(isToggleable() and hasText("Ten tydzień w poprzednich latach", substring = true)).performClick()
+        repeat(3) { tapIcon("Wyżej: Aktywne problemy") }
+        assertEquals(listOf(StartPart.Problems, StartPart.Weather, StartPart.Sky, StartPart.Today), session.start.value.order.take(4))
+        tap("Gotowe")
+        list.performScrollToNode(hasContentDescription("Następny dzień"))
+        awaitIcon("Aktywne problemy: 1")
+        assertEquals(0, screen.onAllNodesWithContentDescription("Słońce: ", substring = true).fetchSemanticsNodes().size + screen.onAllNodesWithText("Do zrobienia").fetchSemanticsNodes().size)
+        assertTrue(screen.onNodeWithContentDescription("Aktywne problemy: 1").getBoundsInRoot().top < screen.onNodeWithText("−1 °C śnieg", substring = true).getBoundsInRoot().top)
+        picture("start-arranged")
+        // Kept for this user, also after signing out, and not for another one.
+        val user = session.user.value!!
+        val token = session.token!!
+        screen.runOnUiThread { session.start(token, user.copy(id = "other")) }
+        assertEquals(StartLayout(), session.start.value)
+        screen.runOnUiThread { session.start(token, user) }
+        assertEquals(setOf(StartPart.Sky, StartPart.Today, StartPart.Week), session.start.value.hidden)
+        list.performScrollToNode(hasText("Dostosuj widok Start"))
+        assertEquals(0, screen.onAllNodesWithText("Ten tydzień w poprzednich latach").fetchSemanticsNodes().size)
+        tap("Dostosuj widok Start")
+        await("Przywróć domyślny układ")
+        tap("Przywróć domyślny układ")
+        assertEquals(StartLayout(), session.start.value)
+    }
+
+    @Test
     fun `day after day`() {
         await("Podlewanie")
         val today = LocalDate.now()
         fun heading(day: LocalDate) = day.long().replaceFirstChar { it.uppercase() }
-        fun scroll(to: String) = screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText(heading(today), substring = true) or hasText("Rok temu w ogrodzie"))).performScrollToNode(hasText(to, substring = true))
+        fun scroll(to: String) = screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(to, substring = true))
         scroll("Pokaż więcej")
         picture("last-year")
         tap("Pokaż więcej (1)")
@@ -2502,7 +2548,7 @@ class ScreensTest {
         screen.onNode(hasSetTextAction()).performTextInput("lawen")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().isEmpty() }
         tap("Więcej")
-        await("Ustawienia ogrodu")
+        await("Kosz")
         picture("more")
         for (item in listOf("Wyloguj", "Kalendarz", "Sezony", "Mieszkańcy i goście", "Zdrowie")) screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(item))
         tap("Zdrowie")

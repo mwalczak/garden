@@ -1,8 +1,14 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.heading
@@ -24,7 +31,10 @@ import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.weekInEarlierYears
+import com.mwalczak.garden.data.withYear
 import com.mwalczak.garden.data.yearBefore
+import com.mwalczak.garden.data.yearCount
 import java.time.LocalDate
 
 /** So many are shown until the rest is opened. */
@@ -44,6 +54,36 @@ fun LastYear(snapshot: Snapshot, day: LocalDate, modifier: Modifier = Modifier, 
             PastRow(snapshot, entry, photo, entry.day.short(), onEdit)
         }
         if (!all && entries.size > SHOWN) TextButton({ all = true }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
+    }
+}
+
+/** The same week in earlier years, year by year; nothing when there was none. */
+@Composable
+fun EarlierWeeks(snapshot: Snapshot, day: LocalDate, withoutDay: Boolean, modifier: Modifier = Modifier, onEdit: (Task) -> Unit) {
+    val ui = LocalUi.current
+    val photos = allPhotos(snapshot)
+    val memories = remember(snapshot, photos, day, withoutDay) { snapshot.weekInEarlierYears(day, photos, withoutDay) }
+    /** The years whose entries are all shown. */
+    var opened by remember(day) { mutableStateOf(emptySet<Int>()) }
+    if (memories.isEmpty()) return
+    Column(modifier) {
+        Section("Ten tydzień w poprzednich latach")
+        for ((years, entries, loose) in memories) {
+            Text(if (years == 1) "Rok temu" else "${yearCount(years)} temu", Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.titleSmall)
+            for (entry in if (years in opened) entries else entries.take(SHOWN)) {
+                val photo = remember(photos, entry) { photos.firstOrNull { it.photo.isOf(entry) } }
+                PastRow(snapshot, entry, photo, entry.day.withYear(), onEdit)
+            }
+            if (years !in opened && entries.size > SHOWN) TextButton({ opened = opened + years }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
+            if (loose.isNotEmpty()) LazyRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(loose, { it.photo.id }) { shown ->
+                    Column(Modifier.width(96.dp)) {
+                        Thumb(shown, Modifier.size(96.dp, 122.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id)) }
+                        Text(shown.photo.takenOn.withYear(), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -44,6 +44,7 @@ import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.Sign
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.StartPart
 import com.mwalczak.garden.data.about
 import com.mwalczak.garden.data.describe
 import com.mwalczak.garden.data.moment
@@ -56,22 +57,31 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.launch
 
-/** The chosen day, the same above the list and under the calendar: its date, what it is good for, explained when touched, and its weather, moon and sun. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The chosen day under the calendar: all that is above the list on the first screen. */
 @Composable
 fun DayPanel(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
+    DayTitle(snapshot, day, today, onDay)
+    DayCard(snapshot, day, today, listOf(StartPart.Weather, StartPart.Sky))
+}
+
+/** The town looked at instead of the garden's, which stays as it is. */
+@Composable
+private fun elsewhereThan(garden: Garden): Location? {
+    val seen by LocalUi.current.app.weather.elsewhere.collectAsStateWithLifecycle()
+    return seen?.takeIf { it.garden == garden.id && it.place != garden.location }?.place
+}
+
+/** Its date, what it is good for, explained when touched, and whose weather and sky are shown. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DayTitle(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (LocalDate) -> Unit) = Column {
     val ui = LocalUi.current
     val garden = snapshot.garden
-    val seen by ui.app.weather.elsewhere.collectAsStateWithLifecycle()
-    /** The town looked at instead of the garden's, which stays as it is. */
-    val elsewhere = seen?.takeIf { it.garden == garden.id && it.place != garden.location }?.place
+    val elsewhere = elsewhereThan(garden)
     val location = elsewhere ?: garden.location
     val sky = rememberSky(if (elsewhere == null) garden else garden.copy(location = elsewhere), day)
     val dates = garden.yearlyDates.on(day).map { Sign(it.icon, it.name, snapshot.about(it, day)) }
-    val phases by ui.app.session.phases.collectAsStateWithLifecycle()
     var choosingPlace by remember { mutableStateOf(false) }
-    var comparing by remember { mutableStateOf(false) }
-    var more by rememberSaveable { mutableStateOf(false) }
 
     DayHeader(day, today, onDay)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -89,33 +99,56 @@ fun DayPanel(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
         // On a background, as it changes the day and isn't another name of a place.
         if (day != today) TextButton({ onDay(today) }, colors = ButtonDefaults.textButtonColors(GreenSoft, Green), contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Dzisiaj") }
     }
-    Column(Modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.medium).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
-        if (location != null) WeatherOf(garden, location, day, today)
-        else TextButton({ choosingPlace = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę") }
-        if (phases) Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
-        if (location != null) {
-            val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Times("☀️", "Słońce", sun)
-                Times("🌙", "Księżyc", moon)
-            }
-        }
-        if (sky.rest) {
-            Text(
-                garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
-                color = OnRestColor, fontWeight = FontWeight.SemiBold,
-            )
-        }
-        // The weather of other years can be compared once there is any of this one.
-        val history = location != null && elsewhere == null && day < today
-        if (more) {
-            YearlyDates(garden, day)
-            if (history) TextButton({ comparing = true }, contentPadding = PaddingValues(0.dp)) { Text("Pogoda w innych latach") }
-        }
-        if (dates.isNotEmpty() || history) TextButton({ more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
-    }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(elsewhere, lifecycle) { if (elsewhere != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { ui.app.weather.keepElsewhereFresh() } }
+    if (choosingPlace) SkySheet(garden, day, today) { choosingPlace = false }
+}
+
+/** The weather of the day, its moon and sun, in the order of `parts`. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DayCard(snapshot: Snapshot, day: LocalDate, today: LocalDate, parts: List<StartPart>, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val garden = snapshot.garden
+    val elsewhere = elsewhereThan(garden)
+    val location = elsewhere ?: garden.location
+    val sky = rememberSky(if (elsewhere == null) garden else garden.copy(location = elsewhere), day)
+    val phases by ui.app.session.phases.collectAsStateWithLifecycle()
+    var choosingPlace by remember { mutableStateOf(false) }
+    var comparing by remember { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    val weather = StartPart.Weather in parts
+    val ofSky = StartPart.Sky in parts
+    Column(modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.medium).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
+        if (location == null) TextButton({ choosingPlace = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) {
+            Text(if (!ofSky) "Wybierz miejscowość, żeby widzieć pogodę" else if (!weather) "Wybierz miejscowość, żeby widzieć wschody i zachody" else "Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę")
+        }
+        for (part in parts) if (part == StartPart.Weather) {
+            if (location != null) WeatherOf(garden, location, day, today)
+        } else {
+            if (phases) Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
+            if (location != null) {
+                val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Times("☀️", "Słońce", sun)
+                    Times("🌙", "Księżyc", moon)
+                }
+            }
+            if (sky.rest) {
+                Text(
+                    garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
+                    color = OnRestColor, fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        // The weather of other years can be compared once there is any of this one.
+        val history = weather && location != null && elsewhere == null && day < today
+        if (more) {
+            if (ofSky) YearlyDates(garden, day)
+            if (history) TextButton({ comparing = true }, contentPadding = PaddingValues(0.dp)) { Text("Pogoda w innych latach") }
+        }
+        if (ofSky && garden.yearlyDates.on(day).isNotEmpty() || history) TextButton({ more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
+    }
     if (choosingPlace) SkySheet(garden, day, today) { choosingPlace = false }
     if (comparing) WeatherSheet(garden, day) { comparing = false }
 }
