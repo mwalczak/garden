@@ -6,49 +6,43 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
-import androidx.compose.ui.test.TouchInjectionScope
-import androidx.compose.ui.test.longClick
-import androidx.exifinterface.media.ExifInterface
 import android.os.Looper
 import android.view.MotionEvent
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.pinch
-import androidx.compose.ui.test.swipe
-import kotlinx.serialization.json.jsonArray
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -58,68 +52,72 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.Lifecycle
 import androidx.work.Configuration
 import coil3.imageDecoderEnabled
 import coil3.request.crossfade
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.test.getBoundsInRoot
-import com.mwalczak.garden.data.Session
-import com.mwalczak.garden.data.MoonPhase
-import com.mwalczak.garden.data.WaterLineKind
-import com.mwalczak.garden.data.WaterLine
-import com.mwalczak.garden.data.WaterCircuit
-import com.mwalczak.garden.data.UtilityPoint
-import com.mwalczak.garden.data.UtilityKind
-import com.mwalczak.garden.data.UtilityChanges
-import com.mwalczak.garden.data.Utilities
-import com.mwalczak.garden.data.LinePoint
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Candidate
-import com.mwalczak.garden.data.DoneWork
+import com.mwalczak.garden.data.Change
 import com.mwalczak.garden.data.DocumentKind
 import com.mwalczak.garden.data.Documents
+import com.mwalczak.garden.data.DoneWork
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Equipment
-import com.mwalczak.garden.data.ImportState
-import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.GardenSummary
-import com.mwalczak.garden.data.Bed
-import com.mwalczak.garden.data.Change
-import com.mwalczak.garden.data.body
+import com.mwalczak.garden.data.ImportState
+import com.mwalczak.garden.data.LinePoint
 import com.mwalczak.garden.data.Location
-import com.mwalczak.garden.ui.outdoor
-import com.mwalczak.garden.data.PendingPhoto
-import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.Marked
-import com.mwalczak.garden.data.Tag
+import com.mwalczak.garden.data.MonthWorks
+import com.mwalczak.garden.data.MoonPhase
+import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
-import com.mwalczak.garden.data.short
-import com.mwalczak.garden.data.withoutReminders
-import com.mwalczak.garden.data.Species
-import com.mwalczak.garden.data.PlantKind
-import com.mwalczak.garden.data.Plant
-import com.mwalczak.garden.data.TrashKind
-import com.mwalczak.garden.data.TrashItem
-import com.mwalczak.garden.data.SavedPlan
-import com.mwalczak.garden.data.PlanVersion
 import com.mwalczak.garden.data.PlanContent
+import com.mwalczak.garden.data.PlanVersion
+import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.PlantCount
+import com.mwalczak.garden.data.PlantKind
+import com.mwalczak.garden.data.SavedPlan
+import com.mwalczak.garden.data.Session
+import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.Tag
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
-import com.mwalczak.garden.data.MonthWorks
+import com.mwalczak.garden.data.TrashItem
+import com.mwalczak.garden.data.TrashKind
 import com.mwalczak.garden.data.User
+import com.mwalczak.garden.data.Utilities
+import com.mwalczak.garden.data.UtilityChanges
+import com.mwalczak.garden.data.UtilityKind
+import com.mwalczak.garden.data.UtilityPoint
+import com.mwalczak.garden.data.WaterCircuit
+import com.mwalczak.garden.data.WaterLine
+import com.mwalczak.garden.data.WaterLineKind
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.at
+import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
+import com.mwalczak.garden.data.withoutReminders
 import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.LocalUi
@@ -127,11 +125,23 @@ import com.mwalczak.garden.ui.Nav
 import com.mwalczak.garden.ui.SaveScreen
 import com.mwalczak.garden.ui.Screen
 import com.mwalczak.garden.ui.Ui
+import com.mwalczak.garden.ui.outdoor
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Duration
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.zip.ZipFile
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.Dispatcher
@@ -141,27 +151,17 @@ import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
 import okio.Buffer
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
-import kotlinx.serialization.json.contentOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import java.io.ByteArrayOutputStream
-import kotlinx.coroutines.runBlocking
-import java.io.File
-import java.time.Duration
-import java.util.zip.ZipFile
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.temporal.ChronoUnit
-import java.util.concurrent.CopyOnWriteArrayList
+import org.robolectric.annotation.Config
 
 /** Answers like the API, from the sample garden. */
 object FakeServer : Dispatcher() {
@@ -236,7 +236,7 @@ object FakeServer : Dispatcher() {
             "/yearly-dates" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"id":"${if (request.method == "POST") "d2" else "d1"}","""))
             path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
             "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
-            path.endsWith("/weather/forecast") -> if (weatherGone) answer("", 502) else answer("""{"source":"Open-Meteo.com","forecast":{"now":{"temperature":-1.4,"conditions":"snow"},"days":[{"day":"${LocalDate.now()}","temp_min":-4.6,"temp_max":1.2,"precipitation":3.4,"precipitation_chance":80,"conditions":"snow"},{"day":"${LocalDate.now().plusDays(1)}","temp_min":0.4,"temp_max":3.6,"precipitation":0,"precipitation_chance":5,"conditions":"clear"}]}}""")
+            path.endsWith("/weather/forecast") -> if (weatherGone) answer("", 502) else answer("""{"source":"Open-Meteo.com","forecast":{"now":{"temperature":-1.4,"conditions":"snow"},"days":[{"day":"${LocalDate.now()}","temp_min":-4.6,"temp_max":1.2,"precipitation":3.4,"precipitation_chance":80,"conditions":"snow","wind":18.4,"gusts":41},{"day":"${LocalDate.now().plusDays(1)}","temp_min":0.4,"temp_max":3.6,"precipitation":0,"precipitation_chance":5,"conditions":"clear"}]}}""")
             path.endsWith("/weather") -> {
                 val from = LocalDate.parse(request.url.queryParameter("from"))
                 answer("""{"source":"Open-Meteo.com","days":[{"day":"$from","temp_min":-3.2,"temp_max":4.0,"precipitation":2.4,"snow_depth":12},{"day":"${from.plusDays(1)}","temp_min":null,"temp_max":null,"precipitation":0.0,"snow_depth":null}]}""")
@@ -404,6 +404,11 @@ class ScreensTest {
     val screen = createAndroidComposeRule<MainActivity>()
 
     private fun await(text: String) = screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    /** Takes in what was changed on the server. */
+    private fun refresh() {
+        await("Podlewanie")
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+    }
     private fun awaitIcon(description: String) = screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = screen.onAllNodesWithText(text, substring = true).onFirst().performClick()
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
@@ -725,6 +730,14 @@ class ScreensTest {
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
         await("pobrano ")
         picture("today-sky")
+        tapIcon("Prognoza na 7 dni")
+        await("💨 wiatr do 18 km/h, w porywach 41 km/h")
+        await("Wiatr: brak danych")
+        await("Możliwy przymrozek")
+        assertEquals(5, screen.onAllNodesWithText("Brak prognozy na ten dzień.").fetchSemanticsNodes().size)
+        picture("forecast", "Prognoza na 7 dni")
+        screen.onNodeWithContentDescription("Zamknij arkusz").performSemanticsAction(SemanticsActions.OnClick)
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Możliwy przymrozek", substring = true).fetchSemanticsNodes().isEmpty() }
         // What is known stays when a newer forecast can't be got.
         FakeServer.weatherGone = true
         tap("Odśwież")
@@ -1497,6 +1510,99 @@ class ScreensTest {
         tap("Wyczyść filtry")
         await("Lawenda")
         await("Jabłoń")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `plants, mushrooms and things are told apart above the list`() {
+        val more = listOf(Species("bolete", "Borowik", "🍄", PlantKind.Fungus, sectionIds = listOf("z1")), Species("tap", "Kran", "🚰", PlantKind.Structure, sectionIds = listOf("z2")))
+        val unknown = listOf(1.0, 2.0).map { Plant("u$it", "back", "lavender-s", it, 5.0, 0.5, toIdentify = true, temporaryName = "Różowe przy płocie") }
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species + more, plants = SAMPLE.garden.plants + unknown)
+        refresh()
+        tap("Rośliny")
+        await("Wszystkie: ")
+        await("❓ Do identyfikacji: 2")
+        picture("groups")
+        tap("Grzyby")
+        await("Wyniki: 1 pozycja")
+        await("Borowik")
+        // Those stay at hand, and the group is kept after a card.
+        await("❓ Do identyfikacji: 2")
+        tap("Borowik")
+        await("Gdzie rośnie")
+        tapIcon("Wstecz")
+        await("Wyniki: 1 pozycja")
+        tap("Obiekty")
+        await("Kran")
+        assertEquals(0, screen.onAllNodesWithText("Borowik").fetchSemanticsNodes().size)
+        screen.onNode(hasSetTextAction()).performTextInput("lawenda")
+        await("Nic nie pasuje do wyszukiwania i filtrów.")
+        // The first is the group's, the last the bar's.
+        tap("Rośliny")
+        await("do identyfikacji: 2")
+        tap("❓ Do identyfikacji: 2")
+        await("2 okazy bez rozpoznania.")
+        assertEquals(2, screen.onAllNodesWithText("Różowe przy płocie", substring = true).fetchSemanticsNodes().size)
+        picture("unknown-two")
+        tapIcon("Pokaż na planie: ")
+        await("❓ Do identyfikacji")
+        screen.onNodeWithContentDescription("Plan: Za domem", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a species is looked for on the plan, place by place`() {
+        val more = listOf(Species("bolete", "Borowik", "🍄", PlantKind.Fungus, sectionIds = listOf("z1")), Species("mint", "Mięta", "🌿", PlantKind.Herb))
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species + more, plants = SAMPLE.garden.plants + Plant("l4", "back", "lavender-s", 3.0, 6.0, 1.0))
+        refresh()
+        tap("Plan")
+        await("Przed domem")
+        fun area(name: String) = screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Plan: $name", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        picture("find-before")
+        tapIcon("Szukaj na planie")
+        await("Roślina, grzyb lub obiekt")
+        picture("find", "Szukaj na planie")
+        screen.onNode(hasSetTextAction()).performTextInput("lawen")
+        tapLast("Lawenda")
+        await("1/4")
+        await("Przed domem · Strefa 2")
+        picture("find-first")
+        tapIcon("Poprzednie miejsce")
+        await("4/4")
+        area("Za domem")
+        picture("find-other-area")
+        tapIcon("Następne miejsce")
+        await("1/4")
+        area("Przed domem")
+        tapIcon("Następne miejsce")
+        await("2/4")
+        // Its page and back again.
+        tap("Otwórz")
+        awaitIcon("Wstecz")
+        tapIcon("Wstecz")
+        await("2/4")
+        tap("Za domem")
+        await("4/4")
+        tapIcon("Zakończ szukanie")
+        area("Przed domem")
+        assertEquals(0, screen.onAllNodesWithText("4/4").fetchSemanticsNodes().size)
+        picture("find-after")
+
+        // Without a mark, its section is shown.
+        tapIcon("Szukaj na planie")
+        await("Roślina, grzyb lub obiekt")
+        tapLast("Borowik")
+        await("Nie ma znacznika na planie. Strefa: 1. Warzywnik")
+        await("1/2")
+        picture("find-section")
+        tapIcon("Szukaj na planie")
+        await("Roślina, grzyb lub obiekt")
+        tapLast("Mięta")
+        await("Nie ma znacznika na planie ani przypisanej strefy.")
+        tapIcon("Zakończ szukanie")
+        tapIcon("Szukaj na planie")
+        tap("Szukaj w całym ogrodzie")
+        await("Wpisz minimum 2 znaki.")
     }
 
     @Test

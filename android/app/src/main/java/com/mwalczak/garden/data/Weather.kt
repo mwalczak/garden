@@ -74,14 +74,30 @@ data class WeatherForecast(val now: Now, val days: List<Day> = emptyList()) {
         /** In %. */
         val precipitationChance: Float? = null,
         val conditions: Conditions? = null,
-    )
+        /** The strongest wind and gust, in km/h. */
+        val wind: Float? = null,
+        val gusts: Float? = null,
+    ) {
+        val frost get() = tempMin != null && tempMin < 0
+
+        /** One line for each thing; what isn't known is named, so that it isn't taken for none. */
+        fun details(): List<String> = listOf(
+            if (tempMin == null || tempMax == null) "Temperatura: brak danych" else "🌡️ od ${whole(tempMin)} do ${whole(tempMax)} °C",
+            when (precipitation) {
+                null -> "Opady: brak danych"
+                0f -> "💧 bez opadów"
+                else -> "💧 ${decimal(precipitation)} mm"
+            } + (precipitationChance?.takeIf { precipitation != 0f || it > 0 }?.let { ", szansa ${it.toInt()}%" }.orEmpty()),
+            if (wind == null) "Wiatr: brak danych" else "💨 wiatr do ${whole(wind)} km/h" + gusts?.let { ", w porywach ${whole(it)} km/h" }.orEmpty(),
+        )
+    }
 }
 
 /** E.g. "od −1 do 12 °C · deszcz 80%, 2,5 mm · możliwy przymrozek"; what isn't known is left out. */
 fun WeatherForecast.Day.describe(): String = listOfNotNull(
     if (tempMin != null && tempMax != null) "od ${whole(tempMin)} do ${whole(tempMax)} °C" else null,
     if ((precipitation ?: 0f) > 0) listOfNotNull("${if (conditions == Conditions.Snow) "śnieg" else "opady"} ${decimal(precipitation!!)} mm", precipitationChance?.let { "szansa ${it.toInt()}%" }).joinToString(", ") else "bez opadów".takeIf { precipitation != null },
-    "możliwy przymrozek".takeIf { tempMin != null && tempMin < 0 },
+    "możliwy przymrozek".takeIf { frost },
 ).joinToString(" · ")
 
 fun whole(n: Float): String = decimal(n.roundToInt().toFloat())

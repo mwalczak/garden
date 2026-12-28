@@ -12,8 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -33,6 +37,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.UNKNOWN_SPECIES
+import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.labelOf
 import com.mwalczak.garden.data.photoCount
@@ -50,7 +55,7 @@ fun ToIdentifyScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
                 Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("Rośliny, których jeszcze nie rozpoznano. Kiedy już wiesz, co to jest, otwórz roślinę i dotknij „Rozpoznaj”.", color = Muted)
+                    Text("${count(plants.size, "okaz", "okazy", "okazów")} bez rozpoznania. Kiedy już wiesz, co to jest, otwórz roślinę i dotknij „Rozpoznaj”.", color = Muted)
                     Button(ui.nav::addUnknown, enabled = snapshot.garden.areas.isNotEmpty()) { Text("Dodaj nieznaną roślinę") }
                 }
             }
@@ -69,6 +74,7 @@ fun ToIdentifyScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
                         val latest = taken.lastOrNull()?.let { "${photoCount(taken.size)}, ostatnie ${it.photo.takenOn.short()}" } ?: "Bez zdjęć"
                         Text(latest, color = Muted, style = MaterialTheme.typography.bodyMedium)
                     }
+                    IconButton({ ui.nav.showOnPlan(subject) }) { Icon(Icons.Rounded.Map, "Pokaż na planie: ${snapshot.labelOf(plant)}", tint = Green) }
                 }
             }
         }

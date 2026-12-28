@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ScreenRotationAlt
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -50,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,7 +67,9 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CellPosition
+import com.mwalczak.garden.data.Finding
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.PlanShown
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantKind
@@ -71,11 +77,15 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Sort
 import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.Spot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.UNKNOWN_SPECIES
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.decimal
+import com.mwalczak.garden.data.findable
 import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.labelOf
 import com.mwalczak.garden.data.line
 import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.markCount
@@ -87,6 +97,7 @@ import com.mwalczak.garden.data.since
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.speciesRows
+import com.mwalczak.garden.data.spotsOf
 import java.time.LocalDate
 import java.util.UUID
 
@@ -115,7 +126,14 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     val current = remember(camera, area) { if (camera.view.area == area) camera else PlanCamera(PlanView(area, turned)) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var pointed by remember { mutableStateOf<Subject?>(null) }
+    /** The species whose places are gone through, and what was on screen before that, until it is there again. */
+    var finding by rememberSaveable(stateSaver = FindingSaver) { mutableStateOf(null) }
+    var returning by remember { mutableStateOf<PlanShown?>(null) }
+    val spots = remember(snapshot.garden, finding?.species) { finding?.let { snapshot.garden.spotsOf(it.species) }.orEmpty() }
+    val spot = finding?.let { spots.getOrNull(it.at.coerceAtMost(spots.lastIndex)) }
     var choosing by remember { mutableStateOf(false) }
+    /** Something is being looked for on the plan. */
+    var searching by remember { mutableStateOf(false) }
     /** A plant nobody has recognised is getting its temporary name, before its place. */
     var namingUnknown by remember { mutableStateOf(false) }
     var placing by remember { mutableStateOf<Placing?>(null) }
@@ -155,6 +173,22 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     SideEffect { current.alone = ui.nav.planAlone }
     DisposableEffect(Unit) { onDispose { ui.nav.editingPlan = false } }
 
+    fun stop() {
+        placing = null
+        placingBed = null
+        marking = null
+        marks = emptyMap()
+        marksBefore.clear()
+        current.free = false
+    }
+    fun clear() {
+        selected = null
+        selectedBed = null
+        selectedSection = null
+        pointed = null
+        finding = null
+        returning = null
+    }
     fun showUtilities(waterShown: Boolean, powerShown: Boolean) {
         water = waterShown
         power = powerShown
@@ -163,17 +197,55 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         // Something else is looked for on the plan.
         if (ui.nav.pointed != null || ui.nav.plantToAdd || ui.nav.unknownToAdd || ui.nav.bedToPlace != null || ui.nav.speciesToPlace != null || ui.nav.pointedSection != null) showUtilities(false, false)
     }
+    /** Goes through the places of a species, beginning on the area that is on screen. */
+    fun find(species: String) {
+        val before = finding?.before ?: current.shown(water, power)
+        stop()
+        clear()
+        showUtilities(false, false)
+        returning = null
+        finding = Finding(species, snapshot.garden.spotsOf(species).indexOfFirst { it.area == area.id }.coerceAtLeast(0), before)
+    }
+    fun endFinding() {
+        returning = finding?.before
+        finding = null
+    }
+    LaunchedEffect(finding, current) {
+        val to = spot ?: return@LaunchedEffect
+        // It begins again once its area is on screen.
+        if (to.area != area.id) areaId = to.area
+        else if (to.plant != null) current.centreOn(to.plant.x, to.plant.y)
+        else to.section?.let { current.show(it.cellsOn(area.id)) }
+    }
+    LaunchedEffect(returning, current) {
+        val to = returning ?: return@LaunchedEffect
+        if (to.area != area.id && areas.any { it.id == to.area }) areaId = to.area
+        else if (to.area == area.id && to.turned != turned) turned = to.turned
+        else {
+            if (to.area == area.id) current.put(to)
+            showUtilities(to.water, to.power)
+            returning = null
+        }
+    }
     LaunchedEffect(ui.nav.pointed) {
         val subject = ui.nav.pointed ?: return@LaunchedEffect
         ui.nav.pointed = null
-        val plant = snapshot.plants[subject.plantId] ?: snapshot.garden.plants.firstOrNull { it.speciesId == subject.speciesId }
-        if (plant != null) areaId = plant.areaId
+        if (subject.plantId == null) {
+            find(subject.speciesId)
+            return@LaunchedEffect
+        }
+        finding = null
+        snapshot.plants[subject.plantId]?.let { areaId = it.areaId }
         selected = subject.plantId
         pointed = subject
     }
     LaunchedEffect(ui.nav.plantToAdd) {
         if (ui.nav.plantToAdd) choosing = true
         ui.nav.plantToAdd = false
+    }
+    LaunchedEffect(ui.nav.findOnPlan) {
+        if (ui.nav.findOnPlan) searching = true
+        ui.nav.findOnPlan = false
     }
     LaunchedEffect(ui.nav.unknownToAdd) {
         if (ui.nav.unknownToAdd) namingUnknown = true
@@ -183,14 +255,6 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         val plant = snapshot.plants[pointed?.plantId]
         if (plant != null && plant.areaId == area.id) current.centreOn(plant.x, plant.y)
     }
-    fun stop() {
-        placing = null
-        placingBed = null
-        marking = null
-        marks = emptyMap()
-        marksBefore.clear()
-        current.free = false
-    }
     fun start(what: Placing) {
         placing = what
         pointed = null
@@ -199,12 +263,6 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         current.centre().let { (x, y) ->
             current.centreOn(x.coerceIn(0.0, area.width.toDouble()), y.coerceIn(0.0, area.height.toDouble()))
         }
-    }
-    fun clear() {
-        selected = null
-        selectedBed = null
-        selectedSection = null
-        pointed = null
     }
     LaunchedEffect(ui.nav.pointedSection) {
         val section = saved.firstOrNull { it.id == ui.nav.pointedSection }
@@ -295,6 +353,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         current.show(section?.cellsOn(area.id).orEmpty())
     }
     BackHandler(ui.nav.wholePlan) { ui.nav.wholePlan = false }
+    BackHandler(finding != null) { endFinding() }
     BackHandler(placing != null || placingBed != null || marking != null || selected != null || selectedBed != null || selectedSection != null || pointed != null) { stop(); clear() }
     BackHandler(editing) { if (moved.isEmpty()) lock() else leaving = true }
 
@@ -304,7 +363,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 for (a in areas) {
                     FilterChip(a.id == area.id, {
                         // A section can go on from one area to another.
-                        if (marking == null && !editing) { stop(); clear() }
+                        val there = spots.indexOfFirst { it.area == a.id }
+                        if (there >= 0) finding = finding?.copy(at = there)
+                        else if (marking == null && !editing) { stop(); clear() }
                         areaId = a.id
                     }, { Text("${a.name}, ${a.width} × ${a.height} m") })
                 }
@@ -320,11 +381,12 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
             val place = placing
-            val species = pointed?.takeIf { it.plantId == null }
+            val looked = finding?.species
+            val alone = spot?.takeIf { it.plant == null }?.section
             PlanCanvas(
-                current, plants, snapshot.species, selected = selected,
-                highlighted = species?.let { s -> plants.filter { it.speciesId == s.speciesId }.mapTo(HashSet()) { it.id } },
-                beds = beds, selectedBed = selectedBed, sections = sections, selectedSection = marking ?: selectedSection,
+                current, plants, snapshot.species, selected = if (looked != null) spot?.plant?.id else selected,
+                highlighted = looked?.let { id -> plants.filter { it.speciesId == id }.mapTo(HashSet()) { it.id } },
+                beds = beds, selectedBed = selectedBed, sections = if (alone != null && sections.isEmpty()) listOf(alone) else sections, selectedSection = marking ?: alone?.id ?: selectedSection,
                 onMark = marking?.let { id ->
                     { cells, first ->
                         val had = marks[area.id] ?: saved.firstOrNull { it.id == id }?.cellsOn(area.id).orEmpty().toSet()
@@ -341,7 +403,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 },
                 onDrag = if (editing) { plant, first -> move(plant, first) } else null,
                 // Also where plants cover the section, and when sections aren't drawn.
-                onHold = if (editing || place != null || placingBed != null) null else { x, y ->
+                onHold = if (editing || looked != null || place != null || placingBed != null) null else { x, y ->
                     val section = saved.at(area.id, x, y)
                     if (section != null) {
                         selected = null
@@ -352,6 +414,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                 },
             ) { plant, bed, section ->
                 if (editing) selected = plant?.id
+                else if (looked != null) spots.indexOfFirst { it.plant != null && it.plant.id == plant?.id }.let { if (it >= 0) finding = finding?.copy(at = it) }
                 else if (place == null && placingBed == null) {
                     selected = plant?.id
                     selectedBed = bed?.id
@@ -377,6 +440,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             }
             Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 if (!editing) FullScreenButton()
+                // Otherwise it is in the bar at the top.
+                if (ui.nav.wholePlan && !editing && place == null && placingBed == null && marking == null) FilledTonalIconButton({ searching = true }) { Icon(Icons.Rounded.Search, "Szukaj na planie") }
                 FilledTonalIconButton({ current.fit() }) { Icon(Icons.Rounded.FitScreen, "Pokaż całość") }
                 if (place == null && placingBed == null && !editing) {
                     if (marking == null) FilledTonalIconButton({ edit() }) { Icon(Icons.Rounded.Edit, "Edytuj") }
@@ -440,17 +505,12 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             plant != null -> PlantPanel(snapshot, plant, photos, { selected = null; pointed = null }) { edit(plant.id) }
             bed != null -> BedPanel(snapshot, bed, section, { selectedBed = null; selectedSection = null }, { selectedBed = null }) { place(bed) }
             section != null -> SectionPanel(snapshot, section, all, { selectedSection = null }, { naming = section }) { mark(section) }
-            else -> pointed?.let { subject ->
-                Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val s = snapshot.species[subject.speciesId]
-                        Text("Zaznaczone: ${s?.emoji} ${s?.name}", Modifier.weight(1f))
-                        TextButton({ pointed = null }) { Text("Wyczyść") }
-                    }
-                }
+            else -> finding?.let { now ->
+                FindingPanel(snapshot, now.species, spots, spot, { finding = now.copy(at = it) }, ::endFinding)
             }
         }
     }
+    if (searching) FindSheet(snapshot, { searching = false }) { searching = false; find(it) }
     if (choosingSection) {
         val new = { choosingSection = false; showUtilities(false, false); naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } }) }
         SectionsSheet(snapshot, sectionsShown, { ui.app.session.sectionsHidden = !it; sectionsShown = it; if (!it) selectedSection = null }, water to power, { w, p -> stop(); clear(); showUtilities(w, p) }, { choosingSection = false }, new) {
@@ -471,6 +531,59 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }, onUnknown = { choosing = false; namingUnknown = true }) { choosing = false; spread = 1.0; start(Placing(it)) }
     if (leaving) Confirm("Porzucić zmiany?", "Przesunięte znaczniki (${moved.size}) wrócą na swoje miejsca.", "Porzuć", { leaving = false }) { lock() }
+}
+
+private val FindingSaver = Saver<Finding?, String>(save = { json.encodeToString(it) }, restore = { json.decodeFromString<Finding?>(it) })
+
+/** Which of the places of a species is shown, with arrows to the others. */
+@Composable
+private fun FindingPanel(snapshot: Snapshot, speciesId: String, spots: List<Spot>, spot: Spot?, onSpot: (Int) -> Unit, onClose: () -> Unit) = Panel {
+    val ui = LocalUi.current
+    val species = snapshot.species[speciesId]
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(spot?.plant?.let(snapshot::labelOf) ?: "${species?.emoji.orEmpty()} ${species?.name.orEmpty()}", style = MaterialTheme.typography.titleMedium)
+            val put = snapshot.garden.sections.filter { it.id in species?.sectionIds.orEmpty() }
+            val where = when {
+                spot?.plant != null -> listOfNotNull(snapshot.area(spot.area)?.name, spot.section?.title).joinToString(" · ")
+                spot?.section != null -> "Nie ma znacznika na planie. ${if (put.size > 1) "Strefy" else "Strefa"}: ${put.joinToString { it.title }}"
+                put.isNotEmpty() -> "Nie ma znacznika na planie. Strefa bez zaznaczonego miejsca: ${put.joinToString { it.title }}"
+                else -> "Nie ma znacznika na planie ani przypisanej strefy."
+            }
+            Text(where, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        IconButton(onClose) { Icon(Icons.Rounded.Close, "Zakończ szukanie") }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        val at = spots.indexOf(spot)
+        if (at >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
+            // From the last one it goes to the first.
+            IconButton({ onSpot((at - 1).mod(spots.size)) }, enabled = spots.size > 1) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzednie miejsce") }
+            Text("${at + 1}/${spots.size}", Modifier.says("Miejsce ${at + 1} z ${spots.size}"), style = MaterialTheme.typography.titleMedium)
+            IconButton({ onSpot((at + 1).mod(spots.size)) }, enabled = spots.size > 1) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następne miejsce") }
+        }
+        Button({ ui.nav.open(Screen.Page(Subject(speciesId, spot?.plant?.id))) }) { Text("Otwórz") }
+    }
+}
+
+/** Chooses what to look for on the plan. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FindSheet(snapshot: Snapshot, onClose: () -> Unit, onPick: (String) -> Unit) {
+    val nav = LocalUi.current.nav
+    var search by remember { mutableStateOf("") }
+    val rows = remember(snapshot, search) { snapshot.findable(search) }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Text("Szukaj na planie", style = MaterialTheme.typography.titleLarge)
+            SearchField(search, { search = it }, hint = "Roślina, grzyb lub obiekt")
+            LazyColumn(Modifier.weight(1f).imePadding()) {
+                items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species.id) } }
+                if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
+                item { TextButton({ onClose(); nav.open(Screen.Search) }) { Text("Szukaj w całym ogrodzie") } }
+            }
+        }
+    }
 }
 
 @Composable

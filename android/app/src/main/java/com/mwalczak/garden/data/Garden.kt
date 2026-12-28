@@ -204,10 +204,10 @@ fun matches(name: String, search: String): Boolean {
 
 /** Which plants to show; all that is set must fit at once. */
 @Serializable
-data class PlantFilter(val area: String? = null, val section: String? = null, val kind: PlantKind? = null, val favourite: Boolean = false, /** Ids; all are needed, on the species or its plants. */ val tags: List<String> = emptyList())
+data class PlantFilter(val area: String? = null, val section: String? = null, /** Plants, mushrooms or things. */ val sort: Sort? = null, val kind: PlantKind? = null, val favourite: Boolean = false, /** Ids; all are needed, on the species or its plants. */ val tags: List<String> = emptyList())
 
 fun Snapshot.fits(one: Species, filter: PlantFilter): Boolean =
-    (filter.kind == null || one.kind == filter.kind) && (filter.section == null || garden.sectionsOf(one).any { it.id == filter.section }) &&
+    (filter.sort == null || one.sort == filter.sort) && (filter.kind == null || one.kind == filter.kind) && (filter.section == null || garden.sectionsOf(one).any { it.id == filter.section }) &&
         (!filter.favourite || isFavourite(Marked(MarkKind.Species, one.id))) &&
         (filter.tags.isEmpty() || hasTags(filter.tags, Marked(MarkKind.Species, one.id), *garden.plants.filter { it.speciesId == one.id }.map { Marked(MarkKind.Plant, it.id) }.toTypedArray()))
 

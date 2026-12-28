@@ -259,7 +259,8 @@ private fun HomeBar(snapshot: Snapshot?) {
             // Each has its own `button` of room; a finger beside the circle counts too.
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                 val circle = Modifier.width(button).wrapContentWidth().size(if (button < 46.dp) 36.dp else 40.dp)
-                FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }, circle) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
+                val plan = nav.tab == Tab.Plan && snapshot?.garden?.areas?.isNotEmpty() == true
+                FilledIconButton({ if (plan) nav.findOnPlan = true else if (snapshot != null) nav.open(Screen.Search) }, circle) { Icon(Icons.Rounded.Search, if (plan) "Szukaj na planie" else "Szukaj w ogrodzie") }
                 FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }, circle) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
                 // Here it covers nothing.
                 FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, circle) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }

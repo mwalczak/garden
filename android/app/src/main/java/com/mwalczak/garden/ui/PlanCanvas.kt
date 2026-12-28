@@ -60,6 +60,7 @@ import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.PlanShown
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.Species
@@ -137,6 +138,22 @@ class PlanCamera(val view: PlanView) {
         offset = Offset(hold(to.x, view.width * scale, size.width), hold(to.y, view.height * scale, size.height))
     }
 
+    /** What is on screen now, to be put back later. */
+    fun shown(water: Boolean, power: Boolean) = PlanShown(view.area.id, view.turned, scale, offset.x, offset.y, water, power)
+
+    fun put(shown: PlanShown) {
+        if (size == IntSize.Zero) {
+            wanted = { put(shown) }
+            return
+        }
+        wanted = null
+        before.clear()
+        centred = alone
+        if (shown.scale == 0f) return fit()
+        scale = shown.scale
+        moveTo(Offset(shown.x, shown.y))
+    }
+
     /** Puts a point of the area in the middle, close enough to see what is around it. */
     fun centreOn(x: Double, y: Double) {
         if (size == IntSize.Zero) {
@@ -145,6 +162,8 @@ class PlanCamera(val view: PlanView) {
         }
         wanted = null
         before.clear()
+        // Also once the panel about it has taken some of the room.
+        centred = true
         scale = max(scale, min(fit * 12, size.width / 10f))
         val (dx, dy) = view.toDrawing(x, y)
         moveTo(Offset(size.width / 2f - dx.toFloat() * scale, size.height / 2f - dy.toFloat() * scale))
@@ -159,6 +178,7 @@ class PlanCamera(val view: PlanView) {
         }
         wanted = null
         before.clear()
+        centred = true
         val points = cells.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }
         val (left, right) = points.minOf { it.first } to points.maxOf { it.first }
         val (top, bottom) = points.minOf { it.second } to points.maxOf { it.second }
@@ -341,6 +361,8 @@ fun PlanCanvas(
             if (plant.id == selected || (highlighted != null && !faded)) {
                 val radius = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx())
                 drawCircle(Clay, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
+                // Among others that are pointed out too, it needs more to be seen.
+                if (highlighted != null && plant.id == selected) drawCircle(Clay, radius + 6.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
             }
         }
         // Over the plants, so that they can be read.

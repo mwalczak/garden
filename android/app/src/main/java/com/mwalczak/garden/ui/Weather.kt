@@ -1,5 +1,6 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,9 +26,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Garden
+import com.mwalczak.garden.data.Location
+import com.mwalczak.garden.data.POLISH
+import com.mwalczak.garden.data.WeatherForecast
 import com.mwalczak.garden.data.WeatherSpan
 import com.mwalczak.garden.data.WeatherYears
 import com.mwalczak.garden.data.dayAndMonth
@@ -34,6 +40,48 @@ import com.mwalczak.garden.data.decimal
 import com.mwalczak.garden.data.title
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+private const val AHEAD = 7L
+
+/** The week from today in one town, day by day. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ForecastSheet(garden: Garden, place: Location, today: LocalDate, onClose: () -> Unit) {
+    val got = forecastOf(garden, place)
+    val days = got?.forecast?.days.orEmpty().associateBy { it.day }
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text("Prognoza na 7 dni", style = MaterialTheme.typography.titleLarge)
+            Text(place.place, color = Muted)
+            if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", Modifier.padding(vertical = 12.dp), color = Muted)
+            else for (ahead in 0 until AHEAD) {
+                val day = today.plusDays(ahead)
+                if (ahead > 0) HorizontalDivider(color = Line)
+                ForecastRow(day, today, days[day])
+            }
+            if (got?.at != null && got.failed) Text("Nie udało się pobrać nowszej prognozy.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            ForecastAge(garden, place, got)
+        }
+    }
+}
+
+@Composable
+private fun ForecastRow(day: LocalDate, today: LocalDate, known: WeatherForecast.Day?) = Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
+    Text(known?.conditions?.icon ?: "❔", Modifier.widthIn(min = 32.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.weight(1f)) {
+        val name = when (day) { today -> "Dziś, "; today.plusDays(1) -> "Jutro, "; else -> "" } + day.format(WEEKDAY)
+        Text(listOfNotNull(name.replaceFirstChar(Char::uppercase), known?.conditions?.label).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
+        if (known == null) Text("Brak prognozy na ten dzień.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        else for (line in known.details()) Text(line, style = MaterialTheme.typography.bodyMedium)
+        if (known?.frost == true) Text(
+            "🥶 Możliwy przymrozek", Modifier.padding(top = 4.dp).background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small).padding(10.dp, 4.dp),
+            color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+private val WEEKDAY = DateTimeFormatter.ofPattern("EEE d MMM", POLISH)
 
 /** The weather around a day in the latest years. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

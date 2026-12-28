@@ -676,5 +676,16 @@
       "W tym samym panelu są daty i godziny najbliższych faz, a opisy są krótsze",
       "Miejscowość ma ikonę lokalizacji i strzałkę, a „Dzisiaj” to teraz zielony przycisk, widoczny przy innej dacie"
     ]
+  },
+  {
+    "id": 68,
+    "date": "2026-12-28",
+    "title": "Szukanie na planie i prognoza na tydzień",
+    "items": [
+      "Na „Planie” lupa szuka rośliny, grzyba lub obiektu: pokazuje wszystkie znaczniki, a strzałki i licznik prowadzą od miejsca do miejsca, także na innym obszarze",
+      "Po dotknięciu pogody zobaczysz prognozę na 7 dni: temperatury, opady, wiatr i ostrzeżenie o przymrozku",
+      "Nad listą roślin wybierzesz jednym dotknięciem „Wszystkie”, „Rośliny”, „Grzyby” albo „Obiekty”",
+      "Skrót „Do identyfikacji” z liczbą okazów jest zawsze przy liście roślin, a każdy okaz możesz od razu pokazać na planie"
+    ]
   }
 ]

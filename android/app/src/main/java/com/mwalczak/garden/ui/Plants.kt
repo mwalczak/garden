@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +57,7 @@ import com.mwalczak.garden.data.PlantFilter
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Sort
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.SpeciesRow
 import com.mwalczak.garden.data.Subject
@@ -67,6 +71,7 @@ import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.sameName
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.since
+import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.toIdentify
 
@@ -155,31 +160,36 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
         Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        // The group stands above the list by itself.
         fun clear(words: Boolean) {
-            wanted = PlantFilter()
+            wanted = PlantFilter(sort = filter.sort)
             if (words) onSearch("")
         }
-        item {
+        item("groups") {
+            Groups(filter.sort) { wanted = filter.copy(sort = it, kind = filter.kind?.takeIf { kind -> it == null || kind.sort == it }) }
+        }
+        item("filters") {
             val criteria = listOfNotNull(
                 filter.kind?.let { Criterion(it.label) { wanted = filter.copy(kind = null) } },
                 snapshot.area(filter.area)?.let { Criterion(it.name) { wanted = filter.copy(area = null) } },
                 snapshot.section(filter.section)?.let { Criterion(it.title) { wanted = filter.copy(section = null) } },
                 Criterion(FAVOURITES) { wanted = filter.copy(favourite = false) }.takeIf { filter.favourite },
             ) + snapshot.tags.filter { it.id in filter.tags }.map { Criterion("#${it.name}") { wanted = filter.copy(tags = filter.tags - it.id) } }
-            FilterBar(search, onSearch, criteria, ::clear, rows.size, hint = "Szukaj rośliny", title = "Filtry roślin") {
+            FilterBar(search, onSearch, criteria, ::clear, rows.size, hint = "Szukaj rośliny", title = "Filtry roślin", narrowed = filter.sort != null) {
                 val kinds = snapshot.garden.species.filter { it.archivedAt == null }.map { it.kind }.toSet()
-                Chips("Rodzaj", PlantKind.entries.filter { it in kinds }.map { it to it.label }, filter.kind, clearable = true) { wanted = filter.copy(kind = it) }
+                Chips("Rodzaj", PlantKind.entries.filter { it in kinds && (filter.sort == null || it.sort == filter.sort) }.map { it to it.label }, filter.kind, clearable = true) { wanted = filter.copy(kind = it) }
                 if (snapshot.garden.areas.size > 1) Chips("Część ogrodu", snapshot.garden.areas.map { it.id to it.name }, filter.area, clearable = true) { wanted = filter.copy(area = it) }
                 SectionPick(snapshot, filter.section) { wanted = filter.copy(section = it) }
                 MarkFilters(snapshot, filter.favourite, { wanted = filter.copy(favourite = it) }, filter.tags) { wanted = filter.copy(tags = it) }
             }
         }
         val waiting = snapshot.toIdentify.size
-        if (waiting > 0 && search.isEmpty() && filter == PlantFilter()) item {
+        // Whatever is looked for, as these may be under any name.
+        if (waiting > 0) item("waiting") {
             OutlinedButton({ ui.nav.open(Screen.ToIdentify) }, Modifier.fillMaxWidth()) { Text("❓ Do identyfikacji: $waiting") }
         }
         if (rows.isEmpty()) item {
-            if (search.isNotBlank() || filter != PlantFilter()) NothingFits({ clear(true) }) else EmptyList("Nie ma tu jeszcze roślin. Pierwszą dodasz na planie albo na ekranie „Start”.")
+            if (search.isNotBlank() || filter != PlantFilter()) NothingFits({ wanted = PlantFilter(); onSearch("") }) else EmptyList("Nie ma tu jeszcze roślin. Pierwszą dodasz na planie albo na ekranie „Start”.")
         }
         items(growing, { it.species.id }) { SpeciesItem(it, snapshot) { ui.nav.open(Screen.Page(it.subject)) } }
         if (unused.isNotEmpty()) {
@@ -187,6 +197,17 @@ private fun Growing(snapshot: Snapshot, photos: List<ShownPhoto>, search: String
             items(unused, { it.species.id }) { SpeciesItem(it, snapshot) { ui.nav.open(Screen.Page(it.subject)) } }
         }
     }
+}
+
+/** What the list is of: everything, or only plants, mushrooms or things. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Groups(chosen: Sort?, onChoose: (Sort?) -> Unit) {
+    val groups = listOf(null to "Wszystkie", Sort.Plant to "Rośliny", Sort.Fungus to "Grzyby", Sort.Thing to "Obiekty")
+    // Larger letters wouldn't fit side by side.
+    if (outdoor || LocalDensity.current.fontScale > 1.1f) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((sort, label) in groups) FilterChip(sort == chosen, { onChoose(sort) }, { Text(label, softWrap = false) })
+    } else ViewSwitch(groups.map { it.second }, groups.indexOfFirst { it.first == chosen }, Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) { onChoose(groups[it].first) }
 }
 
 /** With `marks`, its star and tags are shown too. */
@@ -203,6 +224,8 @@ fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) =
             row.species.kind.label.takeIf { row.plants.isEmpty() },
             manyMarks(row.plants.size) ?: "bez miejsca na planie".takeIf { row.plants.isEmpty() && row.species.sectionIds.isNotEmpty() },
             row.known,
+            // Several may share one temporary name.
+            row.plants.count { it.toIdentify }.takeIf { it > 0 }?.let { "do identyfikacji: $it" },
             latest?.let { "${photoCount(row.photos.size)}, ostatnie ${it.photo.takenOn.relative()}" },
         )
         if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.ButtonDefaults
@@ -38,6 +39,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import com.mwalczak.garden.data.Coming
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.Sign
@@ -125,19 +127,21 @@ private const val SOURCE = "Open-Meteo.com"
 @Composable
 private fun WeatherOf(garden: Garden, place: Location, day: LocalDate, today: LocalDate) {
     val ui = LocalUi.current
+    var ahead by remember { mutableStateOf(false) }
+    if (ahead) ForecastSheet(garden, place, today) { ahead = false }
     Column {
         if (day < today) {
             val month = YearMonth.from(day)
             val asked = ask(Triple(garden.id, place, month)) { ui.app.weather.month(garden, place, month) }
-            Said(asked.answer != null, asked.problem) {
-                Text(asked.answer?.firstOrNull { it.day == day }?.describe()?.joinToString(" · ") ?: "Brak danych o pogodzie tego dnia.")
+            Ahead({ ahead = true }) {
+                Said(asked.answer != null, asked.problem) {
+                    Text(asked.answer?.firstOrNull { it.day == day }?.describe()?.joinToString(" · ") ?: "Brak danych o pogodzie tego dnia.")
+                }
             }
             Text(SOURCE, color = Muted, style = MaterialTheme.typography.bodySmall)
         } else {
-            val own = place == garden.location
-            val known by (if (own) ui.app.weather.coming else ui.app.weather.elsewhere).collectAsStateWithLifecycle()
-            val got = known?.takeIf { it.garden == garden.id && it.place == place }
-            if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", color = Muted) else {
+            val got = forecastOf(garden, place)
+            if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", color = Muted) else Ahead({ ahead = true }) {
                 val forecast = got.forecast
                 val coming = forecast?.days?.firstOrNull { it.day == day }
                 // What was long ago isn't now.
@@ -149,13 +153,38 @@ private fun WeatherOf(garden: Garden, place: Location, day: LocalDate, today: Lo
                 Text(coming?.describe()?.takeIf { it.isNotEmpty() }?.let { "$name$it".replaceFirstChar(Char::uppercase) } ?: "Brak prognozy na ten dzień.", style = MaterialTheme.typography.bodyMedium)
                 if (got.failed) Text("Nie udało się pobrać nowszej prognozy.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            val scope = rememberCoroutineScope()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(listOfNotNull(SOURCE, got?.got?.let { "pobrano ${it.moment()}" }).joinToString(), Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
-                TextButton({ scope.launch { if (own) ui.app.weather.refresh() else ui.app.weather.refreshElsewhere() } }, enabled = got?.asking == false, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (got?.asking == true) "Pobieram…" else "Odśwież") }
-            }
+            ForecastAge(garden, place, got)
         }
     }
+}
+
+/** The forecast of the garden's town, or of the one looked at; null when it isn't known yet. */
+@Composable
+fun forecastOf(garden: Garden, place: Location): Coming? {
+    val weather = LocalUi.current.app.weather
+    val known by (if (place == garden.location) weather.coming else weather.elsewhere).collectAsStateWithLifecycle()
+    return known?.takeIf { it.garden == garden.id && it.place == place }
+}
+
+/** Whose the forecast is, when it was got, and a button to get a newer one. */
+@Composable
+fun ForecastAge(garden: Garden, place: Location, got: Coming?) {
+    val weather = LocalUi.current.app.weather
+    val scope = rememberCoroutineScope()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(listOfNotNull(SOURCE, got?.got?.let { "pobrano ${it.moment()}" }).joinToString(), Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall)
+        TextButton({ scope.launch { if (place == garden.location) weather.refresh() else weather.refreshElsewhere() } }, enabled = got?.asking == false, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (got?.asking == true) "Pobieram…" else "Odśwież") }
+    }
+}
+
+/** What is said about the day; touched, it opens the week ahead. */
+@Composable
+private fun Ahead(onClick: () -> Unit, content: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Prognoza na 7 dni", role = Role.Button, onClick = onClick),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) { content() }
+    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Prognoza na 7 dni", Modifier.size(24.dp), tint = Green)
 }
 
 @Composable
