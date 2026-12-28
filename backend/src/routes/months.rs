@@ -240,6 +240,7 @@ pub enum DeletedYears {
 #[into_params(parameter_in = Query)]
 pub struct DeleteWork {
     /// Which years to delete it from. The other years stay with their ticks.
+    #[param(inline)]
     pub years: DeletedYears,
     /// Needed but for `all`.
     #[param(example = 2027)]
