@@ -11,18 +11,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,12 +29,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -109,10 +105,10 @@ fun BedScreen(snapshot: Snapshot, id: String) {
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
             PageBar("$BED_ICON ${bed.name}", ui.nav::back) {
+                IconButton({ ui.bed = bed }) { Icon(Icons.Rounded.Edit, "Zmień nazwę") }
                 Box {
                     IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
                     DropdownMenu(open, { open = false }, containerColor = Card) {
-                        DropdownMenuItem({ Text("Zmień nazwę") }, { open = false; ui.bed = bed })
                         DropdownMenuItem({ Text(if (bed.place == null) "Zaznacz na planie" else "Przesuń na planie") }, { open = false; ui.nav.placeBed(bed.id) })
                         DropdownMenuItem({ Text("Usuń miejsce") }, { open = false; deleting = true })
                     }
@@ -158,7 +154,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                             listOfNotNull(crop.stage.label, "planowane".takeIf { crop.isPlanned(today) }, crop.days, crop.seasons).joinToString(" · "), Modifier, crop.notes, whole = true,
                         ) { ui.crop = crop }
                         for (entry in entries.of(crop)) TextButton(
-                            { openEntry(ui, snapshot, entry) }, Modifier.padding(start = 52.dp), contentPadding = PaddingValues(0.dp),
+                            { openEntry(ui, snapshot, entry) }, Modifier.padding(start = 52.dp), shape = RectangleShape, contentPadding = PaddingValues(0.dp),
                         ) { Text(entry.text) }
                     }
                 }
@@ -290,11 +286,8 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
 private fun EntryPicker(entries: List<CropEntry>, onClose: () -> Unit, onPick: (CropEntry) -> Unit) {
     var search by remember { mutableStateOf("") }
     val found = remember(entries, search) { entries.filter { matches(it.text, search) }.take(ENTRIES_OFFERED) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
-            Text("Wybierz pracę albo wydarzenie", style = MaterialTheme.typography.titleLarge)
-            SearchField(search, { search = it }, hint = "Szukaj w kalendarzu")
-            for (one in found) Text(one.text, Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 12.dp))
-        }
+    Sheet("Wybierz pracę albo wydarzenie", onClose) {
+        SearchField(search, { search = it }, hint = "Szukaj w kalendarzu")
+        for (one in found) Text(one.text, Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 12.dp))
     }
 }

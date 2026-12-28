@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -300,11 +301,7 @@ fun PhotoStrip(photos: List<ShownPhoto>, subject: Subject, about: About, shown: 
 fun LazyListScope.forecasts(snapshot: Snapshot, forecasts: List<Forecast>) {
     if (forecasts.isEmpty()) return
     item("forecasts") {
-        Section("Warto sprawdzić wcześniej")
-        Text(
-            "Ten sam problem pojawił się na tej samej roślinie o podobnej porze dwa sezony z rzędu. To tylko obejrzenie rośliny, bez oprysku na zapas.",
-            color = Muted, style = MaterialTheme.typography.bodyMedium,
-        )
+        Section("Warto sprawdzić wcześniej", info = "Ten sam problem pojawił się na tej samej roślinie o podobnej porze dwa sezony z rzędu. To tylko obejrzenie rośliny, bez oprysku na zapas.")
     }
     items(forecasts, { it.key }) { ForecastCard(snapshot, it) }
 }
@@ -332,7 +329,7 @@ fun ForecastCard(snapshot: Snapshot, forecast: Forecast) {
 }
 
 @Composable
-fun Link(text: String, onClick: () -> Unit) = TextButton(onClick, contentPadding = PaddingValues(0.dp)) { Text(text) }
+fun Link(text: String, onClick: () -> Unit) = TextButton(onClick, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text(text) }
 
 private fun LazyListScope.problems(snapshot: Snapshot) {
     val health = snapshot.health

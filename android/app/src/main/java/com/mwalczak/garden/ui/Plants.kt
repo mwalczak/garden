@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,12 +27,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -251,42 +248,38 @@ fun SubjectPicker(
     val rows = remember(snapshot, search) {
         speciesRows(snapshot, emptyList(), null, search).filter { !onePlant || it.plants.isNotEmpty() }.sortedByDescending { it.plants.isNotEmpty() }
     }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            val chosen = species
-            if (chosen == null) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                SearchField(search, { search = it })
-                // Only what isn't on the list yet is offered by its name. A place on the plan is asked for elsewhere.
-                if (!onePlant) AddButton(if (search.isBlank() || rows.any { sameName(it.species.name, search) }) "Dodaj nową pozycję" else "Dodaj „${search.trim()}”") { adding = true }
-                if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text(WHOLE_GARDEN) }
-                LazyColumn(Modifier.weight(1f).imePadding()) {
-                    val recent = recent.filter { snapshot.species[it.speciesId]?.archivedAt == null && snapshot.plants[it.plantId]?.archivedAt == null }
-                    if (search.isBlank() && recent.isNotEmpty()) {
-                        item { Text("Ostatnio", color = Muted, style = MaterialTheme.typography.labelLarge) }
-                        items(recent, { "recent ${it.speciesId} ${it.plantId}" }) { subject ->
-                            val s = snapshot.species[subject.speciesId] ?: return@items
-                            SpeciesItem(SpeciesRow(s, listOfNotNull(snapshot.plants[subject.plantId]), emptyList())) { onPick(subject) }
-                        }
-                        item { Text("Wszystkie", Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.labelLarge) }
+    Sheet(species.let { if (it == null) title else "Która: ${it.emoji} ${it.name}?" }, onClose, tall = true) {
+        val chosen = species
+        if (chosen == null) {
+            SearchField(search, { search = it })
+            // Only what isn't on the list yet is offered by its name. A place on the plan is asked for elsewhere.
+            if (!onePlant) AddButton(if (search.isBlank() || rows.any { sameName(it.species.name, search) }) "Dodaj nową pozycję" else "Dodaj „${search.trim()}”") { adding = true }
+            if (none) OutlinedButton({ onPick(Subject("")) }, Modifier.fillMaxWidth()) { Text(WHOLE_GARDEN) }
+            LazyColumn(Modifier.weight(1f).imePadding()) {
+                val recent = recent.filter { snapshot.species[it.speciesId]?.archivedAt == null && snapshot.plants[it.plantId]?.archivedAt == null }
+                if (search.isBlank() && recent.isNotEmpty()) {
+                    item { Text("Ostatnio", color = Muted, style = MaterialTheme.typography.labelLarge) }
+                    items(recent, { "recent ${it.speciesId} ${it.plantId}" }) { subject ->
+                        val s = snapshot.species[subject.speciesId] ?: return@items
+                        SpeciesItem(SpeciesRow(s, listOfNotNull(snapshot.plants[subject.plantId]), emptyList())) { onPick(subject) }
                     }
-                    items(rows, { it.species.id }) { row ->
-                        SpeciesItem(row) {
-                            if (row.plants.size > 1) species = row.species else onPick(Subject(row.species.id, row.plants.singleOrNull()?.id))
-                        }
+                    item { Text("Wszystkie", Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.labelLarge) }
+                }
+                items(rows, { it.species.id }) { row ->
+                    SpeciesItem(row) {
+                        if (row.plants.size > 1) species = row.species else onPick(Subject(row.species.id, row.plants.singleOrNull()?.id))
                     }
-                    if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
                 }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Która: ${chosen.emoji} ${chosen.name}?", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton({ species = null }) { Text("Inna") }
-                }
-                Text("Dotknij jej na planie.", color = Muted)
-                SpeciesOnPlan(snapshot, chosen.id, Modifier.weight(1f)) { onPick(Subject(chosen.id, it.id)) }
-                if (!onePlant) OutlinedButton({ onPick(Subject(chosen.id)) }, Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                    Text("Cały gatunek, bez wskazywania")
-                }
+                if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Dotknij jej na planie.", Modifier.weight(1f), color = Muted)
+                TextButton({ species = null }) { Text("Inna") }
+            }
+            SpeciesOnPlan(snapshot, chosen.id, Modifier.weight(1f)) { onPick(Subject(chosen.id, it.id)) }
+            if (!onePlant) OutlinedButton({ onPick(Subject(chosen.id)) }, Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+                Text("Cały gatunek, bez wskazywania")
             }
         }
     }
@@ -341,13 +334,12 @@ fun NewSpeciesSheet(snapshot: Snapshot, name: String, onClose: () -> Unit, onDon
         var created: Species? = null
         ui.act({ created?.let(onDone) }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), kind.emoji, kind) }
     }
-    EditSheet("Nowa pozycja na liście", listOf(text, kind), onClose, saving) {
+    EditSheet("Nowa pozycja na liście", listOf(text, kind), onClose, saving, "Wystarczy ogólna nazwa. Miejsce na planie wskażesz, jeśli zechcesz.") {
         TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
         if (same != null) {
             Mistake("Na liście jest już: ${same.emoji} ${same.name}.")
             OutlinedButton({ onDone(same) }) { Text("Wybierz tę, która już jest") }
         }
         Chips("Rodzaj", PlantKind.entries.map { it to "${it.emoji} ${it.label}" }, kind) { if (it != null) kind = it }
-        Text("Wystarczy ogólna nazwa. Miejsce na planie wskażesz, jeśli zechcesz.", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }

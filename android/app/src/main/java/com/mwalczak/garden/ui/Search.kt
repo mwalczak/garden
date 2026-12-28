@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.BED_ICON
@@ -77,7 +78,7 @@ fun SearchScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
                     }
                     items(if (module in whole) all else all.take(FIRST), { "$module ${it.key}" }) { FoundRow(snapshot, photos, it) { task -> editing = TaskEdit(task, null) } }
                     if (module !in whole && all.size > FIRST) item("more $module") {
-                        TextButton({ whole = whole + module }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż wszystkie: ${module.label.lowercase()} (${all.size})") }
+                        TextButton({ whole = whole + module }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż wszystkie: ${module.label.lowercase()} (${all.size})") }
                     }
                 }
             }
@@ -127,14 +128,13 @@ fun SectionCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) 
         val rows = remember(snapshot, photos, id) { speciesRows(snapshot, photos.filter { it.photo.ofPlant }, null, "").filter { snapshot.fits(it.species, PlantFilter(section = id)) } }
         val taken = remember(photos, id) { photos.inSection(id).asReversed() }
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            item("plan") { TextButton({ ui.nav.showSection(id) }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż na planie") } }
+            item("plan") { TextButton({ ui.nav.showSection(id) }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż na planie") } }
             item("plants") { Section("Co tu rośnie") }
             if (rows.isEmpty()) item("nothing") { Text("Nic tu jeszcze nie rośnie.", color = Muted, style = MaterialTheme.typography.bodyMedium) }
             items(rows, { it.species.id }) { SpeciesItem(it, snapshot) { ui.nav.open(Screen.Page(it.subject)) } }
-            item("photos") {
-                Section("Zdjęcia") { if (taken.isNotEmpty()) TextButton({ ui.nav.open(Screen.Photos(id)) }) { Text("Wszystkie (${taken.size})") } }
-                if (taken.isEmpty()) Text("Nie ma jeszcze zdjęć tej strefy.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                else PhotoRow(taken, filter = PhotoFilter(section = id))
+            if (taken.isNotEmpty()) item("photos") {
+                Section("Zdjęcia") { TextButton({ ui.nav.open(Screen.Photos(id)) }) { Text("Wszystkie (${taken.size})") } }
+                PhotoRow(taken, filter = PhotoFilter(section = id))
             }
         }
     }

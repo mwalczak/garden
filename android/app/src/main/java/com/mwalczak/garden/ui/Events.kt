@@ -8,25 +8,19 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,14 +108,11 @@ fun EventPicker(events: List<GardenEvent>, near: LocalDate, onClose: () -> Unit,
     val found = remember(events, near, search) {
         events.filter { matches("${it.name} ${it.notes.orEmpty()}", search) }.sortedBy { abs(ChronoUnit.DAYS.between(it.day, near)) }.take(OFFERED)
     }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
-            Text("Wybierz wydarzenie", style = MaterialTheme.typography.titleLarge)
-            if (events.size > OFFERED) SearchField(search, { search = it }, hint = "Szukaj wydarzenia")
-            for (one in found) Column(Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 8.dp)) {
-                Text("${one.icon} ${one.name}", style = MaterialTheme.typography.titleMedium)
-                Text(one.day.short(), color = Muted)
-            }
+    Sheet("Wybierz wydarzenie", onClose) {
+        if (events.size > OFFERED) SearchField(search, { search = it }, hint = "Szukaj wydarzenia")
+        for (one in found) Column(Modifier.fillMaxWidth().clickable { onPick(one) }.padding(vertical = 8.dp)) {
+            Text("${one.icon} ${one.name}", style = MaterialTheme.typography.titleMedium)
+            Text(one.day.short(), color = Muted)
         }
     }
 }

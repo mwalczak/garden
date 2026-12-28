@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -39,12 +38,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -573,15 +570,12 @@ private fun FindSheet(snapshot: Snapshot, onClose: () -> Unit, onPick: (String) 
     val nav = LocalUi.current.nav
     var search by remember { mutableStateOf("") }
     val rows = remember(snapshot, search) { snapshot.findable(search) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Szukaj na planie", style = MaterialTheme.typography.titleLarge)
-            SearchField(search, { search = it }, hint = "Roślina, grzyb lub obiekt")
-            LazyColumn(Modifier.weight(1f).imePadding()) {
-                items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species.id) } }
-                if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
-                item { TextButton({ onClose(); nav.open(Screen.Search) }) { Text("Szukaj w całym ogrodzie") } }
-            }
+    Sheet("Szukaj na planie", onClose, tall = true) {
+        SearchField(search, { search = it }, hint = "Roślina, grzyb lub obiekt")
+        LazyColumn(Modifier.weight(1f).imePadding()) {
+            items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species.id) } }
+            if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
+            item { TextButton({ onClose(); nav.open(Screen.Search) }) { Text("Szukaj w całym ogrodzie") } }
         }
     }
 }
@@ -723,17 +717,14 @@ fun SpeciesPicker(
     var search by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     val rows = remember(snapshot, search) { speciesRows(snapshot, emptyList(), null, search).filter { it.species.name != UNKNOWN_SPECIES } }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            hint?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
-            SearchField(search, { search = it })
-            if (onUnknown != null) OutlinedButton(onUnknown, Modifier.fillMaxWidth()) { Text("❓ Nie wiem, co to za roślina") }
-            LazyColumn(Modifier.weight(1f).imePadding()) {
-                items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species) } }
-                if (rows.none { it.species.name.equals(search.trim(), ignoreCase = true) }) {
-                    item { OutlinedButton({ adding = true }) { Text(if (search.isBlank()) "Nowa pozycja na liście" else "Dodaj „${search.trim()}”") } }
-                }
+    Sheet(title, onClose, tall = true) {
+        hint?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
+        SearchField(search, { search = it })
+        if (onUnknown != null) OutlinedButton(onUnknown, Modifier.fillMaxWidth()) { Text("❓ Nie wiem, co to za roślina") }
+        LazyColumn(Modifier.weight(1f).imePadding()) {
+            items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species) } }
+            if (rows.none { it.species.name.equals(search.trim(), ignoreCase = true) }) {
+                item { OutlinedButton({ adding = true }) { Text(if (search.isBlank()) "Nowa pozycja na liście" else "Dodaj „${search.trim()}”") } }
             }
         }
     }

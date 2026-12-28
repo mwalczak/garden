@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
@@ -22,10 +20,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +53,7 @@ fun FilterBar(
 ) = Column(modifier) {
     var open by remember { mutableStateOf(false) }
     val active = criteria.size
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         SearchField(search, onSearch, Modifier.weight(1f), hint)
         OutlinedButton(
             { open = true }, Modifier.says(if (active > 0) "Filtry, aktywne: $active" else "Filtry"), contentPadding = TIGHT,
@@ -83,14 +79,11 @@ fun Found(n: Int, said: (Int) -> String, filtered: Boolean, modifier: Modifier =
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FilterPanel(title: String, found: Int, active: Boolean, onClear: () -> Unit, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            content()
-            FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceBetween) {
-                Button(onClose) { Text("Pokaż wyniki ($found)") }
-                TextButton(onClear, enabled = active) { Text("Wyczyść") }
-            }
+    Sheet(title, onClose) {
+        content()
+        FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceBetween) {
+            Button(onClose) { Text("Pokaż wyniki ($found)") }
+            TextButton(onClear, enabled = active) { Text("Wyczyść") }
         }
     }
 

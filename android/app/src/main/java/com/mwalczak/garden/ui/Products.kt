@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,7 +100,7 @@ fun LazyListScope.products(snapshot: Snapshot, photos: List<ShownPhoto>, stock: 
             FilterChip(stock.all, { onStock(stock.copy(all = !stock.all)) }, { Text("Także zużyte i po terminie") })
         }
         val hidden = inCategory.size - shown.size
-        if (hidden > 0) TextButton({ onStock(stock.copy(all = true)) }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż też zużyte i po terminie ($hidden)") }
+        if (hidden > 0) TextButton({ onStock(stock.copy(all = true)) }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż też zużyte i po terminie ($hidden)") }
         else if (shown.isEmpty() && products.isNotEmpty()) NothingFits({ onStock(Stock()) })
     }
     items(shown, { it.id }) { ProductRow(snapshot, photos, it, today) }
@@ -221,10 +222,7 @@ fun ProductScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String, toda
                 item("batches") { Section("Przygotowane porcje") }
                 items(product.batches.asReversed(), { it.id }) { batch -> BatchRow(batch) }
             }
-            item("uses") {
-                Section("Historia użycia")
-                if (uses.isEmpty()) Text("Jeszcze nieużywany.", color = Muted)
-            }
+            if (uses.isNotEmpty()) item("uses") { Section("Historia użycia") }
             items(uses, { it.id }) { use ->
                 val seen = snapshot.health.occurrence(use.occurrenceId)
                 UseRow(snapshot, use, seen?.let { snapshot.health.problemName(it.problemId) } ?: "Użycie bez problemu") {
@@ -330,6 +328,7 @@ fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
         photo = if (old != null) null else if (homemade) "Zapisz i dodaj zdjęcie" else "Zapisz i dodaj zdjęcie etykiety",
         // One that was used stays in the history.
         deletion = old?.takeIf { snapshot.health.usesOf(it.id).isEmpty() }?.let { Deletion("Usuń środek", "Usunąć środek?", "Razem ze zdjęciami${if (homemade) " i przepisem" else " etykiety"}. Tego nie da się cofnąć.", "products", it.id) },
+        info = "Wystarczy nazwa i opis. Resztę możesz dopisać później.".takeIf { old == null && homemade },
     ) {
         if (old == null) {
             Chips("Rodzaj", listOf(false to "Kupiony środek", true to "$HOMEMADE_ICON Własny preparat"), homemade) { made ->
@@ -339,7 +338,6 @@ fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
                 if (category == if (made) ProductCategory.Protection else ProductCategory.Fertilizer) category = if (made) ProductCategory.Fertilizer else ProductCategory.Protection
                 if (unit == if (made) "ml" else "l") unit = if (made) "l" else "ml"
             }
-            if (homemade) Text("Wystarczy nazwa i opis. Resztę możesz dopisać później.", color = Muted)
         }
         TextField(name, { name = it }, "Nazwa", 200, if (homemade) "np. Gnojówka z pokrzywy i skrzypu" else null, needed = "Podaj nazwę.")
         if (homemade) {
@@ -396,9 +394,9 @@ fun UsedSheet(snapshot: Snapshot, form: HealthForm.Used) {
         },
         listOf(day, where, subject, section, dose, method, notes, effect, left, unit),
         deletion = old?.let { Deletion("Usuń użycie", "Usunąć użycie?", "Tego nie da się cofnąć.", "treatments", it.id) },
+        info = "Przeciw szkodnikowi lub chorobie zapisz raczej zabieg przy tym problemie. Tu i tak będzie widoczny.",
     ) {
-        if (old == null) Text("Przeciw szkodnikowi lub chorobie zapisz raczej zabieg przy tym problemie. Tu i tak będzie widoczny.", color = Muted)
-        else Text(snapshot.placeOf(old), color = Muted)
+        if (old != null) Text(snapshot.placeOf(old), color = Muted)
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         if (old == null) {
             WhereFields(snapshot, listOf(Where.Garden, Where.Section, Where.Plant), where, { where = it }, section, { section = it }, subject?.let(snapshot::nameOf) ?: "Wybierz roślinę") { choosing = true }
@@ -437,8 +435,8 @@ fun MadeSheet(product: Product) {
             Next { ui.say("Porcja zapisana.") }
         },
         listOf(day, amount, unit, expiresOn, notes),
+        info = "Przepis zostaje bez zmian. Ilość doda się do tego, co jeszcze zostało.",
     ) {
-        Text("Przepis zostaje bez zmian. Ilość doda się do tego, co jeszcze zostało.", color = Muted)
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         AmountFields(amount, { amount = it }, unit, { unit = it })
         Labelled("Ważna do") { DayButton(expiresOn, "Ustaw datę", clearable = true) { expiresOn = it } }

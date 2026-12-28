@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -40,12 +39,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -320,17 +317,14 @@ private fun PlantFilterSheet(
 ) {
     var search by remember { mutableStateOf("") }
     val species = remember(snapshot, counts, search) { snapshot.species.values.filter { it.id in counts && matches(it.name, search) }.sortedWith(byName) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            SearchField(search, { search = it })
-            LazyColumn(Modifier.weight(1f).imePadding()) {
-                if (search.isBlank()) item {
-                    PlantChoice("Dowolna roślina", said(total)) { onPick(null) }
-                    if ("" in counts) PlantChoice("Bez rośliny", said(counts.getValue(""))) { onPick(NO_PLANT) }
-                }
-                items(species, { it.id }) { PlantChoice("${it.emoji} ${it.name}", said(counts.getValue(it.id))) { onPick(it.id) } }
+    Sheet(title, onClose, tall = true) {
+        SearchField(search, { search = it })
+        LazyColumn(Modifier.weight(1f).imePadding()) {
+            if (search.isBlank()) item {
+                PlantChoice("Dowolna roślina", said(total)) { onPick(null) }
+                if ("" in counts) PlantChoice("Bez rośliny", said(counts.getValue(""))) { onPick(NO_PLANT) }
             }
+            items(species, { it.id }) { PlantChoice("${it.emoji} ${it.name}", said(counts.getValue(it.id))) { onPick(it.id) } }
         }
     }
 }

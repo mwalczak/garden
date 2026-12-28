@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -112,7 +113,7 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                 }
             } else {
                 if (others.isNotEmpty()) item("mark") {
-                    TextButton({ marking = true }, contentPadding = PaddingValues(0.dp)) { Text("Oznacz wydarzenie z kalendarza") }
+                    TextButton({ marking = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Oznacz wydarzenie z kalendarza") }
                 }
                 for (sign in found) {
                     item("sign ${sign.name}") { Section(sign.name) }
@@ -144,7 +145,7 @@ fun NoteRow(snapshot: Snapshot, note: SeasonNote, linked: Boolean) {
             if (about == null) {
                 Text(WHOLE_GARDEN, Modifier.padding(start = 52.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
             } else {
-                TextButton({ if (event != null) ui.event = event else ui.nav.open(Screen.Page(note.subject)) }, Modifier.padding(start = 52.dp), contentPadding = PaddingValues(0.dp)) { Text(about) }
+                TextButton({ if (event != null) ui.event = event else ui.nav.open(Screen.Page(note.subject)) }, Modifier.padding(start = 52.dp), shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text(about) }
             }
         }
     }
@@ -155,8 +156,7 @@ fun NoteRow(snapshot: Snapshot, note: SeasonNote, linked: Boolean) {
 fun SeasonNotes(snapshot: Snapshot, notes: List<SeasonNote>, new: () -> SeasonNote) {
     val ui = LocalUi.current
     Column {
-        Section("Wnioski na przyszły sezon") { TextButton({ ui.note = new() }) { Text("Dodaj") } }
-        if (notes.isEmpty()) Text("Co zrobić inaczej za rok? Uwagi zbiorą się w menu „Sezony”.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Section("Wnioski na przyszły sezon", info = "Co zrobić inaczej za rok? Uwagi zbiorą się w menu „Sezony”.") { TextButton({ ui.note = new() }) { Text("Dodaj") } }
         for (note in notes) NoteRow(snapshot, note, linked = false)
     }
 }

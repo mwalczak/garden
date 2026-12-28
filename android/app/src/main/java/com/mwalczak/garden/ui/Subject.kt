@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
@@ -115,7 +116,8 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         topBar = {
             PageBar(if (plant != null) snapshot.labelOf(plant) else "${species.emoji} ${species.name}", ui.nav::back) {
                 StarButton(snapshot, Marked(MarkKind.Species, species.id))
-                SubjectMenu(species, plant, plants.size, photos.size, snapshot.garden.sectionOf(plant)) { editing = true }
+                if (plant != null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatki") }
+                SubjectMenu(species, plant, plants.size, photos.size, snapshot.garden.sectionOf(plant))
             }
         },
     ) { inside ->
@@ -139,13 +141,9 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 return@LazyVerticalGrid
             }
             val latest = photos.lastOrNull()
-            if (latest == null) {
-                wide("latest") { NoPhotos(plant != null) }
-            } else {
-                wide("latest") {
-                    Box(Modifier.clip(MaterialTheme.shapes.large)) {
-                        Thumb(latest, Modifier.fillMaxWidth().aspectRatio(4 / 3f), small = false) { ui.nav.open(Screen.Viewer(subject, latest.photo.id)) }
-                    }
+            if (latest != null) wide("latest") {
+                Box(Modifier.clip(MaterialTheme.shapes.large)) {
+                    Thumb(latest, Modifier.fillMaxWidth().aspectRatio(4 / 3f), small = false) { ui.nav.open(Screen.Viewer(subject, latest.photo.id)) }
                 }
             }
             wide("facts") {
@@ -172,7 +170,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 }
             }
             if (archived == null) wide("where") { Where(snapshot, species, plant, plants, photos) }
-            wide("care") {
+            if (archived == null || tasks.isNotEmpty()) wide("care") {
                 Section("Prace") { if (archived == null) TextButton({ editingTask = TaskEdit(null, subject) }) { Text("Zaplanuj") } }
             }
             val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
@@ -183,11 +181,10 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 Column {
                     val done = tasks.filter { it.doneOn != null }.sortedByDescending { it.doneOn }.take(if (archived == null) 3 else tasks.size)
                     for (t in done) Text("✓ ${t.kind.label}, ${t.doneOn!!.relative()}", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                    if (open.isEmpty() && done.isEmpty()) Text(if (archived == null) "Nic nie zaplanowano." else "Nie zapisano żadnych prac.", color = Muted)
                 }
             }
             // A tap or a mower gets no diseases.
-            if (species.sort != Sort.Thing || records.isNotEmpty()) wide("health") {
+            if (species.sort != Sort.Thing && archived == null || records.isNotEmpty()) wide("health") {
                 Section("Zdrowie") {
                     if (plants.isNotEmpty() && archived == null) {
                         TextButton({ ui.form = HealthForm.Noticed(subject = if (plant != null) subject else Subject(species.id, plants.singleOrNull()?.id)) }) { Text("Dodaj") }
@@ -197,12 +194,8 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             val forecasts = snapshot.health.forecasts.filter { if (plant != null) it.plantId == plant.id else plants.any { p -> p.id == it.plantId } }
             for (f in forecasts) wide("forecast ${f.key}") { ForecastCard(snapshot, f) }
             for (r in records.take(3)) wide("record ${r.id}") { RecordRow(snapshot, r, showPlant = plant == null) }
-            if (species.sort != Sort.Thing || records.isNotEmpty()) wide("health end") {
-                if (records.isEmpty()) {
-                    Text("Bez szkodników i chorób w historii.", color = Muted)
-                } else {
-                    TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject))) }) { Text("Cała historia zdrowia (${records.size})") }
-                }
+            if (records.isNotEmpty()) wide("health end") {
+                TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject))) }) { Text("Cała historia zdrowia (${records.size})") }
             }
             wide("season notes") { SeasonNotes(snapshot, snapshot.seasonNotes.filter { it.isOf(subject) }) { newNote(subject) } }
         }
@@ -316,13 +309,12 @@ private fun PlantCountSheet(species: Species, section: GardenSection, onClose: (
     val number = count.toIntOrNull()
     var problem by remember { mutableStateOf<String?>(null) }
     val saving = Saving(number != 0, problem = problem) { problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.setPlantCount(species.id, section.id, number) } }
-    EditSheet(if (species.sort.plant) "Ile roślin tu rośnie?" else "Ile sztuk tu jest?", count, onClose, saving) {
+    EditSheet(if (species.sort.plant) "Ile roślin tu rośnie?" else "Ile sztuk tu jest?", count, onClose, saving, "Zostaw puste, jeśli nie wiesz. Znaczniki na planie nie zmieniają tej liczby.") {
         Text("${species.emoji} ${species.name}, ${section.title}")
         OutlinedTextField(
             count, { count = it.filter(Char::isDigit).take(5) }, Modifier.fillMaxWidth(), label = { Text("Liczba ${species.sort.ofMany}") }, singleLine = true,
             isError = number == 0, supportingText = if (number == 0) ({ Text("Wpisz co najmniej 1 albo zostaw puste.") }) else null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
-        Text("Zostaw puste, jeśli nie wiesz. Znaczniki na planie nie zmieniają tej liczby.", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -414,7 +406,7 @@ private fun LazyGridScope.gallery(all: List<ShownPhoto>, photos: List<ShownPhoto
 }
 
 @Composable
-private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?, onEdit: () -> Unit) {
+private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?) {
     val ui = LocalUi.current
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -425,7 +417,6 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             if (!archived) DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(Subject(species.id, plant?.id)) })
-            if (plant != null) DropdownMenuItem({ Text("Zmień datę i notatki") }, { open = false; onEdit() })
             if (plant != null && !archived) DropdownMenuItem({ Text(if (plant.toIdentify) "Zmień nazwę tymczasową" else "Oznacz do identyfikacji") }, { open = false; naming = true })
             if (!archived) DropdownMenuItem({ Text("Przenieś do archiwum") }, { open = false; archiving = true })
             if (plant != null || archived) DropdownMenuItem({ Text(if (plant == null) "Usuń na zawsze" else if (archived) "Usuń" else "Usuń z planu") }, { open = false; deleting = true })

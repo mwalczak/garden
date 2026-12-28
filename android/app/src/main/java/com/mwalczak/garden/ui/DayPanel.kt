@@ -140,9 +140,9 @@ fun DayCard(snapshot: Snapshot, day: LocalDate, today: LocalDate, parts: List<St
         val history = weather && location != null && elsewhere == null && day < today
         if (more) {
             if (ofSky) YearlyDates(garden, day)
-            if (history) TextButton({ comparing = true }, contentPadding = PaddingValues(0.dp)) { Text("Pogoda w innych latach") }
+            if (history) TextButton({ comparing = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pogoda w innych latach") }
         }
-        if (ofSky && garden.yearlyDates.on(day).isNotEmpty() || history) TextButton({ more = !more }, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
+        if (ofSky && garden.yearlyDates.on(day).isNotEmpty() || history) TextButton({ more = !more }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text(if (more) "Ukryj szczegóły dnia" else "Szczegóły dnia") }
     }
     if (choosingPlace) SkySheet(garden, day, today) { choosingPlace = false }
     if (comparing) WeatherSheet(garden, day) { comparing = false }

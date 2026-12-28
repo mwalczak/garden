@@ -107,7 +107,7 @@ class Deletion(val button: String, val question: String, val text: String, val l
 @Composable
 fun FormSheet(
     title: String, ready: Boolean, save: suspend () -> Next, /** What is in the fields. */ typed: List<Any?>, button: String = "Zapisz", photo: String? = null, deletion: Deletion? = null,
-    content: @Composable ColumnScope.() -> Unit,
+    /** How it works, for those who ask. */ info: String? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val ui = LocalUi.current
     var problem by remember { mutableStateOf<String?>(null) }
@@ -130,7 +130,7 @@ fun FormSheet(
             Text(photo, Modifier.padding(start = 8.dp))
         }
     }
-    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, content)
+    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, info, content)
     if (deleting && deletion != null) {
         Confirm(deletion.question, deletion.text, "Usuń", { deleting = false }) {
             ui.act(close, { problem = it }) { ui.app.gardens.deleteRecord(deletion.list, deletion.id) }
@@ -310,8 +310,8 @@ private fun TreatedSheet(snapshot: Snapshot, form: HealthForm.Treated) {
         },
         listOf(day, product, method, dose, notes, effect),
         deletion = old?.let { Deletion("Usuń zabieg", "Usunąć zabieg?", "Tego nie da się cofnąć.", "treatments", it.id) },
+        info = "Zapisz to, co naprawdę zostało zrobione. Plany dodawaj jako pracę w kalendarzu.",
     ) {
-        Text("Zapisz to, co naprawdę zostało zrobione. Plany dodawaj jako pracę w kalendarzu.", color = Muted)
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         if (snapshot.health.products.isNotEmpty()) {
             Labelled("Środek") {
@@ -391,8 +391,8 @@ private fun PlannedSheet(snapshot: Snapshot, o: Occurrence) {
         },
         listOf(day),
         button = "Dodaj do kalendarza",
+        info = "W kalendarzu pojawi się przypomnienie, żeby to obejrzeć.",
     ) {
-        Text("W kalendarzu pojawi się przypomnienie, żeby to obejrzeć.", color = Muted)
         Labelled("Dzień") { DayButton(day, "Kiedy") { if (it != null) day = it } }
     }
 }

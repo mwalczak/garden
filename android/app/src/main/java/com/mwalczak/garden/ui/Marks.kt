@@ -131,9 +131,8 @@ private fun TagSheet(snapshot: Snapshot, of: Marked, onClose: () -> Unit) {
 fun TagsScreen(snapshot: Snapshot) {
     val ui = LocalUi.current
     var editing by remember { mutableStateOf<Tag?>(null) }
-    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Tagi", ui.nav::back) }) { inside ->
+    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Tagi", ui.nav::back) { InfoButton("Tagi widzą wszyscy, którzy prowadzą ten ogród. Dodasz je na karcie rośliny, przy zdjęciu i przy wpisie w Dzienniku.") } }) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
-            item { Text("Tagi widzą wszyscy, którzy prowadzą ten ogród. Dodasz je na karcie rośliny, przy zdjęciu i przy wpisie w Dzienniku.", Modifier.padding(bottom = 8.dp), color = Muted) }
             if (snapshot.tags.isEmpty()) item { EmptyList("Nie ma jeszcze żadnego tagu.") }
             items(snapshot.tags, { it.id }) { tag ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,9 +163,8 @@ private fun EditTag(tag: Tag, onClose: () -> Unit) {
         problem = null
         ui.act(onClose, { problem = it }) { ui.app.gardens.renameTag(tag.id, wanted) }
     }
-    EditSheet("Zmień tag", name, onClose, saving) {
+    EditSheet("Zmień tag", name, onClose, saving, "Nowa nazwa pojawi się przy wszystkim, co ma ten tag.") {
         TextField(name, { name = it }, "Nazwa", LONGEST, needed = "Podaj nazwę tagu.")
-        Text("Nowa nazwa pojawi się przy wszystkim, co ma ten tag.", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
     if (deleting) Confirm("Usunąć tag?", "„${tag.name}” zniknie, a oznaczone nim rośliny, zdjęcia i wpisy zostaną.", "Usuń", { deleting = false }) { ui.act(onClose) { ui.app.gardens.deleteTag(tag.id) } }
 }

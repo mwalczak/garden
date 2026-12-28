@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.Lacking
@@ -75,7 +76,7 @@ fun SortingScreen(snapshot: Snapshot, all: List<ShownPhoto>) {
                         for (kind in kinds + listOf(Lacking.General).filter { many(it) > 0 || chosen == it }) FilterChip(chosen == kind, { chosen = kind }, { Text("${kind.label} (${many(kind)})") })
                     }
                     val hidden = left[chosen].orEmpty().size - series.size
-                    if (hidden > 0) TextButton({ skipped = skipped.filter { !it.startsWith("$chosen ") } }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż pominięte serie ($hidden)") }
+                    if (hidden > 0) TextButton({ skipped = skipped.filter { !it.startsWith("$chosen ") } }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż pominięte serie ($hidden)") }
                     if (hinted.size > 1) Button({ accepting = true }, enabled = !ui.busy) { Text("Zatwierdź podpowiedzi (${hinted.sumOf { it.first.photos.size }})") }
                 }
             }

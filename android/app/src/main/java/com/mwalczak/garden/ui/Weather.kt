@@ -7,18 +7,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,19 +45,16 @@ private const val AHEAD = 7L
 fun ForecastSheet(garden: Garden, place: Location, today: LocalDate, onClose: () -> Unit) {
     val got = forecastOf(garden, place)
     val days = got?.forecast?.days.orEmpty().associateBy { it.day }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("Prognoza na 7 dni", style = MaterialTheme.typography.titleLarge)
-            Text(place.place, color = Muted)
-            if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", Modifier.padding(vertical = 12.dp), color = Muted)
-            else for (ahead in 0 until AHEAD) {
-                val day = today.plusDays(ahead)
-                if (ahead > 0) HorizontalDivider(color = Line)
-                ForecastRow(day, today, days[day])
-            }
-            if (got?.at != null && got.failed) Text("Nie udało się pobrać nowszej prognozy.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            ForecastAge(garden, place, got)
+    Sheet("Prognoza na 7 dni", onClose) {
+        Text(place.place, color = Muted)
+        if (got?.at == null) Text(if (got?.failed == true) "Nie udało się pobrać prognozy." else "Wczytuję pogodę…", Modifier.padding(vertical = 12.dp), color = Muted)
+        else for (ahead in 0 until AHEAD) {
+            val day = today.plusDays(ahead)
+            if (ahead > 0) HorizontalDivider(color = Line)
+            ForecastRow(day, today, days[day])
         }
+        if (got?.at != null && got.failed) Text("Nie udało się pobrać nowszej prognozy.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+        ForecastAge(garden, place, got)
     }
 }
 
@@ -92,32 +84,29 @@ fun WeatherSheet(garden: Garden, day: LocalDate, onClose: () -> Unit) {
     var years by remember { mutableIntStateOf(5) }
     val (from, to) = span.around(day)
     val asked = ask(Triple(from, to, years)) { ui.app.api.weatherYears(garden.id, from, to, years) }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Pogoda w innych latach", style = MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (one in WeatherSpan.entries) FilterChip(span == one, { span = one }, { Text(one.label) })
-                FilterChip(years == 10, { years = if (years == 10) 5 else 10 }, { Text("10 lat") })
-            }
-            Text(
-                when (span) {
-                    WeatherSpan.Month -> YearMonth.from(day).title().substringBefore(' ')
-                    WeatherSpan.Week -> "${from.dayAndMonth()} – ${to.dayAndMonth()}"
-                    WeatherSpan.One -> day.dayAndMonth()
-                },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            when {
-                asked.problem != null -> Text(asked.problem, color = MaterialTheme.colorScheme.error)
-                asked.answer == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                else -> Table(asked.answer, to)
-            }
-            Text(
-                "Mróz to dni z temperaturą poniżej zera, śnieg to dni z pokrywą co najmniej 1 cm. „brak” znaczy, że nie ma danych. " +
-                    "Pogoda jest wyliczona z pomiarów w okolicy, nie zmierzona w ogrodzie. Źródło: ${asked.answer?.source ?: "Open-Meteo.com"}, CC BY 4.0.",
-                color = Muted, style = MaterialTheme.typography.bodySmall,
-            )
+    Sheet("Pogoda w innych latach", onClose) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (one in WeatherSpan.entries) FilterChip(span == one, { span = one }, { Text(one.label) })
+            FilterChip(years == 10, { years = if (years == 10) 5 else 10 }, { Text("10 lat") })
         }
+        Text(
+            when (span) {
+                WeatherSpan.Month -> YearMonth.from(day).title().substringBefore(' ')
+                WeatherSpan.Week -> "${from.dayAndMonth()} – ${to.dayAndMonth()}"
+                WeatherSpan.One -> day.dayAndMonth()
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        when {
+            asked.problem != null -> Text(asked.problem, color = MaterialTheme.colorScheme.error)
+            asked.answer == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            else -> Table(asked.answer, to)
+        }
+        Text(
+            "Mróz to dni z temperaturą poniżej zera, śnieg to dni z pokrywą co najmniej 1 cm. „brak” znaczy, że nie ma danych. " +
+                "Pogoda jest wyliczona z pomiarów w okolicy, nie zmierzona w ogrodzie. Źródło: ${asked.answer?.source ?: "Open-Meteo.com"}, CC BY 4.0.",
+            color = Muted, style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

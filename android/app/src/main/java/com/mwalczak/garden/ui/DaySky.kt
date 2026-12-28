@@ -10,17 +10,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PushPin
@@ -35,11 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,14 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.Garden
@@ -111,12 +96,7 @@ fun SignName(sign: Sign, day: LocalDate) {
             Text(sign.name, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = Green)
         }
-        // Touching anything while it is open, also the name, closes it.
-        if (told) Popup(remember { BelowInside() }, { told = false }, PopupProperties(focusable = true)) {
-            Surface(Modifier.padding(12.dp, 4.dp).widthIn(max = 360.dp), MaterialTheme.shapes.medium, Ink, Card, shadowElevation = 6.dp) {
-                Text(sign.about, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(16.dp, 12.dp))
-            }
-        }
+        if (told) Bubble(sign.about) { told = false }
     }
 }
 
@@ -125,16 +105,6 @@ fun SignName(sign: Sign, day: LocalDate) {
 private fun SignIcon(sign: Sign) {
     if (sign.anniversary) Icon(Icons.Rounded.Event, null, Modifier.size(20.dp), tint = Green)
     if (!sign.anniversary || sign.icon != CALENDAR) Text(sign.drawable, Modifier.clearAndSetSemantics {})
-}
-
-/** Below what was touched, or above it where there is more room, and never past the edges of the screen. */
-private class BelowInside : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val x = anchorBounds.center.x - popupContentSize.width / 2
-        val below = anchorBounds.bottom + popupContentSize.height <= windowSize.height
-        val y = if (below) anchorBounds.bottom else anchorBounds.top - popupContentSize.height
-        return IntOffset(x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)), y.coerceIn(0, maxOf(0, windowSize.height - popupContentSize.height)))
-    }
 }
 
 @Composable
@@ -186,72 +156,63 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
         if (name.trim().length >= 2) save { found = ui.app.api.places(name.trim()) }
     }
 
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp),
-            Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Słońce i Księżyc", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClose) { Text("Gotowe") }
+    Sheet("Słońce i Księżyc", onClose, gap = 12.dp) {
+        Text(
+            if (garden.location != null) "Wybierz miejscowość, by sprawdzić pogodę oraz godziny wschodów i zachodów." else "Wybierz miejscowość ogrodu albo większą w pobliżu.",
+            color = Muted,
+        )
+        if (elsewhere != null) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, GreenSoft) {
+            Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                Text("Oglądasz teraz: ${elsewhere.place}")
+                Button(
+                    {
+                        // The town the garden is leaving stays at hand.
+                        val left = garden.location?.let { Place(it.place, latitude = it.latitude, longitude = it.longitude, timeZone = it.timeZone) }
+                        save {
+                            ui.app.gardens.move(elsewhere)
+                            ui.app.weather.back()
+                            if (left != null && favourites.none { it.isAt(left.location) }) star(left)
+                        }
+                    },
+                    enabled = !ui.busy,
+                ) { Text("Ustaw na stałe dla ogrodu") }
             }
-            Text(
-                if (garden.location != null) "Wybierz miejscowość, by sprawdzić pogodę oraz godziny wschodów i zachodów." else "Wybierz miejscowość ogrodu albo większą w pobliżu.",
-                color = Muted,
-            )
-            if (elsewhere != null) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, GreenSoft) {
-                Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("Oglądasz teraz: ${elsewhere.place}")
-                    Button(
-                        {
-                            // The town the garden is leaving stays at hand.
-                            val left = garden.location?.let { Place(it.place, latitude = it.latitude, longitude = it.longitude, timeZone = it.timeZone) }
-                            save {
-                                ui.app.gardens.move(elsewhere)
-                                ui.app.weather.back()
-                                if (left != null && favourites.none { it.isAt(left.location) }) star(left)
-                            }
-                        },
-                        enabled = !ui.busy,
-                    ) { Text("Ustaw na stałe dla ogrodu") }
+        }
+        val others = favourites.filter { garden.location == null || !it.isAt(garden.location) }
+        if (garden.location != null || others.isNotEmpty()) Column {
+            Text("Ulubione", style = MaterialTheme.typography.titleMedium)
+            garden.location?.let { own ->
+                PlaceRow(own.place, "miejscowość ogrodu", { ui.app.weather.back(); onClose() }) { Icon(Icons.Rounded.Star, "Zawsze w ulubionych", Modifier.padding(12.dp), tint = Gold) }
+            }
+            for (place in others) PlaceRow(place, true, { choose(place) }) { star(place) }
+        }
+        OutlinedTextField(
+            name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nazwa miejscowości") }, singleLine = true,
+            trailingIcon = { TextButton({ search() }, enabled = !ui.busy) { Text("Szukaj") } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }),
+        )
+        problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        found?.let { places ->
+            if (places.isEmpty()) Text("Nie ma takiej miejscowości. Sprawdź pisownię albo wpisz większą w pobliżu.", color = Muted)
+            Column {
+                for (place in places) {
+                    // One saved before may have been written down differently since.
+                    val saved = favourites.firstOrNull { it.isAt(place.location) }
+                    val own = garden.location != null && place.isAt(garden.location)
+                    PlaceRow(place, if (own) null else saved != null, { choose(place) }) { star(saved ?: place) }
                 }
             }
-            val others = favourites.filter { garden.location == null || !it.isAt(garden.location) }
-            if (garden.location != null || others.isNotEmpty()) Column {
-                Text("Ulubione", style = MaterialTheme.typography.titleMedium)
-                garden.location?.let { own ->
-                    PlaceRow(own.place, "miejscowość ogrodu", { ui.app.weather.back(); onClose() }) { Icon(Icons.Rounded.Star, "Zawsze w ulubionych", Modifier.padding(12.dp), tint = Gold) }
-                }
-                for (place in others) PlaceRow(place, true, { choose(place) }) { star(place) }
-            }
-            OutlinedTextField(
-                name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nazwa miejscowości") }, singleLine = true,
-                trailingIcon = { TextButton({ search() }, enabled = !ui.busy) { Text("Szukaj") } },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { search() }),
-            )
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            found?.let { places ->
-                if (places.isEmpty()) Text("Nie ma takiej miejscowości. Sprawdź pisownię albo wpisz większą w pobliżu.", color = Muted)
-                Column {
-                    for (place in places) {
-                        // One saved before may have been written down differently since.
-                        val saved = favourites.firstOrNull { it.isAt(place.location) }
-                        val own = garden.location != null && place.isAt(garden.location)
-                        PlaceRow(place, if (own) null else saved != null, { choose(place) }) { star(saved ?: place) }
-                    }
-                }
-                Text("Źródło: Open-Meteo, GeoNames", color = Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            Phases(if (elsewhere == null) garden else garden.copy(location = elsewhere), day, today)
-            Text("Dni odpoczynku, bez siewu i sadzenia", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (phase in MoonPhase.entries) {
-                    val on = phase in garden.restPhases
-                    FilterChip(
-                        on, { save { ui.app.gardens.restOn(MoonPhase.entries.filter { if (it == phase) !on else it in garden.restPhases }) } },
-                        { Text("${phase.icon} ${phase.label}") }, enabled = !ui.busy,
-                    )
-                }
+            Text("Źródło: Open-Meteo, GeoNames", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Phases(if (elsewhere == null) garden else garden.copy(location = elsewhere), day, today)
+        Text("Dni odpoczynku, bez siewu i sadzenia", style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (phase in MoonPhase.entries) {
+                val on = phase in garden.restPhases
+                FilterChip(
+                    on, { save { ui.app.gardens.restOn(MoonPhase.entries.filter { if (it == phase) !on else it in garden.restPhases }) } },
+                    { Text("${phase.icon} ${phase.label}") }, enabled = !ui.busy,
+                )
             }
         }
     }

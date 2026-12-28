@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -75,7 +76,7 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
                 }
             }
             if (works.size > SHOWN) {
-                TextButton({ open = !open }, contentPadding = PaddingValues(0.dp)) { Text(if (open) "Mniej" else "Więcej (${works.size - SHOWN})") }
+                TextButton({ open = !open }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text(if (open) "Mniej" else "Więcej (${works.size - SHOWN})") }
             }
         }
     }
@@ -94,8 +95,7 @@ private fun MonthWorksSheet(works: List<String>, month: Int, onClose: () -> Unit
         problem = null
         ui.act(onClose, { problem = it }) { ui.app.gardens.setMonth(number, text.lines().filter { it.isNotBlank() }) }
     }
-    EditSheet("Prace na ${monthName(number)}", text, onClose, saving) {
-        Text(MONTH_WORKS, color = Muted)
+    EditSheet("Prace na ${monthName(number)}", text, onClose, saving, MONTH_WORKS) {
         MonthWorksField(text) { text = it }
     }
 }

@@ -46,8 +46,7 @@ fun YearlyDateSheet(first: YearlyDate, onClose: () -> Unit) {
         val saved = YearlyDate(first.id, date.monthValue, date.dayOfMonth, name.trim(), icon.trim(), notes.trim().ifEmpty { null })
         ui.act(onClose, { problem = it }) { ui.app.gardens.saveYearlyDate(saved) }
     }
-    EditSheet(if (stored) "Coroczna data" else "Nowa coroczna data", listOf(date, icon, name, notes), onClose, saving) {
-        Text("Kalendarz przypomni o niej co roku. To nie jest praca, więc nigdy nie będzie zaległa.", color = Muted)
+    EditSheet(if (stored) "Coroczna data" else "Nowa coroczna data", listOf(date, icon, name, notes), onClose, saving, "Kalendarz przypomni o niej co roku. To nie jest praca, więc nigdy nie będzie zaległa.") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(icon, { icon = it.take(16) }, Modifier.width(84.dp), label = { Text("Ikona") }, singleLine = true)
             TextField(name, { name = it }, "Nazwa", 200, "Np. Pankracy", modifier = Modifier.weight(1f), needed = "Podaj nazwę.")

@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -573,11 +574,11 @@ private fun Overview(snapshot: Snapshot, all: Utilities, icons: UtilityIcons, po
     var legend by rememberSaveable { mutableStateOf(false) }
     if (empty) Text("Na tej części ogrodu nic jeszcze nie zaznaczono. Dotknij ołówka, żeby dodać na przykład kran.", color = Muted)
     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        if (!empty) TextButton({ legend = !legend }, contentPadding = PaddingValues(0.dp)) {
+        if (!empty) TextButton({ legend = !legend }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) {
             Text("Legenda")
             Icon(if (legend) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (legend) "Zwiń legendę" else "Rozwiń legendę")
         }
-        TextButton(onOff, contentPadding = PaddingValues(0.dp)) { Text("Wyłącz warstwę") }
+        TextButton(onOff, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wyłącz warstwę") }
     }
     if (legend) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable

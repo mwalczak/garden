@@ -373,20 +373,17 @@ private fun TaskPicker(snapshot: Snapshot, near: LocalDate, onClose: () -> Unit,
         snapshot.tasks.filter { matches(snapshot.name(it) + " " + it.notes.orEmpty(), search) }
             .sortedBy { abs(ChronoUnit.DAYS.between(it.doneOn ?: it.dueOn, near)) }.take(100)
     }
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Do której pracy należą?", style = MaterialTheme.typography.titleLarge)
-            SearchField(search, { search = it }, hint = "Szukaj w kalendarzu")
-            OutlinedButton({ onPick(null) }, Modifier.fillMaxWidth()) { Text("Bez pracy z kalendarza") }
-            LazyColumn(Modifier.weight(1f).imePadding()) {
-                items(tasks, { it.id }) { task ->
-                    Column(Modifier.fillMaxWidth().clickable { onPick(task) }.padding(vertical = 8.dp)) {
-                        Text(snapshot.name(task), style = MaterialTheme.typography.titleMedium)
-                        Text(task.doneOn?.let { "zrobione ${it.short()}" } ?: "zaplanowane na ${task.dueOn.short()}", color = Muted)
-                    }
+    Sheet("Do której pracy należą?", onClose, tall = true) {
+        SearchField(search, { search = it }, hint = "Szukaj w kalendarzu")
+        OutlinedButton({ onPick(null) }, Modifier.fillMaxWidth()) { Text("Bez pracy z kalendarza") }
+        LazyColumn(Modifier.weight(1f).imePadding()) {
+            items(tasks, { it.id }) { task ->
+                Column(Modifier.fillMaxWidth().clickable { onPick(task) }.padding(vertical = 8.dp)) {
+                    Text(snapshot.name(task), style = MaterialTheme.typography.titleMedium)
+                    Text(task.doneOn?.let { "zrobione ${it.short()}" } ?: "zaplanowane na ${task.dueOn.short()}", color = Muted)
                 }
-                if (tasks.isEmpty()) item { Empty("Nie ma takiej pracy w kalendarzu.") }
             }
+            if (tasks.isEmpty()) item { Empty("Nie ma takiej pracy w kalendarzu.") }
         }
     }
 }

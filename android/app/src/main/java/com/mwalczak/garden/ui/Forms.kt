@@ -1,17 +1,12 @@
 package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
@@ -19,7 +14,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -53,17 +47,12 @@ class Saving(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, content: @Composable ColumnScope.() -> Unit) {
+fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, /** How it works, for those who ask. */ info: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val leaving = rememberLeaving(typed, onClose)
     val latest by rememberUpdatedState(leaving)
     // The state is made anew with another function, so it must stay the same one.
     val allow = remember { { to: SheetValue -> to != SheetValue.Hidden || latest.free() } }
-    ModalBottomSheet(leaving::ask, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = allow), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().imePadding().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            FormContent(saving, leaving::ask) { content() }
-        }
-    }
+    Sheet(title, leaving::ask, info, 12.dp, state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = allow)) { FormContent(saving, leaving::ask) { content() } }
     leaving.Question()
 }
 

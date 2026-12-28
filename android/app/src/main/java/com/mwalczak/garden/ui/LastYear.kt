@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Entry
@@ -53,7 +54,7 @@ fun LastYear(snapshot: Snapshot, day: LocalDate, modifier: Modifier = Modifier, 
             val photo = remember(photos, entry) { photos.firstOrNull { it.photo.isOf(entry) } }
             PastRow(snapshot, entry, photo, entry.day.short(), onEdit)
         }
-        if (!all && entries.size > SHOWN) TextButton({ all = true }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
+        if (!all && entries.size > SHOWN) TextButton({ all = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
     }
 }
 
@@ -74,7 +75,7 @@ fun EarlierWeeks(snapshot: Snapshot, day: LocalDate, withoutDay: Boolean, modifi
                 val photo = remember(photos, entry) { photos.firstOrNull { it.photo.isOf(entry) } }
                 PastRow(snapshot, entry, photo, entry.day.withYear(), onEdit)
             }
-            if (years !in opened && entries.size > SHOWN) TextButton({ opened = opened + years }, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
+            if (years !in opened && entries.size > SHOWN) TextButton({ opened = opened + years }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż więcej (${entries.size - SHOWN})") }
             if (loose.isNotEmpty()) LazyRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(loose, { it.photo.id }) { shown ->
                     Column(Modifier.width(96.dp)) {

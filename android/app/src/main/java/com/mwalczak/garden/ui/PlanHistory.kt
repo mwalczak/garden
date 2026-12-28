@@ -63,11 +63,10 @@ fun PlanHistoryScreen(snapshot: Snapshot) {
     if (asked.answer != null) last = asked.answer
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<PlanVersion?>(null) }
-    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Historia planu", ui.nav::back) }) { inside ->
+    Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Historia planu", ui.nav::back) { InfoButton("Plan zapisuje się sam, raz w każdym miesiącu, w którym coś się na nim zmieniło. Możesz go też zapisać teraz. Oglądanie historii nie zmienia planu.") } }) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             item {
                 Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("Plan zapisuje się sam, raz w każdym miesiącu, w którym coś się na nim zmieniło. Możesz go też zapisać teraz. Oglądanie historii nie zmienia planu.", color = Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button({ ui.nav.open(Screen.ComparePlans()) }, enabled = !last.isNullOrEmpty()) { Text("Porównaj lata") }
                         OutlinedButton({ saving = true }) { Text("Zapisz dzisiejszy") }

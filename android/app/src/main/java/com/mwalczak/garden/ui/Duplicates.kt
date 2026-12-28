@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,9 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,39 +65,36 @@ fun CopiesSheet(
     onDate: (Copy, LocalDate) -> Unit,
     /** `Boolean`: all copies are to be left out, whatever was chosen. */
     onDone: (Boolean) -> Unit,
-) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-    Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
-        Text("Powtórzenia: ${photoCount(copies.size)}", style = MaterialTheme.typography.titleLarge)
-        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(copies, { it.key }) { copy ->
-                val add = copy.key in added
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Labelled("Nowe") { AsyncImage(copy.picture, "Nowe zdjęcie", it, contentScale = ContentScale.Crop) }
-                        if (copy.same != null) {
-                            val photo = copy.same.photo
-                            val species = snapshot.species[photo.speciesId]?.let { " · ${it.emoji} ${it.name}" }.orEmpty()
-                            Labelled("W galerii, ${photo.takenOn.short()}$species") { PhotoImage(copy.same, it, description = "Zdjęcie, które już jest w galerii") }
-                        } else Labelled("W tym wyborze") { AsyncImage(copy.twin, "Takie samo zdjęcie w tym wyborze", it, contentScale = ContentScale.Crop) }
-                    }
-                    Text(
-                        if (copy.same != null) "To zdjęcie jest już w galerii. Czy na pewno chcesz je dodać ponownie?"
-                        else "To zdjęcie powtarza się w tym wyborze. Zapisze się jedna kopia, chyba że wybierzesz inaczej.",
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(!add, { onAdd(copy, false) }, { Text("Pomiń") })
-                        FilterChip(add, { onAdd(copy, true) }, { Text("Dodaj mimo to") })
-                        if (add && copy.takenOn == null) DayButton(null, "Podaj datę", pastOnly = true) { if (it != null) onDate(copy, it) }
-                    }
+) = Sheet("Powtórzenia: ${photoCount(copies.size)}", onClose, tall = true) {
+    LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        items(copies, { it.key }) { copy ->
+            val add = copy.key in added
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Labelled("Nowe") { AsyncImage(copy.picture, "Nowe zdjęcie", it, contentScale = ContentScale.Crop) }
+                    if (copy.same != null) {
+                        val photo = copy.same.photo
+                        val species = snapshot.species[photo.speciesId]?.let { " · ${it.emoji} ${it.name}" }.orEmpty()
+                        Labelled("W galerii, ${photo.takenOn.short()}$species") { PhotoImage(copy.same, it, description = "Zdjęcie, które już jest w galerii") }
+                    } else Labelled("W tym wyborze") { AsyncImage(copy.twin, "Takie samo zdjęcie w tym wyborze", it, contentScale = ContentScale.Crop) }
+                }
+                Text(
+                    if (copy.same != null) "To zdjęcie jest już w galerii. Czy na pewno chcesz je dodać ponownie?"
+                    else "To zdjęcie powtarza się w tym wyborze. Zapisze się jedna kopia, chyba że wybierzesz inaczej.",
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(!add, { onAdd(copy, false) }, { Text("Pomiń") })
+                    FilterChip(add, { onAdd(copy, true) }, { Text("Dodaj mimo to") })
+                    if (add && copy.takenOn == null) DayButton(null, "Podaj datę", pastOnly = true) { if (it != null) onDate(copy, it) }
                 }
             }
         }
-        val undated = copies.any { it.key in added && it.takenOn == null }
-        Button({ onDone(false) }, Modifier.fillMaxWidth(), enabled = !undated) {
-            Text(if (undated) "Najpierw podaj brakujące daty" else if (saved > 0) "Zapisz: ${photoCount(saved)}" else "Nie dodawaj")
-        }
-        OutlinedButton({ onDone(true) }, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text("Pomiń wszystkie duplikaty") }
     }
+    val undated = copies.any { it.key in added && it.takenOn == null }
+    Button({ onDone(false) }, Modifier.fillMaxWidth(), enabled = !undated) {
+        Text(if (undated) "Najpierw podaj brakujące daty" else if (saved > 0) "Zapisz: ${photoCount(saved)}" else "Nie dodawaj")
+    }
+    OutlinedButton({ onDone(true) }, Modifier.fillMaxWidth().padding(bottom = 12.dp)) { Text("Pomiń wszystkie duplikaty") }
 }
 
 @Composable

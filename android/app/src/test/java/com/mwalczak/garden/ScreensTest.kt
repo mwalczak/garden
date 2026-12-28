@@ -732,7 +732,7 @@ class ScreensTest {
         await("miejscowość ogrodu")
         tapLast("Pierwsza kwadra")
         screen.waitUntil(10_000) { FakeServer.requests.count { it == "PATCH /v1/gardens/g1" } == 2 }
-        tap("Gotowe")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
         await("pobrano ")
         picture("today-sky")
@@ -909,7 +909,7 @@ class ScreensTest {
         screen.onNode(isToggleable() and hasText("Ten tydzień w poprzednich latach", substring = true)).performClick()
         repeat(3) { tapIcon("Wyżej: Aktywne problemy") }
         assertEquals(listOf(StartPart.Problems, StartPart.Weather, StartPart.Sky, StartPart.Today), session.start.value.order.take(4))
-        tap("Gotowe")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         list.performScrollToNode(hasContentDescription("Następny dzień"))
         awaitIcon("Aktywne problemy: 1")
         assertEquals(0, screen.onAllNodesWithContentDescription("Słońce: ", substring = true).fetchSemanticsNodes().size + screen.onAllNodesWithText("Do zrobienia").fetchSemanticsNodes().size)
@@ -1355,7 +1355,7 @@ class ScreensTest {
         // The day of rest is told here, and nowhere else.
         await("Dzień odpoczynku")
         picture("phases-sheet-off", "Słońce i Księżyc")
-        tap("Gotowe")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Pełnia", substring = true).fetchSemanticsNodes().isEmpty() }
         // With them goes the day of rest; the hours of the sun stay as they were.
         assertEquals(0, cell("Pełnia") + cell("dzień odpoczynku"))
@@ -2160,13 +2160,13 @@ class ScreensTest {
         assertEquals("3. Taras: ${sent["cells"]!!.jsonArray.size} m²", marked)
         assertTrue(sent["cells"]!!.jsonArray.size in 3..8)
 
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         tapIcon("Warstwy")
         await("Pokaż strefy na planie")
         tapLast("Strefa 2")
         await("2 znaczniki · 1 zdjęcie")
         picture("section")
-        tap("Nazwa i numer")
+        tapIcon("Zmień nazwę i numer")
         await("Zmień strefę")
         tap("Zapisz")
         await("2. Rabata")
@@ -2347,14 +2347,14 @@ class ScreensTest {
         await("Obieg 1 · Rabaty")
         screen.onNodeWithText("Rozwiń").performTouchInput { swipe(center, center - Offset(0f, 300f)) }
         await("Rzeczywista trasa przewodu, 9 m")
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         // The tap is where its mark is, whose notes it shows.
         onFront(15.0, 8.5)
         await("Kran główny")
         await("Zakręcić na zimę.")
         await("Otwórz znacznik")
         picture("utilities-point")
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         // A pipe shows its whole circuit.
         onFront(5.0, 10.4)
         await("Rzeczywista trasa przewodu, 9 m")
@@ -2362,10 +2362,10 @@ class ScreensTest {
         picture("utilities-circuit")
         onFront(19.0, 1.0)
         await("Orientacyjnie, bez trasy przewodu")
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         tap("Obieg 2")
         await("Cały obieg: 10 m linii kroplującej")
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         tap("Wyłącz warstwę")
         awaitIcon("Dodaj na plan")
         assertTrue(FakeServer.changes.isEmpty())
@@ -2415,7 +2415,7 @@ class ScreensTest {
         await("Nazwa (opcjonalnie)")
         tap("Gotowe")
         await("Stoi tam, gdzie jego znacznik")
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         tap("Zbiornik")
         await("Dotknij na planie miejsca")
         onFront(2.0, 5.0)
@@ -2425,13 +2425,13 @@ class ScreensTest {
         tap("Gotowe")
         await("Beczka")
         onFront(2.0, 5.0, to = 3.0 to 6.0)
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
 
         tap("Nowy obieg")
         await("nie ma związku z numerami stref")
         tap("Gotowe")
         await("Obieg 1")
-        tapIcon("Zamknij")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
         tap("Linia kroplująca")
         await("Dotykaj po kolei")
         onFront(4.0, 10.0)
@@ -2544,6 +2544,44 @@ class ScreensTest {
         picture("plan-zoomed-again")
         // The same part of it, as large as before.
         assertTrue(before == pixels())
+    }
+
+    @Test
+    fun `search fields are the same everywhere`() = searchFields("search-fields")
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `search fields are the same everywhere in large letters and full sun`() {
+        screen.runOnUiThread { outdoor = true }
+        searchFields("search-fields-large")
+    }
+
+    /** The gallery, plants, the plan, the journal, equipment and products: the field is as tall, and as far from the edge. */
+    private fun searchFields(name: String) {
+        await("Galeria")
+        awaitIcon("Dziennik ogrodu")
+        val found = LinkedHashMap<String, List<Int>>()
+        fun measure(where: String) {
+            screen.waitUntil(10_000) { screen.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+            screen.waitForIdle()
+            val field = screen.onAllNodes(hasSetTextAction()).onFirst().fetchSemanticsNode()
+            found[where] = listOf(field.size.height, field.positionInRoot.x.toInt())
+            picture("$name-$where")
+        }
+        tapLast("Galeria"); measure("gallery")
+        tapLast("Rośliny"); measure("plants")
+        tapLast("Plan"); awaitIcon("Szukaj na planie"); tapIcon("Szukaj na planie"); await("Szukaj w całym ogrodzie"); measure("plan")
+        screen.onNodeWithContentDescription("Zamknij").performClick()
+        tapIcon("Dziennik"); measure("journal")
+        for ((where, item) in listOf("equipment" to "Sprzęt i narzędzia", "products" to "Zdrowie")) {
+            tapLast("Więcej")
+            await("Kalendarz")
+            screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(item))
+            tap(item)
+            if (where == "products") { await("Środki"); tap("Środki"); await("Moje środki") }
+            measure(where)
+        }
+        assertEquals("$found", 1, found.values.toSet().size)
     }
 
     @Test
@@ -2736,7 +2774,7 @@ class ScreensTest {
             assertTrue(shown("Zmień granice"))
             assertFalse(shown("Otwórz"))
             picture("plan-held" + if (whole) "-whole" else "")
-            tapIcon("Zamknij")
+            screen.onNodeWithContentDescription("Zamknij").performClick()
             if (whole) awaitIcon("Pełny ekran") else screen.waitUntil(10_000) { !shown("Zmień granice") }
             if (whole) {
                 tapIcon("Pełny ekran")
@@ -2783,7 +2821,6 @@ class ScreensTest {
         await("Otwórz")
         picture("plant-on-plan")
         tap("Otwórz")
-        await("Brak zdjęć tego egzemplarza")
         await("Dodaj zdjęcie")
         await("1. Warzywnik")
         picture("plant-no-photos")
@@ -3149,7 +3186,15 @@ class ScreensTest {
         await("1 roślina · 1 wpis")
         picture("tags-all")
         tapIcon("Zmień tag obserwować")
+        await("Zmień tag")
+        // How it works is told only when asked.
+        assertEquals(0, screen.onAllNodesWithText("Nowa nazwa pojawi się", substring = true).fetchSemanticsNodes().size)
+        screen.onAllNodesWithContentDescription("Informacja").onLast().performClick()
         await("Nowa nazwa pojawi się")
+        picture("tag-info", "Zmień tag")
+        val bubble = screen.onNode(isRoot() and hasAnyDescendant(hasText("Nowa nazwa pojawi się", substring = true))).fetchSemanticsNode().root as ViewRootForTest
+        screen.runOnUiThread { bubble.view.rootView.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_OUTSIDE, 0f, 0f, 0)) }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nowa nazwa pojawi się", substring = true).fetchSemanticsNodes().isEmpty() }
         screen.onNode(hasSetTextAction()).performTextReplacement("pilnować")
         tap("Zapisz")
         await("#pilnować")

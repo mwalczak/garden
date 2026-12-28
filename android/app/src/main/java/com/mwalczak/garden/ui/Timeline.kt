@@ -11,24 +11,18 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -109,14 +103,11 @@ fun Timeline(state: LazyGridState, starts: List<Pair<YearMonth, Int>>, modifier:
 /** Chooses one of the months that have photos, with how many. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MonthSheet(years: Map<Int, Map<YearMonth, Int>>, onClose: () -> Unit, onPick: (YearMonth) -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(4.dp)) {
-        Text("Przejdź do miesiąca", style = MaterialTheme.typography.titleLarge)
-        for ((year, months) in years) {
-            Text("$year", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((month, photos) in months) AssistChip({ onPick(month) }, { Text("${MONTHS[month.monthValue - 1]} ($photos)") }, Modifier.says("${month.title()}, zdjęć: $photos"))
-            }
+fun MonthSheet(years: Map<Int, Map<YearMonth, Int>>, onClose: () -> Unit, onPick: (YearMonth) -> Unit) = Sheet("Przejdź do miesiąca", onClose, gap = 4.dp) {
+    for ((year, months) in years) {
+        Text("$year", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((month, photos) in months) AssistChip({ onPick(month) }, { Text("${MONTHS[month.monthValue - 1]} ($photos)") }, Modifier.says("${month.title()}, zdjęć: $photos"))
         }
     }
 }

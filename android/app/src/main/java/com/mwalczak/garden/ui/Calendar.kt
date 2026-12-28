@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,12 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -43,9 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -189,7 +185,7 @@ fun CalendarView(
                     if (nothing != null) Text(nothing, Modifier.padding(vertical = 8.dp), color = Muted)
                     val next = snapshot.tasks.filter { it.doneOn == null && it.dueOn > (day ?: month.atEndOfMonth()) }.minOfOrNull { it.dueOn }
                     if (next != null) {
-                        TextButton({ show(next) }, contentPadding = PaddingValues(0.dp)) {
+                        TextButton({ show(next) }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) {
                             Text("Następna: ${next.short(today)}")
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
                         }
@@ -203,8 +199,8 @@ fun CalendarView(
         }
         if (day != null) item("add event") {
             FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(24.dp)) {
-                TextButton({ ui.event = newEvent(day) }, contentPadding = PaddingValues(0.dp)) { Text("Dodaj wydarzenie") }
-                TextButton({ ui.yearlyDate = newYearlyDate(day) }, contentPadding = PaddingValues(0.dp)) { Text("Dodaj coroczną datę") }
+                TextButton({ ui.event = newEvent(day) }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Dodaj wydarzenie") }
+                TextButton({ ui.yearlyDate = newYearlyDate(day) }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Dodaj coroczną datę") }
             }
         }
         if (day != null) item("pictures") { DayPictures(snapshot, day, Modifier.padding(horizontal = 16.dp)) }
@@ -403,30 +399,24 @@ private fun SignsMeaning(modifier: Modifier) {
         Icon(Icons.Outlined.Info, null, Modifier.size(18.dp))
         Text("Oznaczenia", Modifier.padding(start = 6.dp))
     }
-    if (open) ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Oznaczenia w kalendarzu", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton({ open = false }) { Text("Gotowe") }
+    if (open) Sheet("Oznaczenia w kalendarzu", { open = false }, gap = 10.dp) {
+        @Composable
+        fun meaning(name: String, about: String, picture: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp), Alignment.Center) { picture() }
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium)
+                Text(about, color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
-            @Composable
-            fun meaning(name: String, about: String, picture: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp), Alignment.Center) { picture() }
-                Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
-                    Text(about, color = Muted, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            meaning("Praca", "Dotknij kółka, aby ją odhaczyć.") { Icon(Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(28.dp), tint = Green) }
-            meaning("Praca, która się powtórzy", "Odhaczysz ją, gdy zrobisz poprzednią.") { Icon(Icons.Rounded.Repeat, null, tint = Muted) }
-            meaning("Wydarzenie", "Coś, co zapisano, by pamiętać.") { Marker("📌", Gold) }
-            meaning("Nowa roślina", "Dzień, w którym pojawiła się na planie ogrodu.") { Marker("🌱", PlantingColor) }
-            meaning("Zdrowie roślin", "Zauważony problem, zabieg albo kontrola.") { Marker("🐛", HealthColor) }
-            meaning("Koniec gwarancji", "Ostatni dzień gwarancji sprzętu.") { Marker("🛡️", WarrantyColor) }
-            meaning("Informacja sezonowa", "Np. zimni ogrodnicy. Dotknij jej nazwy, aby przeczytać opis. To nie jest praca.") { Text("❄️", fontSize = 22.sp) }
-            meaning("Rocznica", "Twoja coroczna data.") { Icon(Icons.Rounded.Event, null, tint = Green) }
-            meaning("Ramka wokół dnia", "Są z niego zdjęcia.") { Box(Modifier.size(28.dp).border(1.5.dp, Green, RoundedCornerShape(8.dp))) }
         }
+        meaning("Praca", "Dotknij kółka, aby ją odhaczyć.") { Icon(Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(28.dp), tint = Green) }
+        meaning("Praca, która się powtórzy", "Odhaczysz ją, gdy zrobisz poprzednią.") { Icon(Icons.Rounded.Repeat, null, tint = Muted) }
+        meaning("Wydarzenie", "Coś, co zapisano, by pamiętać.") { Marker("📌", Gold) }
+        meaning("Nowa roślina", "Dzień, w którym pojawiła się na planie ogrodu.") { Marker("🌱", PlantingColor) }
+        meaning("Zdrowie roślin", "Zauważony problem, zabieg albo kontrola.") { Marker("🐛", HealthColor) }
+        meaning("Koniec gwarancji", "Ostatni dzień gwarancji sprzętu.") { Marker("🛡️", WarrantyColor) }
+        meaning("Informacja sezonowa", "Np. zimni ogrodnicy. Dotknij jej nazwy, aby przeczytać opis. To nie jest praca.") { Text("❄️", fontSize = 22.sp) }
+        meaning("Rocznica", "Twoja coroczna data.") { Icon(Icons.Rounded.Event, null, tint = Green) }
+        meaning("Ramka wokół dnia", "Są z niego zdjęcia.") { Box(Modifier.size(28.dp).border(1.5.dp, Green, RoundedCornerShape(8.dp))) }
     }
 }
 

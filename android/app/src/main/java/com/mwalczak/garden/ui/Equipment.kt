@@ -147,6 +147,8 @@ fun LazyListScope.warranties(snapshot: Snapshot, photos: List<ShownPhoto>, today
     items(ending, { "warranty ${it.id}" }) { EquipmentRow(it, photos, today) }
 }
 
+private const val HISTORY = "Zapisuj tu przeglądy, naprawy i wymianę części. Prace z kalendarza wykonane tym sprzętem pojawią się same."
+
 /** Everything about a tool: its papers, what is planned for it and what was done. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -211,8 +213,7 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                 items(planned, { it.id }) { TaskRow(snapshot, it, Modifier.animateItem(), stays = false) { editing = TaskEdit(it, null) } }
             }
             item("documents") {
-                Section("Dokumenty")
-                if (one.documents.isEmpty()) Text("Dołącz paragon, fakturę, kartę gwarancyjną albo instrukcję. Nie widać ich w publicznym podglądzie ogrodu.", color = Muted)
+                Section("Dokumenty", info = "Dołącz paragon, fakturę, kartę gwarancyjną albo instrukcję. Nie widać ich w publicznym podglądzie ogrodu.")
             }
             items(one.documents, { it.id }) { DocumentRow(it) }
             item("add document") {
@@ -221,10 +222,9 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                     AddButton("Zdjęcie dokumentu") { ui.nav.open(Screen.Camera(null, about, forForm = true)) }
                 }
             }
-            item("history") {
-                Section("Historia")
+            if (history.isNotEmpty()) item("history") {
+                Section("Historia", info = HISTORY)
                 val spent = history.mapNotNull { it.cost }
-                if (history.isEmpty()) Text("Zapisuj tu przeglądy, naprawy i wymianę części. Prace z kalendarza wykonane tym sprzętem pojawią się same.", color = Muted)
                 if (spent.isNotEmpty()) {
                     val now = history.filter { it.day.year == today.year }.mapNotNull { it.cost }.sum()
                     Text("Koszty eksploatacji: ${money(spent.sum())}" + if (now > 0 && now < spent.sum()) ", w tym roku ${money(now)}" else "")
@@ -322,8 +322,8 @@ fun EquipmentSheet(old: Equipment?) {
         deletion = old?.let {
             Deletion("Usuń sprzęt", "Usunąć sprzęt?", "Razem z historią, dokumentami i zdjęciami. Tego nie da się cofnąć. Żeby zachować historię, ustaw zamiast tego status „Wycofany”.", "equipment", it.id)
         },
+        info = "Wystarczy nazwa. Resztę możesz dopisać później.".takeIf { old == null },
     ) {
-        if (old == null) Text("Wystarczy nazwa. Resztę możesz dopisać później.", color = Muted)
         TextField(name, { name = it }, "Nazwa", 200, "np. Grabki", needed = "Podaj nazwę.")
         Chips("Kategoria", EquipmentCategory.entries.map { it to "${it.icon} ${it.label}" }, category) { if (it != null) category = it }
         if (!all) Link("Dodaj szczegóły") { all = true } else {

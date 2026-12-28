@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.Change
@@ -81,7 +82,7 @@ fun WaitingScreen(snapshot: Snapshot) {
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (photos.isEmpty() && changes.isEmpty()) item { EmptyList("Wszystko jest już na serwerze.") } else item {
                 Text("Te zmiany są zapisane w telefonie i zostaną po zamknięciu aplikacji. Wyślą się same, gdy będzie zasięg.", color = Muted)
-                TextButton({ ui.app.sendWaiting() }, contentPadding = PaddingValues(0.dp)) { Text("Wyślij teraz") }
+                TextButton({ ui.app.sendWaiting() }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wyślij teraz") }
             }
             // What needs the user is first.
             items(changes.sortedBy { it.problem == null }, { it.key }) { ChangeCard(snapshot, it) }
@@ -139,7 +140,7 @@ private fun ChangeCard(snapshot: Snapshot, change: Change) {
                     Button({ again { it.copy(problem = null) } }, enabled = !ui.busy) { Text("Spróbuj ponownie") }
                     if (change.canBeFree) OutlinedButton({ again { it.free() } }, enabled = !ui.busy) { Text("Zapisz bez powiązania") }
                 }
-                TextButton({ discarding = true }, enabled = !ui.busy, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
+                TextButton({ discarding = true }, enabled = !ui.busy, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
             }
         }
     }
@@ -153,7 +154,7 @@ private fun PhotoCard(snapshot: Snapshot, photo: PendingPhoto) {
     val of = if (snapshot.garden.id == photo.gardenId) snapshot.species[photo.speciesId]?.name else "inny ogród"
     Waiting(listOfNotNull("Zdjęcie", of).joinToString(" · "), "z ${photo.takenOn.short()}", photo.problem) {
         if (photo.problem != null) Button({ ui.app.uploads.retry(photo.id); ui.app.sendWaiting() }) { Text("Spróbuj ponownie") }
-        TextButton({ discarding = true }, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
+        TextButton({ discarding = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Usuń") }
     }
     if (discarding) Confirm("Usunąć zdjęcie?", "Nie ma go jeszcze na serwerze, więc tego nie da się cofnąć.", "Usuń", { discarding = false }) { ui.app.uploads.discard(photo.id) }
 }

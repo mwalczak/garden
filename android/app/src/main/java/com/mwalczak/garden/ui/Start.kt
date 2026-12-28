@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -27,10 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -123,42 +118,35 @@ fun StartSheet(onClose: () -> Unit) {
     val session = LocalUi.current.app.session
     val layout by session.start.collectAsStateWithLifecycle()
     val phases by session.phases.collectAsStateWithLifecycle()
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Widok Start", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClose) { Text("Gotowe") }
-            }
-            Text("Wybierz sekcje i ich kolejność. Data, ostrzeżenia o terminach i wpisy z dziś są zawsze widoczne.", Modifier.padding(bottom = 8.dp), color = Muted)
-            for ((i, part) in layout.order.withIndex()) {
-                val shown = layout.shows(part)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.weight(1f).toggleable(shown, role = Role.Checkbox) { session.arrange(layout.show(part, it)) }.heightIn(min = 52.dp),
-                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                    ) {
-                        Checkbox(shown, null)
-                        Column {
-                            Text(part.label, color = if (shown) Color.Unspecified else Muted, style = MaterialTheme.typography.titleMedium)
-                            part.about?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
-                        }
-                    }
-                    IconButton({ session.arrange(layout.move(part, -1)) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Wyżej: ${part.label}") }
-                    IconButton({ session.arrange(layout.move(part, 1)) }, enabled = i < layout.order.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, "Niżej: ${part.label}") }
-                }
-                // The same choice as the pin beside the phases; the calendar follows it too.
-                if (part == StartPart.Sky && shown) Row(
-                    Modifier.fillMaxWidth().toggleable(phases, role = Role.Switch) { session.pinPhases(it) }.heightIn(min = 48.dp).padding(start = 36.dp, end = 8.dp),
+    Sheet("Widok Start", onClose, info = "Wybierz sekcje i ich kolejność. Data, ostrzeżenia o terminach i wpisy z dziś są zawsze widoczne.", gap = 0.dp) {
+        for ((i, part) in layout.order.withIndex()) {
+            val shown = layout.shows(part)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).toggleable(shown, role = Role.Checkbox) { session.arrange(layout.show(part, it)) }.heightIn(min = 52.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Fazy Księżyca")
-                        Text("Z dniami odpoczynku, także w kalendarzu", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Checkbox(shown, null)
+                    Column {
+                        Text(part.label, color = if (shown) Color.Unspecified else Muted, style = MaterialTheme.typography.titleMedium)
+                        part.about?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
                     }
-                    Switch(phases, null)
                 }
+                IconButton({ session.arrange(layout.move(part, -1)) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "Wyżej: ${part.label}") }
+                IconButton({ session.arrange(layout.move(part, 1)) }, enabled = i < layout.order.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, "Niżej: ${part.label}") }
             }
-            TextButton({ session.arrange(StartLayout()) }, Modifier.padding(top = 8.dp), enabled = layout != StartLayout()) { Text("Przywróć domyślny układ") }
+            // The same choice as the pin beside the phases; the calendar follows it too.
+            if (part == StartPart.Sky && shown) Row(
+                Modifier.fillMaxWidth().toggleable(phases, role = Role.Switch) { session.pinPhases(it) }.heightIn(min = 48.dp).padding(start = 36.dp, end = 8.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Fazy Księżyca")
+                    Text("Z dniami odpoczynku, także w kalendarzu", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(phases, null)
+            }
         }
+        TextButton({ session.arrange(StartLayout()) }, Modifier.padding(top = 8.dp), enabled = layout != StartLayout()) { Text("Przywróć domyślny układ") }
     }
 }

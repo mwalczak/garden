@@ -152,13 +152,14 @@ fun ViewSwitch(labels: List<String>, chosen: Int, modifier: Modifier = Modifier,
 }
 
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) = Row(
+fun Section(text: String, modifier: Modifier = Modifier, /** How it works, for those who ask. */ info: String? = null, action: @Composable () -> Unit = {}) = Row(
     modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
 ) {
     // The button is never squeezed: a long title goes to the next line.
     Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    if (info != null) InfoButton(info)
     action()
 }
 

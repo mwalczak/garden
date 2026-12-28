@@ -715,5 +715,14 @@
       "W kalendarzu prace mają kółko do odhaczenia, wydarzenia kolorowy znacznik, a rocznice ikonę kalendarza; znaczenie sprawdzisz pod „Oznaczenia”",
       "Po odpięciu faz Księżyca znika też komunikat o dniu odpoczynku i fioletowy pasek; w panelu „Słońce i Księżyc” nadal je widać"
     ]
+  },
+  {
+    "id": 72,
+    "date": "2026-12-28",
+    "title": "Jednakowe panele i edycja",
+    "items": [
+      "Dolne panele mają wszędzie taki sam nagłówek z przyciskiem zamknięcia, a dodatkowe wyjaśnienia są pod ikoną „i”",
+      "Edycję rośliny, strefy, sprzętu, środka i miejsca na uprawy otwiera ołówek u góry; podgląd pomija puste pola"
+    ]
   }
 ]

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,10 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -32,12 +31,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,30 +93,25 @@ fun SectionsSheet(
     onClose: () -> Unit, onNew: () -> Unit, onPick: (GardenSection) -> Unit,
 ) {
     val sections = snapshot.garden.sections
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Text("Warstwy planu", style = MaterialTheme.typography.titleLarge)
-            Text("Woda i prąd", style = MaterialTheme.typography.titleMedium)
-            val (water, power) = utilities
-            Toggle("Woda: krany, zbiorniki, zraszacze i linie kroplujące", water) { onUtilities(it, power) }
-            Toggle("Prąd: punkty zasilania", power) { onUtilities(water, it) }
-            if (water || power) Button(onClose) { Text("Pokaż na planie") }
-            Text("Strefy ogrodu", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
-            if (sections.isEmpty()) {
-                Text("Strefa to dowolna grupa pól planu z numerem i nazwą, np. „1. Warzywnik”. Możesz potem przypisywać do niej zdjęcia. Teren i rośliny się nie zmieniają.", color = Muted)
-            } else {
-                Toggle("Pokaż strefy na planie", shown, onShown)
-                Text("Przytrzymaj palec na planie, żeby otworzyć strefę pod nim, także na znaczniku rośliny.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-            }
-            for (section in sections) {
-                Row(Modifier.fillMaxWidth().clickable { onPick(section) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    SectionDot(section)
-                    Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    if (section.places.isEmpty()) Text("niezaznaczona", color = Muted)
-                }
-            }
-            Button(onNew) { Text("Nowa strefa") }
+    Sheet("Warstwy planu", onClose) {
+        Text("Woda i prąd", style = MaterialTheme.typography.titleMedium)
+        val (water, power) = utilities
+        Toggle("Woda: krany, zbiorniki, zraszacze i linie kroplujące", water) { onUtilities(it, power) }
+        Toggle("Prąd: punkty zasilania", power) { onUtilities(water, it) }
+        if (water || power) Button(onClose) { Text("Pokaż na planie") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Strefy ogrodu", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            InfoButton("Strefa to dowolna grupa pól planu z numerem i nazwą, np. „1. Warzywnik”. Możesz przypisywać do niej zdjęcia. Teren i rośliny się nie zmieniają.\n\nPrzytrzymaj palec na planie, żeby otworzyć strefę pod nim, także na znaczniku rośliny.")
         }
+        if (sections.isNotEmpty()) Toggle("Pokaż strefy na planie", shown, onShown)
+        for (section in sections) {
+            Row(Modifier.fillMaxWidth().clickable { onPick(section) }.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SectionDot(section)
+                Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (section.places.isEmpty()) Text("niezaznaczona", color = Muted)
+            }
+        }
+        Button(onNew) { Text("Nowa strefa") }
     }
 }
 
@@ -207,10 +199,12 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
         SectionDot(section)
         Column(Modifier.weight(1f)) {
             Text(section.title, style = MaterialTheme.typography.titleMedium)
-            val what = listOfNotNull(markCount(plants.size).takeIf { plants.isNotEmpty() }, "bez miejsca na planie: ${unplaced.size}".takeIf { unplaced.isNotEmpty() })
-                .joinToString(" · ").ifEmpty { "Nic tu jeszcze nie ma" }.replaceFirstChar(Char::uppercase)
-            Text("$what · ${if (photos.isEmpty()) "bez zdjęć" else photoCount(photos.size)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            val what = listOfNotNull(
+                markCount(plants.size).takeIf { plants.isNotEmpty() }, "bez miejsca na planie: ${unplaced.size}".takeIf { unplaced.isNotEmpty() }, photoCount(photos.size).takeIf { photos.isNotEmpty() },
+            ).joinToString(" · ").ifEmpty { "Nic tu jeszcze nie ma" }.replaceFirstChar(Char::uppercase)
+            Text(what, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
+        IconButton(onChange) { Icon(Icons.Rounded.Edit, "Zmień nazwę i numer") }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
     if (plants.isNotEmpty() || unplaced.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -228,7 +222,6 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Button({ ui.nav.open(Screen.Photos(section.id)) }) { Text("Zdjęcia") }
         OutlinedButton(onMark) { Text("Zmień granice") }
-        OutlinedButton(onChange) { Text("Nazwa i numer") }
     }
 }
 
