@@ -215,7 +215,7 @@ fun EventRow(snapshot: Snapshot, event: GardenEvent, modifier: Modifier) {
     val photos = photosOf(snapshot, event)
     Column(modifier) {
         Fact(
-            { Text(event.icon) }, event.name, listOfNotNull(event.day.short(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
+            { Marker(event.icon, Gold) }, event.name, listOfNotNull(event.day.short(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
         ) { ui.event = event }
         for (crop in snapshot.cropsOf(event.id)) Text(crop, Modifier.padding(start = 52.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
         for (note in snapshot.seasonNotes) if (note.eventId == event.id) {

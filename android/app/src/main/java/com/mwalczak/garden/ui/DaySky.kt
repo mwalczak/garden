@@ -1,6 +1,7 @@
 package com.mwalczak.garden.ui
 
 import android.graphics.Paint
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,12 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -60,6 +63,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.Place
@@ -92,7 +96,10 @@ fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
 /** What a day is, by the moon or by custom; touching it tells more in a bubble below, over what is there. */
 @Composable
 fun SignName(sign: Sign, day: LocalDate) {
-    if (sign.about.isEmpty()) return Text("${sign.drawable} ${sign.name}", Modifier.padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = sign.name }, fontWeight = FontWeight.SemiBold)
+    if (sign.about.isEmpty()) return Row(Modifier.padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = sign.name }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        SignIcon(sign)
+        Text(sign.name, fontWeight = FontWeight.SemiBold)
+    }
     // Each day begins without it.
     var told by remember(day, sign.name) { mutableStateOf(false) }
     Box {
@@ -100,7 +107,7 @@ fun SignName(sign: Sign, day: LocalDate) {
             Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż opis", role = Role.Button) { told = true }.padding(8.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
-            Text(sign.drawable, Modifier.clearAndSetSemantics {})
+            SignIcon(sign)
             Text(sign.name, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = Green)
         }
@@ -111,6 +118,13 @@ fun SignName(sign: Sign, day: LocalDate) {
             }
         }
     }
+}
+
+/** An anniversary has the picture of a calendar, with its own beside it if it is another one. */
+@Composable
+private fun SignIcon(sign: Sign) {
+    if (sign.anniversary) Icon(Icons.Rounded.Event, null, Modifier.size(20.dp), tint = Green)
+    if (!sign.anniversary || sign.icon != CALENDAR) Text(sign.drawable, Modifier.clearAndSetSemantics {})
 }
 
 /** Below what was touched, or above it where there is more room, and never past the edges of the screen. */
@@ -125,7 +139,7 @@ private class BelowInside : PopupPositionProvider {
 
 @Composable
 fun SignRow(sign: Sign, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(12.dp)) {
-    Text(sign.drawable, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
+    SignIcon(sign)
     Column {
         Text(sign.name, style = MaterialTheme.typography.titleMedium)
         if (sign.about.isNotEmpty()) Text(sign.about, color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -243,7 +257,14 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
     }
 }
 
-/** The moon on `day` and its next main phases, always here; the pin also puts them with the days. */
+/** Told on a day of a phase the garden rests on. */
+@Composable
+fun RestDay(garden: Garden) = Text(
+    garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
+    color = OnRestColor, fontWeight = FontWeight.SemiBold,
+)
+
+/** The moon on `day`, whether the garden rests then, and its next main phases, always here; the pin also puts them with the days. */
 @Composable
 private fun Phases(garden: Garden, day: LocalDate, today: LocalDate) = Column {
     val session = LocalUi.current.app.session
@@ -257,7 +278,9 @@ private fun Phases(garden: Garden, day: LocalDate, today: LocalDate) = Column {
             Icon(if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, "Pokazuj fazy w widoku dnia i w kalendarzu", tint = if (pinned) Green else Muted)
         }
     }
-    val now = rememberSky(garden, day).phase
+    val sky = rememberSky(garden, day)
+    val now = sky.phase
+    if (sky.rest) RestDay(garden)
     val next = remember(day, garden.location) { phasesFrom(day, garden) }
     for ((date, phase) in listOfNotNull((day to now).takeIf { now.icon == null }) + next) Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), Arrangement.spacedBy(12.dp)) {
         Text("${phase.icon ?: "🌙"} ${phase.name}", Modifier.weight(1f))

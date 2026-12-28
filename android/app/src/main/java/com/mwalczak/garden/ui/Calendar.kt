@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,22 +22,30 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +58,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -59,12 +71,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Snapshot
@@ -165,7 +179,7 @@ fun CalendarView(
                 DayPanel(snapshot, day, today, { show(it) }, Modifier.padding(horizontal = 16.dp))
             }
         }
-        if (day == null) item("gap") { Spacer(Modifier.height(8.dp)) }
+        if (day == null) item("signs") { SignsMeaning(Modifier.padding(horizontal = 8.dp)) }
         items(listed.todo, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
         if (listed.todo.isEmpty()) {
             item("nothing") {
@@ -195,6 +209,7 @@ fun CalendarView(
         }
         if (day != null) item("pictures") { DayPictures(snapshot, day, Modifier.padding(horizontal = 16.dp)) }
         if (day != null) item("last year") { LastYear(snapshot, day, Modifier.padding(horizontal = 16.dp), onEdit) }
+        if (day != null) item("signs") { SignsMeaning(Modifier.padding(horizontal = 8.dp)) }
     }
     if (picking) DayPicker(day ?: maxOf(today, month.atDay(1)).takeIf { YearMonth.from(it) == month } ?: month.atDay(1), false, false, { picking = false }) {
         picking = false
@@ -277,8 +292,9 @@ private fun RowScope.DayCell(
     val shape = RoundedCornerShape(8.dp)
     val garden = snapshot.garden
     val sky = rememberSky(garden, day)
-    val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
-    val about = signs.map { it.name } + listOfNotNull(sky.phase.name.takeIf { phases }) + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
+    val rest = phases && sky.rest
+    val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { date -> date.sign.let { if (date.anniversary) it.copy(icon = CALENDAR) else it } }
+    val about = signs.map { it.name } + listOfNotNull(sky.phase.name.takeIf { phases }) + listOfNotNull("dzień odpoczynku".takeIf { rest })
     val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}" + if (pictured) ", są zdjęcia" else ""
     Column(
         Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (!outside) 1f else if (outdoor) 0.75f else 0.55f).clip(shape).background(if (chosen) GreenSoft else if (outside && outdoor) Paper else Card)
@@ -301,9 +317,8 @@ private fun RowScope.DayCell(
         }
         val hidden = entries.size - SHOWN_PER_DAY
         val phase = sky.phase.takeIf { phases && it.icon != null }
-        // A rest day keeps its colour also without the phase.
-        if (phase != null || sky.rest || hidden > 0) Row(
-            Modifier.fillMaxWidth().then(if (sky.rest) Modifier.background(RestColor, RoundedCornerShape(3.dp)) else Modifier)
+        if (phase != null || hidden > 0) Row(
+            Modifier.fillMaxWidth().then(if (rest) Modifier.background(RestColor, RoundedCornerShape(3.dp)) else Modifier)
                 .padding(horizontal = 1.dp).clearAndSetSemantics {},
             Arrangement.SpaceBetween, Alignment.CenterVertically,
         ) {
@@ -312,7 +327,7 @@ private fun RowScope.DayCell(
             // The letters are smaller only where the hour wouldn't fit whole.
             BasicText(
                 "${phase?.icon.orEmpty()}${time?.let { " $it" }.orEmpty()}", Modifier.weight(1f),
-                LocalTextStyle.current.copy(color = if (sky.rest) OnRestColor else Muted, lineHeight = 13.sp, letterSpacing = 0.sp),
+                LocalTextStyle.current.copy(color = if (rest) OnRestColor else Muted, lineHeight = 13.sp, letterSpacing = 0.sp),
                 maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(6.sp, 9.sp, 0.25.sp),
             )
             if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)
@@ -330,6 +345,13 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
     val late = entry.open && entry.day < today
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(3.dp)
+    val color = when {
+        late -> colors.onErrorContainer
+        done || entry is Entry.Repeat -> Muted
+        else -> Ink
+    }
+    // A circle for work, as in the list; a mark in the colour of its kind for what isn't to be done.
+    val mark = entry.colour
     Text(
         text,
         Modifier.fillMaxWidth().then(
@@ -337,19 +359,75 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
                 done -> Modifier
                 late -> Modifier.background(colors.errorContainer, shape)
                 entry is Entry.Repeat -> Modifier.border(1.dp, Line, shape)
-                entry is Entry.Planting || entry is Entry.Event || entry is Entry.Occasion || entry is Entry.Warranty -> Modifier.background(colors.surfaceVariant, shape)
-                else -> Modifier.background(GreenSoft, shape)
+                entry is Entry.Work -> Modifier.background(GreenSoft, shape)
+                else -> Modifier.background(colors.surfaceVariant, shape)
             },
-        ).padding(horizontal = 2.dp),
-        color = when {
-            late -> colors.onErrorContainer
-            done || entry is Entry.Repeat -> Muted
-            else -> Ink
+        ).padding(horizontal = 2.dp).drawBehind {
+            val r = 3.sp.toPx()
+            val filled = mark ?: Green.takeIf { done }
+            drawCircle(filled ?: color, r, Offset(r + 0.5.dp.toPx(), 6.5.sp.toPx()), style = if (filled != null) Fill else Stroke(1.dp.toPx()))
         },
-        fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp,
+        color = color, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp,
         textDecoration = if (done) TextDecoration.LineThrough else null,
         maxLines = if (alone) 2 else 1, softWrap = alone, overflow = TextOverflow.Clip,
+        // Only the first line makes room for it.
+        style = LocalTextStyle.current.copy(textIndent = TextIndent(firstLine = 8.sp)),
     )
+}
+
+private val PlantingColor = Color(0xFF6A9A3B)
+private val HealthColor = Color(0xFFC0563A)
+private val WarrantyColor = Color(0xFF4F7390)
+
+/** Of what is not to be done; work has a circle instead. */
+private val Entry.colour get() = when (this) {
+    is Entry.Work, is Entry.Repeat -> null
+    is Entry.Occasion -> Gold
+    is Entry.Planting -> PlantingColor
+    is Entry.Event -> HealthColor
+    is Entry.Warranty -> WarrantyColor
+}
+
+/** The picture of something that happened, on the colour of its kind, so that it doesn't look like work. */
+@Composable
+fun Marker(icon: String, colour: Color) = Box(Modifier.size(36.dp).background(colour.copy(alpha = 0.22f), CircleShape).border(1.5.dp, colour, CircleShape), Alignment.Center) {
+    Text(icon, Modifier.clearAndSetSemantics {}, fontSize = 18.sp)
+}
+
+/** What the marks of the calendar mean, told when asked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SignsMeaning(modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    TextButton({ open = true }, modifier, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Icon(Icons.Outlined.Info, null, Modifier.size(18.dp))
+        Text("Oznaczenia", Modifier.padding(start = 6.dp))
+    }
+    if (open) ModalBottomSheet({ open = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 16.dp), Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Oznaczenia w kalendarzu", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton({ open = false }) { Text("Gotowe") }
+            }
+            @Composable
+            fun meaning(name: String, about: String, picture: @Composable () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp), Alignment.Center) { picture() }
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Text(about, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            meaning("Praca", "Dotknij kółka, aby ją odhaczyć.") { Icon(Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(28.dp), tint = Green) }
+            meaning("Praca, która się powtórzy", "Odhaczysz ją, gdy zrobisz poprzednią.") { Icon(Icons.Rounded.Repeat, null, tint = Muted) }
+            meaning("Wydarzenie", "Coś, co zapisano, by pamiętać.") { Marker("📌", Gold) }
+            meaning("Nowa roślina", "Dzień, w którym pojawiła się na planie ogrodu.") { Marker("🌱", PlantingColor) }
+            meaning("Zdrowie roślin", "Zauważony problem, zabieg albo kontrola.") { Marker("🐛", HealthColor) }
+            meaning("Koniec gwarancji", "Ostatni dzień gwarancji sprzętu.") { Marker("🛡️", WarrantyColor) }
+            meaning("Informacja sezonowa", "Np. zimni ogrodnicy. Dotknij jej nazwy, aby przeczytać opis. To nie jest praca.") { Text("❄️", fontSize = 22.sp) }
+            meaning("Rocznica", "Twoja coroczna data.") { Icon(Icons.Rounded.Event, null, tint = Green) }
+            meaning("Ramka wokół dnia", "Są z niego zdjęcia.") { Box(Modifier.size(28.dp).border(1.5.dp, Green, RoundedCornerShape(8.dp))) }
+        }
+    }
 }
 
 @Composable
@@ -362,15 +440,15 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             "${entry.day.relative()} · powtórzy się ${repeatLabel(entry.task.repeatDays!!)}", modifier, entry.task.heading().second, whole,
         ) { onEdit(entry.task) }
         is Entry.Warranty -> Fact(
-            { Text("🛡️", fontSize = 22.sp) }, "Koniec gwarancji: ${entry.equipment.name}", listOfNotNull(entry.day.relative(), entry.equipment.make).joinToString(" · "), modifier,
+            { Marker("🛡️", WarrantyColor) }, "Koniec gwarancji: ${entry.equipment.name}", listOfNotNull(entry.day.relative(), entry.equipment.make).joinToString(" · "), modifier,
         ) { ui.nav.open(Screen.EquipmentCard(entry.equipment.id)) }
         is Entry.Planting -> Fact(
-            { Text(entry.species.emoji, fontSize = 22.sp) }, "${entry.species.came}: ${entry.species.name}",
+            { Marker(entry.species.emoji, PlantingColor) }, "${entry.species.came}: ${entry.species.name}",
             listOfNotNull(entry.day.relative(), manyMarks(entry.plants.size)).joinToString(" · "), modifier,
         ) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(
-            { Text(entry.icon, fontSize = 22.sp) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${entry.place}", modifier,
+            { Marker(entry.icon, HealthColor) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${entry.place}", modifier,
         ) { ui.nav.open(entry.screen) }
     }
 }

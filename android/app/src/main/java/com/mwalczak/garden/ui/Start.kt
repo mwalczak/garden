@@ -153,7 +153,7 @@ fun StartSheet(onClose: () -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Fazy Księżyca")
-                        Text("Także w kalendarzu", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Z dniami odpoczynku, także w kalendarzu", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(phases, null)
                 }

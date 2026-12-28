@@ -4,24 +4,25 @@ import com.mwalczak.garden.data.Day
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.MoonPhase
-import com.mwalczak.garden.data.YearlyDate
-import com.mwalczak.garden.data.withoutReminders
-import com.mwalczak.garden.data.about
-import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Task
+import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.YearlyDate
+import com.mwalczak.garden.data.about
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.moonTimes
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.sunTimes
-import kotlinx.serialization.Serializable
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.mwalczak.garden.data.withoutReminders
 import java.io.File
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.serialization.Serializable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /** The same as the web app's tests of `sky.ts`, with the same almanac. */
 class SkyTest {
@@ -74,8 +75,9 @@ class SkyTest {
         fun work(id: String, notes: String?, day: LocalDate = LocalDate.parse("2027-05-14")) = Task(id, TaskKind.Protecting, notes, dueOn = day)
         val saint = work("a", "Zimni ogrodnicy – Bonifacy. Zabierz rozsadę do domu.")
         val zoska = work("b", "Zimna Zośka. Sprawdź prognozę.", day.plusDays(1))
-        val own = listOf(work("c", "Osłoń pomidory. Bonifacy."), work("d", null), work("e", "Bonifacy.").copy(plantId = "p1"), work("f", "Bonifacy.").copy(kind = TaskKind.Other), work("g", "Bonifacy.").copy(doneOn = day), work("h", "Bonifacy", day.plusDays(9)))
-        val shown = SAMPLE.copy(garden = SAMPLE.garden.copy(yearlyDates = dates), tasks = own + saint + zoska).withoutReminders()
+        val own = listOf(work("c", "Osłoń pomidory. Bonifacy."), work("d", null), work("e", "Bonifacy.").copy(plantId = "p1"), work("f", "Bonifacy.").copy(kind = TaskKind.Other), work("g", "Bonifacy.").copy(doneOn = day), work("h", "Bonifacy", day.plusDays(9)),
+            work("i", "Bonifacy. Osłoń pomidory."), work("j", "Zimni ogrodnicy – Bonifacy. Osłoń.").copy(cost = 20.0), work("k", "Zimni ogrodnicy – Bonifacy. Zdjęcie."))
+        val shown = SAMPLE.copy(garden = SAMPLE.garden.copy(yearlyDates = dates), tasks = own + saint + zoska, photos = listOf(Photo("p", takenOn = day, taskId = "k"))).withoutReminders()
         assertEquals(own, shown.tasks)
         assertEquals("Zimny ogrodnik.\n\nZabierz rozsadę do domu.", shown.about(dates[0], day))
         assertEquals("Zimny ogrodnik.", shown.about(dates[0], day.plusYears(1)))

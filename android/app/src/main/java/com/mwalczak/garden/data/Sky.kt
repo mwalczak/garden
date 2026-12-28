@@ -17,7 +17,7 @@ import kotlin.math.pow
 // The positions follow Jean Meeus, "Astronomical Algorithms", chapters 12, 13, 25 and 47. Phases come out right to
 // a minute, and rising and setting to a minute or two (they depend on the weather and the horizon anyway).
 
-data class Sign(val icon: String, val name: String, val about: String)
+data class Sign(val icon: String, val name: String, val about: String, val anniversary: Boolean = false)
 
 /** `icon` and `time`, when the moon changes, only on the days of the main phases. */
 data class ShownPhase(val name: String, val icon: String? = null, val time: LocalTime? = null)

@@ -706,5 +706,14 @@
       "Ekran Start ułożysz po swojemu: ukryj sekcje i zmień ich kolejność przyciskiem „Dostosuj widok Start” na dole ekranu albo w „Więcej”",
       "Nowa sekcja „Ten tydzień w poprzednich latach” pokazuje prace, wpisy i zdjęcia z podobnej pory, z datą i rokiem"
     ]
+  },
+  {
+    "id": 71,
+    "date": "2026-12-28",
+    "title": "Czytelniejszy kalendarz",
+    "items": [
+      "W kalendarzu prace mają kółko do odhaczenia, wydarzenia kolorowy znacznik, a rocznice ikonę kalendarza; znaczenie sprawdzisz pod „Oznaczenia”",
+      "Po odpięciu faz Księżyca znika też komunikat o dniu odpoczynku i fioletowy pasek; w panelu „Słońce i Księżyc” nadal je widać"
+    ]
   }
 ]

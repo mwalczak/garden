@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -33,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -42,7 +40,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.data.Coming
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.Location
-import com.mwalczak.garden.data.Sign
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.StartPart
 import com.mwalczak.garden.data.about
@@ -80,7 +77,7 @@ fun DayTitle(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
     val elsewhere = elsewhereThan(garden)
     val location = elsewhere ?: garden.location
     val sky = rememberSky(if (elsewhere == null) garden else garden.copy(location = elsewhere), day)
-    val dates = garden.yearlyDates.on(day).map { Sign(it.icon, it.name, snapshot.about(it, day)) }
+    val dates = garden.yearlyDates.on(day).map { it.sign.copy(about = snapshot.about(it, day)) }
     var choosingPlace by remember { mutableStateOf(false) }
 
     DayHeader(day, today, onDay)
@@ -126,19 +123,17 @@ fun DayCard(snapshot: Snapshot, day: LocalDate, today: LocalDate, parts: List<St
         for (part in parts) if (part == StartPart.Weather) {
             if (location != null) WeatherOf(garden, location, day, today)
         } else {
-            if (phases) Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
+            // The pin beside the phases, where they always are, is for the rest day too.
+            if (phases) {
+                Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
+                if (sky.rest) RestDay(garden)
+            }
             if (location != null) {
                 val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Times("☀️", "Słońce", sun)
                     Times("🌙", "Księżyc", moon)
                 }
-            }
-            if (sky.rest) {
-                Text(
-                    garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
-                    color = OnRestColor, fontWeight = FontWeight.SemiBold,
-                )
             }
         }
         // The weather of other years can be compared once there is any of this one.

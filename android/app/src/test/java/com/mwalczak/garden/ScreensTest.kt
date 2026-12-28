@@ -1144,6 +1144,12 @@ class ScreensTest {
         screen.onNodeWithText("Środa, 13 maja", substring = true).assertIsDisplayed()
         screen.onNodeWithText("Uprawa").assertIsDisplayed()
         picture("calendar-may")
+        // What the marks mean, only when asked.
+        assertEquals(0, screen.onAllNodesWithText("Informacja sezonowa").fetchSemanticsNodes().size)
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Oznaczenia"))
+        tap("Oznaczenia")
+        await("Informacja sezonowa")
+        picture("calendar-signs", "Informacja sezonowa")
     }
 
     @Test
@@ -1346,13 +1352,14 @@ class ScreensTest {
         screen.onNodeWithContentDescription("Pokazuj fazy", substring = true).performScrollTo().performClick()
         await("Widoczne tylko tutaj")
         await("3 sty, 11:03")
+        // The day of rest is told here, and nowhere else.
+        await("Dzień odpoczynku")
         picture("phases-sheet-off", "Słońce i Księżyc")
         tap("Gotowe")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Pełnia", substring = true).fetchSemanticsNodes().isEmpty() }
-        // Rest days and the hours of the sun stay as they were.
-        assertEquals(0, cell("Pełnia"))
-        assertEquals(1, cell("dzień odpoczynku"))
-        await("Dzień odpoczynku")
+        // With them goes the day of rest; the hours of the sun stay as they were.
+        assertEquals(0, cell("Pełnia") + cell("dzień odpoczynku"))
+        assertEquals(0, screen.onAllNodesWithText("Dzień odpoczynku").fetchSemanticsNodes().size)
         assertEquals(sun, sun())
         picture("phases-off")
         assertFalse(Session(app).phases.value)

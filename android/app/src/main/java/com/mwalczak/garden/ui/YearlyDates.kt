@@ -17,13 +17,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.dayAndMonth
 import java.time.LocalDate
 import java.time.MonthDay
 
 /** One not in the calendar yet: without an id. */
-fun newYearlyDate(day: LocalDate) = YearlyDate("", day.monthValue, day.dayOfMonth, "", "📅")
+fun newYearlyDate(day: LocalDate) = YearlyDate("", day.monthValue, day.dayOfMonth, "", CALENDAR)
 
 /** Adds what the calendar reminds of every year, or changes or deletes one that is there. */
 @OptIn(ExperimentalMaterial3Api::class)
