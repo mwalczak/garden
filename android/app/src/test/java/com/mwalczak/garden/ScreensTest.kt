@@ -298,7 +298,7 @@ object FakeServer : Dispatcher() {
             "/plants/" in path && request.method == "PATCH" -> {
                 val change = json.parseToJsonElement(changes.last()).jsonObject
                 fun text(name: String) = change[name]?.jsonPrimitive?.contentOrNull
-                val plant = garden.plants.first { it.id in path }.let { it.copy(speciesId = text("species_id") ?: it.speciesId, toIdentify = text("to_identify").toBoolean(), temporaryName = text("temporary_name") ?: it.temporaryName, variety = text("variety")) }
+                val plant = garden.plants.first { it.id in path }.let { it.copy(speciesId = text("species_id") ?: it.speciesId, toIdentify = text("to_identify").toBoolean(), temporaryName = text("temporary_name") ?: it.temporaryName, variety = text("variety"), plantCount = text("plant_count")?.toInt()) }
                 garden = garden.copy(plants = garden.plants.map { if (it.id == plant.id) plant else it })
                 answer(json.encodeToString(plant))
             }
@@ -1308,19 +1308,37 @@ class ScreensTest {
             click(Offset((width - 12 * scale) / 2 + (12 - 10.5f) * scale, (height - 24 * scale) / 2 + 2.5f * scale))
         }
         await("roślin w tej grupie: 3")
-        tapLast("Edytuj")
-        await("Przeciągnij znacznik")
-        tap("Liczba roślin w tej grupie")
+        picture("plan-chosen")
+        tap("Edytuj dane")
         await("(opcjonalnie)")
-        screen.onNode(hasSetTextAction()).performTextReplacement("0")
-        tapLast("Gotowe")
+        val count = screen.onNode(hasSetTextAction() and hasText("Liczba roślin", substring = true))
+        count.performTextReplacement("0")
+        tapLast("Zapisz")
         await("Wpisz liczbę od 1")
-        screen.onNode(hasSetTextAction()).performTextReplacement("12")
-        picture("plan-count", "Liczba roślin w tej grupie (opcjonalnie)")
-        tapLast("Gotowe")
-        await("Zmieniono: 1 znacznik")
-        picture("plan-count-edited")
-        tap("Kopiuj znacznik")
+        count.performTextReplacement("12")
+        picture("plan-describe", "🪻 Lawenda")
+        // Another species, of this one only.
+        tap("Gatunek")
+        await("Jaki to gatunek?")
+        screen.waitForIdle()
+        tapLast("Bazylia")
+        await("Zmieni się tylko ten znacznik")
+        tapLast("Zapisz")
+        // Back on the same plan, with the same one chosen.
+        await("roślin w tej grupie: 12")
+        await("Bazylia")
+        val change = json.parseToJsonElement(FakeServer.changes.single()).jsonObject
+        assertEquals(listOf("basil-s", "12"), listOf("species_id", "plant_count").map { change[it]!!.jsonPrimitive.content })
+        assertFalse("spread" in change)
+        assertEquals(listOf("l2", "l3"), FakeServer.garden.plants.filter { it.speciesId == "lavender-s" }.map { it.id })
+        tap("Edytuj znacznik")
+        await("Usuń z planu")
+        picture("plan-mark")
+        tap("Usuń z planu")
+        await("Usunąć roślinę z planu?")
+        tapLast("Anuluj")
+        assertTrue(FakeServer.requests.none { "DELETE" in it })
+        tap("Duplikuj")
         await("Kopia: ")
         // The number is of the first one only.
         await("Nie podano")
@@ -1334,18 +1352,20 @@ class ScreensTest {
         tap("Zapisz i dodaj kolejną")
         await("Dodano kopię.")
         val copy = json.parseToJsonElement(FakeServer.bodies.single()).jsonObject
-        assertEquals(listOf("lavender-s", "3.5", "10.5", "1.0", "5", "null", "null"), listOf("species_id", "x", "y", "spread", "plant_count", "planted_on", "variety").map { copy[it]?.jsonPrimitive?.content ?: "null" })
+        assertEquals(listOf("basil-s", "3.5", "10.5", "1.0", "5", "null", "null"), listOf("species_id", "x", "y", "spread", "plant_count", "planted_on", "variety").map { copy[it]?.jsonPrimitive?.content ?: "null" })
         assertFalse("notes" in copy)
         await("Kopia: ")
         await("Nie podano")
-        // Given up, nothing more is added, and the change begun before is still there.
+        // Given up, nothing more is added.
         tap("Anuluj")
-        await("Zmieniono: 1 znacznik")
+        await("Usuń z planu")
         assertEquals(1, FakeServer.bodies.size)
-        tap("Zapisz")
-        await("Zapisano: 1 znacznik.")
-        val saved = json.parseToJsonElement(FakeServer.bodies.last()).jsonObject["update"]!!.jsonArray.single().jsonObject
-        assertEquals(listOf("l1", "2.5", "10.5", "12"), listOf("id", "x", "y", "plant_count").map { saved[it]!!.jsonPrimitive.content })
+        tap("Przesuń")
+        await("Przeciągnij znacznik")
+        picture("plan-move")
+        // What was chosen is chosen again.
+        tap("Anuluj")
+        await("Usuń z planu")
     }
 
     @Test
@@ -3002,12 +3022,14 @@ class ScreensTest {
         onFront(15.0, 8.5)
         await("Kran z wodą")
         assertEquals(0, screen.onAllNodesWithText("osadz", substring = true).fetchSemanticsNodes().size)
-        tapLast("Edytuj")
-        await("Średnica znacznika na planie")
+        tap("Edytuj znacznik")
+        await("Przesuń")
+        tap("Przesuń")
         await("Aby przesunąć plan, użyj dwóch palców.")
         picture("thing-editing")
         tap("Anuluj")
-        onFront(15.0, 8.5)
+        await("Usuń z planu")
+        tapIcon("Zakończ edycję znacznika")
         tap("Otwórz")
         await("Obiekt")
         await("Lokalizacje")
@@ -3113,9 +3135,9 @@ class ScreensTest {
             swipe(tree, tree + Offset(0f, 5 * scale))
         }
         drag()
-        awaitIcon("Edytuj")
+        awaitIcon("Edytuj plan")
         assertEquals(0, screen.onAllNodesWithText("Zmieniono", substring = true).fetchSemanticsNodes().size)
-        tapIcon("Edytuj")
+        tapIcon("Edytuj plan")
         await("Przeciągnij znacznik")
         // What else can be done on the layer with plants and sections.
         await("Dodaj na plan")
@@ -3128,12 +3150,8 @@ class ScreensTest {
         screen.waitForIdle()
         drag()
         await("Zmieniono: 1 znacznik")
-        await("Średnica rośliny")
+        await("Duplikuj")
         picture("plan-editing")
-        screen.onNodeWithText("2 m").performClick()
-        // The size goes back alone, then the whole gesture.
-        tap("Cofnij")
-        await("Zmieniono: 1 znacznik")
         tap("Cofnij")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Zmieniono", substring = true).fetchSemanticsNodes().isEmpty() }
         screen.onNodeWithText("Cofnij").assertIsNotEnabled()
@@ -3143,18 +3161,17 @@ class ScreensTest {
         tap("Anuluj")
         await("Więcej")
         assertTrue(FakeServer.bodies.isEmpty())
-        tapIcon("Edytuj")
+        tapIcon("Edytuj plan")
         await("Przeciągnij znacznik")
         screen.waitForIdle()
         drag()
         await("Zmieniono: 1 znacznik")
-        screen.onNodeWithText("2 m").performClick()
         tap("Zapisz")
         await("Zapisano: 1 znacznik.")
         val moved = json.parseToJsonElement(FakeServer.bodies.single()).jsonObject["update"]!!.jsonArray.single().jsonObject
-        assertEquals(listOf("apple", "9.0", "3.0", "2.0"), listOf("id", "x", "y", "spread").map { moved[it]!!.jsonPrimitive.content })
+        assertEquals(listOf("apple", "9.0", "3.0"), listOf("id", "x", "y").map { moved[it]!!.jsonPrimitive.content })
         // Locked again.
-        awaitIcon("Edytuj")
+        awaitIcon("Edytuj plan")
 
         plan().performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(120f, 0f), center + Offset(40f, 0f), center + Offset(120f, 0f)) }
         // The message about saving covers a part of it.

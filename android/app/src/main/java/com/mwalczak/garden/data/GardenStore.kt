@@ -464,21 +464,22 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         refresh()
     }
 
+    /** Of another species, its photos and history go with it, so everything is loaded again. */
     suspend fun updatePlant(id: String, fields: JsonObject) {
         val plant = api.updatePlant(gardenId(), id, fields)
+        if ("species_id" in fields) return refresh()
         fun List<Plant>.changed() = map { if (it.id == id) plant else it }
         edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.changed(), archivedPlants = s.garden.archivedPlants.changed())) }
     }
 
-    /** Puts plants in the archive, or back on the plan with their species. Reloads, since their open tasks go and come with them. */
-    /** Saves where these plants stand now, how large they are, and for how many the marks stand. */
+    /** Saves where these plants stand now. */
     suspend fun movePlants(moved: List<Plant>) {
-        val counts = _state.value.snapshot?.garden?.plants.orEmpty().associate { it.id to it.plantCount }
-        api.movePlants(gardenId(), moved) { it.plantCount != counts[it.id] }
+        api.movePlants(gardenId(), moved)
         val new = moved.associateBy { it.id }
-        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { p -> new[p.id]?.let { p.copy(x = it.x, y = it.y, spread = it.spread, plantCount = it.plantCount) } ?: p })) }
+        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { p -> new[p.id]?.let { p.copy(x = it.x, y = it.y) } ?: p })) }
     }
 
+    /** Puts plants in the archive, or back on the plan with their species. Reloads, since their open tasks go and come with them. */
     suspend fun archivePlants(ids: List<String>, archived: Boolean) {
         api.archivePlants(gardenId(), ids, archived)
         refresh()

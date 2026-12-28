@@ -558,10 +558,10 @@ class GardenTest {
         // Larger than the area: in its middle rather than an error.
         assertEquals(5.0 to 2.5, snap(9.0, 1.0, 30.0, area))
         val plants = listOf(Plant("tree", "a", "s", 2.0, 2.0, 4.0), Plant("herb", "a", "s", 2.5, 2.0, 0.5))
-        assertEquals("herb", plantAt(plants, 2.6, 2.0, 0.3)?.id)
-        assertEquals("tree", plantAt(plants, 1.0, 2.0, 0.3)?.id)
-        assertEquals("tree", plantAt(plants, 4.2, 2.0, 0.3)?.id)
-        assertNull(plantAt(plants, 6.0, 4.0, 0.3))
+        // The nearest one, however large it grows.
+        assertEquals("herb", plantAt(plants, 2.6, 2.0, 0.5)?.id)
+        assertEquals("tree", plantAt(plants, 1.6, 2.0, 0.5)?.id)
+        assertNull(plantAt(plants, 1.0, 2.0, 0.5))
     }
 
     @Test

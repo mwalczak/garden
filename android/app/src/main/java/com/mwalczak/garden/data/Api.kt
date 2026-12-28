@@ -178,11 +178,9 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun updatePlant(garden: String, id: String, change: JsonObject): Plant =
         send("PATCH", "/v1/gardens/$garden/plants/$id", change)
 
-    /** Saves where these plants stand and how large they are, and of those `counted` how many there are: all of them, or none. */
-    suspend fun movePlants(garden: String, plants: List<Plant>, counted: (Plant) -> Boolean): Unit = send(
-        "POST", "/v1/gardens/$garden/plants/batch",
-        body("update" to plants.map { body("id" to it.id, "x" to it.x, "y" to it.y, "spread" to it.spread, *(if (counted(it)) arrayOf("plant_count" to it.plantCount) else emptyArray())) }),
-    )
+    /** Saves where these plants stand: all of them, or none. */
+    suspend fun movePlants(garden: String, plants: List<Plant>): Unit =
+        send("POST", "/v1/gardens/$garden/plants/batch", body("update" to plants.map { body("id" to it.id, "x" to it.x, "y" to it.y) }))
 
     /** Puts plants in the archive, or back on the plan. */
     suspend fun archivePlants(garden: String, ids: List<String>, archived: Boolean) {

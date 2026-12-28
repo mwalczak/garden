@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -235,7 +237,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         }
     }
     editingTask?.let { TaskSheet(snapshot, it) { editingTask = null } }
-    if (editing && plant != null) EditPlant(plant, species) { editing = false }
+    if (editing && plant != null) EditPlant(snapshot, plant, species) { editing = false }
 }
 
 private const val DONE_SHOWN = 5
@@ -517,9 +519,13 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
     }
 }
 
+/** What is known about one plant, whose species can be corrected without changing the others. */
 @Composable
-private fun EditPlant(plant: Plant, species: Species, onClose: () -> Unit) {
+fun EditPlant(snapshot: Snapshot, plant: Plant, species: Species, onClose: () -> Unit) {
     val ui = LocalUi.current
+    var now by remember { mutableStateOf(species) }
+    var choosing by remember { mutableStateOf(false) }
+    var spread by remember { mutableDoubleStateOf(plant.spread) }
     var plantedOn by remember { mutableStateOf(plant.plantedOn) }
     var variety by remember { mutableStateOf(plant.variety.orEmpty()) }
     var notes by remember { mutableStateOf(plant.notes.orEmpty()) }
@@ -527,15 +533,31 @@ private fun EditPlant(plant: Plant, species: Species, onClose: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     val saving = Saving(isCount(count), problem = problem) {
         problem = null
-        ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }, "variety" to variety.trim().ifEmpty { null }, "plant_count" to count.toIntOrNull())) }
+        ui.act(onClose, { problem = it }) { 
+            val other = listOfNotNull(("species_id" to now.id).takeIf { now.id != species.id }, ("spread" to spread).takeIf { spread != plant.spread }).toTypedArray()
+            ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }, "variety" to variety.trim().ifEmpty { null }, "plant_count" to count.toIntOrNull(), *other))
+        }
     }
-    EditSheet(species.sort.label, listOf(plantedOn, variety, notes, count), onClose, saving) {
+    EditSheet(species.sort.label, listOf(now.id, plantedOn, variety, notes, count, spread), onClose, saving) {
+        // One nobody has recognised gets its name in another way.
+        if (!plant.toIdentify) {
+            ChoiceField(if (species.sort == Sort.Thing) "Nazwa" else "Gatunek", "${now.emoji} ${now.name}", Icons.Rounded.ArrowDropDown) { choosing = true }
+            if (now.id != species.id) Text("Zmieni się tylko ten znacznik, razem ze swoimi zdjęciami i historią.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
         Labelled(species.came) { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
         if (species.sort.plant) TextField(variety, { variety = it }, "Odmiana (opcjonalnie)", 100, "np. Szampion")
         GroupCountField(count, species.sort) { count = it }
         TextField(notes, { notes = it }, "Notatki", 4000, lines = 3)
+        if (species.sort.plant) Details("Więcej szczegółów", listOf("docelowa średnica: ${metres(spread)}")) {
+            Chips("Docelowa średnica rośliny", (SPREADS + spread).distinct().sorted().map { it to metres(it) }, spread) { if (it != null) spread = it }
+        }
     }
+    if (choosing) SpeciesPicker(snapshot, { choosing = false }, title = if (species.sort == Sort.Thing) "Co to jest?" else "Jaki to gatunek?") { now = it; choosing = false }
 }
+
+private val SPREADS = listOf(0.5, 1.0, 2.0, 3.0)
+
+private fun metres(n: Double) = "${n.toString().removeSuffix(".0").replace('.', ',')} m"
 
 /** Nothing, or a number of plants a mark can stand for. */
 fun isCount(text: String) = text.isEmpty() || text.toIntOrNull() in 1..MOST_PLANTS

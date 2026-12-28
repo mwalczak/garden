@@ -872,5 +872,16 @@
       "Przy dodawaniu zwierzęcia możesz zrobić zdjęcie albo wybrać wcześniejsze z galerii telefonu.",
       "Praca na miesiąc może być tylko na jeden rok albo co roku. Przy usuwaniu wybierasz: tylko ten wpis, ten i kolejne albo cała seria."
     ]
+  },
+  {
+    "id": 87,
+    "date": "2026-12-28",
+    "title": "Prostsza edycja na planie",
+    "items": [
+      "„Edytuj plan” na górnym pasku pozwala przesuwać wszystkie znaczniki, a „Edytuj znacznik” przy wybranej roślinie dotyczy tylko jej: przesuniesz ją, zduplikujesz albo usuniesz z planu.",
+      "„Edytuj dane” otwiera formularz rośliny prosto z planu: gatunek, odmiana, liczba roślin, data posadzenia i notatki. Zmiana gatunku nie dotyczy innych okazów, a po zapisaniu wracasz w to samo miejsce planu.",
+      "Wszystkie ikony na planie mają ten sam rozmiar i rzadziej na siebie nachodzą. Zapisane średnice zostały: znajdziesz je w danych rośliny, w „Więcej szczegółów”.",
+      "Rośliny można stawiać dokładniej, co ćwierć metra."
+    ]
   }
 ]

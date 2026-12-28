@@ -206,12 +206,11 @@ class PlanCamera(val view: PlanView) {
         view.toArea(((point.x - offset.x) / scale).toDouble(), ((point.y - offset.y) / scale).toDouble())
 }
 
-/** The plant at a point: the smallest one there, or else the nearest within a fingertip (`slop` metres). */
-fun plantAt(plants: List<Plant>, x: Double, y: Double, slop: Double): Plant? {
-    fun distance(p: Plant) = hypot(p.x - x, p.y - y)
-    return plants.filter { distance(it) <= it.spread / 2 }.minByOrNull { it.spread }
-        ?: plants.filter { distance(it) <= it.spread / 2 + slop }.minByOrNull { distance(it) - it.spread / 2 }
-}
+/** The plant nearest to a point, within `reach` metres. */
+fun plantAt(plants: List<Plant>, x: Double, y: Double, reach: Double): Plant? = plants.map { it to hypot(it.x - x, it.y - y) }.filter { it.second <= reach }.minByOrNull { it.second }?.first
+
+/** How wide the mark of every plant is, whatever its `spread`: a metre, but never too small to be told apart nor so large that neighbours can't be. */
+fun Density.markSize(scale: Float) = scale.coerceIn(22.dp.toPx(), 42.dp.toPx())
 
 private data class Marked(val section: GardenSection, val cells: List<CellPosition>, val sides: List<Pair<Pair<Int, Int>, Pair<Int, Int>>>, val pieces: List<List<CellPosition>>)
 
@@ -260,8 +259,8 @@ fun PlanCanvas(
     val hand by rememberUpdatedState(grab)
     val chosen by rememberUpdatedState(selected)
     val haptics = LocalHapticFeedback.current
-    // Small plants on top, so a tree never hides what grows under it.
-    val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
+    // The chosen one over its neighbours.
+    val ordered = remember(plants, selected) { plants.sortedBy { it.id == selected } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val numbers = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = 0xFFFFFFFF.toInt() } }
     val counts = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = Ink.toArgb() } }
@@ -275,7 +274,7 @@ fun PlanCanvas(
                 if (mark != null) marking(camera) { cells, first -> mark?.invoke(cells, first) }
                 else if (hand != null) dragging(camera) { x, y -> hand?.invoke(x, y, 20.dp.toPx() / camera.scale.toDouble()) }
                 else if (drag != null) dragging(camera) { x, y ->
-                    val slop = 12.dp.toPx() / camera.scale.toDouble()
+                    val slop = max(markSize(camera.scale) / 2 + 6.dp.toPx(), 24.dp.toPx()) / camera.scale.toDouble()
                     // The chosen one goes first, also from under a smaller one.
                     val plant = plantAt(standing.filter { it.id == chosen }, x, y, slop) ?: plantAt(standing, x, y, slop)
                     var first = true
@@ -296,14 +295,14 @@ fun PlanCanvas(
                     val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
                     // A number is small, so the space around it counts too, unless a plant is there.
                     val number = numberBoxes(marked, camera, numbers).let { all ->
-                        all.lastOrNull { point in it.second } ?: all.lastOrNull { point in it.second.inflate(12.dp.toPx()) }.takeIf { plantAt(candidates, x, y, 0.0) == null }
+                        all.lastOrNull { point in it.second } ?: all.lastOrNull { point in it.second.inflate(12.dp.toPx()) }.takeIf { plantAt(candidates, x, y, markSize(camera.scale) / 2.0 / camera.scale) == null }
                     }
                     if (number != null) {
                         named = number
                         return
                     }
                     // Within a bed the space between plants belongs to it.
-                    val plant = plantAt(candidates, x, y, if (bed == null) 20.dp.toPx() / camera.scale.toDouble() else 0.0)
+                    val plant = plantAt(candidates, x, y, (markSize(camera.scale) / 2 + if (bed == null) 14.dp.toPx() else 0f) / camera.scale.toDouble())
                     onTap(plant, bed.takeIf { plant == null }, if (plant == null) sections.at(area.id, x, y) else null)
                 }
                 if (mark == null) detectTapGestures(
@@ -357,13 +356,14 @@ fun PlanCanvas(
             bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor, BedColor.shown())
         }
         paint.colorFilter = if (quiet) GREY else null
+        val wide = markSize(scale)
+        val radius = wide * 0.5f
         for (plant in ordered) {
             val kind = species[plant.speciesId] ?: continue
             val at = corner(plant.x, plant.y)
             val faded = highlighted != null && plant.id !in highlighted
-            mark(at, plant.spread.toFloat() * scale, kind, paint, if (quiet) 0.4f else if (faded) 0.25f else 1f)
+            mark(at, wide, kind, paint, if (quiet) 0.4f else if (faded) 0.25f else 1f)
             if (plant.id == selected || (highlighted != null && !faded)) {
-                val radius = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx())
                 val color = if (plant.id in numbered) Orange else Clay
                 drawCircle(Card, radius, at, style = Stroke(if (plant.id == selected) 6.5.dp.toPx() else 4.dp.toPx()))
                 drawCircle(color, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
@@ -378,7 +378,7 @@ fun PlanCanvas(
             counts.textSize = 12.sp.toPx()
             val height = counts.descent() - counts.ascent() + 2.dp.toPx()
             val size = Size(max(height, counts.measureText(text) + 8.dp.toPx()), height)
-            val beside = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx()) * 0.75f
+            val beside = radius * 0.75f
             val at = corner(plant.x, plant.y) + Offset(beside - height / 4, beside - height / 4)
             val rim = 1.5.dp.toPx()
             drawRoundRect(Green, at - Offset(rim, rim), Size(size.width + 2 * rim, size.height + 2 * rim), CornerRadius(size.height / 2 + rim))
@@ -390,7 +390,7 @@ fun PlanCanvas(
             val text = "%02d".format(numbered[plant.id])
             numbers.textSize = 12.sp.toPx()
             val size = Size(numbers.measureText(text) + 10.dp.toPx(), numbers.descent() - numbers.ascent() + 4.dp.toPx())
-            val at = corner(plant.x, plant.y) - Offset(size.width / 2, max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx()) + size.height * 0.7f)
+            val at = corner(plant.x, plant.y) - Offset(size.width / 2, radius + size.height * 0.7f)
             val rim = 1.5.dp.toPx()
             drawRoundRect(Card, at - Offset(rim, rim), Size(size.width + 2 * rim, size.height + 2 * rim), CornerRadius(size.height / 2 + rim))
             drawRoundRect(Orange, at, size, CornerRadius(size.height / 2))
