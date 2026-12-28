@@ -62,6 +62,8 @@ data class Equipment(
     val entries: List<Entry> = emptyList(),
     val documents: List<Document> = emptyList(),
     val photos: List<Photo> = emptyList(),
+    /** Photos of the garden that show it too; they stay in the gallery. */
+    val galleryPhotoIds: List<String> = emptyList(),
 ) {
     /** Something written down in its history. */
     @Serializable
@@ -96,6 +98,9 @@ sealed interface EquipmentRecord {
 }
 
 fun Snapshot.equipmentOf(task: Task): Equipment? = task.equipmentId?.let { id -> equipment.firstOrNull { it.id == id } }
+
+/** Its own photos and those of the gallery that show it, the oldest first. */
+fun List<ShownPhoto>.of(one: Equipment): List<ShownPhoto> = filter { it.photo.equipmentId == one.id || it.photo.id in one.galleryPhotoIds }
 
 /** The latest first. */
 fun Snapshot.historyOf(one: Equipment): List<EquipmentRecord> =

@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -107,7 +109,10 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     val ui = LocalUi.current
     /** Those changed here stay, also when they no longer fit, so that nobody loses the one they look at. */
     var changed by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val fitting = remember(allPhotos, screen) { screen.only?.toHashSet() ?: (screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: allPhotos.of(screen.subject, screen.about)).mapTo(HashSet()) { it.photo.id } }
+    val tool = snapshot.equipment.firstOrNull { it.id == screen.about?.equipmentId }
+    val fitting = remember(allPhotos, screen, tool) {
+        screen.only?.toHashSet() ?: (screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: tool?.let { allPhotos.of(it) } ?: allPhotos.of(screen.subject, screen.about)).mapTo(HashSet()) { it.photo.id }
+    }
     val photos = remember(allPhotos, fitting, changed) { allPhotos.filter { it.photo.id in fitting || it.photo.id in changed } }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return
@@ -157,7 +162,8 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     Text(shown.photo.takenOn.short(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
-                    val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, "czeka na wysłanie".takeIf { shown.pending != null })
+                    val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, "czeka na wysłanie".takeIf { shown.pending != null }) +
+                        snapshot.equipment.filter { it != tool && shown.photo.id in it.galleryPhotoIds }.map { it.title }
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     if (plant.isNotEmpty()) Fact({ Text(snapshot.species[shown.photo.speciesId]?.emoji.orEmpty()) }, plant)
                     snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.let { Fact({ Icon(Icons.Rounded.LocationOn, "Strefa", Modifier.size(20.dp)) }, it.title) }
@@ -169,6 +175,14 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                             Icon(Icons.Rounded.History, null, Modifier.width(24.dp).height(20.dp))
                             Text(age, textDecoration = TextDecoration.Underline)
                         }
+                    }
+                    if (tool != null && shown.photo.id in tool.galleryPhotoIds) TextButton({
+                        val before = tool.galleryPhotoIds
+                        changed = changed - shown.photo.id
+                        ui.act({ ui.undoable("Zdjęcie jest już tylko w galerii ogrodu.") { ui.app.gardens.showEquipmentIn(tool.id, before) } }) { ui.app.gardens.showEquipmentIn(tool.id, before - shown.photo.id) }
+                    }, enabled = !ui.busy, shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Rounded.LinkOff, null, Modifier.width(24.dp).height(20.dp), tint = Color.White)
+                        Text("Zdejmij z karty sprzętu", Modifier.padding(start = 8.dp), color = Color.White, textDecoration = TextDecoration.Underline)
                     }
                     shown.photo.notes?.takeIf { it.isNotBlank() }?.let { key(shown.photo.id) { Description(it) } }
                     snapshot.tagLine(Marked(MarkKind.Photo, shown.photo.id))?.let { Text(it, color = Color.White.copy(alpha = 0.8f)) }
@@ -185,7 +199,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     }
     if (editing) EditPhoto(snapshot, shown) { editing = false }
     if (deleting) {
-        Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.short()}. " + if (shown.pending != null) "Nie zostało jeszcze wysłane, więc tego nie da się cofnąć." else "Przez 30 dni można je przywrócić z kosza.", "Usuń", { deleting = false }) {
+        Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.short()}. " + if (shown.pending != null) "Nie zostało jeszcze wysłane, więc tego nie da się cofnąć." else (if (tool != null && shown.photo.id in tool.galleryPhotoIds) "Zniknie też z galerii ogrodu. " else "") + "Przez 30 dni można je przywrócić z kosza.", "Usuń", { deleting = false }) {
             if (shown.pending != null) ui.app.uploads.discard(shown.photo.id) else ui.act({ ui.say("Zdjęcie jest w koszu.") }) { ui.app.gardens.deletePhoto(shown.photo.id) }
         }
     }
@@ -436,7 +450,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             }
             else LazyRow(
                 Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
             ) {
                 items(drafts, { it.id }) { draft ->
                     Column(if (drafts.size == 1) Modifier.fillParentMaxWidth() else Modifier.width(260.dp), horizontalAlignment = Alignment.CenterHorizontally) {

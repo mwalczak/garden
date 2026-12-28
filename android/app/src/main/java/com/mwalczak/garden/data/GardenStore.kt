@@ -531,6 +531,12 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         return saved
     }
 
+    /** Makes these the photos of the gallery that show a tool too; nothing changes in the photos. */
+    suspend fun showEquipmentIn(id: String, photos: List<String>) {
+        api.updateRecord(gardenId(), "equipment", id, body("gallery_photo_ids" to photos))
+        edit { s -> s.copy(equipment = s.equipment.map { if (it.id == id) it.copy(galleryPhotoIds = photos) else it }) }
+    }
+
     /** Puts a deleted item on the list again, at its end. */
     suspend fun returnShoppingItem(item: ShoppingItem) {
         val back = saveShoppingItem(null, body("name" to item.name, "kind" to item.kind.name.lowercase(), "amount" to item.amount, "unit" to item.unit, "notes" to item.notes))

@@ -25,7 +25,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -122,7 +126,7 @@ private fun StateBadge(one: Equipment, today: LocalDate) = when {
 @Composable
 fun EquipmentRow(one: Equipment, photos: List<ShownPhoto>, today: LocalDate, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
-    val cover = remember(photos, one.id) { photos.firstOrNull { it.photo.equipmentId == one.id } }
+    val cover = remember(photos, one) { photos.of(one).firstOrNull() }
     Row(modifier.fillMaxWidth().clickable { ui.nav.open(Screen.EquipmentCard(one.id)) }.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         if (cover != null) Thumb(cover, Modifier.size(56.dp))
         else Box(Modifier.size(56.dp).background(GreenSoft, MaterialTheme.shapes.small), Alignment.Center) { Text(one.category.icon, fontSize = 24.sp) }
@@ -185,7 +189,7 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                     Text("${one.category.icon} ${one.category.label}", Modifier.weight(1f), color = Muted)
                     StateBadge(one, today)
                 }
-                PhotoStrip(photos, Subject(""), about)
+                PhotoStrip(photos, Subject(""), about, photos.of(one))
                 Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
                     val until = one.warrantyUntil
                     Fact("Producent", one.manufacturer)
@@ -199,7 +203,14 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({ ui.form = HealthForm.OfEntry(one) }) { Text("Dodaj wpis") }
                     OutlinedButton({ editing = TaskEdit(null, null, equipmentId = id, notes = "Serwis") }) { Text("Zaplanuj serwis") }
-                    PhotoButton("Zdjęcie") { ui.nav.open(Screen.Camera(Subject(""), about)) }
+                    Box {
+                        var open by remember { mutableStateOf(false) }
+                        PhotoButton("Zdjęcie") { open = true }
+                        DropdownMenu(open, { open = false }, containerColor = Card) {
+                            DropdownMenuItem({ Text("Zrób zdjęcie") }, { open = false; ui.nav.open(Screen.Camera(Subject(""), about)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) })
+                            DropdownMenuItem({ Text("Wybierz z galerii ogrodu") }, { open = false; ui.nav.open(Screen.PhotosFor(id)) }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) })
+                        }
+                    }
                 }
             }
             if (one.notes != null) item("notes") {
@@ -336,7 +347,7 @@ fun EquipmentSheet(old: Equipment?) {
         listOf(name, category, status, manufacturer, model, boughtOn, price, warranty, keptIn, notes),
         photo = if (old == null) "Zapisz i dodaj zdjęcie" else null,
         deletion = old?.let {
-            Deletion("Usuń sprzęt", "Usunąć sprzęt?", "Razem z historią, dokumentami i zdjęciami. Tego nie da się cofnąć. Żeby zachować historię, ustaw zamiast tego status „Wycofany”.", "equipment", it.id)
+            Deletion("Usuń sprzęt", "Usunąć sprzęt?", "Razem z historią, dokumentami i zdjęciami. Tego nie da się cofnąć. Zdjęcia wybrane z galerii ogrodu zostaną w galerii. Żeby zachować historię, ustaw zamiast tego status „Wycofany”.", "equipment", it.id)
         },
         info = "Wystarczy nazwa. Resztę możesz dopisać później.".takeIf { old == null },
     ) {

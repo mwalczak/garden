@@ -209,6 +209,7 @@ private fun SignedIn() {
                         is Screen.Occurrence -> OccurrenceScreen(snapshot, all, screen.id)
                         is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
                         is Screen.Photos -> GardenPhotosScreen(snapshot, all, screen.section)
+                        is Screen.PhotosFor -> PhotosOfEquipmentScreen(snapshot, all, screen.equipmentId)
                         is Screen.Month -> MonthScreen(snapshot, screen.first)
                         is Screen.Import -> ImportScreen(snapshot, all, screen.subject, screen.shared)
                         is Screen.Health -> HealthScreen(snapshot, all, screen.part)

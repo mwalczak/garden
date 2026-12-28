@@ -49,6 +49,8 @@ sealed interface Screen {
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null, val note: String = "") : Screen
     /** The photos of a section by year and month; the gallery of the whole garden is a tab. */
     @Serializable data class Photos(val section: String) : Screen
+    /** The photos of the garden, to choose those that show a tool. */
+    @Serializable data class PhotosFor(val equipmentId: String) : Screen
     /** The calendar at the month that begins on `first`. */
     @Serializable data class Month(val first: Day) : Screen
     /** Many photos from the phone at once, at first of the given plant. When `shared` by another app, it goes back there. */

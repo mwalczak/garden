@@ -274,6 +274,7 @@ object FakeServer : Dispatcher() {
                 equipment = equipment + json.decodeFromString<Equipment>(bodies.last().replaceFirst("{", """{"id":"q9","""))
                 answer("""{"id":"q9"}""", 201)
             }
+            "/equipment/" in path && request.method == "PATCH" -> answer("{}")
             path.endsWith("/equipment-entries") || path.endsWith("/equipment-documents") -> answer("""{"id":"w9"}""", 201)
             path.endsWith("/equipment-documents/d1/file") -> MockResponse.Builder().addHeader("Content-Type", "application/pdf").body("%PDF-1.7 paragon").build()
             path.endsWith("/shopping-items") -> if (request.method == "POST") answer(request.body!!.utf8().replaceFirst("{", """{"id":"i9","""), 201) else answer(json.encodeToString(SAMPLE.shopping))
@@ -2380,6 +2381,49 @@ class ScreensTest {
         screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         await("Zaplanowane")
         assertTrue(FakeServer.bodies.last().let { "\"equipment_id\":\"q2\"" in it && "\"notes\":\"Serwis\"" in it && "\"kind\":\"other\"" in it })
+    }
+
+    @Test
+    fun `a photo of the gallery shows a tool too`() {
+        await("Podlewanie")
+        openMore("Sprzęt i narzędzia")
+        await("Stihl RMA 339")
+        tap("Kosiarka")
+        await("Dodaj wpis")
+        val pictures = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)
+        assertEquals(1, pictures.fetchSemanticsNodes().size)
+        // Given up, nothing changes.
+        tap("Zdjęcie")
+        await("Zrób zdjęcie")
+        picture("equipment-photo", "Zrób zdjęcie")
+        tap("Wybierz z galerii ogrodu")
+        await("Na kartę: Kosiarka")
+        tap("Anuluj")
+        await("Dodaj wpis")
+        assertTrue(FakeServer.changes.isEmpty())
+
+        tap("Zdjęcie")
+        tap("Wybierz z galerii ogrodu")
+        await("Na kartę: Kosiarka")
+        pictures[0].performClick()
+        await("Wybrane: 1")
+        picture("equipment-gallery")
+        tap("Dodaj na kartę")
+        await("Dodano na kartę: 1 zdjęcie.")
+        val linked = FakeServer.changes.single()
+        assertTrue(Regex("""\{"gallery_photo_ids":\["[^"]+"]}""").matches(linked))
+        assertEquals(2, pictures.fetchSemanticsNodes().size)
+        picture("equipment-photos")
+
+        // Taken off the card it is still in the gallery.
+        val added = SAMPLE.photos.first { it.id in linked }
+        screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).let { all -> all[if (added.takenOn < SAMPLE.equipment[1].photos[0].takenOn) 0 else 1].performClick() }
+        await("Zdejmij z karty sprzętu")
+        picture("equipment-viewer")
+        tap("Zdejmij z karty sprzętu")
+        await("Zdjęcie jest już tylko w galerii ogrodu.")
+        assertEquals("""{"gallery_photo_ids":[]}""", FakeServer.changes.last())
+        assertTrue((screen.activity.application as GardenApp).gardens.state.value.snapshot!!.photos.any { it.id == added.id })
     }
 
     @Test

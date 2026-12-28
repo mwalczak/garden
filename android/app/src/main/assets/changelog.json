@@ -837,5 +837,15 @@
       "Gdy zapis nie uda się przez brak połączenia, dotknij „Ponów”. Nic nie trzeba wpisywać drugi raz.",
       "Przed wyjściem bez zapisania nowego zdjęcia z aparatu aplikacja zapyta, czy na pewno je porzucić."
     ]
+  },
+  {
+    "id": 84,
+    "date": "2026-12-28",
+    "title": "Zdjęcia z galerii na karcie sprzętu",
+    "items": [
+      "Na karcie sprzętu „Zdjęcie” daje teraz wybór: zrób nowe albo wskaż jedno lub kilka z galerii ogrodu.",
+      "Wybrane zdjęcie jest w obu miejscach naraz. Data, opis, tagi, roślina i strefa zostają bez zmian.",
+      "Możesz je potem zdjąć z karty, a w galerii nadal będzie."
+    ]
   }
 ]

@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.Lacking
 import com.mwalczak.garden.data.MONTHS
 import com.mwalczak.garden.data.MarkKind
@@ -92,6 +94,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun GardenPhotosScreen(snapshot: Snapshot, all: List<ShownPhoto>, section: String) = Gallery(snapshot, all, PhotoFilter(section = section), Modifier, tab = false)
 
+/** All photos of the garden, to choose those that show a tool. They stay as they are. */
+@Composable
+fun PhotosOfEquipmentScreen(snapshot: Snapshot, all: List<ShownPhoto>, equipmentId: String) {
+    val one = snapshot.equipment.firstOrNull { it.id == equipmentId }
+    val ui = LocalUi.current
+    LaunchedEffect(one == null) { if (one == null) ui.nav.back() }
+    if (one != null) Gallery(snapshot, all, PhotoFilter(), Modifier, tab = false, of = one)
+}
+
 /** All photos of the garden. */
 @Composable
 fun GalleryTab(snapshot: Snapshot, all: List<ShownPhoto>, modifier: Modifier) = Gallery(snapshot, all, PhotoFilter(), modifier, tab = true)
@@ -103,21 +114,21 @@ val PhotoFilterSaver = Saver<PhotoFilter, String>(
 /** Photos by year and month, the newest first, with filters that work together. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilter, modifier: Modifier, tab: Boolean) {
+private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilter, modifier: Modifier, tab: Boolean, /** The tool photos are chosen for. */ of: Equipment? = null) {
     val ui = LocalUi.current
     var wanted by rememberSaveable(stateSaver = PhotoFilterSaver) { mutableStateOf(first) }
     /** Photos chosen to be compared, or to be put in a section when `marking`; null when a photo just opens. */
-    var chosen by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    var marking by rememberSaveable { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf<List<String>?>(if (of != null) emptyList() else null) }
+    var marking by rememberSaveable { mutableStateOf(of != null) }
     /** Asks for the section the chosen photos are put in. */
     var placing by remember { mutableStateOf(false) }
-    BackHandler(chosen != null) { chosen = null }
+    BackHandler(chosen != null && of == null) { chosen = null }
     val filter = remember(snapshot, wanted) { snapshot.stillThere(wanted) }
     val listed = remember(snapshot, all, filter) { snapshot.photosOf(all, filter) }
     fun show(new: PhotoFilter) {
         wanted = new
         // Only what is seen is put in a section.
-        if (marking) chosen = chosen?.let { emptyList() }
+        if (marking && of == null) chosen = chosen?.let { emptyList() }
     }
     val years = remember(listed) {
         listed.asReversed().groupBy { it.photo.takenOn.year }.mapValues { (_, photos) -> photos.groupBy { YearMonth.from(it.photo.takenOn) } }
@@ -182,7 +193,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
         modifier,
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = { if (!tab) PageBar("Zdjęcia ogrodu", ui.nav::back) { actions() } },
+        topBar = { if (!tab) PageBar(if (of != null) "Wybierz zdjęcia" else "Zdjęcia ogrodu", ui.nav::back) { actions() } },
         bottomBar = {
             val picked = chosen
             if (picked != null) BottomPanel {
@@ -190,12 +201,18 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                     // Those still waiting on the phone can be changed once they are sent.
                     val sent = listed.filter { it.pending == null }.map { it.photo.id }
                     FlowRow(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                        Text(if (!marking) "Wybrane: ${picked.size} z 2" else if (picked.isEmpty()) "Wybierz zdjęcia" else "Wybrane: ${picked.size}")
-                        if (marking) TextButton({ chosen = if (picked.size == sent.size) emptyList() else sent }) { Text(if (picked.size == sent.size) "Odznacz wszystkie" else "Zaznacz wszystkie") }
+                        Text(if (!marking) "Wybrane: ${picked.size} z 2" else if (picked.isEmpty()) if (of != null) "Na kartę: ${of.name}" else "Wybierz zdjęcia" else "Wybrane: ${picked.size}")
+                        if (marking && of == null) TextButton({ chosen = if (picked.size == sent.size) emptyList() else sent }) { Text(if (picked.size == sent.size) "Odznacz wszystkie" else "Zaznacz wszystkie") }
                     }
                     FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        TextButton({ chosen = null }) { Text("Anuluj") }
-                        if (marking) Button({ placing = true }, enabled = picked.isNotEmpty() && !ui.busy) { Text("Przypisz do strefy") }
+                        TextButton({ if (of != null) ui.nav.back() else chosen = null }) { Text("Anuluj") }
+                        if (of != null) Button({
+                            ui.act({
+                                ui.nav.back()
+                                ui.undoable("Dodano na kartę: ${photoCount(picked.size)}.") { ui.app.gardens.showEquipmentIn(of.id, of.galleryPhotoIds) }
+                            }) { ui.app.gardens.showEquipmentIn(of.id, of.galleryPhotoIds + picked) }
+                        }, enabled = picked.isNotEmpty() && !ui.busy) { Text("Dodaj na kartę") }
+                        else if (marking) Button({ placing = true }, enabled = picked.isNotEmpty() && !ui.busy) { Text("Przypisz do strefy") }
                         else Button({ ui.nav.open(Screen.Compare(Subject(""), chosen = picked)) }, enabled = picked.size == 2) { Text("Porównaj") }
                     }
                 }
@@ -254,12 +271,14 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                         Column {
                             val id = shown.photo.id
                             val picked = chosen
-                            val on = picked != null && id in picked
+                            val there = of != null && id in of.galleryPhotoIds
+                            val on = there || picked != null && id in picked
                             Box {
                                 Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (picked == null) Modifier else Modifier.semantics { selected = on })) {
                                 // A third one takes the place of the one chosen last.
                                 when {
                                     picked == null -> ui.nav.open(Screen.Viewer(Subject(""), id, filter = filter))
+                                    there -> ui.say("To zdjęcie jest już na karcie.")
                                     on -> chosen = picked - id
                                     !marking -> chosen = picked.take(1) + id
                                     shown.pending != null -> ui.say("To zdjęcie czeka jeszcze na wysłanie.")

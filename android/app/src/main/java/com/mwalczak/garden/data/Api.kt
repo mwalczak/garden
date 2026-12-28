@@ -39,7 +39,7 @@ fun body(vararg fields: Pair<String, Any?>): JsonObject = buildJsonObject {
                 is Number -> JsonPrimitive(value)
                 is Boolean -> JsonPrimitive(value)
                 is JsonElement -> value
-                is List<*> -> kotlinx.serialization.json.JsonArray(value.map { it as JsonObject })
+                is List<*> -> kotlinx.serialization.json.JsonArray(value.map { it as? JsonElement ?: JsonPrimitive(it.toString()) })
                 else -> JsonPrimitive(value.toString())
             },
         )
