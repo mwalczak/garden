@@ -130,7 +130,7 @@ fun FormSheet(
             Text(photo, Modifier.padding(start = 8.dp))
         }
     }
-    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, info, content)
+    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, info, content = content)
     if (deleting && deletion != null) {
         Confirm(deletion.question, deletion.text, "Usuń", { deleting = false }) {
             ui.act(close, { problem = it }) { ui.app.gardens.deleteRecord(deletion.list, deletion.id) }

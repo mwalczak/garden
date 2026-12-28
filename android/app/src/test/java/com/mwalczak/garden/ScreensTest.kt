@@ -1536,6 +1536,72 @@ class ScreensTest {
     }
 
     @Test
+    fun `sliding a photo's form down saves it`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        tap("Jabłoń")
+        await("Zdjęcia")
+        tapIcon("Zdjęcie: ")
+        await("po posadzeniu")
+        fun count() = screen.onNodeWithText(" / ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        val whole = count()
+        fun form() = screen.onNode(isRoot() and hasAnyDescendant(hasText("Edytuj zdjęcie")))
+        fun open() { awaitIcon("Zmień datę i notatkę"); tapIcon("Zmień datę i notatkę"); await("Edytuj zdjęcie"); screen.waitForIdle() }
+        fun top() = screen.onNodeWithText("Edytuj zdjęcie").getBoundsInRoot().top
+        fun slide() = form().performTouchInput { swipe(Offset(centerX, top().toPx() + 20f), Offset(centerX, height - 5f), 150) }
+        fun closed() = screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj zdjęcie").fetchSemanticsNodes().isEmpty() }
+        // Nothing was changed.
+        open()
+        slide()
+        closed()
+        assertTrue(FakeServer.changes.isEmpty())
+
+        open()
+        screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
+        await("Szukaj rośliny")
+        tapLast("Cały ogród")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Szukaj rośliny").fetchSemanticsNodes().isEmpty() }
+        // A finger that goes back up.
+        val at = top()
+        form().performTouchInput {
+            down(Offset(centerX, at.toPx() + 20f))
+            repeat(10) { moveBy(Offset(0f, (height - at.toPx()) * 0.08f)) }
+            repeat(10) { moveBy(Offset(0f, -(height - at.toPx()) * 0.08f)) }
+            up()
+        }
+        screen.waitForIdle()
+        assertEquals(at.value, top().value, 1f)
+        assertTrue(FakeServer.changes.isEmpty() && screen.onAllNodesWithText("Porzucić zmiany?").fetchSemanticsNodes().isEmpty())
+        // What couldn't be saved stays, to be tried again.
+        FakeServer.offline = true
+        slide()
+        await("Brak połączenia")
+        screen.waitForIdle()
+        // Neither a plant nor a section.
+        assertEquals(2, screen.onAllNodes(hasText("Cały ogród") and hasClickAction()).fetchSemanticsNodes().size)
+        screen.waitUntil(10_000) { top() < at }
+        picture("photo-unsaved", "Edytuj zdjęcie")
+        FakeServer.offline = false
+        slide()
+        closed()
+        await("Zapisano.")
+        assertTrue("\"species_id\":null" in FakeServer.changes.single())
+        // The same photo is still there, though it isn't of the apple tree any more.
+        assertEquals(whole, count())
+        screen.onNodeWithText("Ogród").assertExists()
+        assertEquals(1, FakeServer.requests.count { it.startsWith("PATCH /v1/gardens/g1/photos/") })
+
+        // The buttons are as they were.
+        open()
+        screen.onNode(hasSetTextAction()).performTextReplacement("Pod płotem")
+        tap("Anuluj")
+        await("Porzucić zmiany?")
+        tap("Porzuć")
+        closed()
+        assertEquals(1, FakeServer.changes.size)
+    }
+
+    @Test
     fun `something new on the list for a photo being changed`() {
         await("Podlewanie")
         tap("Rośliny")
@@ -2811,11 +2877,8 @@ class ScreensTest {
             assertFalse(shown("Otwórz"))
             picture("plan-held" + if (whole) "-whole" else "")
             screen.onNodeWithContentDescription("Zamknij").performClick()
-            if (whole) awaitIcon("Pełny ekran") else screen.waitUntil(10_000) { !shown("Zmień granice") }
-            if (whole) {
-                tapIcon("Pełny ekran")
-                awaitIcon("Zamknij pełny ekran")
-            }
+            screen.waitUntil(10_000) { !shown("Zmień granice") }
+            if (whole) awaitIcon("Zamknij pełny ekran")
             screen.waitForIdle()
             plan().performTouchInput { click(at(2.5f, 2.5f)) }
             await("Otwórz")

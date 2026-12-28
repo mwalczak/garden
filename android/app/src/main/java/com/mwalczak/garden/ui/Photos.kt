@@ -94,7 +94,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Viewer) {
     val ui = LocalUi.current
-    val photos = remember(allPhotos, screen) { screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: allPhotos.of(screen.subject, screen.about) }
+    /** Those changed here stay, also when they no longer fit, so that nobody loses the one they look at. */
+    var changed by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val fitting = remember(allPhotos, screen) { (screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: allPhotos.of(screen.subject, screen.about)).mapTo(HashSet()) { it.photo.id } }
+    val photos = remember(allPhotos, fitting, changed) { allPhotos.filter { it.photo.id in fitting || it.photo.id in changed } }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }
@@ -124,12 +127,12 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             }
             if (!bare) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
-                Text(if (screen.filter != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
+                Text(if (screen.filter != null || shown.photo.id !in fitting) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) {
                     if (!shown.photo.ofThing) StarButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), off = Color.White)
                     TagButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), "Tagi zdjęcia", Color.White)
                 }
-                if (shown.pending == null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
+                if (shown.pending == null) IconButton({ changed = changed + shown.photo.id; editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
             if (!bare) Row(
@@ -182,9 +185,13 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
         else -> arrayOf("species_id" to subject.speciesId.ifEmpty { null })
     }
     var problem by remember { mutableStateOf<String?>(null) }
+    var sent by remember { mutableStateOf(false) }
     val saving = Saving(event.ready, problem = problem) {
+        // Once, also when it is slid down right after the button.
+        if (sent) return@Saving
+        sent = true
         problem = null
-        ui.act(onClose, { problem = it }) {
+        ui.act({ onClose(); ui.say("Zapisano.") }, { problem = it; sent = false }) {
             val entry = event?.id.let { if (it == shown.photo.eventId) emptyArray() else arrayOf("event_id" to it) }
             val place = if (section == shown.photo.sectionId) emptyArray() else arrayOf("section_id" to section)
             val text = notes.trim().ifEmpty { null }
@@ -192,7 +199,7 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
             ui.app.gardens.updatePhoto(shown.photo.id, body("taken_on" to day, "notes" to text, *moved, *entry, *place))
         }
     }
-    EditSheet("Edytuj zdjęcie", listOf(day, notes, subject, section, event), onClose, saving) {
+    EditSheet("Edytuj zdjęcie", listOf(day, notes, subject, section, event), onClose, saving, slideSaves = true) {
         if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
         if (!shown.photo.ofThing) SectionField(snapshot, section) { section = it }
         DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }

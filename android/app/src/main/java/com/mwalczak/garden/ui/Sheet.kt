@@ -54,8 +54,9 @@ private const val TALL = 0.92f
 @Composable
 fun Sheet(
     title: String, onClose: () -> Unit, info: String? = null, gap: Dp = 8.dp, tall: Boolean = false,
-    state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), content: @Composable ColumnScope.() -> Unit,
-) = ModalBottomSheet(onClose, sheetState = state, containerColor = Card) {
+    state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    /** Closed without its button: slid down, touched beside, or left by going back. */ onSlid: () -> Unit = onClose, content: @Composable ColumnScope.() -> Unit,
+) = ModalBottomSheet(onSlid, sheetState = state, containerColor = Card) {
     Column(
         (if (tall) Modifier.fillMaxHeight(TALL) else Modifier.verticalScroll(rememberScrollState()).imePadding().padding(bottom = 16.dp)).padding(horizontal = 16.dp).navigationBarsPadding(),
         Arrangement.spacedBy(gap),

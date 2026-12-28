@@ -733,5 +733,14 @@
       "Zdjęcia z galerii telefonu dodasz przez „Udostępnij” i „Mój Ogród”, jedno albo wiele naraz; po zapisaniu lub anulowaniu wracasz do galerii",
       "Dotknięcie zdjęcia w podglądzie chowa oba paski, które pozostają ukryte także przy przewijaniu; kolejne dotknięcie je przywraca"
     ]
+  },
+  {
+    "id": 74,
+    "date": "2026-12-28",
+    "title": "Zapis zdjęcia po zsunięciu formularza",
+    "items": [
+      "Zsunięcie formularza zdjęcia w dół zapisuje zmiany, na przykład przypisaną roślinę lub strefę; aby z nich zrezygnować, wybierz „Anuluj”",
+      "Po zapisaniu zostajesz przy tym samym zdjęciu, także gdy nie pasuje już do oglądanej rośliny lub filtrów"
+    ]
   }
 ]

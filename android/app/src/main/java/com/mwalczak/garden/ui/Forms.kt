@@ -19,8 +19,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,25 +46,40 @@ class Saving(
 
 /**
  * A form at the bottom of the screen. When what is `typed` differs from what it opened with, it asks before giving it up.
- * Saving is always possible to try; when it isn't `ready`, the fields say why.
+ * Saving is always possible to try; when it isn't `ready`, the fields say why. With `slideSaves`, sliding it down (or
+ * touching beside it, or going back) saves instead of asking, and it comes back when that didn't work.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, /** How it works, for those who ask. */ info: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, /** How it works, for those who ask. */ info: String? = null, slideSaves: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val leaving = rememberLeaving(typed, onClose)
     val latest by rememberUpdatedState(leaving)
     // The state is made anew with another function, so it must stay the same one.
-    val allow = remember { { to: SheetValue -> to != SheetValue.Hidden || latest.free() } }
-    Sheet(title, leaving::ask, info, 12.dp, state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = allow)) { FormContent(saving, leaving::ask) { content() } }
+    // It is also asked while a finger still holds the sheet, so nothing is saved here.
+    val allow = remember { { to: SheetValue -> to != SheetValue.Hidden || slideSaves || latest.free() } }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = allow)
+    val tried = remember { mutableStateOf(false) }
+    var slides by remember { mutableIntStateOf(0) }
+    // The sheet keeps the first function it got, which would save what the form opened with.
+    val slid by rememberUpdatedState {
+        if (leaving.changed()) {
+            slides++
+            if (saving.ready) saving.save() else tried.value = true
+        } else {
+            onClose()
+        }
+    }
+    LaunchedEffect(slides, saving.problem, saving.ready) { if (slides > 0 && (saving.problem != null || !saving.ready)) state.show() }
+    Sheet(title, leaving::ask, info, 12.dp, state = state, onSlid = if (slideSaves) ({ slid() }) else leaving::ask) { FormContent(saving, leaving::ask, tried) { content() } }
     leaving.Question()
 }
 
 /** The fields of a form and its buttons. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ColumnScope.FormContent(saving: Saving, onCancel: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun ColumnScope.FormContent(saving: Saving, onCancel: () -> Unit, trying: MutableState<Boolean> = remember { mutableStateOf(false) }, content: @Composable ColumnScope.() -> Unit) {
     val ui = LocalUi.current
-    var tried by remember { mutableStateOf(false) }
+    var tried by trying
     CompositionLocalProvider(LocalTried provides tried) { content() }
     val submit = { save: () -> Unit -> if (saving.ready) save() else tried = true }
     if (tried && !saving.ready) Mistake("Uzupełnij pola oznaczone na czerwono.")
@@ -89,7 +107,7 @@ fun Lacking(lacks: Boolean, text: String) {
 fun notYear(year: Int?): (@Composable () -> Unit)? = if (year != null) null else ({ Text("Wpisz rok, np. 2026.") })
 
 /** Leaving a form: at once when nothing changed, otherwise after a question. */
-class Leaving(private val changed: () -> Boolean, private val onLeave: () -> Unit) {
+class Leaving(val changed: () -> Boolean, private val onLeave: () -> Unit) {
     private var asking by mutableStateOf(false)
 
     /** Whether it can be left at once; if not, it asks. */
