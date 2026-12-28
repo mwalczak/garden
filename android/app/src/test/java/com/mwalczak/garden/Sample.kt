@@ -1,40 +1,40 @@
 package com.mwalczak.garden
 
 import com.mwalczak.garden.data.Area
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
-import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.Diagnosis
+import com.mwalczak.garden.data.DocumentKind
+import com.mwalczak.garden.data.EntryKind
+import com.mwalczak.garden.data.Equipment
+import com.mwalczak.garden.data.EquipmentCategory
+import com.mwalczak.garden.data.EquipmentStatus
 import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.Health
+import com.mwalczak.garden.data.MonthWork
 import com.mwalczak.garden.data.MonthWorks
 import com.mwalczak.garden.data.MoonAdvice
 import com.mwalczak.garden.data.Occurrence
+import com.mwalczak.garden.data.OccurrenceStatus
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantCheck
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
-import com.mwalczak.garden.data.OccurrenceStatus
 import com.mwalczak.garden.data.Product
 import com.mwalczak.garden.data.ProductCategory
-import com.mwalczak.garden.data.DocumentKind
-import com.mwalczak.garden.data.EntryKind
-import com.mwalczak.garden.data.Equipment
-import com.mwalczak.garden.data.EquipmentCategory
-import com.mwalczak.garden.data.EquipmentStatus
-import com.mwalczak.garden.data.ShoppingItem
-import com.mwalczak.garden.data.ShoppingKind
-import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.SeasonNote
 import com.mwalczak.garden.data.Severity
+import com.mwalczak.garden.data.ShoppingItem
+import com.mwalczak.garden.data.ShoppingKind
 import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
@@ -42,6 +42,7 @@ import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.Treatment
+import com.mwalczak.garden.data.TreatmentEffect
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.Zone
 import java.time.LocalDate
@@ -147,7 +148,12 @@ val SAMPLE = Snapshot(
             Forecast("apple", "scab", today.year + 1, today.plusDays(25), today.plusDays(15), listOf(Forecast.Past("o1", today.minusYears(1).plusDays(20)))),
         ),
     ),
-    months = listOf(MonthWorks(today.monthValue, listOf("Usuń z drzew zaschnięte owoce (mumie)", "Sprawdź, czy potrzebny jest pierwszy oprysk drzew owocowych", "Naostrz sekator"))),
+    months = listOf(
+        MonthWorks(
+            today.monthValue,
+            listOf("Usuń z drzew zaschnięte owoce (mumie)", "Sprawdź, czy potrzebny jest pierwszy oprysk drzew owocowych", "Naostrz sekator").mapIndexed { i, work -> MonthWork("m${i + 1}", work, today.year - 1) },
+        ),
+    ),
     events = listOf(
         GardenEvent("e1", "Pierwszy przymrozek", today.minusDays(70), "Minus 3 stopnie nad ranem."),
         GardenEvent("e2", "Pierwszy krokus", LocalDate.of(2019, 3, 2), firstSign = true), GardenEvent("e3", "Pierwszy krokus", LocalDate.of(2021, 2, 24), firstSign = true),

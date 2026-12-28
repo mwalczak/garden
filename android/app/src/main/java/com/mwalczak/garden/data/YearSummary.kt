@@ -59,7 +59,7 @@ data class YearSummary(
 fun Snapshot.yearsWritten(today: LocalDate = LocalDate.now()): List<Int> {
     val first = listOfNotNull(
         tasks.mapNotNull { it.doneOn?.year }.minOrNull(), treatments().minOfOrNull { it.day.year }, plantings().minOfOrNull { it.day.year },
-        allExpenses().minOfOrNull { it.day.year }, months.flatMap { it.done }.minOfOrNull { it.year },
+        allExpenses().minOfOrNull { it.day.year }, months.flatMap { it.entries }.flatMap { it.done }.minOrNull(),
     ).minOrNull() ?: today.year
     return (today.year downTo minOf(first, today.year)).toList()
 }
@@ -87,7 +87,7 @@ fun Snapshot.summaryOf(year: Int): YearSummary {
     val counts = new.orEmpty().groupBy { it.species }.map { (species, all) -> countOf(species, all.flatMap { it.plants }) }
     return YearSummary(
         year, done.inYear { it.doneOn!! }?.filterNot(::elsewhere),
-        months.flatMap { month -> month.done.filter { it.year == year }.map { MonthDone(month.month, it.work) } }.sortedByDescending { it.month },
+        months.flatMap { month -> month.entries.filter { year in it.done }.map { MonthDone(month.month, it.work) } }.sortedByDescending { it.month },
         treatments.inYear { it.day }, new, counts.filterNotNull().takeIf { it.isNotEmpty() }?.sum(), counts.none { it == null },
         plants.values.count { it.plantedOn == null && species[it.speciesId]?.sort != Sort.Thing }, expenses.inYear { it.day },
     )

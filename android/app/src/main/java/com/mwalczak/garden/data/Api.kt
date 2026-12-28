@@ -156,15 +156,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun createSpecies(garden: String, name: String, emoji: String, kind: PlantKind): Species =
         send("POST", "/v1/gardens/$garden/species", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase()))
 
-    suspend fun createPlant(garden: String, area: String, species: String, x: Double, y: Double, spread: Double, plantedOn: LocalDate?): Plant =
-        send(
-            "POST", "/v1/gardens/$garden/plants",
-            body("area_id" to area, "species_id" to species, "x" to x, "y" to y, "spread" to spread, "planted_on" to plantedOn),
-        )
-
-    /** A plant nobody has recognised; the API finds a species for it. */
-    suspend fun createUnknownPlant(garden: String, area: String, name: String?, x: Double, y: Double, spread: Double): Plant =
-        send("POST", "/v1/gardens/$garden/plants", body("area_id" to area, "x" to x, "y" to y, "spread" to spread, "to_identify" to true, "temporary_name" to name))
+    suspend fun createPlant(garden: String, fields: JsonObject): Plant = send("POST", "/v1/gardens/$garden/plants", fields)
 
     suspend fun trash(garden: String): List<TrashItem> = get("/v1/gardens/$garden/trash")
 
@@ -186,9 +178,11 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun updatePlant(garden: String, id: String, change: JsonObject): Plant =
         send("PATCH", "/v1/gardens/$garden/plants/$id", change)
 
-    /** Saves where these plants stand and how large they are: all of them, or none. */
-    suspend fun movePlants(garden: String, plants: List<Plant>): Unit =
-        send("POST", "/v1/gardens/$garden/plants/batch", body("update" to plants.map { body("id" to it.id, "x" to it.x, "y" to it.y, "spread" to it.spread) }))
+    /** Saves where these plants stand and how large they are, and of those `counted` how many there are: all of them, or none. */
+    suspend fun movePlants(garden: String, plants: List<Plant>, counted: (Plant) -> Boolean): Unit = send(
+        "POST", "/v1/gardens/$garden/plants/batch",
+        body("update" to plants.map { body("id" to it.id, "x" to it.x, "y" to it.y, "spread" to it.spread, *(if (counted(it)) arrayOf("plant_count" to it.plantCount) else emptyArray())) }),
+    )
 
     /** Puts plants in the archive, or back on the plan. */
     suspend fun archivePlants(garden: String, ids: List<String>, archived: Boolean) {
@@ -221,12 +215,19 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     suspend fun deleteTask(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/tasks/$id")
 
-    /** Replaces all works of the month. */
-    suspend fun setMonth(garden: String, month: Int, works: List<String>): MonthWorks =
-        send("PUT", "/v1/gardens/$garden/months/$month", body("works" to json.encodeToJsonElement(works)))
+    private fun works(garden: String, month: YearMonth) = "/v1/gardens/$garden/months/${month.monthValue}/works"
 
-    suspend fun tickWork(garden: String, month: YearMonth, work: String, done: Boolean): MonthWorks =
-        send("PUT", "/v1/gardens/$garden/months/${month.monthValue}/done", body("year" to month.year, "work" to work, "done" to done))
+    suspend fun addMonthWork(garden: String, month: YearMonth, work: String, yearly: Boolean): MonthWorks =
+        send("POST", works(garden, month), body("work" to work, "year" to month.year, "yearly" to yearly))
+
+    suspend fun updateMonthWork(garden: String, month: YearMonth, id: String, work: String, yearly: Boolean): MonthWorks =
+        send("PATCH", "${works(garden, month)}/$id", body("work" to work, "yearly" to yearly))
+
+    suspend fun deleteMonthWork(garden: String, month: YearMonth, id: String, years: DeletedYears): MonthWorks =
+        send("DELETE", "${works(garden, month)}/$id?years=${years.name.lowercase()}&year=${month.year}")
+
+    suspend fun tickWork(garden: String, month: YearMonth, id: String?, work: String, done: Boolean): MonthWorks =
+        send("PUT", "/v1/gardens/$garden/months/${month.monthValue}/done", body("year" to month.year, "id" to id, "work" to work, "done" to done))
 
     @Serializable
     data class Completed(val task: Task, val next: Task? = null)

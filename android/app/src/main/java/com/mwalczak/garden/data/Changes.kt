@@ -80,8 +80,10 @@ fun Snapshot.with(change: Change): Snapshot {
             copy(tasks = tasks.map { if (it.id == change.id && it.doneOn == null) it.copy(doneOn = day) else it })
         }
         Change.Kind.MonthWork -> {
-            val done = DoneWork(change["year"]!!.toInt(), change["work"]!!)
-            copy(months = months.map { if (it.month == change["month"]?.toInt() && done !in it.done) it.copy(done = it.done + done) else it })
+            val year = change["year"]!!.toInt()
+            // Those kept by an older version of the app have only the text.
+            fun isIt(work: MonthWork) = work.isFor(year) && (change["work_id"]?.let { it == work.id } ?: (change["work"] == work.work))
+            copy(months = months.map { month -> if (month.month != change["month"]?.toInt()) month else month.copy(entries = month.entries.map { if (isIt(it) && year !in it.done) it.copy(done = it.done + year) else it }) })
         }
     }
 }
@@ -168,5 +170,5 @@ class Changes(private val dir: File, private val send: suspend (Change) -> Unit,
     class Conflict(message: String, val doneOn: LocalDate?) : Exception(message)
 }
 
-fun monthWork(garden: String, month: YearMonth, work: String, at: Long) =
-    Change("$month-${work.hashCode()}", garden, Change.Kind.MonthWork, body("year" to month.year, "month" to month.monthValue, "work" to work), at)
+fun monthWork(garden: String, month: YearMonth, work: MonthWork, at: Long) =
+    Change("$month-${work.id}", garden, Change.Kind.MonthWork, body("year" to month.year, "month" to month.monthValue, "work" to work.work, "work_id" to work.id), at)

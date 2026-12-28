@@ -859,5 +859,18 @@
       "Numery stref i znaczniki na planie mają jasną obwódkę, więc widać je na każdym tle.",
       "Przy dużych literach etykiety przechodzą pod nazwę, a klawiatura nie zasłania ostatnich pozycji na liście."
     ]
+  },
+  {
+    "id": 86,
+    "date": "2026-12-28",
+    "title": "Grupy sadzonek, kopie znaczników i prace na jeden rok",
+    "items": [
+      "Znacznik na planie może mieć liczbę roślin w grupie. Od 2 w górę widać ją obok ikony. Wpiszesz ją przy dodawaniu i w edycji znacznika.",
+      "W edycji znacznika jest „Kopiuj znacznik”: wskazujesz nowe miejsce, a gatunek, odmiana i średnica są już wpisane.",
+      "Zdjęcia w podglądzie obracają się razem z telefonem, jeśli masz włączone autoobracanie.",
+      "Po dotknięciu nazwy miesiąca w kalendarzu wybierzesz dowolny miesiąc, od stycznia 2022.",
+      "Przy dodawaniu zwierzęcia możesz zrobić zdjęcie albo wybrać wcześniejsze z galerii telefonu.",
+      "Praca na miesiąc może być tylko na jeden rok albo co roku. Przy usuwaniu wybierasz: tylko ten wpis, ten i kolejne albo cała seria."
+    ]
   }
 ]

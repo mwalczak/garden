@@ -118,7 +118,11 @@ private fun FoundRow(snapshot: Snapshot, photos: List<ShownPhoto>, found: Found,
         is Found.OfBed -> Fact({ Text(BED_ICON, fontSize = 22.sp) }, found.bed.name, "Płodozmian", Modifier) { ui.nav.open(Screen.BedHistory(found.bed.id)) }
         is Found.OfPhoto -> {}
         is Found.OfTask -> TaskRow(snapshot, found.task) { onEdit(found.task) }
-        is Found.OfMonth -> Fact({ Text("🗓️", fontSize = 22.sp) }, found.work, "Prace miesiąca: ${monthName(found.month)}", Modifier) { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1).withMonth(found.month))) }
+        is Found.OfMonth -> Fact({ Text("🗓️", fontSize = 22.sp) }, found.work.work, "Prace miesiąca: ${monthName(found.month)}${if (found.work.once) " ${found.work.fromYear}" else ""}", Modifier) {
+            // This year's, or the nearest one that has it.
+            val year = LocalDate.now().year.coerceIn(found.work.fromYear, found.work.untilYear ?: Int.MAX_VALUE)
+            ui.nav.open(Screen.Month(LocalDate.of(year, found.month, 1)))
+        }
         is Found.OfEvent -> EventRow(snapshot, found.event, Modifier)
         is Found.OfSighting -> Fact({ Text("🐾", fontSize = 22.sp) }, "Widziano: ${found.sighting.title}", found.sighting.period(), Modifier) { ui.nav.open(Screen.SightingForm(found.sighting.id)) }
         is Found.OfNote -> NoteRow(snapshot, found.note, linked = true)

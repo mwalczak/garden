@@ -106,6 +106,8 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     var section by remember { mutableStateOf(task?.sectionId ?: edit.sectionId) }
     var product by remember { mutableStateOf(task?.productId) }
     var monthly by remember { mutableStateOf(edit.monthly) }
+    /** Work of the month comes back every year. */
+    var yearly by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(task != null && (task.repeatDays != null || task.cost != null || task.equipmentId != null || task.productId != null)) }
     var month by remember { mutableStateOf(edit.month ?: YearMonth.from(due)) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -136,10 +138,10 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     fun save() {
         problem = null
         if (!monthly) return ui.act(onClose, { problem = it }) { ui.app.gardens.saveTask(task?.id, fields()) }
-        val works = snapshot.worksOf(month.monthValue).works
+        val works = snapshot.worksOf(month).map { it.work }
         val about = snapshot.nameOf(subject, section)
         val new = notes.ifBlank { told!!.label }.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { if (about == null) it else "$it – $about" }.filter { it !in works }.distinct()
-        ui.act({ onClose(); ui.say("Dodano do prac na ${monthName(month.monthValue)}.") }, { problem = it }) { ui.app.gardens.setMonth(month.monthValue, works + new) }
+        ui.act({ onClose(); ui.say("Dodano do prac na ${monthName(month.monthValue)}.") }, { problem = it }) { for (work in new) ui.app.gardens.addMonthWork(month, work.take(200), yearly) }
     }
     val withPhoto: @Composable ((() -> Unit) -> Unit) -> Unit = { submit ->
         OutlinedButton({ submit(::addPhoto) }, enabled = !ui.busy) { Text(if (task == null) "Zapisz i dodaj zdjęcie" else "Dodaj zdjęcie") }
@@ -174,7 +176,10 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
             Text("Kiedy?", style = MaterialTheme.typography.titleMedium)
             WhenChips(due, monthly, month.takeIf { task == null }, { due = it; monthly = false }) { monthly = true }
         }
-        if (monthly) Text(MONTH_WORKS, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (monthly) {
+            HowOften(month, yearly) { yearly = it }
+            Text(MONTH_WORKS, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
         val named = listOfNotNull(
             repeat?.let(::repeatLabel), product?.let { id -> snapshot.health.products.firstOrNull { it.id == id }?.name }, snapshot.equipment.firstOrNull { it.id == equipment }?.title, amountOf(cost)?.let(::money),
         )

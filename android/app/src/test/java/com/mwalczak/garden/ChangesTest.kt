@@ -88,12 +88,16 @@ class ChangesTest {
 
     @Test
     fun `the garden shows what waits, once`() {
-        val month = SAMPLE.months.firstOrNull()?.month ?: 5
-        val waiting = listOf(work("a"), done("t2"), monthWork("g1", YearMonth.of(2026, month), "Koszenie", 3), work("x").copy(gardenId = "g2"))
+        val works = SAMPLE.months.single()
+        val year = today.year
+        val waiting = listOf(work("a"), done("t2"), monthWork("g1", YearMonth.of(year, works.month), works.entries[1], 3), work("x").copy(gardenId = "g2"))
         val shown = SAMPLE.withAll(waiting).withAll(waiting)
         assertEquals(SAMPLE.tasks.size + 1, shown.tasks.size)
         assertEquals(today, shown.tasks.first { it.id == "t2" }.doneOn)
         assertEquals("p1", shown.tasks.last().plantId)
-        assertEquals(SAMPLE.months.map { it.month }, shown.months.map { it.month })
+        assertEquals(listOf(emptyList(), listOf(year), emptyList()), shown.months.single().entries.map { it.done })
+        // One kept by an older version of the app knows only the text.
+        val old = Change("o", "g1", Change.Kind.MonthWork, body("year" to year, "month" to works.month, "work" to works.entries[2].work), 4)
+        assertEquals(listOf(year), SAMPLE.withAll(listOf(old)).months.single().entries[2].done)
     }
 }

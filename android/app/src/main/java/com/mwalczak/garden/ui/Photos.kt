@@ -1,6 +1,8 @@
 package com.mwalczak.garden.ui
 
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +16,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +60,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -75,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -116,6 +121,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     val photos = remember(allPhotos, fitting, changed) { allPhotos.filter { it.photo.id in fitting || it.photo.id in changed } }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return
+    Turning()
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }
     var playing by rememberSaveable { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
@@ -137,7 +143,9 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     }
 
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            /** On its side there is little room for words. */
+            val wide = maxWidth > maxHeight
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { photos[it].photo.id }) { page ->
                 Zoomable(page == pager.currentPage, { zoomed = it }, if (bare) "Pokaż paski" else "Ukryj paski", { bare = !bare }) { PhotoImage(photos[page], Modifier.fillMaxSize(), small = false, contentScale = ContentScale.Fit) }
             }
@@ -155,18 +163,23 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
             if (!bare) Row(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)).systemBarsPadding().padding(16.dp, 10.dp),
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)).systemBarsPadding().padding(16.dp, if (wide) NEAR else 10.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(shown.photo.takenOn.short(), style = MaterialTheme.typography.titleLarge)
+                    if (!wide) Text(shown.photo.takenOn.short(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
                     val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, "czeka na wysłanie".takeIf { shown.pending != null }) +
                         snapshot.equipment.filter { it != tool && shown.photo.id in it.galleryPhotoIds }.map { it.title }
+                    val section = snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }
+                    if (wide) {
+                        Text((listOf(shown.photo.takenOn.short(), plant, section?.title.orEmpty()).filter { it.isNotEmpty() } + facts).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        return@Column
+                    }
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
                     if (plant.isNotEmpty()) Fact({ Text(snapshot.species[shown.photo.speciesId]?.emoji.orEmpty()) }, plant)
-                    snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.let { Fact({ Icon(Icons.Rounded.LocationOn, "Strefa", Modifier.size(20.dp)) }, it.title) }
+                    section?.let { Fact({ Icon(Icons.Rounded.LocationOn, "Strefa", Modifier.size(20.dp)) }, it.title) }
                     snapshot.ageOf(shown)?.let { age ->
                         Row(
                             Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż historię wzrostu") { ui.nav.open(Screen.Growth(shown.photo.plantId!!)) }.heightIn(min = 48.dp),
@@ -280,6 +293,16 @@ private fun OnePlantField(snapshot: Snapshot, subject: Subject, onChange: (Subje
 fun SubjectField(snapshot: Snapshot, label: String, subject: Subject, onClick: () -> Unit) =
     ChoiceField(label, snapshot.nameOf(subject) ?: WHOLE_GARDEN, Icons.Rounded.ArrowDropDown, onClick = onClick)
 
+/** Photos turn with the phone, unless its owner locked that; the rest of the app is always upright. */
+@Composable
+private fun Turning() {
+    val activity = LocalActivity.current ?: return
+    DisposableEffect(activity) {
+        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+        onDispose { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+    }
+}
+
 /** Two fingers or a double tap zoom in; the picture goes back when its page is left. A single touch, which is none of these nor a swipe, does `onTap`. */
 @Composable
 private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, tapLabel: String, onTap: () -> Unit, content: @Composable () -> Unit) {
@@ -295,6 +318,8 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, tapLabel: St
     LaunchedEffect(current) { if (!current) { scale = 1f; offset = Offset.Zero } else onZoomed(false) }
     Box(
         Modifier.fillMaxSize().clipToBounds()
+            // Turned with the phone, it is whole again.
+            .onSizeChanged { if (scale > 1f) set(1f, Offset.Zero, it.width, it.height) }
             .semantics { onClick(tapLabel) { tapped(); true } }
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { tapped() }, onDoubleTap = { at ->

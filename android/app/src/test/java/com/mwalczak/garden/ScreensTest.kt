@@ -2,6 +2,7 @@ package com.mwalczak.garden
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -39,6 +40,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -46,6 +48,7 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isToggleable
@@ -81,7 +84,6 @@ import com.mwalczak.garden.data.Candidate
 import com.mwalczak.garden.data.Change
 import com.mwalczak.garden.data.DocumentKind
 import com.mwalczak.garden.data.Documents
-import com.mwalczak.garden.data.DoneWork
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.GardenSummary
@@ -89,6 +91,7 @@ import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.LinePoint
 import com.mwalczak.garden.data.Location
 import com.mwalczak.garden.data.Marked
+import com.mwalczak.garden.data.MonthWork
 import com.mwalczak.garden.data.MonthWorks
 import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.PendingPhoto
@@ -193,6 +196,7 @@ object FakeServer : Dispatcher() {
     @Volatile var trash = TRASH
     @Volatile var equipment = SAMPLE.equipment
     @Volatile var utilities = Utilities()
+    @Volatile var months = SAMPLE.months
     private val TRASH get() = listOf(
         TrashItem("t-rose", TrashKind.Plant, "Róża", "🌹", "Przed domem", notes = "Od babci.", deletedAt = LocalDate.now(), goneAt = LocalDate.now().plusDays(30)),
         TrashItem("p2", TrashKind.Photo, "Jabłoń", "🍎", takenOn = LocalDate.of(2025, 6, 1), deletedAt = LocalDate.now().minusDays(3), goneAt = LocalDate.now().plusDays(27)),
@@ -327,13 +331,33 @@ object FakeServer : Dispatcher() {
             }
             path.endsWith("/species") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-s","""), 201)
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
-            path.endsWith("/months/${SAMPLE.months.single().month}/done") -> {
-                val tick = json.parseToJsonElement(request.body!!.utf8()).jsonObject
-                val done = DoneWork(tick["year"]!!.jsonPrimitive.int, tick["work"]!!.jsonPrimitive.content)
-                answer(json.encodeToString(SAMPLE.months.single().copy(done = listOf(done).filter { tick["done"]!!.jsonPrimitive.boolean })))
+            "/months/" in path -> {
+                val number = path.substringAfter("/months/").substringBefore('/').toInt()
+                val sent = request.body?.utf8()?.ifEmpty { null }?.let { json.parseToJsonElement(it).jsonObject }.orEmpty()
+                val id = path.substringAfter("/works/", "").ifEmpty { sent["id"]?.jsonPrimitive?.content }
+                fun yearly() = sent["yearly"]!!.jsonPrimitive.boolean
+                val old = months.firstOrNull { it.month == number }?.entries.orEmpty()
+                val new = if (request.method == "POST") {
+                    val year = sent["year"]!!.jsonPrimitive.int
+                    old + MonthWork("n${old.size}", sent["work"]!!.jsonPrimitive.content, year, if (yearly()) null else year)
+                } else old.mapNotNull { work ->
+                    if (work.id != id) return@mapNotNull work
+                    when (request.method) {
+                        "PATCH" -> work.copy(work = sent["work"]!!.jsonPrimitive.content, untilYear = if (yearly()) null else work.untilYear)
+                        "PUT" -> sent["year"]!!.jsonPrimitive.int.let { work.copy(done = if (sent["done"]!!.jsonPrimitive.boolean) work.done + it else work.done - it) }
+                        else -> request.url.queryParameter("year")!!.toInt().let { year ->
+                            when (request.url.queryParameter("years")) {
+                                "one" -> work.copy(skipped = work.skipped + year)
+                                "following" -> work.copy(untilYear = year - 1)
+                                else -> null
+                            }
+                        }
+                    }
+                }
+                months = months.filter { it.month != number } + MonthWorks(number, new)
+                answer(json.encodeToString(MonthWorks(number, new)), if (request.method == "POST") 201 else 200)
             }
-            "/months/" in path -> answer(request.body!!.utf8().replaceFirst("{", """{"month":${path.substringAfterLast("/")},"""))
-            path.endsWith("/months") -> answer(json.encodeToString(SAMPLE.months))
+            path.endsWith("/months") -> answer(json.encodeToString(months))
             path.endsWith("/sightings") -> answer(json.encodeToString(SAMPLE.sightings))
             path.endsWith("/forecasts/accept") -> answer(json.encodeToString(SAMPLE.tasks.first()), 201)
             path.endsWith("/reopen") -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }))
@@ -408,6 +432,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.resetTrash()
         FakeServer.equipment = SAMPLE.equipment
         FakeServer.utilities = Utilities()
+        FakeServer.months = SAMPLE.months
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
         FakeServer.changes.clear()
@@ -1178,7 +1203,7 @@ class ScreensTest {
         tap("Naostrz sekator")
         await("1/3")
         picture("month-works-done")
-        assertEquals("""{"year":${YearMonth.now().year},"work":"Naostrz sekator","done":true}""", FakeServer.changes.single())
+        assertEquals("""{"year":${YearMonth.now().year},"id":"m3","work":"Naostrz sekator","done":true}""", FakeServer.changes.single())
         tap("Naostrz sekator")
         await("0/3")
         FakeServer.changes.clear()
@@ -1189,14 +1214,138 @@ class ScreensTest {
         assertEquals(0, screen.onAllNodesWithText("Prace bez", substring = true).fetchSemanticsNodes().size)
         tap("Praca")
         await("W miesiącu: ${next.title().lowercase()}")
-        await("Wskazówki na ten miesiąc w każdym roku.")
+        await("Wskazówka na cały miesiąc.")
         screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni\n\nPrzegląd narzędzi")
         picture("month-works-edit", "Co chcesz zrobić?")
         tapLast("Zapisz")
         await("0/2")
         screen.onNodeWithText("Bielenie pni").assertIsDisplayed()
-        assertTrue("PUT /v1/gardens/g1/months/${next.monthValue}" in FakeServer.requests)
-        assertEquals("""{"works":["Bielenie pni","Przegląd narzędzi"]}""", FakeServer.changes.single())
+        assertEquals(2, FakeServer.requests.count { it == "POST /v1/gardens/g1/months/${next.monthValue}/works" })
+        assertEquals("""{"work":"Bielenie pni","year":${next.year},"yearly":false}""", FakeServer.bodies.first())
+        // Only in that year.
+        val month = FakeServer.months.first { it.month == next.monthValue }
+        assertEquals(listOf(true, false, false), listOf(0, 1, -1).map { month.entries[0].isFor(next.year + it) })
+    }
+
+    @Test
+    fun `a work of a month that comes back is deleted from one year, from later ones or from all`() {
+        val now = YearMonth.now()
+        FakeServer.months = listOf(MonthWorks(now.monthValue, listOf(MonthWork("w1", "Bielenie pni", now.year - 2, done = listOf(now.year - 1)), MonthWork("w2", "Naostrz sekator", now.year, now.year))))
+        refresh()
+        tap("Kalendarz")
+        await("Bielenie pni")
+        fun work() = FakeServer.months.first { it.month == now.monthValue }.entries.first { it.id == "w1" }
+        fun change(name: String) { tapIcon("Zmień: $name"); await("Zmień pracę miesiąca"); screen.waitForIdle() }
+        change("Bielenie pni")
+        await("Co roku od ${now.year - 2}")
+        tapLast("Usuń")
+        await("Co usunąć?")
+        for (choice in listOf("Tylko ten wpis", "Ten i kolejne", "Cała seria")) screen.onNodeWithText(choice).assertIsDisplayed()
+        picture("month-work-delete", "Co usunąć?")
+        // The least is chosen first.
+        tapLast("Usuń")
+        await("Usunięto.")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Bielenie pni").fetchSemanticsNodes().isEmpty() }
+        assertEquals(listOf(true, false, true), listOf(-1, 0, 1).map { work().isFor(now.year + it) })
+        assertEquals(listOf(now.year - 1), work().done)
+        // The year before still has it, ticked off.
+        repeat(12) { tapIcon("Poprzedni miesiąc"); screen.waitForIdle() }
+        await("Bielenie pni")
+        await("1/1")
+        change("Bielenie pni")
+        tapLast("Usuń")
+        await("Co usunąć?")
+        tap("Ten i kolejne")
+        tapLast("Usuń")
+        screen.waitUntil(10_000) { work().untilYear == now.year - 2 }
+        // One of a single year is only asked about, and can be made to come back.
+        repeat(12) { tapIcon("Następny miesiąc"); screen.waitForIdle() }
+        await("Naostrz sekator")
+        change("Naostrz sekator")
+        picture("month-work-once", "Zmień pracę miesiąca")
+        tap("Co roku od")
+        tapLast("Zapisz")
+        screen.waitUntil(10_000) { FakeServer.months.single().entries.last().untilYear == null }
+        assertEquals("""{"work":"Naostrz sekator","yearly":true}""", FakeServer.changes.last())
+    }
+
+    @Test
+    fun `the calendar from January 2022`() {
+        await("Podlewanie")
+        tap("Kalendarz")
+        await(YearMonth.now().title())
+        screen.onNodeWithContentDescription("Wybierz miesiąc i rok", substring = true, useUnmergedTree = true).performClick()
+        await("Wybierz miesiąc")
+        screen.waitForIdle()
+        picture("calendar-months", "Wybierz miesiąc")
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("${LocalDate.now().year}")) and hasAnyAncestor(isDialog())).performScrollToNode(hasText("2022"))
+        screen.onNodeWithText("2022").performClick()
+        tap("sty")
+        await("Styczeń 2022")
+        tapIcon("15 stycznia")
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("Dodaj wydarzenie"))
+        picture("calendar-2022")
+        tap("Praca")
+        await("Co chcesz zrobić?")
+        screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni")
+        tapLast("Zapisz")
+        screen.waitUntil(10_000) { FakeServer.bodies.any { "\"due_on\":\"2022-01-15\"" in it } }
+    }
+
+    @Test
+    fun `how many plants a mark stands for, and another one like it`() {
+        val groups = mapOf("l1" to 3, "l2" to 7)
+        FakeServer.garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants.map { it.copy(plantCount = groups[it.id], variety = if (it.id == "apple") "Szampion" else null) })
+        refresh()
+        tap("Plan")
+        await("Przed domem")
+        screen.waitForIdle()
+        picture("plan-counts")
+        fun plan() = screen.onNodeWithContentDescription("Plan: Przed domem", substring = true)
+        plan().performTouchInput {
+            val scale = minOf(width / 12f, height / 24f) * 0.96f
+            click(Offset((width - 12 * scale) / 2 + (12 - 10.5f) * scale, (height - 24 * scale) / 2 + 2.5f * scale))
+        }
+        await("roślin w tej grupie: 3")
+        tapLast("Edytuj")
+        await("Przeciągnij znacznik")
+        tap("Liczba roślin w tej grupie")
+        await("(opcjonalnie)")
+        screen.onNode(hasSetTextAction()).performTextReplacement("0")
+        tapLast("Gotowe")
+        await("Wpisz liczbę od 1")
+        screen.onNode(hasSetTextAction()).performTextReplacement("12")
+        picture("plan-count", "Liczba roślin w tej grupie (opcjonalnie)")
+        tapLast("Gotowe")
+        await("Zmieniono: 1 znacznik")
+        picture("plan-count-edited")
+        tap("Kopiuj znacznik")
+        await("Kopia: ")
+        // The number is of the first one only.
+        await("Nie podano")
+        picture("plan-copy")
+        tap("Dane kopii")
+        await("Data posadzenia")
+        screen.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("5")
+        picture("plan-copy-details", "Data posadzenia")
+        tapLast("Gotowe")
+        await("roślin: 5")
+        tap("Zapisz i dodaj kolejną")
+        await("Dodano kopię.")
+        val copy = json.parseToJsonElement(FakeServer.bodies.single()).jsonObject
+        assertEquals(listOf("lavender-s", "3.5", "10.5", "1.0", "5", "null", "null"), listOf("species_id", "x", "y", "spread", "plant_count", "planted_on", "variety").map { copy[it]?.jsonPrimitive?.content ?: "null" })
+        assertFalse("notes" in copy)
+        await("Kopia: ")
+        await("Nie podano")
+        // Given up, nothing more is added, and the change begun before is still there.
+        tap("Anuluj")
+        await("Zmieniono: 1 znacznik")
+        assertEquals(1, FakeServer.bodies.size)
+        tap("Zapisz")
+        await("Zapisano: 1 znacznik.")
+        val saved = json.parseToJsonElement(FakeServer.bodies.last()).jsonObject["update"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("l1", "2.5", "10.5", "12"), listOf("id", "x", "y", "plant_count").map { saved[it]!!.jsonPrimitive.content })
     }
 
     @Test
@@ -1205,7 +1354,7 @@ class ScreensTest {
         val app = screen.activity.application as GardenApp
         val month = YearMonth.of(2027, 3)
         val only = SAMPLE.copy(tasks = emptyList(), equipment = emptyList(), events = emptyList())
-        var shown by mutableStateOf(only.copy(months = listOf(MonthWorks(3, listOf("Bielenie pni")))))
+        var shown by mutableStateOf(only.copy(months = listOf(MonthWorks(3, listOf(MonthWork("w", "Bielenie pni", 2026))))))
         var day by mutableStateOf<LocalDate?>(null)
         screen.runOnUiThread {
             screen.activity.setContent {
@@ -1639,6 +1788,24 @@ class ScreensTest {
     }
 
     @Test
+    @Config(qualifiers = "w740dp-h360dp-land")
+    fun `a photo on a phone turned on its side`() {
+        val app = screen.activity.application as GardenApp
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav().apply { open(Screen.Viewer(Subject(""), "f6", filter = PhotoFilter())) } }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                val snapshot = app.gardens.state.collectAsState().value.snapshot!!
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { (ui.nav.current as? Screen.Viewer)?.let { ViewerScreen(snapshot, shownPhotos(snapshot, emptyList()), it) } } }
+            }
+        }
+        await("Lawenda")
+        picture("viewer-land")
+        // One line under the photo, so that it isn't covered.
+        assertTrue(screen.onNodeWithText("Lawenda", substring = true).getBoundsInRoot().let { it.bottom - it.top } < 30.dp)
+    }
+
+    @Test
     fun `what a photo is assigned to, and how its plant grew`() {
         val apple = SAMPLE.garden.plants.first { it.id == "apple" }
         val today = LocalDate.now()
@@ -1681,6 +1848,7 @@ class ScreensTest {
         awaitIcon("Strefa")
         await("Rozwiń")
         picture("viewer-facts")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_USER, screen.activity.requestedOrientation)
         val top = screen.onNodeWithText("Lawenda").getBoundsInRoot().top
         tap("Rozwiń")
         await("Zwiń")
@@ -3420,6 +3588,9 @@ class ScreensTest {
         picture("sighting-new")
         // What was typed is still there after the camera.
         tap("Dodaj zdjęcie")
+        await("Wybierz z galerii")
+        picture("sighting-photo")
+        tap("Zrób zdjęcie")
         await("Zdjęcie zwierzęcia")
         tapIcon("Wstecz")
         await("Ropucha")

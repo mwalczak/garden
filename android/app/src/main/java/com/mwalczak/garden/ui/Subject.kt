@@ -354,7 +354,8 @@ private fun Place(snapshot: Snapshot, plant: Plant, species: Species, chosen: Bo
     val history = remember(snapshot, plant) { snapshot.historyOf(plant) }
     Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Wybierz", onClick = onChoose).padding(vertical = 6.dp), Arrangement.Center) {
         Text(snapshot.placeOf(plant) + if (chosen) " (wybrany)" else "", fontWeight = if (chosen) FontWeight.Bold else null)
-        species.since(plant.plantedOn)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
+        val facts = listOfNotNull(species.since(plant.plantedOn), plant.plantCount?.let { "${species.sort.ofMany} w tej grupie: $it" })
+        if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         for (line in history.take(HISTORY_SHOWN)) Text(line, color = Muted, style = MaterialTheme.typography.bodyMedium)
         if (history.size > HISTORY_SHOWN) Text("i jeszcze ${history.size - HISTORY_SHOWN}", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
@@ -522,16 +523,35 @@ private fun EditPlant(plant: Plant, species: Species, onClose: () -> Unit) {
     var plantedOn by remember { mutableStateOf(plant.plantedOn) }
     var variety by remember { mutableStateOf(plant.variety.orEmpty()) }
     var notes by remember { mutableStateOf(plant.notes.orEmpty()) }
+    var count by remember { mutableStateOf(plant.plantCount?.toString().orEmpty()) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val saving = Saving(true, problem = problem) {
+    val saving = Saving(isCount(count), problem = problem) {
         problem = null
-        ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }, "variety" to variety.trim().ifEmpty { null })) }
+        ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }, "variety" to variety.trim().ifEmpty { null }, "plant_count" to count.toIntOrNull())) }
     }
-    EditSheet(species.sort.label, listOf(plantedOn, variety, notes), onClose, saving) {
+    EditSheet(species.sort.label, listOf(plantedOn, variety, notes, count), onClose, saving) {
         Labelled(species.came) { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
         if (species.sort.plant) TextField(variety, { variety = it }, "Odmiana (opcjonalnie)", 100, "np. Szampion")
+        GroupCountField(count, species.sort) { count = it }
         TextField(notes, { notes = it }, "Notatki", 4000, lines = 3)
     }
+}
+
+/** Nothing, or a number of plants a mark can stand for. */
+fun isCount(text: String) = text.isEmpty() || text.toIntOrNull() in 1..MOST_PLANTS
+
+private const val MOST_PLANTS = 10_000
+
+fun groupCount(sort: Sort) = "Liczba ${sort.ofMany} w tej grupie"
+
+/** How many plants one mark on the plan stands for, which has nothing to do with the number given for a section. */
+@Composable
+fun GroupCountField(count: String, sort: Sort, onChange: (String) -> Unit) {
+    val wrong = !isCount(count)
+    OutlinedTextField(
+        count, { onChange(it.filter(Char::isDigit).take(5)) }, Modifier.fillMaxWidth(), label = { Text("${groupCount(sort)} (opcjonalnie)") }, singleLine = true, isError = wrong,
+        supportingText = { Text(if (wrong) "Wpisz liczbę od 1 do 10 000 albo zostaw puste." else "Od 2 w górę widać ją przy znaczniku na planie.") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
 }
 
 /** What to say under a photo about the plant's age. */

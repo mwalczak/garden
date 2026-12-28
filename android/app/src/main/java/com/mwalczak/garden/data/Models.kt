@@ -2,6 +2,7 @@ package com.mwalczak.garden.data
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -143,6 +144,8 @@ data class Plant(
     val identifyNumber: Int? = null,
     /** That of this plant alone, e.g. "Szampion". */
     val variety: String? = null,
+    /** How many plants the mark stands for; null when nobody said. It has nothing to do with the number given for a section. */
+    val plantCount: Int? = null,
 )
 
 /** The species the API gives plants that nobody has recognised. */
@@ -277,13 +280,20 @@ data class GardenEvent(
     fun about(subject: Subject) = copy(speciesId = subject.speciesId.ifEmpty { null }, plantId = subject.plantId)
 }
 
-/** Short hints on what to do in a month (1 to 12) of every year. They have no day, so they are never overdue. */
+/** Short hints on what to do in a month (1 to 12). They have no day, so they are never overdue. */
 @Serializable
-data class MonthWorks(val month: Int, val works: List<String>, val done: List<DoneWork> = emptyList())
+data class MonthWorks(val month: Int, val entries: List<MonthWork> = emptyList())
 
-/** A month's work ticked off, which counts for one year. */
+/** For the years from the first to the last one, but for those skipped; without the last one it comes back every year. It is ticked off in each anew. */
 @Serializable
-data class DoneWork(val year: Int, val work: String)
+data class MonthWork(val id: String, val work: String, val fromYear: Int, val untilYear: Int? = null, val skipped: List<Int> = emptyList(), val done: List<Int> = emptyList()) {
+    /** Only of one year. */
+    val once get() = untilYear == fromYear
+    fun isFor(year: Int) = year >= fromYear && year <= (untilYear ?: year) && year !in skipped
+}
+
+/** Which years to delete a month's work from. */
+enum class DeletedYears { One, Following, All }
 
 @Serializable
 enum class ShoppingKind(val label: String, val many: String, val icon: String) {
@@ -341,7 +351,7 @@ data class Snapshot(
     @kotlinx.serialization.Transient
     val plants: Map<String, Plant> = (garden.plants + garden.archivedPlants).associateBy { it.id }
 
-    fun worksOf(month: Int): MonthWorks = months.firstOrNull { it.month == month } ?: MonthWorks(month, emptyList())
+    fun worksOf(month: YearMonth): List<MonthWork> = months.firstOrNull { it.month == month.monthValue }?.entries.orEmpty().filter { it.isFor(month.year) }
 
     /** Also with the new events of photos that are still waiting on the phone. */
     fun with(pending: List<PendingPhoto>): Snapshot {

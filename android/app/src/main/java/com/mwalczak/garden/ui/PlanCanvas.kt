@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -263,6 +264,7 @@ fun PlanCanvas(
     val ordered = remember(plants) { plants.sortedByDescending { it.spread } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val numbers = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = 0xFFFFFFFF.toInt() } }
+    val counts = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = Ink.toArgb() } }
     /** The section whose number was touched, with the place of the number. */
     var named by remember(camera, sections) { mutableStateOf<Pair<GardenSection, Rect>?>(null) }
     Canvas(
@@ -368,6 +370,20 @@ fun PlanCanvas(
                 // Among others that are pointed out too, it needs more to be seen.
                 if (highlighted != null && plant.id == selected) drawCircle(color, radius + 6.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
             }
+        }
+        // How many plants a mark stands for, at its lower right, so that the picture and the numbers above it are seen.
+        for (plant in if (quiet) emptyList() else ordered) {
+            if ((plant.plantCount ?: 0) < 2 || highlighted != null && plant.id !in highlighted) continue
+            val text = "${plant.plantCount}"
+            counts.textSize = 12.sp.toPx()
+            val height = counts.descent() - counts.ascent() + 2.dp.toPx()
+            val size = Size(max(height, counts.measureText(text) + 8.dp.toPx()), height)
+            val beside = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx()) * 0.75f
+            val at = corner(plant.x, plant.y) + Offset(beside - height / 4, beside - height / 4)
+            val rim = 1.5.dp.toPx()
+            drawRoundRect(Green, at - Offset(rim, rim), Size(size.width + 2 * rim, size.height + 2 * rim), CornerRadius(size.height / 2 + rim))
+            drawRoundRect(Card, at, size, CornerRadius(size.height / 2))
+            drawContext.canvas.nativeCanvas.drawText(text, at.x + size.width / 2, at.y + size.height / 2 - (counts.ascent() + counts.descent()) / 2, counts)
         }
         // The chosen one last, over its neighbours.
         for (plant in ordered.filter { it.id in numbered }.sortedBy { it.id == selected }) {

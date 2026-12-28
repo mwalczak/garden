@@ -130,7 +130,7 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
                     }
                 }
             }
-            Change.Kind.MonthWork -> api.tickWork(garden, YearMonth.of(change["year"]!!.toInt(), change["month"]!!.toInt()), change["work"]!!, true)
+            Change.Kind.MonthWork -> api.tickWork(garden, YearMonth.of(change["year"]!!.toInt(), change["month"]!!.toInt()), change["work_id"], change["work"]!!, true)
             else -> api.createRecord(garden, change.kind.list!!, JsonObject(change.fields + body("id" to change.id)))
         }
     }
@@ -395,12 +395,17 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != id }) }
     }
 
-    suspend fun setMonth(month: Int, works: List<String>) = keep(api.setMonth(gardenId(), month, works))
+    /** Only for this month, or `yearly` from it on. */
+    suspend fun addMonthWork(month: YearMonth, work: String, yearly: Boolean) = keep(api.addMonthWork(gardenId(), month, work, yearly))
 
-    suspend fun tickWork(month: YearMonth, work: String, done: Boolean) {
+    suspend fun updateMonthWork(month: YearMonth, id: String, work: String, yearly: Boolean) = keep(api.updateMonthWork(gardenId(), month, id, work, yearly))
+
+    suspend fun deleteMonthWork(month: YearMonth, id: String, years: DeletedYears) = keep(api.deleteMonthWork(gardenId(), month, id, years))
+
+    suspend fun tickWork(month: YearMonth, work: MonthWork, done: Boolean) {
         val change = monthWork(gardenId(), month, work, System.currentTimeMillis())
         if (!done && changes.find(change.kind, change.id) != null && changes.discard(change.key)) return
-        if (done) orLater({ change }) { keep(api.tickWork(gardenId(), month, work, true)) } else keep(api.tickWork(gardenId(), month, work, false))
+        if (done) orLater({ change }) { keep(api.tickWork(gardenId(), month, work.id, work.work, true)) } else keep(api.tickWork(gardenId(), month, work.id, work.work, false))
     }
 
     private suspend fun keep(saved: MonthWorks) = edit { s -> s.copy(months = s.months.filter { it.month != saved.month } + saved) }
@@ -415,15 +420,26 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         return species
     }
 
-    suspend fun createPlant(area: String, species: String, x: Double, y: Double, spread: Double, plantedOn: LocalDate?): Plant {
-        val plant = api.createPlant(gardenId(), area, species, x, y, spread, plantedOn)
+    suspend fun createPlant(area: String, species: String, x: Double, y: Double, spread: Double, plantedOn: LocalDate?, count: Int? = null): Plant =
+        add(body("area_id" to area, "species_id" to species, "x" to x, "y" to y, "spread" to spread, "planted_on" to plantedOn, "plant_count" to count))
+
+    /** Another plant like this one in another place, without what is written about the first one. */
+    suspend fun copyPlant(of: Plant, area: String, x: Double, y: Double, spread: Double, variety: String?, plantedOn: LocalDate?, count: Int?): Plant = add(
+        body(
+            "area_id" to area, "species_id" to of.speciesId, "x" to x, "y" to y, "spread" to spread, "variety" to variety, "planted_on" to plantedOn, "plant_count" to count,
+            "to_identify" to of.toIdentify, "temporary_name" to of.temporaryName.takeIf { of.toIdentify },
+        ),
+    )
+
+    private suspend fun add(fields: JsonObject): Plant {
+        val plant = api.createPlant(gardenId(), fields)
         edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants + plant)) }
         return plant
     }
 
     /** A plant nobody has recognised. Reloads, since its species may be new on the list. */
-    suspend fun createUnknownPlant(area: String, name: String?, x: Double, y: Double, spread: Double): Plant {
-        val plant = api.createUnknownPlant(gardenId(), area, name, x, y, spread)
+    suspend fun createUnknownPlant(area: String, name: String?, x: Double, y: Double, spread: Double, count: Int? = null): Plant {
+        val plant = api.createPlant(gardenId(), body("area_id" to area, "x" to x, "y" to y, "spread" to spread, "to_identify" to true, "temporary_name" to name, "plant_count" to count))
         refresh()
         return plant
     }
@@ -455,11 +471,12 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
     }
 
     /** Puts plants in the archive, or back on the plan with their species. Reloads, since their open tasks go and come with them. */
-    /** Saves where these plants stand now and how large they are. */
+    /** Saves where these plants stand now, how large they are, and for how many the marks stand. */
     suspend fun movePlants(moved: List<Plant>) {
-        api.movePlants(gardenId(), moved)
+        val counts = _state.value.snapshot?.garden?.plants.orEmpty().associate { it.id to it.plantCount }
+        api.movePlants(gardenId(), moved) { it.plantCount != counts[it.id] }
         val new = moved.associateBy { it.id }
-        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { p -> new[p.id]?.let { p.copy(x = it.x, y = it.y, spread = it.spread) } ?: p })) }
+        edit { s -> s.copy(garden = s.garden.copy(plants = s.garden.plants.map { p -> new[p.id]?.let { p.copy(x = it.x, y = it.y, spread = it.spread, plantCount = it.plantCount) } ?: p })) }
     }
 
     suspend fun archivePlants(ids: List<String>, archived: Boolean) {

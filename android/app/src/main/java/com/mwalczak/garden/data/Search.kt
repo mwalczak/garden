@@ -32,10 +32,10 @@ sealed interface Found {
         override val module get() = Module.Works
         override val key get() = task.id
     }
-    /** A work of a month, which comes back every year. */
-    data class OfMonth(val month: Int, val work: String) : Found {
+    /** A work of a month, of one year or of many. */
+    data class OfMonth(val month: Int, val work: MonthWork) : Found {
         override val module get() = Module.Works
-        override val key get() = "$month $work"
+        override val key get() = work.id
     }
     data class OfEvent(val event: GardenEvent) : Found {
         override val module get() = Module.Journal
@@ -95,7 +95,7 @@ class Index(snapshot: Snapshot, photos: List<ShownPhoto>) {
             photos.filter { !it.photo.ofThing }.sortedByDescending { it.photo.takenOn }.map { the(Found.OfPhoto(it), "", ofPhoto(it.photo), tagsOn(MarkKind.Photo, it.photo.id)) } +
             tasks.sortedByDescending { it.doneOn ?: it.dueOn }.sortedBy { it.doneOn != null }
                 .map { the(Found.OfTask(it), it.heading().first, it.kind.label, it.notes, placeOf(it), equipmentOf(it)?.name, tagsOn(MarkKind.Task, it.id)) } +
-            months.flatMap { month -> month.works.map { the(Found.OfMonth(month.month, it), it) } } +
+            months.flatMap { month -> month.entries.map { the(Found.OfMonth(month.month, it), it.work) } } +
             events.sortedByDescending { it.day }.map { the(Found.OfEvent(it), it.name, it.notes, nameOf(it.subject), tagsOn(MarkKind.Event, it.id)) } +
             sightings.map { the(Found.OfSighting(it), it.title, tagsOn(MarkKind.Sighting, it.id)) } +
             seasonNotes.sortedByDescending { it.year }.map { the(Found.OfNote(it), it.text, nameOf(it.subject)) } +

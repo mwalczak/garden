@@ -1,6 +1,9 @@
 package com.mwalczak.garden.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +27,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -41,10 +48,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mwalczak.garden.data.Draft
+import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.Sighting
 import com.mwalczak.garden.data.Snapshot
@@ -101,12 +110,18 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
     var taken by rememberSaveable(stateSaver = saver<Draft?>()) { mutableStateOf(null) }
     var removed by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    LaunchedEffect(ui.taken) {
-        val photo = ui.taken ?: return@LaunchedEffect
-        ui.taken = null
+    fun take(photo: Draft) {
         taken = photo
         val day = photo.takenOn
         if (old == null && seen == first && day != null) seen = seen.copy(day = minOf(day, LocalDate.now()))
+    }
+    LaunchedEffect(ui.taken) {
+        take(ui.taken ?: return@LaunchedEffect)
+        ui.taken = null
+    }
+    val context = LocalContext.current
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) ui.act { take(runCatching { Pictures.draft(context, uri) }.getOrNull() ?: error("Nie udało się odczytać tego zdjęcia.")) }
     }
     val picture = old?.picture?.takeIf { !removed && taken == null }
     val close = { if (ui.nav.current == screen) ui.nav.back() }
@@ -137,9 +152,19 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
                 if (picture != null) PhotoImage(picture, shape.aspectRatio(4 / 3f).background(GreenSoft), small = false, contentScale = ContentScale.Fit, description = "Zdjęcie: ${old.title}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val has = taken != null || picture != null
-                    OutlinedButton({ ui.nav.open(Screen.Camera(null, forForm = true)) }) {
-                        Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(20.dp))
-                        Text(if (has) "Zmień zdjęcie" else "Dodaj zdjęcie", Modifier.padding(start = 8.dp))
+                    Box {
+                        var open by remember { mutableStateOf(false) }
+                        OutlinedButton({ open = true }, enabled = !ui.busy) {
+                            Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(20.dp))
+                            Text(if (has) "Zmień zdjęcie" else "Dodaj zdjęcie", Modifier.padding(start = 8.dp))
+                        }
+                        DropdownMenu(open, { open = false }, containerColor = Card) {
+                            DropdownMenuItem({ Text("Zrób zdjęcie") }, { open = false; ui.nav.open(Screen.Camera(null, forForm = true)) }, leadingIcon = { Icon(Icons.Rounded.PhotoCamera, null) })
+                            DropdownMenuItem(
+                                { Text("Wybierz z galerii") }, { open = false; gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null) },
+                            )
+                        }
                     }
                     if (has) TextButton({ taken = null; removed = true }) { Text("Usuń zdjęcie", color = MaterialTheme.colorScheme.error) }
                 }
