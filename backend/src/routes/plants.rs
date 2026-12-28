@@ -37,6 +37,11 @@ pub struct Plant {
     /// What the user calls it until then. It stays once the plant is recognised.
     #[schema(example = "Różowe przy płocie")]
     pub temporary_name: Option<String>,
+    /// Given when it is first marked with `to_identify`; never changes, and no other plant of the garden gets it.
+    pub identify_number: Option<i32>,
+    /// The variety of this plant alone.
+    #[schema(example = "Szampion")]
+    pub variety: Option<String>,
 }
 
 fn check_place(x: f64, y: f64, spread: f64, (width, height): (i32, i32)) -> ApiResult<()> {
@@ -110,6 +115,8 @@ pub struct CreatePlant {
     pub to_identify: bool,
     /// What to call it until then, up to 100 characters.
     pub temporary_name: Option<String>,
+    /// Up to 100 characters.
+    pub variety: Option<String>,
 }
 
 /// Put a plant on the plan.
@@ -177,8 +184,8 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> Ap
         None => return Err(ApiError::bad_request("species_id is needed, unless the plant is to be identified")),
     };
     let plant: Plant = sqlx::query_as(
-        "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes, to_identify, temporary_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *",
+        "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes, to_identify, temporary_name, variety)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
@@ -191,6 +198,7 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> Ap
     .bind(notes(body.notes)?)
     .bind(body.to_identify)
     .bind(optional("temporary_name", body.temporary_name, MAX_NAME)?)
+    .bind(optional("variety", body.variety, MAX_NAME)?)
     .fetch_one(&mut *db)
     .await?;
     restore_species(db, garden_id, plant.species_id).await?;
@@ -220,6 +228,9 @@ pub struct UpdatePlant {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub temporary_name: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub variety: Option<Option<String>>,
 }
 
 /// Move or change a plant, archive it or bring it back.
@@ -257,7 +268,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
            archived_at = CASE WHEN $13 THEN COALESCE(archived_at, now()) WHEN NOT $13 THEN NULL ELSE archived_at END,
            spread = COALESCE($6, spread), planted_on = CASE WHEN $7 THEN $8 ELSE planted_on END,
            notes = CASE WHEN $9 THEN $10 ELSE notes END, area_id = $11, updated_at = now(),
-           to_identify = COALESCE($16, to_identify), temporary_name = CASE WHEN $17 THEN $18 ELSE temporary_name END
+           to_identify = COALESCE($16, to_identify), temporary_name = CASE WHEN $17 THEN $18 ELSE temporary_name END,
+           variety = CASE WHEN $19 THEN $20 ELSE variety END
          WHERE garden_id = $1 AND id = $2 AND area_id = $12 RETURNING *",
     )
     .bind(garden_id)
@@ -279,6 +291,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     .bind(body.to_identify)
     .bind(body.temporary_name.is_some())
     .bind(optional("temporary_name", body.temporary_name.flatten(), MAX_NAME)?)
+    .bind(body.variety.is_some())
+    .bind(optional("variety", body.variety.flatten(), MAX_NAME)?)
     .fetch_optional(&mut *db)
     .await?
     .ok_or_else(|| ApiError::not_found("plant"))?;

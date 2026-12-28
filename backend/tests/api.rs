@@ -2560,18 +2560,35 @@ async fn plants_to_identify(db: PgPool) {
     app.post(&format!("{garden}/tasks"), &ola, task).await;
 
     // Only the chosen one becomes a known plant, where it stood, with what is about it.
-    let known = json!({ "species_id": species, "to_identify": false });
+    let known = json!({ "species_id": species, "to_identify": false, "variety": " Szampion " });
     let (status, known) = app.call(Method::PATCH, &format!("{plants}/{id}"), &ola, known).await;
     assert_eq!((status, &known["to_identify"]), (StatusCode::OK, &json!(false)), "{known}");
-    for kept in ["x", "y", "area_id", "planted_on", "temporary_name"] {
+    for kept in ["x", "y", "area_id", "planted_on", "temporary_name", "identify_number"] {
         assert_eq!(known[kept], first[kept]);
     }
+    assert_eq!(
+        (&first["identify_number"], &second["identify_number"], &known["variety"]),
+        (&json!(1), &json!(2), &json!("Szampion"))
+    );
     let photos = app.get(&format!("{garden}/photos?plant_id={id}"), &ola).await;
     assert_eq!(photos[0]["species_id"], json!(species));
     assert_eq!(app.get(&format!("{garden}/tasks?plant_id={id}"), &ola).await.as_array().unwrap().len(), 1);
     let left = app.get(&plants, &ola).await;
     let left: Vec<_> = left.as_array().unwrap().iter().filter(|p| p["to_identify"] == json!(true)).collect();
     assert_eq!((left.len(), &left[0]["id"]), (1, &second["id"]));
+
+    // A number stays when a plant is marked again, comes back from the trash, and isn't given to another one.
+    let again = json!({ "species_id": first["species_id"], "to_identify": true, "variety": null });
+    let (_, again) = app.call(Method::PATCH, &format!("{plants}/{id}"), &ola, again).await;
+    assert_eq!((&again["identify_number"], &again["variety"]), (&json!(1), &Value::Null));
+    let last = format!("{plants}/{}", second["id"].as_str().unwrap());
+    app.call(Method::DELETE, &last, &ola, Value::Null).await;
+    let place = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    let ordinary = app.post(&plants, &ola, place).await;
+    assert_eq!(ordinary["identify_number"], Value::Null);
+    let marked = format!("{plants}/{}", ordinary["id"].as_str().unwrap());
+    let (_, third) = app.call(Method::PATCH, &marked, &ola, json!({ "to_identify": true })).await;
+    assert_eq!(third["identify_number"], 3);
 
     // What it was called for now isn't on the public link.
     let (_, link) = app.call(Method::PUT, &format!("{garden}/public-link"), &ola, Value::Null).await;
@@ -2999,7 +3016,7 @@ async fn a_copy_for_the_owner(db: PgPool) {
     let picture = copy["pictures"][0]["name"].as_str().unwrap();
     assert!(picture.starts_with("zdjecia/2024-05-02-") && picture.ends_with("-000000000001.jpg"), "{picture}");
     assert_eq!(app.picture(copy["pictures"][0]["path"].as_str().unwrap(), &ola).await.0, StatusCode::OK);
-    assert!(file("rosliny.csv").starts_with("\u{feff}Nazwa;Gatunek;Rodzaj;"));
+    assert!(file("rosliny.csv").starts_with("\u{feff}Nazwa;Gatunek;Odmiana;Rodzaj;"));
     assert!(file("rosliny.csv").contains(";1,5;1;") && file("rosliny.csv").contains(";\"'=1+1; \"\"żółta\"\"\"\r\n"));
     assert!(file("prace.csv").contains("2026-05-01;;Podlewanie;") && file("prace.csv").contains(";12,5;"));
     assert!(file("zdjecia.csv").contains(&format!("\r\n{picture};2024-05-02;")));

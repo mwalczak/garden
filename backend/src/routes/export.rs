@@ -99,10 +99,10 @@ const SHEETS: [Sheet; 17] = [
     Sheet {
         name: "rosliny.csv",
         columns: &[
-            "Nazwa", "Gatunek", "~Rodzaj", "Część ogrodu", "Strefa", "#Od lewej (m)", "#Od góry (m)", "#Średnica (m)",
+            "Nazwa", "Gatunek", "Odmiana", "~Rodzaj", "Część ogrodu", "Strefa", "#Od lewej (m)", "#Od góry (m)", "#Średnica (m)",
             "Data posadzenia", "W archiwum od", "Do identyfikacji", "Opis",
         ],
-        rows: "SELECT ARRAY[p.title, p.species, p.kind, a.name, p.section, p.x::text, p.y::text, p.spread::text, p.planted_on::text,
+        rows: "SELECT ARRAY[p.title, p.species, p.variety, p.kind, a.name, p.section, p.x::text, p.y::text, p.spread::text, p.planted_on::text,
                  p.archived_at::date::text, CASE WHEN p.to_identify THEN 'tak' END, p.notes]
                FROM plant p JOIN areas a ON a.id = p.area_id ORDER BY p.archived_at NULLS FIRST, p.title, p.id",
     },

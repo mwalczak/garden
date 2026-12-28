@@ -173,6 +173,7 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
   and what was about it. `DELETE G/trash/{id}` and `DELETE G/trash` (all of it) can't be undone: ask first.
 - A plant nobody has recognised: `"to_identify": true` with a `temporary_name`, and without `species_id` when there is no guess. Once
   the user knows what it is, `PATCH G/plants/{id} {"species_id": …, "to_identify": false}` changes only that plant.
+  Its `variety` can be given too. `identify_number` tells such plants apart; it never changes.
 - The plan as it was: `GET G/plan-versions`, `GET G/plan-versions/{id}`. `POST G/plan-versions {"name": …}` saves today's, which is
   worth offering before a big change of the plan.
 
