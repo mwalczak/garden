@@ -286,12 +286,24 @@ secret or redirect URI is used.
 
 ## Backups
 
-Every night at 3:30 (Warsaw) the CronJob `backup` copies the database and the photos to `/mnt/backup/garden` on the
-server's second disk, a [restic](https://restic.net) repository, and checks it. Unchanged photos take no extra space. It keeps 14 daily,
-8 weekly, 12 monthly and 10 yearly copies.
+Every night at 3:30 (Warsaw) the CronJob `backup` copies the database and the photos to two
+[restic](https://restic.net) repositories and checks them:
 
-The copies are on another disk than the data, but in the same server: they help after a mistake, a bad update or a failure
-of the system disk, **not when the whole server is lost**. They also don't hold the secrets kept in Kubernetes (`KEY_SECRET`, the Android signing key).
+- `/mnt/backup/garden` on the server's second disk, for mistakes, bad updates and a failure of the system disk,
+- `garden` in the bucket `walczaki-backup` in Cloudflare R2, encrypted, for when the whole server is lost.
+
+Each keeps 14 daily, 8 weekly, 12 monthly and 10 yearly copies. Unchanged photos take no extra space.
+The secrets kept in Kubernetes (`KEY_SECRET`, the Android signing key) are not in the copies.
+
+The keys to R2 and the password of the copies there are in the secret `backup-r2`, made by hand in each namespace and kept
+in Mat's password manager: **without the password the copies in R2 can't be read**. Without the secret, only the copy on
+the server is made. To make it (on a new server with the same password as before):
+
+```sh
+kubectl -n garden create secret generic backup-r2 \
+  --from-literal=R2_URL=s3:https://<ACCOUNT_ID>.r2.cloudflarestorage.com/walczaki-backup \
+  --from-literal=AWS_ACCESS_KEY_ID=… --from-literal=AWS_SECRET_ACCESS_KEY=… --from-literal=RESTIC_PASSWORD=…
+```
 
 The workflow **Backups** fails when the last good copy is over a day old, so GitHub sends an e-mail. Started by hand, it
 makes a copy right away.
@@ -315,5 +327,9 @@ kubectl -n garden wait --for=condition=complete job/restore --timeout=1h
 kubectl -n garden scale deployment/api --replicas=1
 kubectl -n garden delete job before-restore restore
 ```
+
+To take the copy from R2, where the IDs differ, also add `-e 's/value: server/value: r2/'` to `sed` (and `-e` before the
+other expression). The job `before-restore` lists the copies of both. On a new server skip that job and take
+`latest`, before the first nightly copy.
 
 The database is replaced whole or not at all. Photos from the copy are put back, and newer files stay on the disk.
