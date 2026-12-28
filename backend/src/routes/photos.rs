@@ -46,6 +46,8 @@ pub struct Photo {
     pub event_id: Option<Uuid>,
     /// The section of the garden it was taken in. `null`: the whole garden, or nobody said.
     pub section_id: Option<Uuid>,
+    /// Someone chose to leave it without a section or a plant, so there is nothing to ask about.
+    pub general: bool,
     /// The day it was taken.
     pub taken_on: NaiveDate,
     pub notes: Option<String>,
@@ -482,6 +484,8 @@ pub struct UpdatePhoto {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
     pub section_id: Option<Option<Uuid>>,
+    /// `true`: the photo stays without a section or a plant on purpose.
+    pub general: Option<bool>,
 }
 
 /// Change a photo's day, notes, or what it shows.
@@ -550,7 +554,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     sqlx::query_as(
         "UPDATE photos SET taken_on = COALESCE($3, taken_on), notes = CASE WHEN $4 THEN $5 ELSE notes END,
            plant_id = $6, species_id = $7, occurrence_id = $8, check_id = $9, task_id = $10, event_id = $11,
-           section_id = CASE WHEN $12 THEN $13 ELSE section_id END,
+           section_id = CASE WHEN $12 THEN $13 ELSE section_id END, general = COALESCE($14, general),
            updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
@@ -567,6 +571,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePh
     .bind(shows.event_id)
     .bind(section.is_some())
     .bind(section.flatten())
+    .bind(body.general)
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("photo"))

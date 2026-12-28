@@ -1118,9 +1118,22 @@ async fn photos(db: PgPool) {
     // Changes, and many at once.
     let (_, changed) = app.call(Method::PATCH, &path, &ola, json!({ "species_id": species, "notes": null })).await;
     assert_eq!((&changed["species_id"], &changed["notes"]), (&json!(species), &Value::Null));
-    let batch = json!({ "delete": [older["id"]], "update": [{ "id": id, "taken_on": "2023-06-01" }] });
+    assert_eq!(changed["general"], json!(false));
+    let batch = json!({ "delete": [older["id"]], "update": [{ "id": id, "taken_on": "2023-06-01", "general": true }] });
     let done = app.post(&format!("{garden}/photos/batch"), &ola, batch).await;
-    assert_eq!(done["updated"][0]["taken_on"], "2023-06-01");
+    assert_eq!((&done["updated"][0]["taken_on"], &done["updated"][0]["general"]), (&json!("2023-06-01"), &json!(true)));
+    let (_, changed) = app.call(Method::PATCH, &path, &ola, json!({ "notes": "płot" })).await;
+    assert_eq!(changed["general"], json!(true));
+    // Back from the trash, also when it went there before there was `general`.
+    app.call(Method::DELETE, &path, &ola, Value::Null).await;
+    sqlx::query("UPDATE trash SET content = content - 'general' WHERE id = $1::text::uuid")
+        .bind(id)
+        .execute(&app.db)
+        .await
+        .unwrap();
+    app.call(Method::POST, &format!("{garden}/trash/{id}/restore"), &ola, Value::Null).await;
+    let back = app.get(&format!("{garden}/photos?all=true"), &ola).await;
+    assert_eq!((&back[0]["id"], &back[0]["general"]), (&json!(id), &json!(false)));
     // The deleted one waits in the trash.
     assert_eq!(app.photo_files(), 4);
     app.call(Method::DELETE, &format!("{garden}/trash"), &ola, Value::Null).await;
@@ -2450,6 +2463,7 @@ async fn weather_now_and_in_the_coming_days(db: PgPool) {
                         "temperature_2m_max": [16.5, null],
                         "precipitation_sum": [2.5, 0.0],
                         "precipitation_probability_max": [80, 5],
+                        "wind_speed_10m_max": [18.4, null], "wind_gusts_10m_max": [41.0, null],
                     },
                 }))
             },
@@ -2472,7 +2486,7 @@ async fn weather_now_and_in_the_coming_days(db: PgPool) {
     assert_eq!(found["now"]["conditions"], "partly_cloudy");
     assert_eq!(
         found["days"][0],
-        json!({ "day": "2026-05-10", "temp_min": -1.0, "temp_max": 16.5, "precipitation": 2.5, "precipitation_chance": 80.0,
+        json!({ "day": "2026-05-10", "temp_min": -1.0, "temp_max": 16.5, "precipitation": 2.5, "precipitation_chance": 80.0, "wind": 18.4, "gusts": 41.0,
                 "conditions": "rain" })
     );
     // A code nobody knows, and a value that is missing.

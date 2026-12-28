@@ -339,7 +339,8 @@ async fn restore_photo(db: &mut PgConnection, garden_id: Uuid, id: Uuid, mut con
             content[column] = Value::Null;
         }
     }
-    sqlx::query("INSERT INTO photos SELECT * FROM jsonb_populate_record(NULL::photos, $1)")
+    // One deleted before there was such a column has no `general`.
+    sqlx::query("INSERT INTO photos SELECT * FROM jsonb_populate_record(NULL::photos, '{\"general\": false}' || $1)")
         .bind(content)
         .execute(db)
         .await?;

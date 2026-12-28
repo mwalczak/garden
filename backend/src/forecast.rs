@@ -68,6 +68,10 @@ pub struct ForecastDay {
     pub precipitation: Option<f32>,
     /// How likely rain or snow is, in %.
     pub precipitation_chance: Option<f32>,
+    /// The strongest wind of the day, km/h, 10 m above the ground.
+    pub wind: Option<f32>,
+    /// The strongest gust, km/h.
+    pub gusts: Option<f32>,
     pub conditions: Option<Conditions>,
 }
 
@@ -97,6 +101,8 @@ struct Daily {
     temperature_2m_max: Vec<Option<f32>>,
     precipitation_sum: Vec<Option<f32>>,
     precipitation_probability_max: Vec<Option<f32>>,
+    wind_speed_10m_max: Vec<Option<f32>>,
+    wind_gusts_10m_max: Vec<Option<f32>>,
     weather_code: Vec<Option<u8>>,
 }
 
@@ -146,7 +152,8 @@ impl Forecasts {
                 ("current", "temperature_2m,weather_code"),
                 (
                     "daily",
-                    "weather_code,temperature_2m_min,temperature_2m_max,precipitation_sum,precipitation_probability_max",
+                    "weather_code,temperature_2m_min,temperature_2m_max,precipitation_sum,precipitation_probability_max,\
+                     wind_speed_10m_max,wind_gusts_10m_max",
                 ),
                 ("forecast_days", DAYS),
                 ("timezone", time_zone),
@@ -162,6 +169,8 @@ impl Forecasts {
             &daily.temperature_2m_max,
             &daily.precipitation_sum,
             &daily.precipitation_probability_max,
+            &daily.wind_speed_10m_max,
+            &daily.wind_gusts_10m_max,
         ];
         let days = daily.time.len();
         ensure!(
@@ -174,6 +183,8 @@ impl Forecasts {
             temp_max: daily.temperature_2m_max[i],
             precipitation: daily.precipitation_sum[i],
             precipitation_chance: daily.precipitation_probability_max[i],
+            wind: daily.wind_speed_10m_max[i],
+            gusts: daily.wind_gusts_10m_max[i],
             conditions: daily.weather_code[i].and_then(Conditions::of),
         };
         Ok(Forecast {
