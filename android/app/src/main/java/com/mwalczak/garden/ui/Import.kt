@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,12 +48,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,18 +95,24 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
-/** Brings many photos from the phone at once: they are picked, looked through, and saved group by group. */
+/** Brings many photos from the phone at once: they are picked, or `shared` by another app, looked through, and saved group by group. */
 @Composable
-fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject?) {
+fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject?, shared: Boolean = false) {
     val ui = LocalUi.current
     val import = ui.app.photoImport
     val garden = snapshot.garden.id
     val all = import.state.collectAsStateWithLifecycle().value
     val state = all?.takeIf { it.gardenId == garden && (it.photos.isNotEmpty() || it.reading > 0 || it.saving != null) }
     var leaving by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
+    fun close() {
+        ui.nav.back()
+        // To the app the photos came from.
+        if (shared) activity?.moveTaskToBack(true)
+    }
     fun leave() {
         // What is being saved goes on without the screen.
-        if (state != null && state.saving == null) leaving = true else ui.nav.back()
+        if (state != null && state.saving == null) leaving = true else close()
     }
     BackHandler { leave() }
     Scaffold(
@@ -116,7 +122,7 @@ fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject
         bottomBar = { if (state != null) Choices(snapshot, allPhotos, state, first) },
     ) { inside ->
         Column(Modifier.padding(inside).fillMaxSize()) {
-            if (state == null) Sources(garden) else Preview(snapshot, state)
+            if (state == null) Sources(garden, all?.unreadable ?: 0) else Preview(snapshot, state, shared)
         }
     }
     // The last of them is saved: on to where they can be seen.
@@ -126,12 +132,18 @@ fun ImportScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, first: Subject
         if (state != null || !saved) return@LaunchedEffect
         val (added, skipped) = import.state.value.let { (it?.added ?: 0) to (it?.skipped ?: 0) }
         import.clear()
+        if (shared) {
+            close()
+            // Seen there too.
+            Toast.makeText(ui.app, addedAndSkipped(added, skipped), Toast.LENGTH_LONG).show()
+            return@LaunchedEffect
+        }
         if (first != null && first.speciesId.isNotEmpty()) ui.nav.replace(Screen.Page(first, gallery = true)) else ui.nav.home(Tab.Gallery)
         ui.say(addedAndSkipped(added, skipped))
     }
     if (leaving) Confirm("Zakończyć import?", "Zdjęcia, których nie udało się jeszcze zapisać, zostają w telefonie.", "Zakończ", { leaving = false }) {
         import.clear()
-        ui.nav.back()
+        close()
     }
 }
 
@@ -139,7 +151,7 @@ private fun Context.allows(permission: String) = ContextCompat.checkSelfPermissi
 
 /** Where the photos come from: picked one by one, or a whole album. */
 @Composable
-private fun Sources(garden: String) {
+private fun Sources(garden: String, unreadable: Int) {
     val ui = LocalUi.current
     val context = LocalContext.current
     val import = ui.app.photoImport
@@ -161,6 +173,7 @@ private fun Sources(garden: String) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
+            if (unreadable > 0) Text("Nie udało się odczytać: ${photoCount(unreadable)}.", Modifier.padding(bottom = 10.dp), color = Clay)
             Text("Przed zapisaniem obejrzysz zdjęcia. Aplikacja odczyta, kiedy powstały, i oznaczy te, które mogą już być w ogrodzie.", color = Muted)
         }
         item {
@@ -203,7 +216,7 @@ private fun Sources(garden: String) {
 
 /** All photos picked, by month; those without a date first. */
 @Composable
-private fun Preview(snapshot: Snapshot, state: ImportState) {
+private fun Preview(snapshot: Snapshot, state: ImportState, shared: Boolean) {
     val ui = LocalUi.current
     val import = ui.app.photoImport
     var opened by remember { mutableStateOf<Uri?>(null) }
@@ -222,6 +235,8 @@ private fun Preview(snapshot: Snapshot, state: ImportState) {
     ) {
         item("notes", { GridItemSpan(maxLineSpan) }) {
             Column {
+                // Nobody chose it on the way here.
+                if (shared) Text("Do ogrodu: ${snapshot.garden.name}", color = Muted)
                 if (state.added + state.skipped > 0) Text("Do tej pory: ${addedAndSkipped(state.added, state.skipped)}", color = Muted)
                 val twice = state.photos.count { it.duplicate }
                 if (twice > 0) Text("Możliwe duplikaty: ${photoCount(twice)}. Zapytamy o nie przed zapisaniem.", color = Clay)
@@ -278,21 +293,19 @@ private fun Tile(photo: Candidate, onChoose: (Boolean) -> Unit, onRemove: (() ->
 @Composable
 private fun Closer(snapshot: Snapshot, photo: Candidate, onClose: () -> Unit) {
     val import = LocalUi.current.app.photoImport
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Card) {
-        Column(Modifier.fillMaxHeight(0.85f).padding(horizontal = 16.dp).navigationBarsPadding(), Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-                AsyncImage(photo.uri, "Zdjęcie z telefonu", Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Fit)
-                photo.same?.let { PhotoImage(it, Modifier.weight(1f).fillMaxHeight(), small = false, contentScale = ContentScale.Fit, description = "Zdjęcie, które już jest w ogrodzie") }
-            }
-            photo.same?.let {
-                val of = if (it.photo.speciesId.isEmpty()) "" else ", " + snapshot.plantOrSpecies(Subject(it.photo.speciesId, it.photo.plantId))
-                Text("Po prawej zdjęcie, które już jest w ogrodzie, z ${it.photo.takenOn.short()}$of.", color = Clay)
-            }
-            if (photo.twin != null) Text("Takie samo zdjęcie jest już wśród wybranych.", color = Clay)
-            DayButton(photo.takenOn, "Podaj datę", pastOnly = true) { if (it != null) import.date(setOf(photo.uri), it) }
-            Button({ import.choose(setOf(photo.uri), !photo.chosen); onClose() }, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                Text(if (photo.chosen) "Pomiń to zdjęcie" else "Zaznacz do zapisania")
-            }
+    Sheet(photo.takenOn?.short() ?: "Bez daty", onClose, tall = true) {
+        Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+            AsyncImage(photo.uri, "Zdjęcie z telefonu", Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Fit)
+            photo.same?.let { PhotoImage(it, Modifier.weight(1f).fillMaxHeight(), small = false, contentScale = ContentScale.Fit, description = "Zdjęcie, które już jest w ogrodzie") }
+        }
+        photo.same?.let {
+            val of = if (it.photo.speciesId.isEmpty()) "" else ", " + snapshot.plantOrSpecies(Subject(it.photo.speciesId, it.photo.plantId))
+            Text("Po prawej zdjęcie, które już jest w ogrodzie, z ${it.photo.takenOn.short()}$of.", color = Clay)
+        }
+        if (photo.twin != null) Text("Takie samo zdjęcie jest już wśród wybranych.", color = Clay)
+        DayButton(photo.takenOn, "Podaj datę", pastOnly = true) { if (it != null) import.date(setOf(photo.uri), it) }
+        Button({ import.choose(setOf(photo.uri), !photo.chosen); onClose() }, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Text(if (photo.chosen) "Pomiń to zdjęcie" else "Zaznacz do zapisania")
         }
     }
 }

@@ -201,7 +201,8 @@ compared with all of the garden's by what they look like (`data/LookAlikes.kt`),
 *Importuj zdjęcia z telefonu* in the menu brings many at once, picked one by one (which needs no permission) or as a whole
 album. They are looked through first, and saved in groups, each of one plant, of work in the calendar or of the garden in
 general. A photo that looks like one of the garden's, or like another picked with it, is marked as a possible duplicate and
-asked about before saving (`data/Import.kt`). *Galeria* at the top of the screen shows all photos by year and month, and a
+asked about before saving (`data/Import.kt`). Photos shared from another app, e.g. the phone's gallery, come to the same screen
+(`data/Shared.kt`), and once they are saved or given up, that app is shown again. *Galeria* at the top of the screen shows all photos by year and month, and a
 month's name opens it in the calendar. Two of them can be laid on each other and compared (`ui/Compare.kt`). They can be
 narrowed to a section, and many put in one at once.
 

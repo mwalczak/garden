@@ -724,5 +724,14 @@
       "Dolne panele mają wszędzie taki sam nagłówek z przyciskiem zamknięcia, a dodatkowe wyjaśnienia są pod ikoną „i”",
       "Edycję rośliny, strefy, sprzętu, środka i miejsca na uprawy otwiera ołówek u góry; podgląd pomija puste pola"
     ]
+  },
+  {
+    "id": 73,
+    "date": "2026-12-28",
+    "title": "Udostępnianie z galerii telefonu",
+    "items": [
+      "Zdjęcia z galerii telefonu dodasz przez „Udostępnij” i „Mój Ogród”, jedno albo wiele naraz; po zapisaniu lub anulowaniu wracasz do galerii",
+      "Dotknięcie zdjęcia w podglądzie chowa oba paski, które pozostają ukryte także przy przewijaniu; kolejne dotknięcie je przywraca"
+    ]
   }
 ]

@@ -48,7 +48,8 @@ sealed interface Screen {
     /** The calendar at the month that begins on `first`. */
     @Serializable data class Month(val first: Day) : Screen
     /** Many photos from the phone at once, at first of the given plant. */
-    @Serializable data class Import(val subject: Subject?) : Screen
+    /** `shared`: with photos from another app, to which it goes back. */
+    @Serializable data class Import(val subject: Subject?, val shared: Boolean = false) : Screen
     /** One occurrence of a pest or disease. */
     @Serializable data class Occurrence(val id: String) : Screen
     /** The history of a plant, a problem or a product. */

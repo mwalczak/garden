@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +66,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
@@ -97,6 +100,8 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }
     var playing by rememberSaveable { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
+    /** Only the picture is seen, also after going to another one, until it is touched again. */
+    var bare by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val shown = photos[pager.currentPage.coerceAtMost(photos.lastIndex)]
@@ -115,9 +120,9 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { photos[it].photo.id }) { page ->
-                Zoomable(page == pager.currentPage, { zoomed = it }) { PhotoImage(photos[page], Modifier.fillMaxSize(), small = false, contentScale = ContentScale.Fit) }
+                Zoomable(page == pager.currentPage, { zoomed = it }, if (bare) "Pokaż paski" else "Ukryj paski", { bare = !bare }) { PhotoImage(photos[page], Modifier.fillMaxSize(), small = false, contentScale = ContentScale.Fit) }
             }
-            Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+            if (!bare) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 Text(if (screen.filter != null) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) {
@@ -127,7 +132,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 if (shown.pending == null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatkę") }
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
-            Row(
+            if (!bare) Row(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding().padding(16.dp, 10.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
@@ -211,11 +216,12 @@ private val SENTENCES = KeyboardOptions(capitalization = KeyboardCapitalization.
 fun SubjectField(snapshot: Snapshot, label: String, subject: Subject, onClick: () -> Unit) =
     ChoiceField(label, snapshot.nameOf(subject) ?: WHOLE_GARDEN, Icons.Rounded.ArrowDropDown, onClick = onClick)
 
-/** Two fingers or a double tap zoom in; the picture goes back when its page is left. */
+/** Two fingers or a double tap zoom in; the picture goes back when its page is left. A single touch, which is none of these nor a swipe, does `onTap`. */
 @Composable
-private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, content: @Composable () -> Unit) {
+private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, tapLabel: String, onTap: () -> Unit, content: @Composable () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val tapped by rememberUpdatedState(onTap)
     fun set(newScale: Float, newOffset: Offset, width: Int, height: Int) {
         scale = newScale.coerceIn(1f, 6f)
         val (x, y) = width * (scale - 1) / 2 to height * (scale - 1) / 2
@@ -225,19 +231,24 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, content: @Co
     LaunchedEffect(current) { if (!current) { scale = 1f; offset = Offset.Zero } else onZoomed(false) }
     Box(
         Modifier.fillMaxSize().clipToBounds()
+            .semantics { onClick(tapLabel) { tapped(); true } }
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { at ->
+                detectTapGestures(onTap = { tapped() }, onDoubleTap = { at ->
                     val middle = Offset(size.width / 2f, size.height / 2f)
                     if (scale > 1f) set(1f, Offset.Zero, size.width, size.height) else set(3f, (middle - at) * 2f, size.width, size.height)
                 })
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var moving = false
                     do {
                         val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        // A finger that hardly moves only touches.
+                        moving = moving || fingers > 1 || event.changes.any { it.id == down.id && (it.position - down.position).getDistance() > viewConfiguration.touchSlop }
                         // One finger on a whole picture is left to the pager.
-                        if (event.changes.count { it.pressed } > 1 || scale > 1f) {
+                        if (moving && (fingers > 1 || scale > 1f)) {
                             val zoom = event.calculateZoom()
                             val middle = Offset(size.width / 2f, size.height / 2f)
                             val held = event.calculateCentroid().takeIf { it != Offset.Unspecified } ?: middle

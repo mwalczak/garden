@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.Uri
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -29,13 +30,14 @@ import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.update.News
 import com.mwalczak.garden.update.Releases
 import com.mwalczak.garden.update.Updater
-import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
 
 /** Holds what lives as long as the app. */
 open class GardenApp : Application(), SingletonImageLoader.Factory {
@@ -45,6 +47,9 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     protected open val latestReleaseUrl: String = Releases.LATEST
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = OkHttpClient.Builder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+
+    /** Photos shared from another app, until the import takes them. */
+    val shared = MutableStateFlow<List<Uri>>(emptyList())
 
     lateinit var session: Session private set
     lateinit var api: Api private set

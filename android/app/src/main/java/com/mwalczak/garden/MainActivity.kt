@@ -1,6 +1,7 @@
 package com.mwalczak.garden
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.mwalczak.garden.data.sharedPhotos
 import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.OUTDOOR_SCALE
 import com.mwalczak.garden.ui.Root
@@ -42,9 +44,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val light = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, 0x66000000)
         enableEdgeToEdge(light, light)
+        // Made anew, e.g. after turning the garden mode on, it has taken them already.
+        if (savedInstanceState == null) take(intent)
         setContent { GardenTheme { Root(app) } }
         // Also while the app stays open, so an update shows up without leaving it.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { app.updater.watch() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent) {
+        val photos = sharedPhotos(intent, packageName)
+        if (photos.isNotEmpty()) app.shared.value = photos
     }
 
     /** Others may have changed the garden in the meantime, and there may be a signal again. */

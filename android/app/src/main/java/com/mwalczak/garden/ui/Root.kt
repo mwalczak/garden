@@ -157,6 +157,20 @@ private fun SignedIn() {
         val lifecycle = LocalLifecycleOwner.current
         LaunchedEffect(garden.id, place, lifecycle) { if (place != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { app.weather.keepFresh(garden.id, place) } }
     }
+    val shared by app.shared.collectAsStateWithLifecycle()
+    val garden = state.snapshot?.garden?.id
+    LaunchedEffect(shared, garden) {
+        if (shared.isEmpty()) return@LaunchedEffect
+        if (garden == null) {
+            if (app.session.gardenId == null) ui.say("Wybierz ogród, do którego trafią zdjęcia.")
+            return@LaunchedEffect
+        }
+        // Those being looked through already stay with them.
+        app.photoImport.add(garden, shared)
+        app.shared.value = emptyList()
+        val open = nav.current
+        if (open is Screen.Import) nav.replace(open.copy(shared = true)) else nav.open(Screen.Import(null, shared = true))
+    }
     BackHandler(nav.stack.size > 1) { nav.back() }
     BackHandler(nav.stack.size == 1 && nav.current == Screen.Home && nav.tab != Tab.Start) { nav.tab = Tab.Start }
 
@@ -189,7 +203,7 @@ private fun SignedIn() {
                         is Screen.History -> HistoryScreen(snapshot, all, screen.filter)
                         is Screen.Photos -> GardenPhotosScreen(snapshot, all, screen.section)
                         is Screen.Month -> MonthScreen(snapshot, screen.first)
-                        is Screen.Import -> ImportScreen(snapshot, all, screen.subject)
+                        is Screen.Import -> ImportScreen(snapshot, all, screen.subject, screen.shared)
                         Screen.Health -> HealthScreen(snapshot, all)
                         is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
                         Screen.Journal -> JournalScreen(snapshot, all)

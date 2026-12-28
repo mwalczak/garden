@@ -1,6 +1,7 @@
 package com.mwalczak.garden
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
@@ -118,6 +120,7 @@ import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.sharedPhotos
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.skyOf
@@ -168,6 +171,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 
 /** Answers like the API, from the sample garden. */
 object FakeServer : Dispatcher() {
@@ -1486,6 +1490,38 @@ class ScreensTest {
         tapIcon("Zdjęcie: ")
         await("po posadzeniu")
         picture("viewer")
+        // A touch hides both bars, which stay hidden from photo to photo until another touch.
+        val count = screen.onNodeWithText(" / 6", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        fun bars() = screen.onAllNodesWithContentDescription("Wstecz").fetchSemanticsNodes().size + screen.onAllNodesWithText(" / 6", substring = true).fetchSemanticsNodes().size
+        val whole = screen.onAllNodes(isRoot()).onFirst()
+        fun touch() { whole.performTouchInput { click(center) }; screen.mainClock.advanceTimeBy(1_000); screen.waitForIdle() }
+        touch()
+        assertEquals(0, bars())
+        picture("viewer-bare")
+        whole.performTouchInput { swipeRight() }
+        screen.waitForIdle()
+        whole.performTouchInput { swipeRight() }
+        screen.waitForIdle()
+        assertEquals(0, bars())
+        // Zooming isn't a touch, but a zoomed picture can be touched too.
+        whole.performTouchInput { doubleClick(center) }
+        screen.mainClock.advanceTimeBy(1_000)
+        assertEquals(0, bars())
+        touch()
+        assertEquals(2, bars())
+        touch()
+        whole.performTouchInput { doubleClick(center) }
+        screen.mainClock.advanceTimeBy(1_000)
+        whole.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(120f, 0f), center + Offset(40f, 0f), center + Offset(120f, 0f)) }
+        whole.performTouchInput { doubleClick(center) }
+        screen.mainClock.advanceTimeBy(1_000)
+        screen.waitForIdle()
+        assertEquals(0, bars())
+        touch()
+        assertEquals(2, bars())
+        assertEquals(0, screen.onAllNodesWithText(count).fetchSemanticsNodes().size)
+        repeat(2) { whole.performTouchInput { swipeLeft() }; screen.waitForIdle() }
+        assertEquals(2, bars())
         tapIcon("Zmień datę i notatkę")
         await("Edytuj zdjęcie")
         picture("photo-edit", "Edytuj zdjęcie")
@@ -3051,6 +3087,50 @@ class ScreensTest {
         // The last one is not wanted either.
         tapIcon("Usuń z wyboru")
         await("Dodano: 1 zdjęcie, pominięto: 1 zdjęcie.")
+    }
+
+    @Test
+    fun `photos shared from the phone's gallery`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        // The app is offered where photos are shared, one or many.
+        for (action in listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) {
+            assertEquals(1, app.packageManager.queryIntentActivities(Intent(action).setType("image/jpeg").setPackage(app.packageName), 0).size)
+        }
+        val (one, two, own) = listOf("content://media/external/images/1", "content://media/external/images/2", "content://${app.packageName}.files/a").map(Uri::parse)
+        fun many(vararg uris: Uri) = Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(*uris))
+        assertEquals(listOf(one), sharedPhotos(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, one), app.packageName))
+        assertEquals(listOf(one, two), sharedPhotos(many(one, two, one, own, Uri.fromFile(app.cacheDir)), app.packageName))
+        assertEquals(emptyList<Uri>(), sharedPhotos(many(one).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), app.packageName) + sharedPhotos(Intent(Intent.ACTION_MAIN), app.packageName))
+
+        fun file(i: Int) = Uri.fromFile(File(app.cacheDir, "shared$i.jpg").apply { writeBytes(newPicture()) })
+        screen.runOnUiThread { app.shared.value = listOf(file(0)) }
+        await("Do ogrodu: Zielony Zakątek")
+        await("Bez daty")
+        picture("import-shared")
+        assertTrue(app.shared.value.isEmpty())
+        // Given up, nothing is saved.
+        tapIcon("Wstecz")
+        await("Zakończyć import?")
+        tapLast("Zakończ")
+        await("Podlewanie")
+        assertTrue(app.uploads.pending.value.isEmpty() && app.photoImport.state.value == null)
+
+        screen.runOnUiThread { app.shared.value = listOf(file(1)) }
+        await("Podaj datę: 1 zdjęcie")
+        tap("Podaj datę: 1 zdjęcie")
+        await("Ustaw")
+        tap("Ustaw")
+        await("Zapisz: 1 zdjęcie")
+        tap("Zapisz: 1 zdjęcie")
+        // Back where the app was, with the news told over the phone's gallery.
+        screen.waitUntil(20_000) { ShadowToast.getTextOfLatestToast() == "Dodano: 1 zdjęcie." }
+        await("Podlewanie")
+        screen.waitUntil(20_000) { app.uploads.pending.value.isEmpty() }
+        assertEquals(1, FakeServer.requests.count { it == "POST /v1/gardens/g1/photos" })
+        // No picture at all.
+        screen.runOnUiThread { app.shared.value = listOf(Uri.fromFile(File(app.cacheDir, "shared-broken.jpg").apply { writeText("?") })) }
+        await("Nie udało się odczytać: 1 zdjęcie.")
     }
 
     @Test
