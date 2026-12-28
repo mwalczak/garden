@@ -2824,6 +2824,28 @@ async fn equipment_with_history_and_papers(db: PgPool) {
     let calendar = app.get(&at("calendar?from=2026-05-01&to=2026-05-31"), &ola).await;
     assert_eq!(calendar["photos"], json!([]));
 
+    // One of the gallery shows it too and keeps all it had, also after a while in the trash.
+    let of_garden = [("taken_on", "2026-04-01"), ("notes", "Przed koszeniem")];
+    let (_, lawn) = app.send_photo(&garden, &ola, &of_garden, Some(&picture)).await;
+    let link = async |ids: Value| {
+        call(Method::PATCH, &at(&format!("equipment/{mower}")), json!({ "gallery_photo_ids": ids })).await
+    };
+    let shown = async || app.get(&at("equipment"), &ola).await[1]["gallery_photo_ids"].clone();
+    for wrong in [&photo, &json!({ "id": mower })] {
+        assert_eq!(link(json!([lawn["id"], wrong["id"]])).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(shown().await, json!([]));
+    assert_eq!(link(json!([lawn["id"]])).await.1["gallery_photo_ids"], json!([lawn["id"]]));
+    assert_eq!(app.get(&at("photos?all=true"), &ola).await, json!([lawn]));
+    let of_lawn = at(&format!("photos/{}", id(&lawn)));
+    call(Method::DELETE, &of_lawn, Value::Null).await;
+    assert_eq!(shown().await, json!([]));
+    call(Method::POST, &at(&format!("trash/{}/restore", id(&lawn))), Value::Null).await;
+    assert_eq!(shown().await, json!([lawn["id"]]));
+    assert_eq!(link(json!([])).await.1["gallery_photo_ids"], json!([]));
+    assert_eq!(app.get(&at("photos?all=true"), &ola).await[0]["notes"], "Przed koszeniem");
+    link(json!([lawn["id"]])).await;
+
     // Papers: a PDF stays as it is, a picture is made smaller.
     let papers = at("equipment-documents");
     let pdf = b"%PDF-1.7 paragon";
@@ -2879,9 +2901,11 @@ async fn equipment_with_history_and_papers(db: PgPool) {
         call(Method::DELETE, &at(&format!("equipment-documents/{}", id(&scan))), Value::Null).await.0,
         StatusCode::NO_CONTENT
     );
-    assert_eq!(app.photo_files(), 3);
+    assert_eq!(app.photo_files(), 5);
     assert_eq!(call(Method::DELETE, &at(&format!("equipment/{mower}")), Value::Null).await.0, StatusCode::NO_CONTENT);
-    assert_eq!((app.photo_files(), app.get(&at("trash"), &ola).await), (0, json!([])));
+    // The photo of the gallery is still there.
+    assert_eq!((app.photo_files(), app.get(&at("trash"), &ola).await), (2, json!([])));
+    assert_eq!(app.get(&at("photos?all=true"), &ola).await[0]["id"], lawn["id"]);
     let left = app.get(&at("tasks?open=false"), &ola).await;
     assert_eq!((&left[0]["id"], &left[0]["equipment_id"]), (&json!(mowing), &Value::Null));
 }

@@ -232,7 +232,7 @@ const SHEETS: [Sheet; 17] = [
 ];
 
 /// What goes to `ogrod.json` as it is kept. Those who manage the garden, whose stars are only theirs, and the trash stay out.
-const TABLES: [&str; 33] = [
+const TABLES: [&str; 34] = [
     "areas",
     "beds",
     "checks",
@@ -240,6 +240,7 @@ const TABLES: [&str; 33] = [
     "equipment",
     "equipment_documents",
     "equipment_entries",
+    "equipment_pictures",
     "events",
     "forecast_decisions",
     "month_works",

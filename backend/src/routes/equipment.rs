@@ -53,6 +53,9 @@ pub struct Equipment {
     /// Oldest first. They aren't among the other photos of the garden.
     #[sqlx(skip)]
     pub photos: Vec<Photo>,
+    /// Photos of the garden that show it too, oldest first. They stay among the others.
+    #[sqlx(skip)]
+    pub gallery_photo_ids: Vec<Uuid>,
 }
 
 /// Something done with or to a tool.
@@ -121,6 +124,14 @@ async fn load(db: &mut PgConnection, garden_id: Uuid, id: Option<Uuid>) -> sqlx:
     )
     .bind(garden_id)
     .bind(id)
+    .fetch_all(&mut *db)
+    .await?;
+    let pictures: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT e.equipment_id, p.id FROM equipment_pictures e JOIN photos p ON p.garden_id = e.garden_id AND p.id = e.photo_id
+         WHERE e.garden_id = $1 AND ($2::uuid IS NULL OR e.equipment_id = $2) ORDER BY p.taken_on, p.created_at, p.id",
+    )
+    .bind(garden_id)
+    .bind(id)
     .fetch_all(db)
     .await?;
     let places: HashMap<Uuid, usize> = all.iter().enumerate().map(|(i, one)| (one.id, i)).collect();
@@ -139,6 +150,11 @@ async fn load(db: &mut PgConnection, garden_id: Uuid, id: Option<Uuid>) -> sqlx:
     for photo in photos {
         if let Some(i) = photo.equipment_id.and_then(at) {
             all[i].photos.push(photo);
+        }
+    }
+    for (equipment_id, photo_id) in pictures {
+        if let Some(i) = at(equipment_id) {
+            all[i].gallery_photo_ids.push(photo_id);
         }
     }
     Ok(all)
@@ -238,6 +254,8 @@ pub struct UpdateEquipment {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
+    /// All the photos of the garden that show it too, at most 500. They keep everything they had, and stay when left out.
+    pub gallery_photo_ids: Option<Vec<Uuid>>,
 }
 
 /// Change a tool or a machine.
@@ -252,8 +270,8 @@ pub async fn update(
     ItemId(id): ItemId,
     Json(body): Json<UpdateEquipment>,
 ) -> ApiResult<Json<Equipment>> {
-    let mut db = state.db.acquire().await?;
-    sqlx::query(
+    let mut db = state.db.begin().await?;
+    let changed = sqlx::query(
         "UPDATE equipment SET name = COALESCE($3, name), category = COALESCE($4, category), status = COALESCE($5, status),
            manufacturer = CASE WHEN $6 THEN $7 ELSE manufacturer END, model = CASE WHEN $8 THEN $9 ELSE model END,
            bought_on = CASE WHEN $10 THEN $11 ELSE bought_on END, price = CASE WHEN $12 THEN $13 ELSE price END,
@@ -283,11 +301,55 @@ pub async fn update(
     .bind(notes(body.notes.flatten())?)
     .execute(&mut *db)
     .await?;
-    Ok(Json(find(&mut db, garden_id, id).await?))
+    if let Some(photos) = body.gallery_photo_ids.filter(|_| changed.rows_affected() > 0) {
+        put_pictures(&mut db, garden_id, id, &photos).await?;
+    }
+    let equipment = find(&mut db, garden_id, id).await?;
+    db.commit().await?;
+    Ok(Json(equipment))
 }
 
-/// Delete a tool added by mistake, with its history, papers and photos. Tasks done with it stay in the calendar. To keep the
-/// history of one no longer used, set its `status` to `retired` instead.
+/// Makes these the photos of the garden that show a tool. Those in the trash still will when they come back.
+async fn put_pictures(db: &mut PgConnection, garden_id: Uuid, id: Uuid, photos: &[Uuid]) -> ApiResult<()> {
+    if photos.len() > 500 {
+        return Err(ApiError::bad_request("at most 500 gallery_photo_ids"));
+    }
+    let known: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM unnest($2::uuid[]) AS given (id) WHERE EXISTS (SELECT 1 FROM photos p
+           WHERE p.garden_id = $1 AND p.id = given.id AND p.product_id IS NULL AND p.equipment_id IS NULL)",
+    )
+    .bind(garden_id)
+    .bind(photos)
+    .fetch_one(&mut *db)
+    .await?;
+    if known != photos.len() as i64 {
+        return Err(ApiError::bad_request(
+            "gallery_photo_ids must be photos of the garden, not of a product or a tool",
+        ));
+    }
+    sqlx::query(
+        "DELETE FROM equipment_pictures e WHERE garden_id = $1 AND equipment_id = $2 AND photo_id <> ALL ($3)
+           AND EXISTS (SELECT 1 FROM photos p WHERE p.garden_id = $1 AND p.id = e.photo_id)",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .bind(photos)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO equipment_pictures (garden_id, equipment_id, photo_id) SELECT $1, $2, unnest($3::uuid[])
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(garden_id)
+    .bind(id)
+    .bind(photos)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Delete a tool added by mistake, with its history, papers and photos. Tasks done with it stay in the calendar, and photos of
+/// the garden in the gallery. To keep the history of one no longer used, set its `status` to `retired` instead.
 #[utoipa::path(
     delete, operation_id = "deleteEquipment", path = "/v1/gardens/{garden_id}/equipment/{id}", tag = "equipment",
     params(("garden_id" = Uuid, Path), ("id" = Uuid, Path)),

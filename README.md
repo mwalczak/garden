@@ -111,7 +111,8 @@ to scale and keep track of what was planted and what needs doing.
   again is a **batch**. A product can also be used without any problem, on a plant, a species, a section or the whole garden.
 - **Shopping list**: plants, products and accessories to buy. What was bought stays, to be put on the list again. Only the
   Android app shows it.
-- **Equipment**: tools and machines, of which only the name is needed, with photos, papers (PDFs and pictures) and the
+- **Equipment**: tools and machines, of which only the name is needed, with photos (its own, or `gallery_photo_ids`: those of
+  the garden that show it too and stay in the gallery), papers (PDFs and pictures) and the
   **entries** of their history. A task can have an `equipment_id` and a cost: a service to be reminded of, or work done with
   the tool, which is then in its history too. A retired tool keeps everything; deleting one takes its history, photos and
   papers at once. The public link shows none of it. Only the Android app shows it.
