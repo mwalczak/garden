@@ -36,6 +36,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -110,6 +111,7 @@ import com.mwalczak.garden.data.WaterLineKind
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.body
+import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.season
@@ -1603,6 +1605,102 @@ class ScreensTest {
         tapIcon("Szukaj na planie")
         tap("Szukaj w całym ogrodzie")
         await("Wpisz minimum 2 znaki.")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a long gallery is gone through by months, with photos of any size`() {
+        val today = LocalDate.now()
+        FakeServer.photos = List(60) { Photo("p$it", "apple-s", "apple", today.minusDays(it * 12L)) }
+        refresh()
+        tap("Galeria")
+        await("Wszystkie: 60 zdjęć")
+        val grid = screen.onNode(hasScrollToIndexAction())
+        val seen = { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size }
+        val before = seen()
+        tapIcon("Mniejsze miniatury")
+        tapIcon("Mniejsze miniatury")
+        screen.waitUntil(10_000) { seen() > before }
+        assertEquals(5, Session(screen.activity.application).columns)
+        picture("gallery-small")
+        // The same with two fingers.
+        for (columns in listOf(4, 3)) grid.performTouchInput { pinch(center - Offset(40f, 0f), center - Offset(60f, 0f), center + Offset(40f, 0f), center + Offset(60f, 0f)) }.also { screen.waitUntil(10_000) { Session(screen.activity.application).columns == columns } }
+
+        // Time beside the photos, while they move.
+        grid.performTouchInput { down(center); moveBy(Offset(0f, -300f)); moveBy(Offset(0f, -300f)) }
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Oś czasu: ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        picture("gallery-time")
+        grid.performTouchInput { up() }
+        tapIcon("Oś czasu: ")
+        await("Przejdź do miesiąca")
+        picture("gallery-months", "Przejdź do miesiąca")
+        val month = YearMonth.from(today.minusDays(40 * 12L))
+        screen.onNodeWithContentDescription("${month.title()}, zdjęć: ", substring = true).performScrollTo().performClick()
+        val there = "Zdjęcie: ${FakeServer.photos.first { YearMonth.from(it.takenOn) == month }.takenOn.full()}"
+        awaitIcon(there)
+        picture("gallery-jumped")
+        // A photo opened and closed leaves the gallery where it was.
+        tapIcon(there)
+        awaitIcon("Zmień datę i notatkę")
+        tapIcon("Wstecz")
+        awaitIcon(there)
+        tapIcon("Zwiń: ${month.title()}")
+        screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription(there).fetchSemanticsNodes().isEmpty() }
+        picture("gallery-folded")
+        tapIcon("Rozwiń: ${month.title()}")
+        awaitIcon(there)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `photos without a section or a plant are put in order`() {
+        val day = LocalDate.now().minusDays(20)
+        val tomato = SAMPLE.garden.plants.first { it.id == "tomato" }
+        // Basil is in one section, lavender in two places, and the tomato's mark says where it is.
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species.map { if (it.id == "basil-s") it.copy(sectionIds = listOf("z1")) else it })
+        FakeServer.photos = listOf(
+            Photo("b1", "basil-s", null, day), Photo("b2", "basil-s", null, day), Photo("l1", "lavender-s", null, day), Photo("t1", tomato.speciesId, tomato.id, day.minusDays(1)),
+            Photo("n1", takenOn = day), Photo("s1", takenOn = day, sectionId = "z2"), Photo("ok", "basil-s", null, day, sectionId = "z1"),
+        )
+        refresh()
+        tap("Galeria")
+        tap("Do uporządkowania (6)")
+        await("Bez strefy (4)")
+        await("Bez rośliny (1)")
+        await("Bez obu (1)")
+        await("Bazylia jest tylko w tej strefie.")
+        picture("sorting")
+        // One of the two, and nothing until it is accepted.
+        assertTrue(FakeServer.requests.none { it.endsWith("/photos/batch") })
+        tapIcon("Wybierz zdjęcie z ")
+        tap("Zatwierdź (1)")
+        await("Bez strefy (3)")
+        assertEquals("""{"update":[{"id":"b2","section_id":"z1"}]}""", FakeServer.bodies.last())
+        // The rest of what is suggested at once.
+        tap("Zatwierdź podpowiedzi (2)")
+        await("Zatwierdzić podpowiedzi?")
+        await("1. Warzywnik: 2 zdjęcia")
+        tapLast("Zatwierdź")
+        await("Bez strefy (1)")
+        await("Ta roślina jest w tej strefie, ale też poza strefami.")
+        picture("sorting-several")
+        tap("Pomiń")
+        await("Pokaż pominięte serie (1)")
+        tap("Bez obu (1)")
+        await("Zostaw ogólne")
+        tap("Zostaw ogólne")
+        await("Ogólne (1)")
+        assertEquals("""{"update":[{"id":"n1","general":true}]}""", FakeServer.bodies.last())
+        tap("Bez rośliny (1)")
+        tap("Przypisz do rośliny")
+        tapLast("Bazylia")
+        tap("Zatwierdź (1)")
+        await("Nic tu nie czeka na uporządkowanie.")
+        assertEquals("""{"update":[{"id":"s1","species_id":"basil-s"}]}""", FakeServer.bodies.last())
+        tap("Ogólne (1)")
+        await("Uporządkuj jednak (1)")
+        tapIcon("Wstecz")
+        await("Do uporządkowania (1)")
     }
 
     @Test

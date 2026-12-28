@@ -687,5 +687,15 @@
       "Nad listą roślin wybierzesz jednym dotknięciem „Wszystkie”, „Rośliny”, „Grzyby” albo „Obiekty”",
       "Skrót „Do identyfikacji” z liczbą okazów jest zawsze przy liście roślin, a każdy okaz możesz od razu pokazać na planie"
     ]
+  },
+  {
+    "id": 69,
+    "date": "2026-12-28",
+    "title": "Galeria po miesiącach i porządki w zdjęciach",
+    "items": [
+      "Przy przewijaniu galerii widać oś czasu z miesiącem i rokiem; przeciągnij ją albo dotknij, aby wybrać miesiąc",
+      "Miesiące można zwijać, a wielkość miniaturek zmienisz dwoma palcami lub lupkami",
+      "„Do uporządkowania” w galerii zbiera zdjęcia bez strefy lub rośliny w serie z jednego dnia i podpowiada strefę; nic się nie zapisze bez zatwierdzenia"
+    ]
   }
 ]

@@ -306,6 +306,16 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         edit { s -> s.copy(photos = s.photos.map { if (it.id in ids) it.copy(sectionId = section) else it }) }
     }
 
+    /** Gives photos what they lacked, all at once; what they have already stays. */
+    suspend fun sortPhotos(sorted: List<Sorted>) {
+        api.changePhotos(gardenId(), sorted.map { it.fields() })
+        val by = sorted.associateBy { it.id }
+        edit { s ->
+            fun List<Photo>.changed() = map { by[it.id]?.on(it) ?: it }
+            s.copy(photos = s.photos.changed(), health = s.health.copy(photos = s.health.photos.changed()))
+        }
+    }
+
     suspend fun saveBed(bed: Bed, new: Boolean) {
         val saved = if (new) api.createBed(gardenId(), bed) else api.updateBed(gardenId(), bed)
         edit { s -> s.copy(beds = (s.beds.filter { it.id != saved.id } + saved).sortedBy { it.name.lowercase(POLISH) }) }

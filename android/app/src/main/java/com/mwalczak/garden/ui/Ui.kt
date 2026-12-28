@@ -71,6 +71,8 @@ sealed interface Screen {
     @Serializable data object Trash : Screen
     /** Plants nobody has recognised yet. */
     @Serializable data object ToIdentify : Screen
+    /** Photos that lack a section or a plant. */
+    @Serializable data object Sorting : Screen
     /** The plan as it was on other days. */
     @Serializable data object PlanHistory : Screen
     /** The version with this id, or the last one of an earlier year, next to the plan of today. */

@@ -242,6 +242,8 @@ data class Photo(
     /** Where in the garden it was taken; null for the whole garden. */
     val sectionId: String? = null,
     val equipmentId: String? = null,
+    /** Someone left it without a section or a plant on purpose. */
+    val general: Boolean = false,
 ) {
     /** It shows a product's label or a tool, and so not the garden. */
     val ofThing get() = productId != null || equipmentId != null

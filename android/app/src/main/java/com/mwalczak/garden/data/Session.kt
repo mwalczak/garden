@@ -30,6 +30,11 @@ class Session(context: Context) {
         get() = store.getBoolean("sections_hidden", false)
         set(value) = store.edit { putBoolean("sections_hidden", value) }
 
+    /** How many photos of the gallery are side by side. */
+    var columns: Int
+        get() = store.getInt("columns", 3)
+        set(value) = store.edit { putInt("columns", value) }
+
     /** More contrast and larger buttons, for full sun. */
     var outdoor: Boolean
         get() = store.getBoolean("outdoor", false)

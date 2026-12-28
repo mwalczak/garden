@@ -337,6 +337,11 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         }
     }
 
+    /** Many changes of photos at once: all of them, or none. */
+    suspend fun changePhotos(garden: String, changes: List<JsonObject>) {
+        for (some in changes.chunked(1000)) send<Unit>("POST", "/v1/gardens/$garden/photos/batch", body("update" to some))
+    }
+
     /** Sending the same section again gives back the one already there, thanks to its `id`. */
     suspend fun createSection(garden: String, section: GardenSection): GardenSection =
         send("POST", "/v1/gardens/$garden/sections", body("id" to section.id, "number" to section.number, "name" to section.name))

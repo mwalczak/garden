@@ -24,14 +24,21 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -41,8 +48,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mwalczak.garden.data.Lacking
 import com.mwalczak.garden.data.MONTHS
 import com.mwalczak.garden.data.MarkKind
 import com.mwalczak.garden.data.Marked
@@ -67,6 +77,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.byName
 import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.lacking
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.partsOf
 import com.mwalczak.garden.data.photoCount
@@ -75,6 +86,7 @@ import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.stillThere
 import com.mwalczak.garden.data.title
 import java.time.YearMonth
+import kotlinx.coroutines.launch
 
 /** The photos of one section, opened from elsewhere. */
 @Composable
@@ -109,6 +121,38 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
     val years = remember(listed) {
         listed.asReversed().groupBy { it.photo.takenOn.year }.mapValues { (_, photos) -> photos.groupBy { YearMonth.from(it.photo.takenOn) } }
     }
+    /** Months of which only the name is shown, as "2026-05". */
+    var folded by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    fun fold(months: Collection<YearMonth>, on: Boolean) {
+        val names = months.map { "$it" }
+        folded = if (on) (folded + names).distinct() else folded - names.toSet()
+    }
+    var columns by remember { mutableIntStateOf(ui.app.session.columns) }
+    fun resize(by: Int) {
+        columns = (columns + by).coerceIn(COLUMNS)
+        ui.app.session.columns = columns
+    }
+    val state = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    var jumping by remember { mutableStateOf(false) }
+    /** Where in the grid each month begins; first come the buttons and the filters. */
+    val starts = remember(years, folded) {
+        var at = 1
+        buildList {
+            for (months in years.values) {
+                at++
+                for ((month, photos) in months) {
+                    add(month to at)
+                    at += 1 + if ("$month" in folded) 0 else photos.size
+                }
+            }
+        }
+    }
+    if (jumping) MonthSheet(years.mapValues { (_, months) -> months.mapValues { it.value.size } }, { jumping = false }) { month ->
+        jumping = false
+        fold(listOf(month), false)
+        starts.firstOrNull { it.first == month }?.let { (_, at) -> scope.launch { state.scrollToItem(at) } }
+    }
     Scaffold(
         modifier,
         containerColor = Paper,
@@ -141,8 +185,9 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
             }
         },
     ) { inside ->
+        Box(Modifier.padding(inside)) {
         LazyVerticalGrid(
-            GridCells.Fixed(3), Modifier.padding(inside), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
+            GridCells.Fixed(columns), Modifier.pinched(::resize), state, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item("actions", { GridItemSpan(maxLineSpan) }) {
@@ -157,11 +202,20 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                 { marking = true; target = snapshot.garden.sections.first().id; chosen = emptyList() }, Modifier.says("Przypisz zdjęcia do strefy"), contentPadding = TIGHT,
                             ) { Text("Do strefy") }
                         }
+                        val waiting = remember(snapshot, all) { all.count { it.pending == null && it.photo.lacking(snapshot.garden.sections.isNotEmpty()).let { l -> l != null && l != Lacking.General } } }
+                        if (waiting > 0 && chosen == null) OutlinedButton({ ui.nav.open(Screen.Sorting) }, contentPadding = TIGHT) { Text("Do uporządkowania ($waiting)") }
                     }
                     val criteria = snapshot.partsOf(filter.copy(search = "")).map { Criterion(it.label) { show(it.without.copy(search = filter.search)) } }
                     FilterBar(
                         filter.search, { show(filter.copy(search = it)) }, criteria, { words -> show(PhotoFilter(search = if (words) "" else filter.search)) }, listed.size,
                         title = "Filtry zdjęć", said = ::photoCount,
+                        tools = {
+                            if (starts.size > 1) IconButton({ jumping = true }) { Icon(Icons.Rounded.CalendarMonth, "Przejdź do miesiąca", tint = Green) }
+                            if (listed.isNotEmpty()) {
+                                IconButton({ resize(1) }, enabled = columns < COLUMNS.last) { Icon(Icons.Rounded.ZoomOut, "Mniejsze miniatury") }
+                                IconButton({ resize(-1) }, enabled = columns > COLUMNS.first) { Icon(Icons.Rounded.ZoomIn, "Większe miniatury") }
+                            }
+                        },
                     ) { PhotoFilters(snapshot, all, filter, ::show) }
                 }
             }
@@ -170,9 +224,14 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
             }
             for ((year, months) in years) {
                 item("$year", { GridItemSpan(maxLineSpan) }) {
-                    Text("$year · ${photoCount(months.values.sumOf { it.size })}", Modifier.padding(top = if (year == years.keys.first()) 4.dp else 16.dp), style = MaterialTheme.typography.titleLarge)
+                    Row(Modifier.padding(top = if (year == years.keys.first()) 0.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("$year · ${photoCount(months.values.sumOf { it.size })}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        val all = months.keys.all { "$it" in folded }
+                        if (months.size > 1) TextButton({ fold(months.keys, !all) }, Modifier.says(if (all) "Rozwiń miesiące roku $year" else "Zwiń miesiące roku $year")) { Text(if (all) "Rozwiń" else "Zwiń") }
+                    }
                 }
                 for ((month, photos) in months) {
+                    val closed = "$month" in folded
                     item("$month", { GridItemSpan(maxLineSpan) }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -180,10 +239,13 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                 Modifier.clickable(onClickLabel = "Pokaż w kalendarzu") { ui.nav.open(Screen.Month(month.atDay(1))) }.padding(top = 4.dp, bottom = 4.dp, end = 16.dp),
                                 color = Muted, textDecoration = TextDecoration.Underline,
                             )
-                            Text(month.atDay(1).season.label, Modifier.padding(top = 4.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("${month.atDay(1).season.label} · ${photos.size}", Modifier.weight(1f).padding(top = 4.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            IconButton({ fold(listOf(month), !closed) }) {
+                                Icon(if (closed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, "${if (closed) "Rozwiń" else "Zwiń"}: ${month.title()}", tint = Muted)
+                            }
                         }
                     }
-                    items(photos, { it.photo.id }) { shown ->
+                    if (!closed) items(photos, { it.photo.id }) { shown ->
                         Column {
                             val id = shown.photo.id
                             val picked = chosen
@@ -199,18 +261,25 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                     else -> chosen = picked + id
                                 }
                                 }
-                                if (picked == null && shown.pending == null) StarButton(
+                                // On the smallest ones it would leave nothing to see, or to touch.
+                                if (picked == null && shown.pending == null && columns <= NAMED) StarButton(
                                     snapshot, Marked(MarkKind.Photo, id), Modifier.align(Alignment.BottomEnd).size(40.dp), Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), off = Color.White,
                                 )
                             }
-                            Text(snapshot.species[shown.photo.speciesId]?.let { "${it.emoji} ${it.name}" } ?: "Ogród", color = Muted, maxLines = shortText, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            if (columns <= NAMED) Text(snapshot.species[shown.photo.speciesId]?.let { "${it.emoji} ${it.name}" } ?: "Ogród", color = Muted, maxLines = shortText, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
         }
+            Timeline(state, starts, Modifier.align(Alignment.TopEnd)) { jumping = true }
+        }
     }
 }
+
+/** How many photos can be side by side, and up to how many have room for a name. */
+private val COLUMNS = 2..6
+private const val NAMED = 4
 
 /** What to filter by, with only what the photos have. */
 @OptIn(ExperimentalLayoutApi::class)

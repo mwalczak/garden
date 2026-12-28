@@ -53,7 +53,7 @@ fun positions(n: Int): String = count(n, "pozycja", "pozycje", "pozycji")
 @Composable
 fun FilterBar(
     search: String, onSearch: (String) -> Unit, criteria: List<Criterion>, onClear: (words: Boolean) -> Unit, found: Int, modifier: Modifier = Modifier,
-    hint: String = "Szukaj", title: String = "Filtry", said: (Int) -> String = ::positions, /** Also by something that is chosen beside. */ narrowed: Boolean = false, /** What the panel offers. */ panel: @Composable ColumnScope.() -> Unit,
+    hint: String = "Szukaj", title: String = "Filtry", said: (Int) -> String = ::positions, /** Also by something that is chosen beside. */ narrowed: Boolean = false, /** Beside how much was found. */ tools: @Composable () -> Unit = {}, /** What the panel offers. */ panel: @Composable ColumnScope.() -> Unit,
 ) = Column(modifier) {
     var open by remember { mutableStateOf(false) }
     val active = criteria.size
@@ -64,7 +64,10 @@ fun FilterBar(
             colors = if (active > 0) ButtonDefaults.outlinedButtonColors(containerColor = GreenSoft) else ButtonDefaults.outlinedButtonColors(),
         ) { Text(if (active > 0) "Filtry ($active)" else "Filtry") }
     }
-    Found(found, said, filtered = active > 0 || narrowed || search.isNotBlank())
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Found(found, said, filtered = active > 0 || narrowed || search.isNotBlank(), Modifier.weight(1f))
+        tools()
+    }
     if (active > 0) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         for (one in criteria) InputChip(true, one.drop, { Text(one.label) }, trailingIcon = { Icon(Icons.Rounded.Close, "Usuń filtr: ${one.label}", Modifier.size(18.dp)) })
         TextButton({ onClear(true) }) { Text("Wyczyść wszystkie") }
@@ -73,8 +76,8 @@ fun FilterBar(
 }
 
 @Composable
-fun Found(n: Int, said: (Int) -> String, filtered: Boolean) =
-    Text(if (filtered) "Wyniki: ${said(n)}" else "Wszystkie: ${said(n)}", Modifier.padding(top = 6.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
+fun Found(n: Int, said: (Int) -> String, filtered: Boolean, modifier: Modifier = Modifier) =
+    Text(if (filtered) "Wyniki: ${said(n)}" else "Wszystkie: ${said(n)}", modifier.padding(top = 6.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
 
 /** Each choice works at once, so the button tells how much is left. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

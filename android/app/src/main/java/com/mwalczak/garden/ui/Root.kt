@@ -201,6 +201,7 @@ private fun SignedIn() {
                         Screen.Waiting -> WaitingScreen(snapshot)
                         Screen.Copy -> GardenCopyScreen(snapshot.garden)
                         Screen.Trash -> TrashScreen(snapshot)
+                        Screen.Sorting -> SortingScreen(snapshot, all)
                         Screen.ToIdentify -> ToIdentifyScreen(snapshot, all)
                         Screen.PlanHistory -> PlanHistoryScreen(snapshot)
                         is Screen.ComparePlans -> ComparePlansScreen(snapshot, screen.version)
