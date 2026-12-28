@@ -43,6 +43,8 @@ val Card get() = colour(0xFFFFFDF7, 0xFFFFFFFF)
 val Line get() = colour(0xFFD9D5C3, 0xFF5E6557)
 val Green get() = colour(0xFF24432F, 0xFF0B2E19)
 val GreenSoft get() = colour(0xFFDFE8CF, 0xFFCBE3A6)
+/** Marks plants that nobody has recognised; dark enough for white numbers. */
+val Orange get() = colour(0xFFC75B00, 0xFF9C4300)
 val Clay get() = colour(0xFFB5482A, 0xFF8A2608)
 private val Outline get() = colour(0xFF9B9F8C, 0xFF20281D)
 private val Raised get() = colour(0xFFEAE6D6, 0xFFD6D9CB)

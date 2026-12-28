@@ -793,5 +793,16 @@
       "Przy zdjęciu od razu widać trzy pola: „Roślina”, „Strefa” i „Opis”",
       "Wystarczy wybrać gatunek, bez wskazywania znacznika na planie. Konkretny egzemplarz, datę i wydarzenie w kalendarzu znajdziesz pod „Więcej szczegółów”"
     ]
+  },
+  {
+    "id": 80,
+    "date": "2026-12-28",
+    "title": "Nadawanie nazw prosto na planie",
+    "items": [
+      "Każda nierozpoznana roślina ma stały numer, np. „Drzewko 04”, taki sam na liście i na planie. Nie zmienia się także po rozpoznaniu",
+      "„Do identyfikacji” ma dwa widoki: listę podzieloną na strefy i plan, na którym czekające rośliny mają numery i pomarańczowe obwódki",
+      "„Nadaj nazwę” podpowiada nazwy z Twojej listy, pozwala wpisać nową i dopisać odmianę. „Zapisz i przejdź dalej” od razu pokazuje następny okaz",
+      "Nazwę można nadać też na zwykłym planie po dotknięciu znacznika, a pomyłkę wycofać przyciskiem „Cofnij”"
+    ]
   }
 ]

@@ -139,6 +139,10 @@ data class Plant(
     val toIdentify: Boolean = false,
     /** What it is called until then; kept afterwards. */
     val temporaryName: String? = null,
+    /** Given when it is first marked to be identified; it never changes, and no other plant of the garden gets it. */
+    val identifyNumber: Int? = null,
+    /** That of this plant alone, e.g. "Szampion". */
+    val variety: String? = null,
 )
 
 /** The species the API gives plants that nobody has recognised. */

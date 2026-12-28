@@ -170,11 +170,32 @@ fun Snapshot.historyOf(plant: Plant): List<String> {
 /** What a plant is called: its species, or the temporary name of one that nobody has recognised yet. */
 fun Snapshot.labelOf(plant: Plant): String {
     val species = species[plant.speciesId]
-    return "${species?.emoji ?: "🌱"} ${plant.temporaryName?.takeIf { plant.toIdentify } ?: species?.name ?: "Roślina"}"
+    val name = if (plant.toIdentify) plant.temporaryName ?: numbered(plant) else listOfNotNull(species?.name ?: "Roślina", plant.variety).joinToString(" ")
+    return "${species?.emoji ?: "🌱"} $name"
 }
 
-/** Those on the plan that nobody has recognised yet, the latest first. */
-val Snapshot.toIdentify: List<Plant> get() = garden.plants.filter { it.toIdentify }.asReversed()
+/** Tells a plant to identify from the others, the same everywhere and always, e.g. "Drzewko 04". */
+fun Snapshot.numbered(plant: Plant): String {
+    val species = species[plant.speciesId]
+    val word = if (species == null || species.name == UNKNOWN_SPECIES) "Roślina" else when (species.kind) {
+        PlantKind.Tree -> "Drzewko"
+        PlantKind.Fruit -> "Roślina"
+        PlantKind.Fungus -> "Grzyb"
+        else -> species.kind.label
+    }
+    return listOfNotNull(word, plant.identifyNumber?.let { "%02d".format(it) }).joinToString(" ")
+}
+
+/** Those on the plan that nobody has recognised yet, section by section as they stand there. */
+val Snapshot.toIdentify: List<Plant> get() = garden.plants.filter { it.toIdentify }.sortedWith(
+    compareBy({ garden.sectionOf(it)?.number ?: Int.MAX_VALUE }, { p -> garden.areas.indexOfFirst { it.id == p.areaId } }, { it.identifyNumber ?: Int.MAX_VALUE }),
+)
+
+/** The one to recognise after this one, or the first again when only earlier ones are left; null when none is. */
+fun Snapshot.nextToIdentify(plant: Plant): Plant? = toIdentify.let { all ->
+    val at = all.indexOfFirst { it.id == plant.id }
+    (all.drop(at + 1) + all.take(at.coerceAtLeast(0))).firstOrNull()
+}
 
 /** What a task is about, e.g. "Pomidor" or "Front Yard"; null for the whole garden. */
 fun Snapshot.subjectOf(task: Task): Species? = species[task.speciesId] ?: plants[task.plantId]?.let { species[it.speciesId] }

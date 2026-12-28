@@ -445,6 +445,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
                     if (marking == null) FilledTonalIconButton({ choosing = true }) { Icon(Icons.Rounded.Add, "Dodaj na plan") }
                 }
             }
+            SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter))
         }
         val plant = snapshot.plants[selected]?.takeIf { it.archivedAt == null }
         val bed = snapshot.beds.firstOrNull { it.id == selectedBed && it.areaId == area.id }
@@ -680,20 +681,25 @@ private fun BedPanel(snapshot: Snapshot, bed: Bed, section: GardenSection?, onCl
 @Composable
 private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto>, onClose: () -> Unit, onEdit: () -> Unit) = Panel {
     val ui = LocalUi.current
+    if (plant.toIdentify) {
+        var naming by rememberSaveable(plant.id) { mutableStateOf(false) }
+        WaitingPanel(snapshot, plant, photos, onClose, { TextButton(onEdit) { Text("Edytuj") } }) { naming = true }
+        if (naming) NameSheet(snapshot, plant, { naming = false }) { ui.nav.showOnPlan(Subject(it.speciesId, it.id)) }
+        return@Panel
+    }
     val subject = Subject(plant.speciesId, plant.id)
     val species = snapshot.species[plant.speciesId]
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         SpeciesMark(species, photos.lastOrNull { it.photo.isOf(subject) }, 60.dp)
         Column(Modifier.weight(1f)) {
-            Text(plant.temporaryName?.takeIf { plant.toIdentify } ?: species?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            if (plant.toIdentify) Text("❓ Do identyfikacji", style = MaterialTheme.typography.bodyMedium)
+            Text(listOfNotNull(species?.name, plant.variety).joinToString(" "), style = MaterialTheme.typography.titleMedium)
             val facts = listOfNotNull(species?.since(plant.plantedOn), snapshot.garden.sectionOf(plant)?.title)
             if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
     val section = snapshot.garden.sectionOf(plant)
-    if (section != null && species != null && !plant.toIdentify) {
+    if (section != null && species != null) {
         val marks = snapshot.garden.plants.count { it.speciesId == plant.speciesId && snapshot.garden.sectionOf(it) == section }
         val numbers = listOfNotNull(manyMarks(marks), species.plantsText(section))
         if (numbers.isNotEmpty()) Text("${species.name} w tej strefie: ${numbers.joinToString()}", style = MaterialTheme.typography.bodyMedium)
@@ -709,14 +715,12 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SpeciesPicker(
-    snapshot: Snapshot, onClose: () -> Unit, title: String = "Co dodajesz na plan?", hint: String? = null,
-    /** Offers a plant nobody has recognised. Without it, the choice is what a plant was recognised as. */ onUnknown: (() -> Unit)? = null, onPick: (Species) -> Unit,
+    snapshot: Snapshot, onClose: () -> Unit, /** Offers a plant nobody has recognised. */ onUnknown: (() -> Unit)? = null, onPick: (Species) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     val rows = remember(snapshot, search) { speciesRows(snapshot, emptyList(), null, search).filter { it.species.name != UNKNOWN_SPECIES } }
-    Sheet(title, onClose, tall = true) {
-        hint?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
+    Sheet("Co dodajesz na plan?", onClose, tall = true) {
         SearchField(search, { search = it })
         if (onUnknown != null) OutlinedButton(onUnknown, Modifier.fillMaxWidth()) { Text("❓ Nie wiem, co to za roślina") }
         LazyColumn(Modifier.weight(1f).imePadding()) {

@@ -413,8 +413,16 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
     }
 
     /** Only this plant gets the species. Reloads, since its photos and history follow it. */
-    suspend fun recognise(id: String, species: String) {
-        api.updatePlant(gardenId(), id, body("species_id" to species, "to_identify" to false))
+    suspend fun recognise(id: String, species: String, variety: String?) {
+        api.updatePlant(gardenId(), id, body("species_id" to species, "to_identify" to false, "variety" to variety))
+        refresh()
+    }
+
+    /** The plant waits to be identified again, as it did `before`; `added` is the species that was put on the list for it. */
+    suspend fun unrecognise(before: Plant, added: String?) {
+        api.updatePlant(gardenId(), before.id, body("species_id" to before.speciesId, "to_identify" to true, "variety" to before.variety))
+        // Someone may have used it already.
+        if (added != null) runCatching { api.deleteSpecies(gardenId(), added) }
         refresh()
     }
 

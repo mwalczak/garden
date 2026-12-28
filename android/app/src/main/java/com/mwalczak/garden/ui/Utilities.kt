@@ -423,6 +423,7 @@ fun ColumnScope.UtilitiesPlan(
                 buttons()
             }
         }
+        SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter))
     }
     val layer = if (water && power) "Woda i prąd" else if (water) "Woda" else "Prąd"
     FoldingPanel(if (!folded || editing) layer else point?.title ?: circuit?.title ?: line?.kind?.label ?: layer, folded && !editing, { folded = it }, foldable = !editing) {

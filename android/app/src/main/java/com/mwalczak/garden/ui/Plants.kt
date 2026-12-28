@@ -302,7 +302,7 @@ fun SpeciesOnPlan(snapshot: Snapshot, speciesId: String, modifier: Modifier = Mo
     }
 }
 
-private val PlantKind.emoji get() = when (this) {
+val PlantKind.emoji get() = when (this) {
     PlantKind.Flower -> "🌸"
     PlantKind.Tree -> "🌳"
     PlantKind.Shrub -> "🌿"

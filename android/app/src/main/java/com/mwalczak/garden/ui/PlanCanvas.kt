@@ -224,6 +224,8 @@ fun PlanCanvas(
     selected: String? = null,
     /** Plants to point out; the others fade. */
     highlighted: Set<String>? = null,
+    /** Numbers to put by some plants. */
+    numbered: Map<String, Int> = emptyMap(),
     beds: List<Bed> = emptyList(),
     selectedBed: String? = null,
     sections: List<GardenSection> = emptyList(),
@@ -360,10 +362,20 @@ fun PlanCanvas(
             mark(at, plant.spread.toFloat() * scale, kind, paint, if (quiet) 0.4f else if (faded) 0.25f else 1f)
             if (plant.id == selected || (highlighted != null && !faded)) {
                 val radius = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx())
-                drawCircle(Clay, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
+                val color = if (plant.id in numbered) Orange else Clay
+                drawCircle(color, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
                 // Among others that are pointed out too, it needs more to be seen.
-                if (highlighted != null && plant.id == selected) drawCircle(Clay, radius + 6.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
+                if (highlighted != null && plant.id == selected) drawCircle(color, radius + 6.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
             }
+        }
+        // The chosen one last, over its neighbours.
+        for (plant in ordered.filter { it.id in numbered }.sortedBy { it.id == selected }) {
+            val text = "%02d".format(numbered[plant.id])
+            numbers.textSize = 12.sp.toPx()
+            val size = Size(numbers.measureText(text) + 10.dp.toPx(), numbers.descent() - numbers.ascent() + 4.dp.toPx())
+            val at = corner(plant.x, plant.y) - Offset(size.width / 2, max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx()) + size.height * 0.7f)
+            drawRoundRect(Orange, at, size, CornerRadius(size.height / 2))
+            drawContext.canvas.nativeCanvas.drawText(text, at.x + size.width / 2, at.y + size.height / 2 - (numbers.ascent() + numbers.descent()) / 2, numbers)
         }
         // Over the plants, so that they can be read.
         for (bed in beds) {

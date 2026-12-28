@@ -94,6 +94,8 @@ import com.mwalczak.garden.data.moment
 import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.names
+import com.mwalczak.garden.data.nextToIdentify
+import com.mwalczak.garden.data.numbered
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.open
 import com.mwalczak.garden.data.partsOf
@@ -778,6 +780,20 @@ class GardenTest {
         assertEquals("🪻 Fioletowe", garden.nameOf(Subject("lavender-s", "u")))
         val known = garden.copy(garden = garden.garden.copy(plants = SAMPLE.garden.plants + unknown.copy(toIdentify = false)))
         assertEquals("🪻 Lawenda", known.labelOf(known.garden.plants.last()))
+        assertEquals("🪻 Lawenda Hidcote", known.labelOf(known.garden.plants.last().copy(variety = "Hidcote")))
+    }
+
+    @Test
+    fun `plants to identify keep their numbers and order`() {
+        fun tree(id: String, number: Int, y: Double, waits: Boolean = true) = Plant(id, "back", "apple-s", 2.0, y, 1.0, toIdentify = waits, identifyNumber = number)
+        fun of(vararg trees: Plant) = SAMPLE.copy(garden = SAMPLE.garden.copy(plants = trees.toList()))
+        val all = of(tree("c", 9, 30.0), tree("a", 1, 30.0), tree("b", 4, 30.0))
+        assertEquals(listOf("Drzewko 01", "Drzewko 04", "Drzewko 09"), all.toIdentify.map(all::numbered))
+        assertEquals("b", all.nextToIdentify(all.toIdentify[0])?.id)
+        assertEquals("a", all.nextToIdentify(all.toIdentify[2])?.id)
+        val left = of(tree("c", 9, 30.0), tree("a", 1, 30.0, waits = false))
+        assertEquals(listOf("Drzewko 09"), left.toIdentify.map(left::numbered))
+        assertNull(left.nextToIdentify(left.toIdentify[0]))
     }
 
     @Test

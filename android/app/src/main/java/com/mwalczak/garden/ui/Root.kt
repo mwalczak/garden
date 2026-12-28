@@ -341,7 +341,8 @@ private fun HomeScreen(snapshot: Snapshot?, photos: List<ShownPhoto>, all: List<
     val kept = rememberSaveableStateHolder()
     Scaffold(
         containerColor = Paper,
-        snackbarHost = { SnackbarHost(ui.snackbar) },
+        // The plan has its own, above the panel at its bottom.
+        snackbarHost = { if (nav.tab != Tab.Plan || snapshot == null) SnackbarHost(ui.snackbar) },
         topBar = {
             if (!nav.planAlone) Column {
                 HomeBar(snapshot)

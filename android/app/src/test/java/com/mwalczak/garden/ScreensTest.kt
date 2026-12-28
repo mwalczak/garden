@@ -293,7 +293,7 @@ object FakeServer : Dispatcher() {
             "/plants/" in path && request.method == "PATCH" -> {
                 val change = json.parseToJsonElement(changes.last()).jsonObject
                 fun text(name: String) = change[name]?.jsonPrimitive?.contentOrNull
-                val plant = garden.plants.first { it.id in path }.let { it.copy(speciesId = text("species_id") ?: it.speciesId, toIdentify = text("to_identify").toBoolean(), temporaryName = text("temporary_name") ?: it.temporaryName) }
+                val plant = garden.plants.first { it.id in path }.let { it.copy(speciesId = text("species_id") ?: it.speciesId, toIdentify = text("to_identify").toBoolean(), temporaryName = text("temporary_name") ?: it.temporaryName, variety = text("variety")) }
                 garden = garden.copy(plants = garden.plants.map { if (it.id == plant.id) plant else it })
                 answer(json.encodeToString(plant))
             }
@@ -613,14 +613,14 @@ class ScreensTest {
         await("Podlewanie")
         openMore("Do identyfikacji")
         await("Nic nie czeka na rozpoznanie.")
-        tap("Dodaj nieznaną roślinę")
+        tapIcon("Dodaj nieznaną roślinę")
         await("Nazwa tymczasowa")
         screen.onNode(hasSetTextAction()).performTextInput("Różowe przy płocie")
         tap("Wskaż miejsce na planie")
         await("Rośnie tutaj")
         picture("unknown-place")
         tap("Rośnie tutaj")
-        await("❓ Do identyfikacji")
+        await("Nadaj nazwę")
         assertEquals(0, screen.onAllNodesWithText("nieznana", substring = true).fetchSemanticsNodes().size)
         val sent = json.parseToJsonElement(FakeServer.bodies.last()).jsonObject
         assertTrue(sent["to_identify"]!!.jsonPrimitive.boolean)
@@ -631,23 +631,78 @@ class ScreensTest {
         tap("Rośliny")
         await("❓ Do identyfikacji: 1")
         tap("❓ Do identyfikacji: 1")
-        await("Bez zdjęć")
+        await("Zostało: 1 okaz")
         picture("unknown-list")
-        tap("Różowe przy płocie")
-        await("Rozpoznaj")
+        // In the middle there is a button.
+        screen.onNode(hasText("Różowe przy płocie") and hasClickAction()).performTouchInput { click(Offset(centerX, 10f)) }
+        await("❓ Do identyfikacji: Roślina")
         picture("unknown-plant")
-        tap("Rozpoznaj")
-        await("Co to za roślina?")
-        picture("unknown-recognise", "Co to za roślina?")
-        assertEquals(0, screen.onAllNodesWithText("Nieznana roślina").fetchSemanticsNodes().size)
-        tapLast("Lawenda")
+        tap("Nadaj nazwę")
+        await("Nazwa rośliny")
+        // There is none after it.
+        assertEquals(0, screen.onAllNodesWithText("Zapisz i przejdź dalej").fetchSemanticsNodes().size)
+        tapLast("Zapisz")
+        await("Podaj nazwę.")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa rośliny")).performTextInput("lawen")
+        await("Tej nazwy nie ma na liście. Jeśli to nowa, wybierz rodzaj:")
+        picture("unknown-name", "Nazwa rośliny")
+        tap("🪻 Lawenda")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Tej nazwy nie ma", substring = true).fetchSemanticsNodes().isEmpty() }
+        tapLast("Zapisz")
         await("Przed rozpoznaniem: Różowe przy płocie")
         val change = json.parseToJsonElement(FakeServer.changes.last()).jsonObject
         assertEquals(listOf("lavender-s", "false"), listOf("species_id", "to_identify").map { change[it]!!.jsonPrimitive.content })
         assertEquals("PATCH /v1/gardens/g1/plants/unknown", FakeServer.requests.last { it.startsWith("PATCH") })
-        assertEquals(0, screen.onAllNodesWithText("Rozpoznaj").fetchSemanticsNodes().size)
-        tapIcon("Wstecz")
+        assertEquals(0, screen.onAllNodesWithText("Nadaj nazwę").fetchSemanticsNodes().size)
+        // The page stays that of the plant when it is taken back.
+        tap("Cofnij")
+        await("Nadaj nazwę")
+        assertTrue(FakeServer.changes.last().let { "\"to_identify\":true" in it && "\"variety\":null" in it })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `plants alike are named one after another on the plan`() {
+        val trees = listOf(1.0, 3.0, 5.0).mapIndexed { i, x -> Plant("t${i + 1}", "back", "apple-s", x, 5.0, 1.0, toIdentify = true, temporaryName = "Drzewo owocowe", identifyNumber = i + 3) }
+        fun closed() = screen.waitUntil(10_000) { screen.onAllNodesWithText("Nazwa rośliny").fetchSemanticsNodes().isEmpty() }
+        FakeServer.garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants + trees)
+        refresh()
+        openMore("Do identyfikacji")
+        await("Zostało: 3 okazy")
+        await("Drzewko 03")
+        picture("waiting-list")
+        tapIcon("Pokaż na planie: Drzewko 04")
+        await("Dodaj zdjęcie")
+        await("Drzewko 04")
+        picture("waiting-plan")
+        // The choice is kept in both views.
+        tap("Lista")
+        await("Drzewko 05")
+        tap("Plan")
+        await("Drzewko 04")
+        tap("Nadaj nazwę")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa rośliny")).performTextInput("Grusza")
+        screen.onNode(hasSetTextAction() and hasText("Odmiana (opcjonalnie)")).performTextInput("Konferencja")
+        picture("waiting-name", "Nazwa rośliny")
+        tap("Zapisz i przejdź dalej")
+        closed()
+        await("Zostało: 2 okazy")
+        await("Drzewko 05")
+        assertTrue(FakeServer.bodies.last().let { "\"name\":\"Grusza\"" in it && "\"kind\":\"tree\"" in it })
+        assertEquals("""{"species_id":"new-s","to_identify":false,"variety":"Konferencja"}""", FakeServer.changes.last())
+        // After the last one it goes on with those left out before it.
+        tap("Nadaj nazwę")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa rośliny")).performTextInput("Jabłoń")
+        tap("Zapisz i przejdź dalej")
+        closed()
+        await("Zostało: 1 okaz")
+        await("Drzewko 03")
+        tap("Nadaj nazwę")
+        assertEquals(0, screen.onAllNodesWithText("Zapisz i przejdź dalej").fetchSemanticsNodes().size)
+        screen.onNode(hasSetTextAction() and hasText("Nazwa rośliny")).performTextInput("Jabłoń")
+        tapLast("Zapisz")
         await("Nic nie czeka na rozpoznanie.")
+        assertTrue(FakeServer.changes.all { "\"x\"" !in it && "temporary_name" !in it })
     }
 
     @Test
@@ -1813,11 +1868,11 @@ class ScreensTest {
         screen.onAllNodesWithText("Rośliny")[1].performClick()
         await("do identyfikacji: 2")
         tap("❓ Do identyfikacji: 2")
-        await("2 okazy bez rozpoznania.")
+        await("Zostało: 2 okazy")
         assertEquals(2, screen.onAllNodesWithText("Różowe przy płocie", substring = true).fetchSemanticsNodes().size)
         picture("unknown-two")
         tapIcon("Pokaż na planie: ")
-        await("❓ Do identyfikacji")
+        await("Dodaj zdjęcie")
         screen.onNodeWithContentDescription("Plan: Za domem", substring = true).assertExists()
     }
 

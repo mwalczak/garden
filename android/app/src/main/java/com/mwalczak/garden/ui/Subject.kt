@@ -447,14 +447,16 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
 private fun EditPlant(plant: Plant, species: Species, onClose: () -> Unit) {
     val ui = LocalUi.current
     var plantedOn by remember { mutableStateOf(plant.plantedOn) }
+    var variety by remember { mutableStateOf(plant.variety.orEmpty()) }
     var notes by remember { mutableStateOf(plant.notes.orEmpty()) }
     var problem by remember { mutableStateOf<String?>(null) }
     val saving = Saving(true, problem = problem) {
         problem = null
-        ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null })) }
+        ui.act(onClose, { problem = it }) { ui.app.gardens.updatePlant(plant.id, body("planted_on" to plantedOn, "notes" to notes.trim().ifEmpty { null }, "variety" to variety.trim().ifEmpty { null })) }
     }
-    EditSheet(species.sort.label, listOf(plantedOn, notes), onClose, saving) {
+    EditSheet(species.sort.label, listOf(plantedOn, variety, notes), onClose, saving) {
         Labelled(species.came) { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
+        if (species.sort.plant) TextField(variety, { variety = it }, "Odmiana (opcjonalnie)", 100, "np. Szampion")
         TextField(notes, { notes = it }, "Notatki", 4000, lines = 3)
     }
 }
