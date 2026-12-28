@@ -106,7 +106,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     val ui = LocalUi.current
     /** Those changed here stay, also when they no longer fit, so that nobody loses the one they look at. */
     var changed by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val fitting = remember(allPhotos, screen) { (screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: allPhotos.of(screen.subject, screen.about)).mapTo(HashSet()) { it.photo.id } }
+    val fitting = remember(allPhotos, screen) { screen.only?.toHashSet() ?: (screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: allPhotos.of(screen.subject, screen.about)).mapTo(HashSet()) { it.photo.id } }
     val photos = remember(allPhotos, fitting, changed) { allPhotos.filter { it.photo.id in fitting || it.photo.id in changed } }
     LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
     if (photos.isEmpty()) return

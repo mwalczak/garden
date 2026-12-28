@@ -7,13 +7,13 @@ import java.time.LocalDate
  * as a tap or a robot mower, which are marks on the plan with everything else a plant has.
  */
 enum class Sort(
-    val label: String, /** Whom, e.g. to delete. */ val whom: String, val them: String, val single: String,
-    val where: String, val whereInSections: String, val isThere: String, val isHere: String, val putHere: String,
+    val label: String, /** Whom, e.g. to delete. */ val whom: String, val them: String,
+    val whereInSections: String, val isThere: String, val isHere: String, val putHere: String,
     private val back: String, private val gone: String,
 ) {
-    Plant("Roślina", "roślinę", "ją", "pojedyncza roślina", "Gdzie rośnie", "W których strefach rośnie?", "Rośnie tam?", "Rośnie tutaj", "Posadź tutaj", "wróciła", "Roślina jest w koszu."),
-    Fungus("Grzyb", "grzyb", "go", "pojedynczy grzyb", "Gdzie rośnie", "W których strefach rośnie?", "Rośnie tam?", "Rośnie tutaj", "Rośnie tutaj", "wrócił", "Grzyb jest w koszu."),
-    Thing("Obiekt", "obiekt", "go", "pojedynczy obiekt", "Gdzie się znajduje", "W których strefach się znajduje?", "Jest tam?", "Jest tutaj", "Postaw tutaj", "wrócił", "Obiekt jest w koszu.");
+    Plant("Roślina", "roślinę", "ją", "W których strefach rośnie?", "Rośnie tam?", "Rośnie tutaj", "Posadź tutaj", "wróciła", "Roślina jest w koszu."),
+    Fungus("Grzyb", "grzyb", "go", "W których strefach rośnie?", "Rośnie tam?", "Rośnie tutaj", "Rośnie tutaj", "wrócił", "Grzyb jest w koszu."),
+    Thing("Obiekt", "obiekt", "go", "W których strefach się znajduje?", "Jest tam?", "Jest tutaj", "Postaw tutaj", "wrócił", "Obiekt jest w koszu.");
 
     val plant get() = this == Plant
     val backOnPlan get() = "$label $back na plan."

@@ -207,13 +207,10 @@ fun NameSheet(snapshot: Snapshot, plant: Plant, onClose: () -> Unit, onNext: (Pl
         var species = known
         ui.act({
             onClose()
-            // Its page is that of its species.
-            fun follow(from: String, to: String) = (ui.nav.current as? Screen.Page)?.takeIf { it.subject == Subject(from, plant.id) }?.let { ui.nav.replace(it.copy(subject = Subject(to, plant.id))) }
             val now = species!!
-            follow(plant.speciesId, now.id)
             then()
             ui.say("$number to ${listOfNotNull(now.emoji, now.name, variety.trim().ifEmpty { null }).joinToString(" ")}.", "Cofnij") {
-                ui.act({ follow(now.id, plant.speciesId); ui.say("$number znów czeka na nazwę.") }) { ui.app.gardens.unrecognise(plant, added?.id) }
+                ui.act({ ui.say("$number znów czeka na nazwę.") }) { ui.app.gardens.unrecognise(plant, added?.id) }
             }
         }, { problem = it }) {
             val of = species ?: ui.app.gardens.createSpecies(name.trim(), kind.emoji, kind).also { added = it; species = it }

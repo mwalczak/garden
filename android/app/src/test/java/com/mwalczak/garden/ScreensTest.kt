@@ -432,6 +432,13 @@ class ScreensTest {
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
+    /** A folded part of a plant's card. */
+    private fun openPart(title: String) {
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title) and hasClickAction())
+        screen.onNode(hasText(title) and hasClickAction()).performClick()
+        screen.waitForIdle()
+    }
+
     /** A page from the tab "Więcej". */
     private fun openMore(page: String) {
         tapLast("Więcej")
@@ -1710,7 +1717,7 @@ class ScreensTest {
         await("Podlewanie")
         tap("Rośliny")
         tap("Jabłoń")
-        await("Zdjęcia")
+        await("Dodaj zdjęcie")
         tapIcon("Zdjęcie: ")
         await("po posadzeniu")
         fun count() = screen.onNodeWithText(" / ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
@@ -1776,7 +1783,7 @@ class ScreensTest {
         await("Podlewanie")
         tap("Rośliny")
         tap("Jabłoń")
-        await("Zdjęcia")
+        await("Dodaj zdjęcie")
         tapIcon("Zdjęcie: ")
         await("po posadzeniu")
         tapIcon("Zmień datę i notatkę")
@@ -1829,7 +1836,7 @@ class ScreensTest {
         picture("plants-filtered")
         assertEquals(0, screen.onAllNodesWithText("Jabłoń").fetchSemanticsNodes().size)
         tap("Pomidor")
-        await("Gdzie rośnie")
+        await("Lokalizacje")
         tapIcon("Wstecz")
         await("Filtry (1)")
         screen.onNode(hasSetTextAction()).performTextInput("lawenda")
@@ -1856,7 +1863,7 @@ class ScreensTest {
         // Those stay at hand, and the group is kept after a card.
         await("❓ Do identyfikacji: 2")
         tap("Borowik")
-        await("Gdzie rośnie")
+        await("Lokalizacje")
         tapIcon("Wstecz")
         await("Wyniki: 1 pozycja")
         tap("Obiekty")
@@ -2048,7 +2055,7 @@ class ScreensTest {
         await("Moje rośliny")
         tap("Moje rośliny")
         tap("Lawenda")
-        await("Gdzie rośnie")
+        await("Lokalizacje")
         tapIcon("Menu")
         await("Przenieś do archiwum")
         tap("Przenieś do archiwum")
@@ -2392,10 +2399,11 @@ class ScreensTest {
         tap("Rośliny")
         await("Pomidor")
         tap("Pomidor")
-        await("Gdzie rośnie")
+        await("Lokalizacje")
+        openPart("Zdrowie")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Cała historia zdrowia", substring = true))
         picture("plant-health")
-        screen.onNodeWithText("Mszyce").performClick()
+        screen.onNodeWithText("Mszyce").performScrollTo().performClick()
         await("Przebieg")
         screen.onNodeWithText("dawka: 20 ml", substring = true).assertExists()
         picture("occurrence")
@@ -2414,11 +2422,9 @@ class ScreensTest {
         tap("Rośliny")
         await("Bazylia")
         tap("Pomidor")
-        await("Gdzie rośnie")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Zdrowie"))
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dodaj"))
-        // Not "Dodaj do strefy".
-        screen.onAllNodesWithText("Dodaj")[0].performClick()
+        await("Lokalizacje")
+        openPart("Zdrowie")
+        screen.onNodeWithText("Dodaj problem").performScrollTo().performClick()
         await("Szkodnik lub choroba")
         tap("Jeszcze nie wiem")
         await("Nowy na liście")
@@ -2449,10 +2455,19 @@ class ScreensTest {
         tap("Rośliny")
         await("Lawenda")
         tap("Lawenda")
-        await("Gdzie rośnie")
-        // Two of them stand there, and one in no section.
-        screen.onAllNodesWithText("Strefa 2").assertCountEquals(1)
+        await("Lokalizacje")
         picture("species")
+        openPart("Lokalizacje")
+        // Two of them stand there, and one in no section.
+        screen.onNode(hasText("Strefa 2") and hasClickAction()).assertExists()
+        picture("species-places")
+        tap("Poza strefami")
+        // The plant is chosen on the same card.
+        screen.onNode(hasText("20,5 m od lewej", substring = true) and hasClickAction()).performScrollTo().performClick()
+        await("Wybrany okaz")
+        picture("species-chosen")
+        tap("Pokaż cały gatunek")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Wybrany okaz").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -2556,6 +2571,7 @@ class ScreensTest {
         tap("Rośliny")
         await("Bazylia")
         tap("Bazylia")
+        openPart("Lokalizacje")
         await("Jeszcze nie wiadomo.")
         tap("Dodaj do strefy")
         await("W których strefach rośnie?")
@@ -2566,7 +2582,7 @@ class ScreensTest {
         assertEquals("""{"section_ids":["z1"]}""", FakeServer.changes.single())
         // Nothing was put on the plan.
         assertTrue(FakeServer.requests.none { it == "POST /v1/gardens/g1/plants" })
-        screen.onNodeWithText("1. Warzywnik").assertIsDisplayed()
+        screen.onNode(hasText("1. Warzywnik") and hasClickAction()).assertIsDisplayed()
         picture("species-in-section")
         FakeServer.bodies.clear()
         tap("Wskaż miejsce")
@@ -2598,12 +2614,14 @@ class ScreensTest {
         await("Lawenda")
         await("3 znaczniki")
         tap("Lawenda")
+        await("Lokalizacje")
+        openPart("Lokalizacje")
         await("2 znaczniki")
         await("Poza strefami")
         // One row for each, until it is opened.
         assertEquals(0, screen.onAllNodesWithText("m od lewej", substring = true).fetchSemanticsNodes().size)
         picture("species-places")
-        tap("Strefa 2")
+        screen.onNode(hasText("Strefa 2") and hasClickAction()).performClick()
         await("Przed domem: 2,5 m od lewej, 10,5 m od góry")
         assertEquals(2, screen.onAllNodesWithText("m od lewej", substring = true).fetchSemanticsNodes().size)
         picture("species-places-open")
@@ -2617,8 +2635,9 @@ class ScreensTest {
         await("3 znaczniki · co najmniej 50 roślin")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Wskaż kolejne miejsce"))
         tap("Przed domem: 2,5 m")
-        await("Pojedyncza roślina")
-        await("Cały gatunek w tej strefie: 2 znaczniki, roślin: 50")
+        await("Wybrany okaz")
+        await("Strefa 2 · Przed domem: 2,5 m")
+        await("(wybrany)")
     }
 
     /** A tap is on the plan already, as a mark. */
@@ -2738,7 +2757,7 @@ class ScreensTest {
         onFront(15.0, 8.5)
         tap("Otwórz")
         await("Obiekt")
-        await("Gdzie się znajduje")
+        await("Lokalizacje")
         picture("thing")
         assertEquals(0, screen.onAllNodesWithText("roślin", substring = true).fetchSemanticsNodes().size)
         assertEquals(0, screen.onAllNodesWithText("Zdrowie").fetchSemanticsNodes().size)
@@ -2955,7 +2974,7 @@ class ScreensTest {
         await("Lawenda")
         assertEquals(0, screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().size)
         tap("Lawenda")
-        await("Gdzie rośnie")
+        await("Lokalizacje")
         tap("Start")
         await("Podlewanie")
         tap("Rośliny")
@@ -3066,6 +3085,8 @@ class ScreensTest {
         tap("Rośliny")
         await("Bazylia")
         tap("Bazylia")
+        await("są zdjęcia ze strefy „Strefa 2”")
+        openPart("Lokalizacje")
         await("Są zdjęcia ze strefy „Strefa 2”")
         picture("species-suggested")
         tap("Tak, dodaj")
@@ -3191,15 +3212,49 @@ class ScreensTest {
         await("Dodaj zdjęcie")
         await("1. Warzywnik")
         picture("plant-no-photos")
-        tap("Galeria (0)")
-        await("Zdjęcia tego egzemplarza")
-        tap("Zdjęcia gatunku (1)")
-        await("Zdjęcia całego gatunku")
-        await("Galeria (1)")
+        // Photos of the species count and show, though none is of this plant.
+        tap("Galeria (1)")
+        await("Dodaj zdjęcie")
+        assertEquals(1, screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size)
         picture("species-gallery")
-        tap("Roślina")
-        await("Gdzie rośnie")
-        await("1. Warzywnik")
+        tap("Dodaj zdjęcie")
+        await("Wybierz z telefonu")
+        await("Zrób aparatem")
+        tap("Zrób aparatem")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Galeria (1)").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `one gallery of a species and its plants`() {
+        val day = LocalDate.now().minusDays(3)
+        fun photo(id: String, plant: String?, section: String?) = Photo(id, "lavender-s", plant, day, sectionId = section)
+        // One of the plants stands in section 2 without the photo saying so.
+        FakeServer.photos = SAMPLE.photos.filter { it.speciesId != "lavender-s" } + listOf(photo("p1", null, null), photo("p2", null, "z1"), photo("p3", "l1", null), photo("p4", "l3", null))
+        refresh()
+        fun pictures() = screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size
+        tap("Rośliny")
+        await("Lawenda")
+        tap("Lawenda")
+        await("4 zdjęcia")
+        tap("Galeria (4)")
+        await("Wszystkie strefy")
+        assertEquals(4, pictures())
+        tap("Wszystkie strefy")
+        tapLast("Strefa 2")
+        await("Wyniki: 1 zdjęcie")
+        assertEquals(1, pictures())
+        picture("gallery-filtered")
+        tap("Strefa 2")
+        tapLast("Wszystkie strefy")
+        screen.waitUntil(10_000) { pictures() == 4 }
+        tap("Wszystkie okazy")
+        tapLast("20,5 m od lewej")
+        await("Wyniki: 1 zdjęcie")
+        await("Galeria (4)")
+        tapIcon("Zdjęcie: ")
+        awaitIcon("Zmień datę i notatkę")
+        // Only what was chosen is gone through.
+        assertEquals(0, screen.onAllNodesWithText(" / ", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test

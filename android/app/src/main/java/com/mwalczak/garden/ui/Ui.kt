@@ -38,7 +38,7 @@ sealed interface Screen {
     /** A plant or a species, with its photos through the years. */
     @Serializable data class Page(val subject: Subject, val gallery: Boolean = false) : Screen
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
-    @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Among the photos of the garden that fit it. */ val filter: PhotoFilter? = null) : Screen
+    @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Among the photos of the garden that fit it. */ val filter: PhotoFilter? = null, /** The ids of those to go through, when not all of the subject's. */ val only: List<String>? = null) : Screen
     @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two; without a subject and `about`, of all photos of the garden. */ val chosen: List<String>? = null) : Screen
     /** One plant from the day it was planted, photo by photo. */
     @Serializable data class Growth(val plant: String) : Screen
