@@ -245,7 +245,8 @@ pub async fn public_calendar(
     let id = shared_garden(&state, &token).await?;
     let mut calendar = calendar::load(&state.db, id, range).await?;
     calendar.tasks.iter_mut().chain(&mut calendar.overdue).for_each(|t| {
-        (t.notes, t.occurrence_id, t.problem_id, t.equipment_id, t.cost) = (None, None, None, None, None);
+        (t.notes, t.occurrence_id, t.problem_id) = (None, None, None);
+        (t.equipment_id, t.product_id, t.cost) = (None, None, None);
     });
     calendar.health.clear();
     calendar.photos.clear();

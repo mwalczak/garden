@@ -70,7 +70,8 @@ With `G` = `/v1/gardens/{garden_id}`:
 - `GET G/favourites`: the species and photos with the user's own star; `PUT` the same with `kind`, `id` and `favourite`.
 - `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
 - `GET G/equipment`: tools and machines, with their `status`, warranty, history (`entries`), papers and photos. A task with an
-  `equipment_id` belongs to the history of that tool once it is done; plan a service of a tool in the same way.
+  `equipment_id` belongs to the history of that tool once it is done; plan a service of a tool in the same way. `section_id` makes
+  a task concern a whole section, and `product_id` says which product it needs.
 - `GET G/products?available=true`: what the user has that is neither used up nor expired. Homemade ones have `ingredients`,
   `recipe` and `batches`. `GET G/problems`: the list of
   pests and diseases.

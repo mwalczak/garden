@@ -83,6 +83,8 @@ export interface NewTask {
   occurrence_id?: string | null
   /** A reminder of a preventive check of the plant. */
   problem_id?: string | null
+  /** Work in a whole section. */
+  section_id?: string | null
 }
 export interface Task extends NewTask { id: string }
 export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }

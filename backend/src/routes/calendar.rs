@@ -171,6 +171,8 @@ mod tests {
             problem_id: None,
             equipment_id: None,
             cost: None,
+            section_id: None,
+            product_id: None,
         };
         let dates = |t: &Task| -> Vec<String> {
             repeats(t, day("2026-05-01"), day("2026-05-31")).iter().map(|u| u.date.to_string()).collect()

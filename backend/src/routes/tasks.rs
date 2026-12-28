@@ -14,8 +14,8 @@ use crate::{
     models::{TaskKind, check_batch, double_option, lock_for_batch, not_archived, notes},
 };
 
-/// Care work: planned for `due_on`, done on `done_on`. It may concern an area, every plant of a species, or one
-/// plant; with none of these, the whole garden.
+/// Care work: planned for `due_on`, done on `done_on`. It may concern an area, a section, every plant of a species, or
+/// one plant; with none of these, the whole garden.
 #[derive(Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct Task {
     pub id: Uuid,
@@ -36,6 +36,9 @@ pub struct Task {
     pub equipment_id: Option<Uuid>,
     /// What it cost, such as a service of the tool.
     pub cost: Option<f64>,
+    pub section_id: Option<Uuid>,
+    /// The product it needs. The use of a product is written down as a treatment.
+    pub product_id: Option<Uuid>,
 }
 
 fn check_repeat(days: Option<i32>) -> ApiResult<Option<i32>> {
@@ -60,6 +63,8 @@ pub struct TaskFilter {
     pub plant_id: Option<Uuid>,
     /// Only tasks with this tool.
     pub equipment_id: Option<Uuid>,
+    /// Only tasks for this section.
+    pub section_id: Option<Uuid>,
 }
 
 /// List tasks, by the day they were done or are due.
@@ -79,7 +84,8 @@ pub async fn list(
                AND ($4::date IS NULL OR COALESCE(done_on, due_on) <= $4)
                AND ($5::text IS NULL OR kind = $5) AND ($6::uuid IS NULL OR area_id = $6)
                AND ($7::uuid IS NULL OR species_id = $7) AND ($8::uuid IS NULL OR plant_id = $8)
-               AND ($9::uuid IS NULL OR equipment_id = $9) AND ",
+               AND ($9::uuid IS NULL OR equipment_id = $9)
+               AND ($10::uuid IS NULL OR section_id = $10) AND ",
         not_archived!(),
         " ORDER BY COALESCE(done_on, due_on), id"
     ))
@@ -92,6 +98,7 @@ pub async fn list(
     .bind(filter.species_id)
     .bind(filter.plant_id)
     .bind(filter.equipment_id)
+    .bind(filter.section_id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(tasks))
@@ -120,6 +127,9 @@ pub struct CreateTask {
     pub equipment_id: Option<Uuid>,
     /// Not copied to the next task when this one repeats.
     pub cost: Option<f64>,
+    pub section_id: Option<Uuid>,
+    /// The product it needs.
+    pub product_id: Option<Uuid>,
 }
 
 /// Plan a task, or record one already done.
@@ -159,10 +169,10 @@ async fn find(db: &PgPool, garden_id: Uuid, id: Uuid) -> sqlx::Result<Option<Tas
 pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) -> ApiResult<Task> {
     let task: Option<Task> = sqlx::query_as(
         "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, due_on, done_on, repeat_days,
-           occurrence_id, problem_id, equipment_id, cost)
-         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN COALESCE($5, $6, $7) IS NULL
+           occurrence_id, problem_id, equipment_id, cost, section_id, product_id)
+         VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN COALESCE($5, $6, $7, $15) IS NULL
            THEN (SELECT plant_id FROM occurrences WHERE garden_id = $2 AND id = $11) ELSE $7 END,
-           $8, $9, $10, $11, $12, $13, $14) ON CONFLICT (id) DO NOTHING RETURNING *",
+           $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT (id) DO NOTHING RETURNING *",
     )
     .bind(body.id.unwrap_or_else(Uuid::now_v7))
     .bind(garden_id)
@@ -178,6 +188,8 @@ pub async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateTask) ->
     .bind(body.problem_id)
     .bind(body.equipment_id)
     .bind(check_money("cost", body.cost)?)
+    .bind(body.section_id)
+    .bind(body.product_id)
     .fetch_optional(&mut *db)
     .await?;
     let task = task.ok_or_else(|| ApiError::conflict("this task id is taken"))?;
@@ -195,9 +207,9 @@ async fn plan_next(db: &mut PgConnection, garden_id: Uuid, task: &Task, done_on:
         .ok_or_else(|| ApiError::bad_request("the date is out of range"))?;
     let next = sqlx::query_as(
         "INSERT INTO tasks (id, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id,
-           equipment_id, repeat_days, due_on, previous_id)
+           equipment_id, section_id, product_id, repeat_days, due_on, previous_id)
          SELECT $1, garden_id, kind, notes, area_id, species_id, plant_id, occurrence_id, problem_id, equipment_id,
-           repeat_days, $4, id
+           section_id, product_id, repeat_days, $4, id
          FROM tasks WHERE garden_id = $2 AND id = $3 RETURNING *",
     )
     .bind(Uuid::now_v7())
@@ -235,6 +247,12 @@ pub struct UpdateTask {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<f64>)]
     pub cost: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub section_id: Option<Option<Uuid>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub product_id: Option<Option<Uuid>>,
 }
 
 /// Change a task.
@@ -261,7 +279,9 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTa
            species_id = CASE WHEN $11 THEN $12 ELSE species_id END,
            plant_id = CASE WHEN $13 THEN $14 ELSE plant_id END,
            equipment_id = CASE WHEN $15 THEN $16 ELSE equipment_id END,
-           cost = CASE WHEN $17 THEN $18 ELSE cost END, updated_at = now()
+           cost = CASE WHEN $17 THEN $18 ELSE cost END,
+           section_id = CASE WHEN $19 THEN $20 ELSE section_id END,
+           product_id = CASE WHEN $21 THEN $22 ELSE product_id END, updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
     .bind(garden_id)
@@ -282,6 +302,10 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateTa
     .bind(body.equipment_id.flatten())
     .bind(body.cost.is_some())
     .bind(check_money("cost", body.cost.flatten())?)
+    .bind(body.section_id.is_some())
+    .bind(body.section_id.flatten())
+    .bind(body.product_id.is_some())
+    .bind(body.product_id.flatten())
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::not_found("task"))

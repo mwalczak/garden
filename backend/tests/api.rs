@@ -3057,3 +3057,36 @@ async fn sent_twice_after_a_lost_answer(db: PgPool) {
     let planned = calendar["tasks"].as_array().unwrap().iter().filter(|t| t["done_on"].is_null()).count();
     assert_eq!(planned, 1);
 }
+
+#[sqlx::test]
+async fn work_in_a_section_with_a_product(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let jan = app.user("jan@example.com").await;
+    let (garden, ..) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let section = id(&app.post(&at("sections"), &ola, json!({ "number": 1, "name": "Warzywnik" })).await);
+    let product = id(&app.post(&at("products"), &ola, json!({ "name": "Biohumus", "category": "fertilizer" })).await);
+    let work = json!({ "kind": "fertilizing", "due_on": "2026-05-01", "repeat_days": 14, "section_id": section, "product_id": product });
+
+    let of_jans = app.call(Method::POST, &format!("{jans}/tasks"), &jan, work.clone()).await;
+    assert_eq!(of_jans.0, StatusCode::BAD_REQUEST);
+    let task = id(&app.post(&at("tasks"), &ola, work).await);
+    let done = app.post(&at(&format!("tasks/{task}/complete")), &ola, json!({ "done_on": "2026-05-02" })).await;
+    let next = &done["next"];
+    assert_eq!((&next["section_id"], &next["product_id"]), (&json!(section), &json!(product)));
+    let there = app.get(&at(&format!("tasks?section_id={section}")), &ola).await;
+    assert_eq!(there.as_array().unwrap().len(), 2);
+
+    let next = at(&format!("tasks/{}", id(next)));
+    let changed = app.call(Method::PATCH, &next, &ola, json!({ "product_id": null })).await.1;
+    assert_eq!((&changed["section_id"], &changed["product_id"]), (&json!(section), &Value::Null));
+    // The work outlives both.
+    app.call(Method::DELETE, &at(&format!("sections/{section}")), &ola, json!({})).await;
+    app.call(Method::DELETE, &at(&format!("products/{product}")), &ola, json!({})).await;
+    let left = app.get(&at("tasks"), &ola).await;
+    assert_eq!(left.as_array().unwrap().len(), 2);
+    assert!(left.as_array().unwrap().iter().all(|t| t["section_id"].is_null() && t["product_id"].is_null()));
+}

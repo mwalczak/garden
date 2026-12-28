@@ -194,6 +194,8 @@ pub async fn accept(
         problem_id: Some(forecast.problem_id),
         equipment_id: None,
         cost: None,
+        section_id: None,
+        product_id: None,
     };
     let task = tasks::insert(&mut tx, garden_id, task).await?;
     tx.commit().await?;

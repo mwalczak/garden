@@ -108,11 +108,12 @@ const SHEETS: [Sheet; 17] = [
     },
     Sheet {
         name: "prace.csv",
-        columns: &["Termin", "Wykonano", "~Praca", "Czego dotyczy", "Część ogrodu", "Sprzęt", "Powtarzanie (dni)", "#Koszt (zł)", "Opis"],
-        rows: "SELECT ARRAY[t.due_on::text, t.done_on::text, t.kind, COALESCE(p.title, s.name), a.name, e.name, t.repeat_days::text,
-                 t.cost::text, t.notes]
+        columns: &["Termin", "Wykonano", "~Praca", "Czego dotyczy", "Część ogrodu", "Strefa", "Sprzęt", "Preparat", "Powtarzanie (dni)", "#Koszt (zł)", "Opis"],
+        rows: "SELECT ARRAY[t.due_on::text, t.done_on::text, t.kind, COALESCE(p.title, s.name), a.name, COALESCE(x.title, p.section), e.name, d.name,
+                 t.repeat_days::text, t.cost::text, t.notes]
                FROM tasks t LEFT JOIN plant p ON p.id = t.plant_id LEFT JOIN species s ON s.id = t.species_id
                  LEFT JOIN areas a ON a.id = COALESCE(t.area_id, p.area_id) LEFT JOIN equipment e ON e.id = t.equipment_id
+                 LEFT JOIN section x ON x.id = t.section_id LEFT JOIN products d ON d.id = t.product_id
                WHERE t.garden_id = $1 ORDER BY t.due_on, t.id",
     },
     Sheet {
@@ -126,8 +127,9 @@ const SHEETS: [Sheet; 17] = [
         name: "dziennik.csv",
         columns: &["Data", "Wpis", "~Co", "Czego dotyczy", "Strefa", "Opis"],
         rows: "SELECT ARRAY[j.day::text, j.entry, j.what, j.about, j.section, j.notes] FROM (
-                 SELECT t.done_on AS day, 'praca' AS entry, t.kind AS what, COALESCE(p.title, s.name) AS about, p.section, t.notes
+                 SELECT t.done_on AS day, 'praca' AS entry, t.kind AS what, COALESCE(p.title, s.name) AS about, COALESCE(x.title, p.section) AS section, t.notes
                  FROM tasks t LEFT JOIN plant p ON p.id = t.plant_id LEFT JOIN species s ON s.id = t.species_id
+                   LEFT JOIN section x ON x.id = t.section_id
                  WHERE t.garden_id = $1 AND t.done_on IS NOT NULL
                  UNION ALL SELECT p.planted_on, 'posadzenie', p.title, p.title, p.section, p.notes FROM plant p WHERE p.planted_on IS NOT NULL
                  UNION ALL SELECT e.day, 'wydarzenie', e.name, COALESCE(p.title, s.name), p.section, e.notes

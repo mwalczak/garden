@@ -4,6 +4,7 @@ import { today } from './dates'
 import { findPlant } from './health'
 import { keys, repeatChoices, repeatLabel, TASK_KINDS } from './labels'
 import { linksOf, PhotoPicker, SubjectField, subjectOf } from './Photos'
+import { sectionName } from './sections'
 import { Field } from './ui'
 
 /** Plans a task, or edits one. What a task is about is chosen only when it is made. */
@@ -24,11 +25,12 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
   const [chosen, setChosen] = useState<string | null>(null)
   const subject = chosen ?? subjectOf(task)
   const set = (change: Partial<NewTask>) => setTask((t) => ({ ...t, ...change }))
-  const target = task.plant_id ? `plant:${task.plant_id}` : task.species_id ? `species:${task.species_id}` : task.area_id ? `area:${task.area_id}` : ''
+  const target = task.plant_id ? `plant:${task.plant_id}` : task.species_id ? `species:${task.species_id}` : task.area_id ? `area:${task.area_id}` : task.section_id ? `section:${task.section_id}` : ''
   const setTarget = (value: string) => {
     const [type, id = null] = value.split(':')
     set({
       area_id: type === 'area' ? id : null,
+      section_id: type === 'section' ? id : null,
       species_id: type === 'species' ? id : null,
       plant_id: type === 'plant' ? id : null,
     })
@@ -62,6 +64,11 @@ export function TaskForm({ garden, initial, editing, busy, onSubmit }: {
               <optgroup label="Część ogrodu">
                 {garden.areas.map((a) => <option key={a.id} value={`area:${a.id}`}>{a.name}</option>)}
               </optgroup>
+              {garden.sections.length > 0 && (
+                <optgroup label="Strefa">
+                  {garden.sections.map((s) => <option key={s.id} value={`section:${s.id}`}>{sectionName(s)}</option>)}
+                </optgroup>
+              )}
               <optgroup label="Wszystkie rośliny gatunku">
                 {garden.species.filter((s) => planted.has(s.id)).map((s) => (
                   <option key={s.id} value={`species:${s.id}`}>{s.emoji} {s.name}</option>

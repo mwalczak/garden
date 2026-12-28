@@ -155,7 +155,8 @@ export function about(task: Task, garden: Garden): string {
   if (task.plant_id) return name(findPlant(garden, task.plant_id)?.species_id)
   if (task.species_id) return `${name(task.species_id)}, wszystkie`
   if (task.area_id) return garden.areas.find((a) => a.id === task.area_id)?.name ?? ''
-  return 'Cały ogród'
+  const section = garden.sections.find((s) => s.id === task.section_id)
+  return section ? sectionName(section) : 'Cały ogród'
 }
 
 /** What a photo or an event is about: a plant, a species, or the garden in general. */
