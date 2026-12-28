@@ -113,7 +113,8 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
     val close = { if (ui.nav.current == screen) ui.nav.back() }
     val leaving = rememberLeaving(listOf(name, seen, taken?.file, removed), close, first = listOf(old?.name.orEmpty(), first, null, false))
     BackHandler(onBack = leaving::ask)
-    fun save() = ui.act(close) {
+    var problem by remember { mutableStateOf<String?>(null) }
+    fun save() = ui.act(close, { problem = it }) {
         val gardens = ui.app.gardens
         val called = name.trim().ifEmpty { null }
         if (old == null) gardens.addSighting(called, seen, taken?.file)
@@ -130,7 +131,7 @@ fun SightingFormScreen(snapshot: Snapshot, screen: Screen.SightingForm) {
             Modifier.padding(inside).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             Arrangement.spacedBy(12.dp),
         ) {
-            val saving = Saving(seen.complete && (name.isNotBlank() || taken != null || picture != null), deletion = if (old != null) "Usuń wpis" to { deleting = true } else null) { save() }
+            val saving = Saving(seen.complete && (name.isNotBlank() || taken != null || picture != null), problem = problem, deletion = if (old != null) "Usuń wpis" to { deleting = true } else null) { problem = null; save() }
             FormContent(saving, leaving::ask) {
                 val shape = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(MaterialTheme.shapes.medium)
                 taken?.let { AsyncImage(it.file, "Podgląd zdjęcia", shape) }

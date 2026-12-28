@@ -825,5 +825,17 @@
       "„Edytuj” pokazuje to, co zmieniasz na włączonej warstwie: znaczniki i granice stref albo krany, zraszacze, linie i punkty prądu",
       "Dodawanie na plan, pełny ekran, obracanie, pokazanie całości i historia planu są w menu ⋮ obok"
     ]
+  },
+  {
+    "id": 83,
+    "date": "2026-12-28",
+    "title": "Zapis i cofanie wszędzie tak samo",
+    "items": [
+      "Strefy i tagi zapisują się od razu po dotknięciu. Po zamknięciu okna możesz wszystko cofnąć.",
+      "„Cofnij” pojawia się też po zmianie statusu problemu, po odhaczeniu zakupu i po przypisaniu zdjęć do stref lub roślin.",
+      "Usuniętą pozycję z listy zakupów, uprawę i wniosek z sezonu przywrócisz jednym dotknięciem.",
+      "Gdy zapis nie uda się przez brak połączenia, dotknij „Ponów”. Nic nie trzeba wpisywać drugi raz.",
+      "Przed wyjściem bez zapisania nowego zdjęcia z aparatu aplikacja zapyta, czy na pewno je porzucić."
+    ]
   }
 ]

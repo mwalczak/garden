@@ -327,6 +327,10 @@ fun ForecastCard(snapshot: Snapshot, forecast: Forecast) {
     val plant = snapshot.plants[forecast.plantId] ?: return
     val subject = Subject(plant.speciesId, plant.id)
     var day by remember(forecast) { mutableStateOf(forecast.checkOn) }
+    var rejecting by remember { mutableStateOf(false) }
+    if (rejecting) Confirm("Nie planować tej kontroli?", "W tym sezonie aplikacja już jej nie podpowie. Kontrolę można zawsze zaplanować samemu.", "Nie planuj", { rejecting = false }) {
+        ui.act { ui.app.gardens.rejectForecast(forecast) }
+    }
     Column(
         Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Card, MaterialTheme.shapes.medium).padding(12.dp), Arrangement.spacedBy(4.dp),
     ) {
@@ -336,7 +340,7 @@ fun ForecastCard(snapshot: Snapshot, forecast: Forecast) {
             DayButton(day, "Dzień kontroli") { if (it != null) day = it }
             TextButton({ ui.nav.open(Screen.History(HistoryFilter(subject, forecast.problemId))) }) { Text("Historia") }
             Button({ ui.act({ ui.say("Kontrola jest w kalendarzu.") }) { ui.app.gardens.acceptForecast(forecast, day) } }, enabled = !ui.busy) { Text("Dodaj do kalendarza") }
-            TextButton({ ui.act { ui.app.gardens.rejectForecast(forecast) } }, enabled = !ui.busy) { Text("Nie trzeba") }
+            TextButton({ rejecting = true }, enabled = !ui.busy) { Text("Nie trzeba") }
         }
     }
 }
@@ -408,7 +412,8 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
                     if (o.problemId != null) Badge(o.diagnosis.label)
                 }
                 Chips("Status", OccurrenceStatus.entries.map { it to it.label }, o.status) { status ->
-                    if (status != null && status != o.status) ui.act { ui.app.gardens.saveRecord("occurrences", o.id, body("status" to status.name.lowercase())) }
+                    suspend fun save(status: OccurrenceStatus) = ui.app.gardens.saveRecord("occurrences", o.id, body("status" to status.name.lowercase()))
+                    if (status != null && status != o.status) ui.act({ ui.undoable("Status: ${status.label.lowercase()}.") { save(o.status) } }) { save(status) }
                 }
                 health.problem(o.problemId)?.notes?.let {
                     Text(it, Modifier.padding(vertical = 6.dp).fillMaxWidth().background(GreenSoft, MaterialTheme.shapes.medium).padding(12.dp))

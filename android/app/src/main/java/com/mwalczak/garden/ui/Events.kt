@@ -188,7 +188,7 @@ fun EventSheet(snapshot: Snapshot, event: GardenEvent, onClose: () -> Unit) {
     }
     if (choosing) SubjectPicker(snapshot, "Czego dotyczy wydarzenie?", { choosing = false }, none = true) { subject = it; choosing = false }
     if (deleting) Confirm("Usunąć wydarzenie?", "Zniknie z kalendarza, a jego zdjęcia zostaną w ogrodzie.", "Usuń", { deleting = false }) {
-        ui.act(onClose) { ui.app.gardens.deleteEvent(event.id) }
+        ui.act(onClose, { problem = it }) { ui.app.gardens.deleteEvent(event.id) }
     }
 }
 

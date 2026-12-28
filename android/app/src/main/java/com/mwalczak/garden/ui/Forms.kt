@@ -111,8 +111,8 @@ class Leaving(val changed: () -> Boolean, private val onLeave: () -> Unit) {
     }
 
     @Composable
-    fun Question() {
-        if (asking) Confirm("Porzucić zmiany?", "To, co wpisano w formularzu, nie zostanie zapisane.", "Porzuć", { asking = false }, cancel = "Wróć do formularza", onConfirm = onLeave)
+    fun Question(lost: String = "To, co wpisano w formularzu, nie zostanie zapisane.") {
+        if (asking) Confirm("Porzucić zmiany?", lost, "Porzuć", { asking = false }, cancel = "Wróć do formularza", onConfirm = onLeave)
     }
 }
 
@@ -122,6 +122,48 @@ fun rememberLeaving(typed: Any?, onLeave: () -> Unit, first: Any? = remember { t
     val before by rememberUpdatedState(first)
     val leave by rememberUpdatedState(onLeave)
     return remember { Leaving({ now != before }) { leave() } }
+}
+
+/**
+ * A list chosen by touching: every touch is saved at once, and after closing all of them can be taken back. What could not be
+ * saved stays chosen, to be tried again.
+ */
+class AtOnce(private val ui: Ui, private val first: List<String>, private val said: String, private val save: suspend (List<String>) -> Unit) {
+    var chosen by mutableStateOf(first)
+        private set
+    var problem by mutableStateOf<String?>(null)
+        private set
+    private var saved = first
+
+    fun choose(next: List<String>) {
+        chosen = next
+        send()
+    }
+
+    fun send() {
+        val sent = chosen
+        problem = null
+        ui.act({ saved = sent }, { problem = it }) { save(sent) }
+    }
+
+    fun close() {
+        val last = chosen
+        fun tell() {
+            if (last.toSet() != first.toSet()) ui.undoable(said) { save(first) }
+        }
+        if (last == saved) tell() else ui.act(::tell) { save(last) }
+    }
+}
+
+/** What went wrong with it, a way to try again, and a button for those who don't trust that it is saved. */
+@Composable
+fun AtOnceEnd(at: AtOnce, onClose: () -> Unit) {
+    val ui = LocalUi.current
+    at.problem?.let {
+        Mistake(it)
+        TextButton(at::send, enabled = !ui.busy) { Text("Spróbuj ponownie") }
+    }
+    Button(onClose) { Text("Gotowe") }
 }
 
 /** What an empty list is for, near its header. */

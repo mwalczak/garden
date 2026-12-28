@@ -67,7 +67,11 @@ fun ShoppingRow(item: ShoppingItem, modifier: Modifier = Modifier) {
     val bought = item.boughtOn != null
     Row(modifier.fillMaxWidth().clickable { ui.shopping = item }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(
-            bought, { ui.act { ui.app.gardens.saveShoppingItem(item.id, body("bought_on" to if (it) LocalDate.now() else null)) } },
+            bought, {
+                ui.act({ ui.undoable(if (it) "Kupione: ${item.name}." else "Znów do kupienia: ${item.name}.") { ui.app.gardens.saveShoppingItem(item.id, body("bought_on" to item.boughtOn)) } }) {
+                    ui.app.gardens.saveShoppingItem(item.id, body("bought_on" to if (it) LocalDate.now() else null))
+                }
+            },
             Modifier.semantics { contentDescription = if (bought) "Przywróć na listę: ${item.name}" else "Kupione: ${item.name}" }, enabled = !ui.busy,
         )
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -92,7 +96,10 @@ fun ShoppingSheet(item: ShoppingItem, onClose: () -> Unit) {
     var unit by remember { mutableStateOf(item.unit ?: "szt.") }
     var notes by remember { mutableStateOf(item.notes.orEmpty()) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val deletion = if (new) null else "Usuń z listy" to { ui.act(onClose, { problem = it }) { ui.app.gardens.deleteShoppingItem(item.id) } }
+    val deletion = if (new) null else "Usuń z listy" to {
+        problem = null
+        ui.act({ onClose(); ui.undoable("Usunięto z listy: ${item.name}.") { ui.app.gardens.returnShoppingItem(item) } }, { problem = it }) { ui.app.gardens.deleteShoppingItem(item.id) }
+    }
     val saving = Saving(name.isNotBlank() && amountIsValid(amount), problem = problem, deletion = deletion) {
         problem = null
         val number = amountOf(amount)

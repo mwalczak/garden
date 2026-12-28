@@ -317,6 +317,22 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         }
     }
 
+    /** Gives photos back the section, the plant and the mark they had. */
+    suspend fun putPhotosBack(before: List<Photo>) {
+        api.changePhotos(
+            gardenId(),
+            before.map {
+                val shown = if (it.plantId != null) "plant_id" to it.plantId else "species_id" to it.speciesId.ifEmpty { null }
+                body("id" to it.id, "section_id" to it.sectionId, shown, "general" to it.general)
+            },
+        )
+        val by = before.associateBy { it.id }
+        edit { s ->
+            fun List<Photo>.back() = map { now -> by[now.id]?.let { now.copy(sectionId = it.sectionId, speciesId = it.speciesId, plantId = it.plantId, general = it.general) } ?: now }
+            s.copy(photos = s.photos.back(), health = s.health.copy(photos = s.health.photos.back()))
+        }
+    }
+
     suspend fun saveBed(bed: Bed, new: Boolean) {
         val saved = if (new) api.createBed(gardenId(), bed) else api.updateBed(gardenId(), bed)
         edit { s -> s.copy(beds = (s.beds.filter { it.id != saved.id } + saved).sortedBy { it.name.lowercase(POLISH) }) }
@@ -509,9 +525,16 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
     suspend fun documentFile(context: Context, document: Equipment.Document): File =
         Documents.fileOf(context, document).also { if (!it.exists()) api.readDocument(gardenId(), document.id, it) }
 
-    suspend fun saveShoppingItem(id: String?, fields: JsonObject) {
+    suspend fun saveShoppingItem(id: String?, fields: JsonObject): ShoppingItem {
         val saved = api.saveShoppingItem(gardenId(), id, fields)
         edit { s -> s.copy(shopping = if (id == null) s.shopping + saved else s.shopping.map { if (it.id == id) saved else it }) }
+        return saved
+    }
+
+    /** Puts a deleted item on the list again, at its end. */
+    suspend fun returnShoppingItem(item: ShoppingItem) {
+        val back = saveShoppingItem(null, body("name" to item.name, "kind" to item.kind.name.lowercase(), "amount" to item.amount, "unit" to item.unit, "notes" to item.notes))
+        if (item.boughtOn != null) saveShoppingItem(back.id, body("bought_on" to item.boughtOn))
     }
 
     suspend fun deleteShoppingItem(id: String) {

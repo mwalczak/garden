@@ -87,7 +87,8 @@ fun SortingScreen(snapshot: Snapshot, all: List<ShownPhoto>) {
         val sorted = hinted.flatMap { (one, section) -> one.photos.map { Sorted(it.photo.id, section = section.id) } }
         val lines = hinted.groupBy({ it.second }, { it.first.photos.size }).map { (section, sizes) -> "${section.title}: ${photoCount(sizes.sum())}" }
         Confirm("Zatwierdzić podpowiedzi?", lines.joinToString("\n"), "Zatwierdź", { accepting = false }) {
-            ui.act({ ui.say("Przypisano: ${photoCount(sorted.size)}.") }) { ui.app.gardens.sortPhotos(sorted) }
+            val before = hinted.flatMap { (one, _) -> one.photos.map { it.photo } }
+            ui.act({ ui.undoable("Przypisano: ${photoCount(sorted.size)}.") { ui.app.gardens.putPhotosBack(before) } }) { ui.app.gardens.sortPhotos(sorted) }
         }
     }
 }
@@ -106,7 +107,10 @@ private fun SeriesCard(snapshot: Snapshot, lacking: Lacking, series: PhotoSeries
     var choosing by remember { mutableStateOf(false) }
     val needsSection = lacking == Lacking.Section || lacking == Lacking.Both
     val section = if (needsSection) own ?: hint.section?.id else null
-    fun save(said: String, sorted: List<Sorted>) = ui.act({ ui.say(said) }) { ui.app.gardens.sortPhotos(sorted) }
+    fun save(said: String, sorted: List<Sorted>) {
+        val before = series.photos.map { it.photo }.filter { photo -> sorted.any { it.id == photo.id } }
+        ui.act({ ui.undoable(said) { ui.app.gardens.putPhotosBack(before) } }) { ui.app.gardens.sortPhotos(sorted) }
+    }
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, Card) {
         Column(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
             Text(listOfNotNull(series.day.short(), snapshot.nameOf(series.subject), photoCount(ids.size)).joinToString(" · "), style = MaterialTheme.typography.titleMedium)

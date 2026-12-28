@@ -350,7 +350,7 @@ private fun Choices(snapshot: Snapshot, allPhotos: List<ShownPhoto>, state: Impo
                 DayButton(null, "Podaj datę: ${photoCount(undated.size)}", Modifier.fillMaxWidth(), pastOnly = true) { if (it != null) import.date(undated.mapTo(HashSet()) { p -> p.uri }, it) }
             }
             Button({ if (copies.isEmpty()) save() else deciding = true }, Modifier.fillMaxWidth(), enabled = (chosen.isNotEmpty() || copies.isNotEmpty()) && undated.isEmpty() && event.ready && state.reading == 0) {
-                Text(if (undated.isNotEmpty()) "Najpierw podaj brakujące daty" else if (chosen.isEmpty() && copies.isNotEmpty()) "Sprawdź duplikaty: ${photoCount(copies.size)}" else "Zapisz: ${photoCount(chosen.size)}")
+                Text(if (undated.isNotEmpty()) "Najpierw podaj brakujące daty" else if (!event.ready) "Najpierw nazwij wydarzenie" else if (chosen.isEmpty() && copies.isNotEmpty()) "Sprawdź duplikaty: ${photoCount(copies.size)}" else "Zapisz: ${photoCount(chosen.size)}")
             }
         }
     }

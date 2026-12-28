@@ -390,6 +390,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             return@Column
         }
         val browsing = !editing && placing == null && placingBed == null && marking == null
+        // What was said before has its own way back, easily taken for that of the plan.
+        LaunchedEffect(browsing) { if (!browsing) ui.snackbar.currentSnackbarData?.dismiss() }
         if (browsing) tools("Edytuj") { edit() }
         Box(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
             val place = placing

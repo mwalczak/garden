@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.About
+import com.mwalczak.garden.data.ApiException
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.Day
@@ -24,6 +25,7 @@ import com.mwalczak.garden.data.ShoppingItem
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.json
+import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -215,23 +217,36 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     /** A change is being saved. */
     val busy get() = running > 0
 
-    /** Runs a change and says when it failed, by default at the bottom of the screen. `then` runs only after a success. */
-    fun act(then: () -> Unit = {}, onProblem: suspend (String) -> Unit = { snackbar.showSnackbar(it) }, change: suspend () -> Unit) {
+    /**
+     * Runs a change and says when it failed, by default at the bottom of the screen, where it can be tried again when it was only
+     * the connection. `then` runs only after a success.
+     */
+    fun act(then: () -> Unit = {}, onProblem: (suspend (String) -> Unit)? = null, change: suspend () -> Unit) {
         scope.launch {
             running++
+            var again = false
             val problem = try {
                 change()
                 null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                again = e is IOException || e is ApiException && e.status >= 500
                 e.message ?: "Coś poszło nie tak. Spróbuj ponownie."
             } finally {
                 running--
             }
-            if (problem == null) then() else onProblem(problem)
+            when {
+                problem == null -> then()
+                onProblem != null -> onProblem(problem)
+                again -> say(problem, "Ponów") { act(then, null, change) }
+                else -> say(problem)
+            }
         }
     }
+
+    /** Says what was just saved, with a way to take it back. */
+    fun undoable(message: String, undo: suspend () -> Unit) = say(message, "Cofnij") { act(change = undo) }
 
     fun say(message: String, action: String? = null, onAction: () -> Unit = {}) {
         scope.launch {

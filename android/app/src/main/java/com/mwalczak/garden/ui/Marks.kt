@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Label
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -97,32 +99,34 @@ private val NAME = KeyboardOptions(capitalization = KeyboardCapitalization.None)
 private const val LONGEST = 40
 
 /** Chooses tags, suggesting those already used, or makes new ones. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TagSheet(snapshot: Snapshot, of: Marked, onClose: () -> Unit) {
     val ui = LocalUi.current
-    var chosen by remember { mutableStateOf(snapshot.tagsOf(of).map { it.name }) }
+    val at = remember { AtOnce(ui, snapshot.tagsOf(of).map { it.name }, "Zmieniono tagi.") { ui.app.gardens.tag(of, it) } }
+    val chosen = at.chosen
     var typed by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
     val name = typed.trim().removePrefix("#").trim()
     val known = remember(snapshot.tags, chosen) { (snapshot.tags.map { it.name } + chosen).distinctBy { it.lowercase() } }
     fun List<String>.has(one: String) = any { it.equals(one, ignoreCase = true) }
     fun add(one: String) {
-        if (!chosen.has(one)) chosen = chosen + (known.firstOrNull { it.equals(one, ignoreCase = true) } ?: one)
+        if (!chosen.has(one)) at.choose(chosen + (known.firstOrNull { it.equals(one, ignoreCase = true) } ?: one))
         typed = ""
     }
-    val saving = Saving(true, problem = problem) {
-        problem = null
-        // What was typed and not added yet was meant too.
-        val names = if (name.isEmpty() || chosen.has(name)) chosen else chosen + name
-        ui.act(onClose, { problem = it }) { ui.app.gardens.tag(of, names) }
+    fun close() {
+        // What was typed and not added yet was meant too, unless it only looked for a tag.
+        if (name.isNotEmpty() && known.none { matches(it, name) }) add(name)
+        at.close()
+        onClose()
     }
-    EditSheet("Tagi", listOf(chosen, typed), onClose, saving) {
-        OutlinedTextField(typed, { typed = it.take(LONGEST) }, Modifier.fillMaxWidth(), label = { Text("Nowy tag lub szukaj") }, placeholder = { Text("Np. do przesadzenia") }, singleLine = true, keyboardOptions = NAME)
+    Sheet("Tagi", ::close, "Każda zmiana zapisuje się od razu. Po zamknięciu można ją cofnąć.", 12.dp) {
+        OutlinedTextField(typed, { typed = it.take(LONGEST) }, Modifier.fillMaxWidth(), label = { Text("Nowy tag lub szukaj") }, placeholder = { Text("Np. do przesadzenia") }, singleLine = true, keyboardOptions = NAME, keyboardActions = KeyboardActions(onDone = { if (name.isNotEmpty()) add(name) }))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (name.isNotEmpty() && !known.has(name)) AssistChip({ add(name) }, { Text("Dodaj „$name”") }, leadingIcon = { Icon(Icons.Rounded.Add, null) })
-            for (one in known.filter { chosen.has(it) || matches(it, name) }) FilterChip(chosen.has(one), { if (chosen.has(one)) chosen = chosen.filterNot { it.equals(one, ignoreCase = true) } else add(one) }, { Text("#$one") })
+            for (one in known.filter { chosen.has(it) || matches(it, name) }) FilterChip(chosen.has(one), { if (chosen.has(one)) at.choose(chosen.filterNot { it.equals(one, ignoreCase = true) }) else add(one) }, { Text("#$one") }, enabled = !ui.busy)
         }
-        if (snapshot.tags.isNotEmpty()) TextButton({ onClose(); ui.nav.open(Screen.Tags) }) { Text("Zmień nazwy lub usuń tagi") }
+        if (snapshot.tags.isNotEmpty()) TextButton({ close(); ui.nav.open(Screen.Tags) }) { Text("Zmień nazwy lub usuń tagi") }
+        AtOnceEnd(at, ::close)
     }
 }
 

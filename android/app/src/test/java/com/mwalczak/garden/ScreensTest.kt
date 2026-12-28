@@ -1508,6 +1508,9 @@ class ScreensTest {
         await("Wniosek na przyszły sezon")
         tap("Usuń")
         screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/season-notes/n1" in FakeServer.requests }
+        await("Usunięto wniosek.")
+        tap("Cofnij")
+        screen.waitUntil(10_000) { "Większe odstępy" in FakeServer.bodies.last() }
     }
 
     @Test
@@ -2218,6 +2221,16 @@ class ScreensTest {
         tap("Zapisz")
         await("2,5 szt.")
         assertTrue(FakeServer.bodies.last().let { "\"kind\":\"product\"" in it && "\"amount\":2.5" in it })
+
+        // Deleted by mistake, it comes back as it was.
+        tap("Lawenda wąskolistna")
+        await("Zmień pozycję")
+        tapLast("Usuń z listy")
+        await("Usunięto z listy: Lawenda wąskolistna.")
+        picture("shopping-undo")
+        tap("Cofnij")
+        screen.waitUntil(10_000) { "wąskolistna" in FakeServer.bodies.last() }
+        assertTrue(FakeServer.bodies.last().let { "\"kind\":\"plant\"" in it && "\"amount\":3" in it })
     }
 
     /** Lines on the screen that end with a one-letter word, though the text goes on. */
@@ -2564,6 +2577,16 @@ class ScreensTest {
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/photos/batch" in FakeServer.requests }
         assertEquals(2, "\"section_id\":\"z1\"".toRegex().findAll(FakeServer.bodies.single()).count())
         await("Przypisano: 2 zdjęcia.")
+        tap("Cofnij")
+        screen.waitUntil(10_000) { FakeServer.bodies.size == 2 }
+        assertEquals(2, "\"section_id\":null".toRegex().findAll(FakeServer.bodies.last()).count())
+        openPhotoActions("Przypisz zdjęcia do strefy")
+        await("Wybierz zdjęcia")
+        repeat(2) { pictures[it].performClick() }
+        tap("Przypisz do strefy")
+        await("Do której strefy?")
+        tapLast("1. Warzywnik")
+        screen.waitUntil(10_000) { FakeServer.bodies.size == 3 }
         openFilters()
         tapLast("Bez strefy")
         await("1. Warzywnik")
@@ -2584,7 +2607,7 @@ class ScreensTest {
         await("W których strefach rośnie?")
         tapLast("1. Warzywnik")
         picture("species-sections", "W których strefach rośnie?")
-        tap("Zapisz")
+        tap("Gotowe")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Jeszcze nie wiadomo.").fetchSemanticsNodes().isEmpty() }
         assertEquals("""{"section_ids":["z1"]}""", FakeServer.changes.single())
         // Nothing was put on the plan.
@@ -3419,7 +3442,7 @@ class ScreensTest {
         picture("event-choice", "Wybierz wydarzenie")
         tap("Pierwszy przymrozek")
         await("📌 Pierwszy przymrozek, ")
-        screen.onNodeWithText("Zapisz").assertIsNotEnabled()
+        screen.onNodeWithText("Najpierw podaj brakujące daty").assertIsNotEnabled()
         picture("save")
         tap("Podaj datę")
         await("Anuluj")
@@ -3629,8 +3652,11 @@ class ScreensTest {
         tap("Dodaj „do przycięcia”")
         screen.onNode(hasSetTextAction()).performTextInput("obserwować")
         picture("tags", "Nowy tag lub szukaj")
-        tapLast("Zapisz")
+        // The first was saved at once, and what was only typed on closing.
+        assertEquals("""{"kind":"species","id":"lavender-s","tags":["do przycięcia"]}""", FakeServer.changes.last())
+        tapLast("Gotowe")
         await("#obserwować")
+        await("Zmieniono tagi.")
         assertEquals("""{"kind":"species","id":"lavender-s","tags":["do przycięcia","obserwować"]}""", FakeServer.changes.last())
         picture("plant-tags")
         tapIcon("Wstecz")
@@ -3649,7 +3675,15 @@ class ScreensTest {
         assertEquals(0, screen.onAllNodesWithText("#obserwować").fetchSemanticsNodes().size)
         screen.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("")
         tapLast("#obserwować")
-        tapLast("Zapisz")
+        tapLast("Gotowe")
+        await("#obserwować")
+        await("Zmieniono tagi.")
+        tap("Cofnij")
+        screen.waitUntil(10_000) { FakeServer.changes.last().endsWith("\"tags\":[]}") && screen.onAllNodesWithText("#obserwować").fetchSemanticsNodes().isEmpty() }
+        screen.onAllNodesWithContentDescription("Tagi wpisu").onFirst().performClick()
+        await("Nowy tag lub szukaj")
+        tapLast("#obserwować")
+        tapLast("Gotowe")
         await("#obserwować")
         picture("journal-tags")
         openFilters("Filtry dziennika")

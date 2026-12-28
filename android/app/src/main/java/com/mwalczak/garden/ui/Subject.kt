@@ -296,7 +296,11 @@ private fun Where(snapshot: Snapshot, species: Species, chosen: Plant?, plants: 
     for (section in garden.sectionsFromPhotos(species, photos)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Są zdjęcia ze strefy „${section.title}”. ${species.sort.isThere}", Modifier.weight(1f), color = Muted)
-            TextButton({ ui.act { ui.app.gardens.putSpeciesInSections(species.id, species.sectionIds + section.id) } }, enabled = !ui.busy) { Text("Tak, dodaj") }
+            TextButton({
+                ui.act({ ui.undoable("Dodano do strefy: ${section.title}.") { ui.app.gardens.putSpeciesInSections(species.id, species.sectionIds) } }) {
+                    ui.app.gardens.putSpeciesInSections(species.id, species.sectionIds + section.id)
+                }
+            }, enabled = !ui.busy) { Text("Tak, dodaj") }
         }
     }
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package com.mwalczak.garden.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -413,13 +414,19 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             found = ui.app.lookAlikes.copies(all.filter { it.picked }).map { (draft, same, twin) -> Copy(draft.id, draft.file, draft.takenOn, same, twin?.file) }
         }
     }
+    // A photo just taken is nowhere else.
+    val leaving = rememberLeaving(listOf(notes, event, subject, section, drafts.any { !it.picked }), ui.nav::back, first = remember { listOf(notes, event, subject, section, false) })
+    BackHandler(onBack = leaving::ask)
+    leaving.Question(if (drafts.size > 1) "Zdjęcia nie zostaną zapisane w ogrodzie." else "Zdjęcie nie zostanie zapisane w ogrodzie.")
     Scaffold(
         Modifier.imePadding(), containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
-        topBar = { PageBar(if (drafts.size <= 1) "Dodaj zdjęcie" else "Dodaj zdjęcia", ui.nav::back) },
+        topBar = { PageBar(if (drafts.size <= 1) "Dodaj zdjęcie" else "Dodaj zdjęcia", leaving::ask) },
         bottomBar = {
             if (drafts.isEmpty()) TextButton(ui.nav::back, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp)) { Text("Anuluj", Modifier.padding(6.dp)) }
-            else Button({ check() }, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp), enabled = undated == 0 && event.ready && !ui.busy) { Text("Zapisz", Modifier.padding(6.dp)) }
+            else Button({ check() }, Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp, 8.dp), enabled = undated == 0 && event.ready && !ui.busy) {
+                Text(if (undated > 0) "Najpierw podaj brakujące daty" else if (!event.ready) "Najpierw nazwij wydarzenie" else "Zapisz", Modifier.padding(6.dp))
+            }
         },
     ) { inside ->
         Column(Modifier.padding(inside).fillMaxSize(), Arrangement.spacedBy(12.dp)) {

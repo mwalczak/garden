@@ -175,7 +175,8 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
     if (placing) PlaceSheet(snapshot, { placing = false }) { section ->
         placing = false
         val picked = chosen.orEmpty()
-        ui.act({ chosen = null; ui.say("Przypisano: ${photoCount(picked.size)}.") }) { ui.app.gardens.putPhotosInSection(picked.toSet(), section) }
+        val before = snapshot.photos.filter { it.id in picked }
+        ui.act({ chosen = null; ui.undoable("Przypisano: ${photoCount(picked.size)}.") { ui.app.gardens.putPhotosBack(before) } }) { ui.app.gardens.putPhotosInSection(picked.toSet(), section) }
     }
     Scaffold(
         modifier,

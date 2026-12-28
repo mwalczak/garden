@@ -204,7 +204,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     if (deleting && task != null) {
         val loss = if (task.repeatDays != null && done == null) "Nie będzie się już powtarzać." else "Zniknie z kalendarza."
         Confirm("Usunąć pracę?", if (photos.isEmpty()) loss else if (photos.all { it.photo.ofPlant }) "$loss Zdjęcia zostaną przy roślinach." else "$loss Jej zdjęcia, poza zdjęciami roślin, trafią do kosza.", "Usuń", { deleting = false }) {
-            ui.act(onClose) { ui.app.gardens.deleteTask(task.id) }
+            ui.act(onClose, { problem = it }) { ui.app.gardens.deleteTask(task.id) }
         }
     }
 }

@@ -167,7 +167,10 @@ fun NoteSheet(snapshot: Snapshot, note: SeasonNote, onClose: () -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val from = year.toIntOrNull()?.takeIf { it in 1900..2200 }
-    val deletion = if (known) "Usuń" to { ui.act(onClose, { problem = it }) { ui.app.gardens.deleteNote(note.id) } } else null
+    val deletion = if (known) "Usuń" to {
+        problem = null
+        ui.act({ onClose(); ui.undoable("Usunięto wniosek.") { ui.app.gardens.saveNote(note, new = true) } }, { problem = it }) { ui.app.gardens.deleteNote(note.id) }
+    } else null
     val saving = Saving(text.isNotBlank() && from != null, problem = problem, deletion = deletion) {
         problem = null
         val changed = note.copy(year = from!!, text = text.trim(), speciesId = subject.speciesId.ifEmpty { null }, plantId = subject.plantId)

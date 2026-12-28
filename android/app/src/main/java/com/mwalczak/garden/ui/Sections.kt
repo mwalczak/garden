@@ -160,19 +160,18 @@ fun SectionSheet(snapshot: Snapshot, section: GardenSection, onClose: () -> Unit
 @Composable
 fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Unit) {
     val ui = LocalUi.current
-    var chosen by remember { mutableStateOf(species.sectionIds) }
-    var problem by remember { mutableStateOf<String?>(null) }
+    val at = remember { AtOnce(ui, species.sectionIds, "Zmieniono strefy.") { ui.app.gardens.putSpeciesInSections(species.id, it) } }
+    val chosen = at.chosen
+    val close = { at.close(); onClose() }
     val standing = remember(snapshot, species) { snapshot.garden.sectionsOf(snapshot.garden.plants.filter { it.speciesId == species.id }) }
-    val saving = Saving(true, problem = problem) { problem = null; ui.act(onClose, { problem = it }) { ui.app.gardens.putSpeciesInSections(species.id, chosen) } }
-    EditSheet(species.sort.whereInSections, chosen.toSet(), onClose, saving) {
+    Sheet(species.sort.whereInSections, close, "Każda zmiana zapisuje się od razu. Po zamknięciu można ją cofnąć. Miejsce na planie wskażesz osobno, kiedy zechcesz.", 12.dp) {
         Column {
-            Text("Miejsce na planie wskażesz osobno, kiedy zechcesz.", Modifier.padding(vertical = 4.dp), color = Muted)
             for (section in snapshot.garden.sections) {
                 // Where its plants stand it grows anyway.
                 val planted = section in standing
                 val on = planted || section.id in chosen
                 Row(
-                    Modifier.fillMaxWidth().toggleable(on, enabled = !planted, role = Role.Checkbox) { chosen = if (it) chosen + section.id else chosen - section.id }.padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().toggleable(on, enabled = !planted && !ui.busy, role = Role.Checkbox) { at.choose(if (it) chosen + section.id else chosen - section.id) }.padding(vertical = 4.dp),
                     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                 ) {
                     Checkbox(on, null, Modifier.padding(8.dp), enabled = !planted)
@@ -184,6 +183,7 @@ fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Un
                 }
             }
         }
+        AtOnceEnd(at, close)
     }
 }
 

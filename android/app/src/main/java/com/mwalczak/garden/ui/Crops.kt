@@ -209,7 +209,10 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
     val now = crop.copy(year = season ?: first.year)
     val others = bed.crops.filter { it.id != crop.id }
     val wrong = now.grownFrom != null && now.grownTo != null && now.grownFrom > now.grownTo
-    val deletion = if (known) "Usuń" to { ui.act(onClose, { problem = it }) { ui.app.gardens.deleteCrop(crop) } } else null
+    val deletion = if (known) "Usuń" to {
+        problem = null
+        ui.act({ onClose(); ui.undoable("Usunięto uprawę.") { ui.app.gardens.saveCrop(crop) } }, { problem = it }) { ui.app.gardens.deleteCrop(crop) }
+    } else null
     val saving = Saving(crop.speciesId.isNotEmpty() && season != null && !wrong, problem = problem, deletion = deletion) {
         problem = null
         val saved = now.copy(notes = now.notes?.trim()?.ifEmpty { null })
