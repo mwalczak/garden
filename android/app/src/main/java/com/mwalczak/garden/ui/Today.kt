@@ -104,7 +104,7 @@ private fun AddWork(modifier: Modifier = Modifier, onClick: () -> Unit) = Button
 
 /** For the chosen day; without one, for today or the first day of another month. */
 private fun newWork(day: LocalDate?, month: YearMonth, today: LocalDate) =
-    TaskEdit(null, null, day ?: today.takeIf { YearMonth.from(it) == month } ?: month.atDay(1), month = month)
+    TaskEdit(null, null, day ?: today.takeIf { YearMonth.from(it) == month } ?: month.atDay(1), month = month, monthly = day == null && YearMonth.from(today) != month)
 
 /** The calendar opened at a month from elsewhere, to go back there. */
 @Composable
@@ -286,6 +286,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
                 PhotoCount(photos)
             }
             task.heading().second?.let { Text(it, color = Muted, textDecoration = crossed, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
+            snapshot.health.products.firstOrNull { it.id == task.productId }?.let { Text(it.name, color = Muted, style = MaterialTheme.typography.bodyMedium) }
             snapshot.equipmentOf(task)?.let { Text(it.title, color = Muted, style = MaterialTheme.typography.bodyMedium) }
             for (crop in snapshot.cropsOf(task.id)) Text(crop, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }

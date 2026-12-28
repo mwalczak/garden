@@ -321,7 +321,6 @@ fun EquipmentSheet(old: Equipment?) {
     var warranty by remember { mutableStateOf(old?.warrantyUntil) }
     var keptIn by remember { mutableStateOf(old?.keptIn.orEmpty()) }
     var notes by remember { mutableStateOf(old?.notes.orEmpty()) }
-    var all by remember { mutableStateOf(old != null) }
     FormSheet(
         old?.name ?: "Nowy sprzęt", name.isNotBlank() && amountIsValid(price),
         {
@@ -342,17 +341,24 @@ fun EquipmentSheet(old: Equipment?) {
         info = "Wystarczy nazwa. Resztę możesz dopisać później.".takeIf { old == null },
     ) {
         TextField(name, { name = it }, "Nazwa", 200, "np. Grabki", needed = "Podaj nazwę.")
-        Chips("Kategoria", EquipmentCategory.entries.map { it to "${it.icon} ${it.label}" }, category) { if (it != null) category = it }
-        if (!all) Link("Dodaj szczegóły") { all = true } else {
+        Details("Rodzaj i stan", listOf("${category.icon} ${category.label}", status.label)) {
+            Chips("Kategoria", EquipmentCategory.entries.map { it to "${it.icon} ${it.label}" }, category) { if (it != null) category = it }
             Chips("Status", EquipmentStatus.entries.map { it to it.label }, status) { if (it != null) status = it }
+        }
+        Details("Dane techniczne", listOf(manufacturer, model)) {
             TextField(manufacturer, { manufacturer = it }, "Producent", 200)
             TextField(model, { model = it }, "Model", 200)
+        }
+        Details("Zakup i gwarancja", listOf(boughtOn?.let { "kupiony ${it.short()}" }, amountOf(price)?.let(::money), warranty?.let { "gwarancja do ${it.short()}" })) {
             Labelled("Kupiony") { DayButton(boughtOn, "Ustaw datę", clearable = true, pastOnly = true) { boughtOn = it } }
             MoneyField(price, "Cena (zł)") { price = it }
             Labelled("Gwarancja do") { DayButton(warranty, "Ustaw datę", clearable = true) { warranty = it } }
+        }
+        Details("Miejsce i notatki", listOf(keptIn, notes.lineSequence().first())) {
             TextField(keptIn, { keptIn = it }, "Miejsce przechowywania", 200, "np. szopa, lewa półka")
             TextField(notes, { notes = it }, "Notatki", 4000, lines = 2)
         }
+        if (old == null) Text("Dokumenty i serwis dodasz na karcie sprzętu, zaraz po zapisaniu.", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

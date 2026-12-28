@@ -274,6 +274,7 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
             s.copy(
                 garden = s.garden.copy(species = s.garden.species.map { it.copy(sectionIds = it.sectionIds - id, plantCounts = it.plantCounts.filter { c -> c.sectionId != id }) }),
                 photos = s.photos.map { if (it.sectionId == id) it.copy(sectionId = null) else it },
+                tasks = s.tasks.map { if (it.sectionId == id) it.copy(sectionId = null) else it },
             )
         }
     }

@@ -179,7 +179,7 @@ val Snapshot.toIdentify: List<Plant> get() = garden.plants.filter { it.toIdentif
 /** What a task is about, e.g. "Pomidor" or "Front Yard"; null for the whole garden. */
 fun Snapshot.subjectOf(task: Task): Species? = species[task.speciesId] ?: plants[task.plantId]?.let { species[it.speciesId] }
 fun Snapshot.placeOf(task: Task): String? = plants[task.plantId]?.let(::labelOf) ?: subjectOf(task)?.let { "${it.emoji} ${it.name}" } ?: area(task.areaId)?.name
-    ?: health.occurrence(task.occurrenceId)?.sectionId?.let { id -> garden.sections.firstOrNull { it.id == id }?.title }
+    ?: (task.sectionId ?: health.occurrence(task.occurrenceId)?.sectionId)?.let { id -> garden.sections.firstOrNull { it.id == id }?.title }
 
 /** A species in the list of what grows in the garden. */
 data class SpeciesRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>, /** How many plants there are, as far as the user said. */ val known: String? = null) {

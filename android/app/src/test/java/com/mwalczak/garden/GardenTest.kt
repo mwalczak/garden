@@ -86,6 +86,7 @@ import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.journal
 import com.mwalczak.garden.data.json
+import com.mwalczak.garden.data.kindIn
 import com.mwalczak.garden.data.labelOf
 import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.matches
@@ -927,5 +928,11 @@ class GardenTest {
         val after = garden.summaryOf(2026)
         assertEquals(listOf<Any?>(0, 0, 0.0), listOf(after.workCount, after.marks, after.spent))
         assertEquals(listOf(2026, 2025), garden.yearsWritten(LocalDate.of(2026, 1, 1)))
+    }
+
+    @Test
+    fun `the kind of work is told by its words`() {
+        val told = listOf("Podlać pomidory", "trzeba zasilić róże", "Wysiać rzodkiewkę", "zebrać jabłka", "Naprawić siatkę", "Umyć zbiornik", "Ustawić sadzonki", "Posadź czosnek").map(::kindIn)
+        assertEquals(listOf(TaskKind.Watering, TaskKind.Fertilizing, TaskKind.Sowing, TaskKind.Harvesting, null, null, null, TaskKind.Planting), told)
     }
 }

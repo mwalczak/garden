@@ -60,7 +60,7 @@ private fun Snapshot.sectionsOf(subject: Subject): Set<String> =
 private fun Snapshot.sectionsOf(entry: Entry, photos: List<ShownPhoto>): Set<String> = when (entry) {
     is Entry.Work -> subject(entry.task)?.let { sectionsOf(it) }
         ?: garden.sections.filter { entry.task.areaId != null && it.cellsOn(entry.task.areaId).isNotEmpty() }.mapTo(HashSet()) { it.id } +
-        listOfNotNull(health.occurrence(entry.task.occurrenceId)?.sectionId)
+        listOfNotNull(entry.task.sectionId, health.occurrence(entry.task.occurrenceId)?.sectionId)
     is Entry.Repeat, is Entry.Warranty -> emptySet()
     is Entry.Planting -> garden.sectionsOf(entry.plants).mapTo(HashSet()) { it.id }
     is Entry.Event -> sectionsOf(entry.subject) + listOfNotNull(health.occurrence(entry.occurrenceId)?.sectionId ?: health.uses.firstOrNull { it.id == entry.id }?.sectionId)

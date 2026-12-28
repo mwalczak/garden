@@ -788,9 +788,24 @@ class ScreensTest {
         assertEquals(0, screen.onAllNodesWithText("Cofnij").fetchSemanticsNodes().size)
         assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
         screen.onAllNodesWithContentDescription("Oznacz jako zrobione: Przycinanie").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        // New work: what and when are enough, and the kind follows from the words.
         tap("Praca")
         await("Zaplanuj pracę")
         picture("task", "Zaplanuj pracę")
+        tapLast("Zapisz")
+        await("Napisz, co jest do zrobienia")
+        screen.onNode(hasSetTextAction()).performTextInput("Podlać trawnik")
+        screen.onNode(hasText("💧 Podlewanie") and isSelected()).assertExists()
+        tap("Jutro")
+        tap("Więcej opcji")
+        tapLast("Cały ogród")
+        tapLast("1. Warzywnik")
+        screen.onNodeWithText("co tydzień").performScrollTo().performClick()
+        picture("task-more", "Zaplanuj pracę")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/tasks" in FakeServer.requests }
+        val sent = FakeServer.bodies.last()
+        for (part in listOf("\"kind\":\"watering\"", "\"due_on\":\"${LocalDate.now().plusDays(1)}\"", "\"notes\":\"Podlać trawnik\"", "\"repeat_days\":7", "\"section_id\":\"z1\"")) assertTrue("$part in $sent", part in sent)
     }
 
     @Test
@@ -1103,12 +1118,10 @@ class ScreensTest {
         // The only button for new work: of a day, or of the month looked at.
         assertEquals(0, screen.onAllNodesWithText("Prace bez", substring = true).fetchSemanticsNodes().size)
         tap("Praca")
-        await(next.atDay(1).short())
-        screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni")
-        tap("Na miesiąc")
-        await("Każda praca")
-        screen.onNode(hasSetTextAction()).assertTextContains("Bielenie pni").performTextReplacement("Bielenie pni\n\nPrzegląd narzędzi")
-        picture("month-works-edit", "Każda praca w osobnym wierszu")
+        await("W miesiącu: ${next.title().lowercase()}")
+        await("Wskazówki na ten miesiąc w każdym roku.")
+        screen.onNode(hasSetTextAction()).performTextInput("Bielenie pni\n\nPrzegląd narzędzi")
+        picture("month-works-edit", "Co chcesz zrobić?")
         tapLast("Zapisz")
         await("0/2")
         screen.onNodeWithText("Bielenie pni").assertIsDisplayed()
@@ -2036,8 +2049,22 @@ class ScreensTest {
         await("dawka: 20 ml na 1 l wody")
         picture("product")
         tapIcon("Zmień środek")
+        // Only what is always needed is open; the rest tells what is known.
+        await("Kategoria i zastosowanie")
+        assertEquals(0, screen.onAllNodesWithText("Substancja czynna").fetchSemanticsNodes().size)
+        tap("Kategoria i zastosowanie")
         await("Substancja czynna")
         picture("product-edit", "Substancja czynna")
+        tap("Anuluj")
+        tapIcon("Wstecz")
+        tapIcon("Dodaj środek")
+        await("Nowy preparat")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Biohumus")
+        screen.onNode(hasSetTextAction() and hasText("Ilość")).performTextInput("1,5")
+        picture("product-new", "Nowy preparat")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/products" in FakeServer.requests }
+        assertTrue(FakeServer.bodies.last().let { "\"name\":\"Biohumus\"" in it && "\"amount\":1.5" in it && "\"unit\":\"ml\"" in it })
     }
 
     @Test
@@ -2264,9 +2291,11 @@ class ScreensTest {
         assertEquals("""{"equipment_id":"q2","kind":"maintenance","done_on":"${LocalDate.now()}","description":"Wymiana oleju","cost":59.9}""", FakeServer.bodies.last())
         tap("Zaplanuj serwis")
         await("Zaplanuj pracę")
+        await("Dotyczy: Kosiarka")
+        tap("Więcej opcji")
         await("Koszt (zł, opcjonalnie)")
         picture("equipment-service", "Zaplanuj pracę")
-        tapLast("Zapisz")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         await("Zaplanowane")
         assertTrue(FakeServer.bodies.last().let { "\"equipment_id\":\"q2\"" in it && "\"notes\":\"Serwis\"" in it && "\"kind\":\"other\"" in it })
     }

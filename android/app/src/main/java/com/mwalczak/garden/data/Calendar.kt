@@ -127,6 +127,22 @@ fun Task.heading(): Pair<String, String?> {
     return if (phrase == null) kind.label to notes else phrase.groupValues[1] to notes!!.drop(phrase.value.length).replaceFirstChar { it.uppercase(POLISH) }.ifBlank { null }
 }
 
+private val WORDS = listOf(
+    "podl" to TaskKind.Watering, "nawoz" to TaskKind.Fertilizing, "nawoź" to TaskKind.Fertilizing, "nawóz" to TaskKind.Fertilizing, "zasil" to TaskKind.Fertilizing,
+    "przyci" to TaskKind.Pruning, "przytn" to TaskKind.Pruning, "przycięci" to TaskKind.Pruning, "piel" to TaskKind.Weeding, "wypiel" to TaskKind.Weeding, "chwast" to TaskKind.Weeding, "odchwa" to TaskKind.Weeding,
+    "oprys" to TaskKind.Spraying, "sia" to TaskKind.Sowing, "siew" to TaskKind.Sowing, "wysi" to TaskKind.Sowing, "posi" to TaskKind.Sowing, "zasi" to TaskKind.Sowing,
+    "sadz" to TaskKind.Planting, "posadz" to TaskKind.Planting, "zasadz" to TaskKind.Planting, "sadź" to TaskKind.Planting, "posadź" to TaskKind.Planting, "zasadź" to TaskKind.Planting, "zbi" to TaskKind.Harvesting, "zebr" to TaskKind.Harvesting, "zerw" to TaskKind.Harvesting,
+    "okry" to TaskKind.Protecting, "osłon" to TaskKind.Protecting, "osłoń" to TaskKind.Protecting,
+)
+
+/** The kind of work that the first word that names one tells of, e.g. watering for "podlać pomidory". */
+fun kindIn(text: String): TaskKind? = text.lowercase(POLISH).split(Regex("""[^\p{L}]+""")).firstNotNullOfOrNull { word ->
+    WORDS.firstOrNull { (start, _) -> word.startsWith(start) && word !in NOT_WORK }?.second
+}
+
+/** Things that begin like work with them. */
+private val NOT_WORK = setOf("siatka", "siatkę", "siatki", "siatkami", "siano", "siana", "zbiornik", "zbiornika", "zbiorniki", "sadzonki", "sadzonkę", "sadzonka", "sadzonek", "pieluchy", "podlewaczka")
+
 /** The few words that fit in a day of the calendar, e.g. "💧 Pomidor". */
 fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Planting -> "${entry.species.emoji} ${entry.species.name}"

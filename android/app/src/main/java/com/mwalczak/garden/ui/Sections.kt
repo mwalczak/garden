@@ -194,6 +194,8 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
     val plants = remember(snapshot, section) { snapshot.garden.plants.filter { snapshot.garden.sectionOf(it)?.id == section.id } }
     val unplaced = remember(snapshot, section) { snapshot.garden.withoutPlace(section) }
     val photos = remember(all, section.id) { all.inSection(section.id).asReversed() }
+    var planning by remember { mutableStateOf(false) }
+    if (planning) TaskSheet(snapshot, TaskEdit(null, null, sectionId = section.id)) { planning = false }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         SectionDot(section)
         Column(Modifier.weight(1f)) {
@@ -220,6 +222,7 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         Button({ ui.nav.open(Screen.Photos(section.id)) }) { Text("Zdjęcia") }
+        OutlinedButton({ planning = true }) { Text("Zaplanuj pracę") }
         OutlinedButton(onMark) { Text("Zmień granice") }
     }
 }

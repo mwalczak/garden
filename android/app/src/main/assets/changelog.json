@@ -773,5 +773,16 @@
       "Są w nim nowe wejścia: Strefy, Grządki i skrzynie, Preparaty, Zabiegi, Dokumenty i Dziennik ogrodu",
       "Panel „Słońce i Księżyc” ma cztery części: miejscowość, wschody i zachody wybranego dnia, fazy Księżyca i zwinięte ustawienia dni odpoczynku"
     ]
+  },
+  {
+    "id": 78,
+    "date": "2026-12-28",
+    "title": "Krótsze formularze pracy, preparatów i sprzętu",
+    "items": [
+      "„+ Praca” pyta tylko „Co chcesz zrobić?” i „Kiedy?”: dzisiaj, jutro, wybrany dzień albo cały miesiąc. Rodzaj pracy podpowiada się sam z wpisanych słów",
+      "Powtarzanie, koszt, preparat, sprzęt i przypisanie do rośliny lub strefy są pod „Więcej opcji”",
+      "Pracę można zaplanować dla całej strefy: z panelu strefy na planie i z jej strony",
+      "Do zapisania preparatu lub sprzętu wystarczy nazwa, a przy preparacie od razu wpiszesz ilość. Resztę dopiszesz w rozwijanych częściach, teraz albo później"
+    ]
   }
 ]

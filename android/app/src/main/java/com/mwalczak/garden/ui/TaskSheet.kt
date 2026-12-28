@@ -2,36 +2,36 @@ package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.About
@@ -44,6 +44,9 @@ import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.isCheck
+import com.mwalczak.garden.data.kindIn
+import com.mwalczak.garden.data.labelOf
+import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.monthName
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
@@ -51,6 +54,7 @@ import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plain
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.subject
 import com.mwalczak.garden.data.title
@@ -81,7 +85,8 @@ fun PhotoCount(n: Int) {
 /** Work being changed, or new work, about `subject` and for `day` when there are any. */
 data class TaskEdit(
     val task: Task?, val subject: Subject?, val day: LocalDate? = null, /** The tool to be serviced. */ val equipmentId: String? = null, val notes: String = "",
-    /** Offers work of a whole month too, first of this one. */ val month: YearMonth? = null,
+    /** Work of a whole month is first of this one. */ val month: YearMonth? = null, /** It opens as work of the month, not of a day. */ val monthly: Boolean = false,
+    /** The section new work is for. */ val sectionId: String? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -91,27 +96,33 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     val task = edit.task
     val done = task?.doneOn
     val photos = task?.let { photosOfTasks(snapshot)[it.id] }.orEmpty()
-    var kind by remember { mutableStateOf(task?.kind ?: if (edit.equipmentId != null) TaskKind.Other else TaskKind.Watering) }
+    /** Until it is chosen, it follows from what is written. */
+    var kind by remember { mutableStateOf(task?.kind) }
     var due by remember { mutableStateOf(task?.dueOn ?: edit.day ?: LocalDate.now()) }
     var repeat by remember { mutableStateOf(task?.repeatDays) }
     var notes by remember { mutableStateOf(if (task != null) task.notes.orEmpty() else edit.notes) }
     var subject by remember { mutableStateOf(edit.subject) }
     var equipment by remember { mutableStateOf(task?.equipmentId ?: edit.equipmentId) }
     var cost by remember { mutableStateOf(task?.cost?.plain().orEmpty()) }
-    var monthly by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf(task?.sectionId ?: edit.sectionId) }
+    var product by remember { mutableStateOf(task?.productId) }
+    var monthly by remember { mutableStateOf(edit.monthly) }
+    var more by rememberSaveable { mutableStateOf(task != null && (task.repeatDays != null || task.cost != null || task.equipmentId != null || task.productId != null)) }
     var month by remember { mutableStateOf(edit.month ?: YearMonth.from(due)) }
     var problem by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
+    /** What new work is called by its words; what was saved once doesn't change by itself. */
+    val told = kind ?: remember(notes) { kindIn(notes) }.takeIf { task == null }
     fun fields(): JsonObject {
         val fields = arrayOf(
-            "kind" to kind.name.lowercase(), "due_on" to due, "repeat_days" to repeat, "notes" to notes.trim().ifEmpty { null },
-            "equipment_id" to equipment, "cost" to amountOf(cost).takeIf { equipment != null },
+            "kind" to (told ?: TaskKind.Other).name.lowercase(), "due_on" to due, "repeat_days" to repeat, "notes" to notes.trim().ifEmpty { null },
+            "equipment_id" to equipment, "cost" to amountOf(cost), "product_id" to product,
         )
         val about = if (task != null) emptyArray() else arrayOf(
             "plant_id" to subject?.plantId,
-            "species_id" to subject?.speciesId.takeIf { subject?.plantId == null },
+            "species_id" to subject?.speciesId.takeIf { subject?.plantId == null }, "section_id" to section,
         )
         return body(*fields, *about)
     }
@@ -127,32 +138,22 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
         problem = null
         if (!monthly) return ui.act(onClose, { problem = it }) { ui.app.gardens.saveTask(task?.id, fields()) }
         val works = snapshot.worksOf(month.monthValue).works
-        val new = notes.lines().map { it.trim() }.filter { it.isNotEmpty() && it !in works }.distinct()
+        val about = snapshot.nameOf(subject, section)
+        val new = notes.ifBlank { told!!.label }.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { if (about == null) it else "$it – $about" }.filter { it !in works }.distinct()
         ui.act({ onClose(); ui.say("Dodano do prac na ${monthName(month.monthValue)}.") }, { problem = it }) { ui.app.gardens.setMonth(month.monthValue, works + new) }
     }
     val withPhoto: @Composable ((() -> Unit) -> Unit) -> Unit = { submit ->
         OutlinedButton({ submit(::addPhoto) }, enabled = !ui.busy) { Text(if (task == null) "Zapisz i dodaj zdjęcie" else "Dodaj zdjęcie") }
     }
+    val said = notes.isNotBlank() || told != null
     val saving = Saving(
-        if (monthly) notes.isNotBlank() else amountIsValid(cost), problem = problem, other = withPhoto.takeIf { !monthly },
+        said && (monthly || amountIsValid(cost)), problem = problem, other = withPhoto.takeIf { !monthly && (task != null || more) },
         deletion = if (task != null) "Usuń" to { deleting = true } else null,
     ) { save() }
 
-    EditSheet(if (task == null) "Zaplanuj pracę" else "Zmień pracę", listOf(kind, due, repeat, notes, subject, equipment, cost), onClose, saving) {
-        if (edit.month != null) ViewSwitch(listOf("Na dzień", "Na miesiąc"), if (monthly) 1 else 0, Modifier.fillMaxWidth()) { monthly = it == 1 }
-        if (monthly) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Wcześniejszy miesiąc pracy") }
-                Text(month.title(), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-                IconButton({ month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Późniejszy miesiąc pracy") }
-            }
-            Text(MONTH_WORKS, color = Muted, style = MaterialTheme.typography.bodyMedium)
-            MonthWorksField(notes) { notes = it }
-            Lacking(notes.isBlank(), "Napisz, co jest do zrobienia.")
-            return@EditSheet
-        }
-        // Under the switch, so that it is clear which day the work is for.
-        if (done != null) Text("Zrobione ${done.relative()}", color = Muted) else DayButton(due, "Kiedy") { if (it != null) due = it }
+    EditSheet(if (task == null) "Zaplanuj pracę" else "Zmień pracę", listOf(kind, due, repeat, notes, subject, section, equipment, product, cost), onClose, saving) {
+        val check = task?.takeIf { done == null }?.let(snapshot::checkOf)
+        if (check != null) Button({ onClose(); ui.form = check }, Modifier.fillMaxWidth()) { Text("Zapisz wynik kontroli") }
         if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(photos, { it.photo.id }) { photo ->
                 Thumb(photo, Modifier.size(84.dp, 108.dp)) {
@@ -161,36 +162,69 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
                 }
             }
         }
-        val check = task?.takeIf { done == null }?.let(snapshot::checkOf)
-        if (check != null) {
-            Button({ onClose(); ui.form = check }, Modifier.fillMaxWidth()) { Text("Zapisz wynik kontroli") }
-        } else if (task == null || !task.isCheck) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (k in TaskKind.entries) FilterChip(kind == k, { kind = k }, { Text("${k.icon} ${k.label}") })
+        OutlinedTextField(
+            notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text(if (task?.isCheck == true) "Notatka" else "Co chcesz zrobić?") }, isError = !said && LocalTried.current,
+            supportingText = if (!said && LocalTried.current) ({ Text("Napisz, co jest do zrobienia, albo wybierz pracę.") }) else null, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+        if (check == null && task?.isCheck != true) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(BESIDE)) {
+            for (k in TaskKind.entries) if (k != TaskKind.Other) FilterChip(told == k, { kind = if (told == k) TaskKind.Other else k }, { Text("${k.icon} ${k.label}") })
         }
-        if (task != null) {
-            Text("Dotyczy: ${snapshot.placeOf(task) ?: "cały ogród"}", color = Muted)
-        } else {
-            OutlinedButton({ choosing = true }) {
-                Text(subject?.let { snapshot.species[it.speciesId] }?.let { "${it.emoji} ${it.name}" } ?: "Cały ogród (wybierz roślinę)")
+        if (task == null) (snapshot.nameOf(subject, section) ?: snapshot.equipment.firstOrNull { it.id == edit.equipmentId }?.name)?.let { Text("Dotyczy: $it", color = Muted) }
+        else Text("Dotyczy: ${snapshot.placeOf(task) ?: "cały ogród"}", color = Muted)
+        if (done != null) Text("Zrobione ${done.relative()}", color = Muted) else {
+            Text("Kiedy?", style = MaterialTheme.typography.titleMedium)
+            WhenChips(due, monthly, month.takeIf { task == null }, { due = it; monthly = false }) { monthly = true }
+        }
+        if (monthly) Text(MONTH_WORKS, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        val named = listOfNotNull(
+            repeat?.let(::repeatLabel), product?.let { id -> snapshot.health.products.firstOrNull { it.id == id }?.name }, snapshot.equipment.firstOrNull { it.id == equipment }?.title, amountOf(cost)?.let(::money),
+        )
+        Folding("Więcej opcji", named.joinToString(" · ").ifEmpty { if (monthly) "Roślina lub strefa" else "Powtarzanie, roślina, strefa, preparat, sprzęt i koszt" }, more, { more = it }) {
+            Column(Modifier.padding(top = NEAR), Arrangement.spacedBy(12.dp)) {
+                if (task == null) {
+                    ChoiceField("Roślina", subject?.let { snapshot.nameOf(it, null) } ?: "Dowolna", Icons.Rounded.ArrowDropDown) { choosing = true }
+                    // Work is for a plant or for a section.
+                    SectionField(snapshot, section) { section = it; if (it != null) subject = null }
+                }
+                if (monthly) return@Column
+                if (done == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
+                    FilterChip(repeat == null, { repeat = null }, { Text("jednorazowo") })
+                    val choices = (REPEATS.map { it.first } + listOfNotNull(task?.repeatDays)).distinct().sorted()
+                    for (days in choices) FilterChip(repeat == days, { repeat = days }, { Text(repeatLabel(days)) })
+                }
+                val products = snapshot.health.products.filter { it.usedUpOn == null || it.id == product }
+                if (products.isNotEmpty()) Labelled("Preparat") { Pick("Wybierz", "Bez preparatu", products.map { it.id to it.name }, product) { product = it } }
+                val tools = snapshot.equipment.filter { it.status != EquipmentStatus.Retired || it.id == equipment }
+                if (tools.isNotEmpty()) Labelled("Sprzęt") { Pick("Wybierz", "Bez sprzętu", tools.map { it.id to it.title }, equipment) { equipment = it } }
+                MoneyField(cost, "Koszt (zł, opcjonalnie)") { cost = it }
             }
         }
-        if (done == null) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            FilterChip(repeat == null, { repeat = null }, { Text("jednorazowo") })
-            val choices = (REPEATS.map { it.first } + listOfNotNull(task?.repeatDays)).distinct().sorted()
-            for (days in choices) FilterChip(repeat == days, { repeat = days }, { Text(repeatLabel(days)) })
-        }
-        OutlinedTextField(
-            notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Notatka") }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        )
-        val tools = snapshot.equipment.filter { it.status != EquipmentStatus.Retired || it.id == equipment }
-        if (tools.isNotEmpty()) Labelled("Sprzęt") { Pick("Wybierz", "Bez sprzętu", tools.map { it.id to it.title }, equipment) { equipment = it } }
-        if (equipment != null) MoneyField(cost, "Koszt (zł, opcjonalnie)") { cost = it }
     }
-    if (choosing) SubjectPicker(snapshot, "Czego dotyczy praca?", { choosing = false }) { subject = it; choosing = false }
+    if (choosing) SubjectPicker(snapshot, "Czego dotyczy praca?", { choosing = false }) { subject = it.takeIf { s -> s.speciesId.isNotEmpty() }; if (subject != null) section = null; choosing = false }
     if (deleting && task != null) {
         val loss = if (task.repeatDays != null && done == null) "Nie będzie się już powtarzać." else "Zniknie z kalendarza."
         Confirm("Usunąć pracę?", if (photos.isEmpty()) loss else if (photos.all { it.photo.ofPlant }) "$loss Zdjęcia zostaną przy roślinach." else "$loss Jej zdjęcia, poza zdjęciami roślin, trafią do kosza.", "Usuń", { deleting = false }) {
             ui.act(onClose) { ui.app.gardens.deleteTask(task.id) }
         }
     }
+}
+
+/** What new work is for, e.g. "🍅 Pomidor"; null for the whole garden. */
+private fun Snapshot.nameOf(subject: Subject?, section: String?): String? =
+    plants[subject?.plantId]?.let(::labelOf) ?: species[subject?.speciesId]?.let { "${it.emoji} ${it.name}" } ?: section(section)?.title
+
+/** The day of the work, or, when there is a `month`, that month as a whole. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhenChips(due: LocalDate, monthly: Boolean, month: YearMonth?, onDay: (LocalDate) -> Unit, onMonth: () -> Unit) {
+    val today = LocalDate.now()
+    var picking by remember { mutableStateOf(false) }
+    val other = !monthly && due != today && due != today.plusDays(1)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
+        FilterChip(!monthly && due == today, { onDay(today) }, { Text("Dzisiaj") })
+        FilterChip(!monthly && due == today.plusDays(1), { onDay(today.plusDays(1)) }, { Text("Jutro") })
+        FilterChip(other, { picking = true }, { Text(if (other) due.short() else "Wybierz datę") }, leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(18.dp)) })
+        if (month != null) FilterChip(monthly, onMonth, { Text(if (month == YearMonth.from(today)) "W tym miesiącu" else "W miesiącu: ${month.title().lowercase()}") })
+    }
+    if (picking) DayPicker(due, false, false, { picking = false }) { picking = false; if (it != null) onDay(it) }
 }

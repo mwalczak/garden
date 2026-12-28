@@ -222,6 +222,10 @@ data class Task(
     /** The tool it is done with, or the one to be serviced. */
     val equipmentId: String? = null,
     val cost: Double? = null,
+    /** Work in a whole section. */
+    val sectionId: String? = null,
+    /** The product it needs. */
+    val productId: String? = null,
 )
 
 @Serializable

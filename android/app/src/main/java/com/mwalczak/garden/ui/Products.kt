@@ -309,7 +309,7 @@ fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
     var usedUpOn by remember { mutableStateOf(old?.usedUpOn) }
     var notes by remember { mutableStateOf(old?.notes.orEmpty()) }
     FormSheet(
-        old?.name ?: if (homemade) "Własny preparat" else "Nowy środek", name.isNotBlank() && amountIsValid(amount),
+        old?.name ?: if (homemade) "Własny preparat" else "Nowy preparat", name.isNotBlank() && amountIsValid(amount),
         {
             val number = amountOf(amount)
             val made = if (homemade) arrayOf("homemade" to true, "ingredients" to text(ingredients), "recipe" to text(recipe), "preparation_time" to text(time)) else emptyArray()
@@ -326,7 +326,7 @@ fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
         photo = if (old != null) null else if (homemade) "Zapisz i dodaj zdjęcie" else "Zapisz i dodaj zdjęcie etykiety",
         // One that was used stays in the history.
         deletion = old?.takeIf { snapshot.health.usesOf(it.id).isEmpty() }?.let { Deletion("Usuń środek", "Usunąć środek?", "Razem ze zdjęciami${if (homemade) " i przepisem" else " etykiety"}. Tego nie da się cofnąć.", "products", it.id) },
-        info = "Wystarczy nazwa i opis. Resztę możesz dopisać później.".takeIf { old == null && homemade },
+        info = "Wystarczy nazwa. Resztę możesz dopisać później.".takeIf { old == null },
     ) {
         if (old == null) {
             Chips("Rodzaj", listOf(false to "Kupiony środek", true to "$HOMEMADE_ICON Własny preparat"), homemade) { made ->
@@ -338,18 +338,24 @@ fun ProductSheet(snapshot: Snapshot, form: HealthForm.OfProduct) {
             }
         }
         TextField(name, { name = it }, "Nazwa", 200, if (homemade) "np. Gnojówka z pokrzywy i skrzypu" else null, needed = "Podaj nazwę.")
-        if (homemade) {
+        AmountFields(amount, { amount = it }, unit, { unit = it }, if (old == null) "Ilość" else "Ile zostało")
+        if (homemade) Details("Składniki i przepis", listOf(ingredients.lineSequence().first(), time)) {
             TextField(ingredients, { ingredients = it }, "Składniki, ilości i proporcje", 4000, "np. 1 kg pokrzywy, 200 g skrzypu, 10 l wody", lines = 2)
             TextField(recipe, { recipe = it }, "Przygotowanie krok po kroku", 10_000, lines = 3)
             TextField(time, { time = it }, "Czas przygotowania", 200, "np. 2 tygodnie")
         }
-        Chips("Kategoria", ProductCategory.entries.map { it to it.label }, category) { if (it != null) category = it }
-        TextField(purpose, { purpose = it }, "Zastosowanie", 1000, "np. mszyce, choroby grzybowe")
-        if (!homemade) TextField(substance, { substance = it }, "Substancja czynna", 300)
-        AmountFields(amount, { amount = it }, unit, { unit = it }, "Ile zostało")
-        Labelled("Ważny do") { DayButton(expiresOn, "Ustaw datę", clearable = true) { expiresOn = it } }
-        if (!homemade) Labelled("Otwarty") { DayButton(openedOn, "Ustaw datę", clearable = true, pastOnly = true) { openedOn = it } }
-        TextField(notes, { notes = it }, if (homemade) "Uwagi o stosowaniu" else "Notatki", 4000, lines = 2)
+        Details("Kategoria i zastosowanie", listOf(category.label, purpose)) {
+            Chips("Kategoria", ProductCategory.entries.map { it to it.label }, category) { if (it != null) category = it }
+            TextField(purpose, { purpose = it }, "Zastosowanie", 1000, "np. mszyce, choroby grzybowe")
+            if (!homemade) TextField(substance, { substance = it }, "Substancja czynna", 300)
+        }
+        Details("Terminy", listOf(expiresOn?.let { "ważny do ${it.short()}" }, openedOn?.let { "otwarty ${it.short()}" })) {
+            Labelled("Ważny do") { DayButton(expiresOn, "Ustaw datę", clearable = true) { expiresOn = it } }
+            if (!homemade) Labelled("Otwarty") { DayButton(openedOn, "Ustaw datę", clearable = true, pastOnly = true) { openedOn = it } }
+        }
+        Details(if (homemade) "Uwagi o stosowaniu" else "Notatki", listOf(notes.lineSequence().first())) {
+            TextField(notes, { notes = it }, if (homemade) "Uwagi o stosowaniu" else "Notatki", 4000, lines = 2)
+        }
         if (old != null) FilterChip(usedUpOn != null, { usedUpOn = if (usedUpOn != null) null else old.usedUpOn ?: LocalDate.now() }, { Text("Zużyty (zostaje w historii)") })
     }
 }

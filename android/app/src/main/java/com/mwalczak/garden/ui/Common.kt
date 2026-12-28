@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -258,6 +259,15 @@ fun Folding(title: String, about: String? = null, open: Boolean, onOpen: (Boolea
         Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Muted)
     }
     if (open) content()
+}
+
+/** A part of a form that is filled in later or never; closed, it tells what is `known` already. */
+@Composable
+fun Details(title: String, known: List<String?>, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(false) }
+    Folding(title, known.filterNot { it.isNullOrBlank() }.joinToString(" · ").ifEmpty { null }, open, { open = it }) {
+        Column(Modifier.padding(top = NEAR, bottom = BESIDE), Arrangement.spacedBy(12.dp), content = content)
+    }
 }
 
 @Composable

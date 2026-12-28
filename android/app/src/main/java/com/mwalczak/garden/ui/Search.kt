@@ -164,12 +164,17 @@ fun SectionsScreen(snapshot: Snapshot) {
 fun SectionCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
     val ui = LocalUi.current
     val section = snapshot.section(id)
+    var editing by remember { mutableStateOf<TaskEdit?>(null) }
+    editing?.let { TaskSheet(snapshot, it) { editing = null } }
     Scaffold(containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar(section?.title ?: "Usunięta strefa", ui.nav::back) }) { inside ->
         if (section == null) return@Scaffold
         val rows = remember(snapshot, photos, id) { speciesRows(snapshot, photos.filter { it.photo.ofPlant }, null, "").filter { snapshot.fits(it.species, PlantFilter(section = id)) } }
         val taken = remember(photos, id) { photos.inSection(id).asReversed() }
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item("plan") { TextButton({ ui.nav.showSection(id) }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Pokaż na planie") } }
+            item("works") { Section("Prace") { TextButton({ editing = TaskEdit(null, null, sectionId = id) }) { Text("Zaplanuj") } } }
+            val works = snapshot.tasks.filter { it.sectionId == id && it.doneOn == null }.sortedBy { it.dueOn }
+            items(works, { it.id }) { task -> TaskRow(snapshot, task, showPlace = false, stays = false) { editing = TaskEdit(task, null) } }
             item("plants") { Section("Co tu rośnie") }
             if (rows.isEmpty()) item("nothing") { Text("Nic tu jeszcze nie rośnie.", color = Muted, style = MaterialTheme.typography.bodyMedium) }
             items(rows, { it.species.id }) { SpeciesItem(it, snapshot) { ui.nav.open(Screen.Page(it.subject)) } }
