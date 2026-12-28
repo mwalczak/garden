@@ -270,7 +270,7 @@ fun PapersScreen(snapshot: Snapshot) {
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
             if (owners.isEmpty()) item { Empty("Nie ma jeszcze żadnego dokumentu. Dodasz go na karcie sprzętu.") { Button({ ui.nav.open(Screen.Equipment) }) { Text("Sprzęt i narzędzia") } } }
             for (one in owners) {
-                item(one.id) { Section(one.name) { TextButton({ ui.nav.open(Screen.EquipmentCard(one.id)) }) { Text("Karta sprzętu") } } }
+                item(one.id) { Section(one.name, first = one == owners.first()) { TextButton({ ui.nav.open(Screen.EquipmentCard(one.id)) }) { Text("Karta sprzętu") } } }
                 items(one.documents, { it.id }) { DocumentRow(it) }
             }
         }

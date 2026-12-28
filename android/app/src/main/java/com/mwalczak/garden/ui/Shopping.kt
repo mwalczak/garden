@@ -49,7 +49,7 @@ fun ShoppingScreen(snapshot: Snapshot) {
             for (kind in ShoppingKind.entries) {
                 val some = toBuy.filter { it.kind == kind }
                 if (some.isEmpty()) continue
-                item(kind.name) { Section("${kind.icon} ${kind.many}") }
+                item(kind.name) { Section("${kind.icon} ${kind.many}", first = kind == toBuy.minOf { it.kind }) }
                 items(some, { it.id }) { ShoppingRow(it, Modifier.animateItem()) }
             }
             if (bought.isNotEmpty()) {

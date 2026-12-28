@@ -108,7 +108,7 @@ private fun compared(part: YearPart, now: YearSummary, before: YearSummary): Str
 @Composable
 private fun Result(part: YearPart, now: YearSummary, before: YearSummary, open: Boolean, onClick: () -> Unit) {
     val any = part.entriesOf(now) > 0
-    Surface(Modifier.padding(vertical = 4.dp).fillMaxWidth(), MaterialTheme.shapes.medium, Card) {
+    Surface(Modifier.padding(vertical = 4.dp).fillMaxWidth(), MaterialTheme.shapes.large, Card) {
         Row(
             Modifier.then(if (any) Modifier.clickable(onClickLabel = if (open) "Zwiń" else "Pokaż wpisy", role = Role.Button, onClick = onClick) else Modifier).padding(16.dp, 12.dp).animateContentSize(),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -107,7 +106,7 @@ private fun WaitingRow(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
     val subject = Subject(plant.speciesId, plant.id)
     val name = snapshot.numbered(plant)
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(if (chosen) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(if (chosen) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
             .clickable(onClickLabel = "Otwórz") { ui.nav.open(Screen.Page(subject)) }.padding(vertical = NEAR),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {

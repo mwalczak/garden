@@ -230,7 +230,7 @@ private fun AtThisTime(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     if (earlier.isEmpty()) return
     Column {
         Section("O tej porze")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(BESIDE), modifier = Modifier.padding(top = 4.dp)) {
             items(earlier, { it.photo.id }) { shown ->
                 Column(Modifier.size(150.dp, 236.dp)) {
                     Thumb(shown, Modifier.size(150.dp, 190.dp)) {

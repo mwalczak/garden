@@ -847,5 +847,17 @@
       "Wybrane zdjęcie jest w obu miejscach naraz. Data, opis, tagi, roślina i strefa zostają bez zmian.",
       "Możesz je potem zdjąć z karty, a w galerii nadal będzie."
     ]
+  },
+  {
+    "id": 85,
+    "date": "2026-12-28",
+    "title": "Odświeżony, spójny wygląd aplikacji",
+    "items": [
+      "Wszystkie ekrany mają te same kolory, nowe czytelniejsze czcionki, zaokrąglenia i odstępy.",
+      "To, co wybrane, poznasz nie tylko po kolorze, ale też po obwódce: dotyczy to filtrów, zakładek i zdjęć w galerii. Gwiazdka ulubionych jest widoczna także podczas wybierania zdjęć.",
+      "Czerwony przycisk oznacza, że coś zniknie. Przywracanie, przenoszenie i anulowanie wyglądają inaczej.",
+      "Numery stref i znaczniki na planie mają jasną obwódkę, więc widać je na każdym tle.",
+      "Przy dużych literach etykiety przechodzą pod nazwę, a klawiatura nie zasłania ostatnich pozycji na liście."
+    ]
   }
 ]

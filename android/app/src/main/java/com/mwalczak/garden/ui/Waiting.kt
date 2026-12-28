@@ -103,7 +103,7 @@ private fun Snapshot.titleOf(change: Change): String = when (change.kind) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Waiting(title: String, details: String, problem: String?, actions: @Composable () -> Unit) = Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, Card) {
+private fun Waiting(title: String, details: String, problem: String?, actions: @Composable () -> Unit) = Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, Card) {
     Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(details, color = Muted, style = MaterialTheme.typography.bodyMedium)

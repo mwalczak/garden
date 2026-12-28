@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -116,7 +117,7 @@ fun SectionsSheet(
 
 @Composable
 private fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Switch, onValueChange = onChange), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f))
         Switch(on, null)
     }
@@ -171,7 +172,7 @@ fun SpeciesSectionsSheet(snapshot: Snapshot, species: Species, onClose: () -> Un
                 val planted = section in standing
                 val on = planted || section.id in chosen
                 Row(
-                    Modifier.fillMaxWidth().toggleable(on, enabled = !planted && !ui.busy, role = Role.Checkbox) { at.choose(if (it) chosen + section.id else chosen - section.id) }.padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, enabled = !planted && !ui.busy, role = Role.Checkbox) { at.choose(if (it) chosen + section.id else chosen - section.id) }.padding(vertical = 4.dp),
                     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                 ) {
                     Checkbox(on, null, Modifier.padding(8.dp), enabled = !planted)
@@ -215,7 +216,7 @@ fun SectionPanel(snapshot: Snapshot, section: GardenSection, all: List<ShownPhot
         }
         for (species in unplaced) AssistChip({ ui.nav.open(Screen.Page(Subject(species.id))) }, { Text(species.withNumbers(species.plantsText(section))) })
     }
-    if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
         items(photos.take(PHOTOS_SHOWN), { it.photo.id }) { shown ->
             Thumb(shown, Modifier.size(72.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, filter = PhotoFilter(section = section.id))) }
         }

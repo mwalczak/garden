@@ -2337,6 +2337,17 @@ class ScreensTest {
     fun `everything fits in the largest letters`() = fits("largest")
 
     @Test
+    @Config(qualifiers = "w360dp-h760dp-420dpi")
+    fun `everything fits on a small phone`() = fits("small")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-420dpi", fontScale = 1.5f)
+    fun `everything fits on a large phone in large letters and full sun`() {
+        outdoor = true
+        fits("wide")
+    }
+
+    @Test
     fun `tools and machines`() {
         await("Podlewanie")
         openMore("Sprzęt i narzędzia")

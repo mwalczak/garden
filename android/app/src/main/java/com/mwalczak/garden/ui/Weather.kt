@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +67,7 @@ private fun ForecastRow(day: LocalDate, today: LocalDate, known: WeatherForecast
         else for (line in known.details()) Text(line, style = MaterialTheme.typography.bodyMedium)
         if (known?.frost == true) Text(
             "🥶 Możliwy przymrozek", Modifier.padding(top = 4.dp).background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small).padding(10.dp, 4.dp),
-            color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium,
         )
     }
 }
@@ -125,7 +124,7 @@ private fun Table(found: WeatherYears, to: LocalDate) = Column {
 @Composable
 private fun Line(cells: List<Pair<String, String?>>, head: Boolean = false) = Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
     for ((i, cell) in cells.withIndex()) Column(Modifier.weight(if (i == 0) 1.2f else 1f)) {
-        Text(cell.first, fontWeight = if (head || i == 0) FontWeight.SemiBold else null, softWrap = false, style = MaterialTheme.typography.bodySmall)
+        Text(cell.first, fontWeight = if (head || i == 0) FontWeight.Bold else null, softWrap = false, style = MaterialTheme.typography.bodySmall)
         cell.second?.let { Text(it, color = Muted, softWrap = false, style = MaterialTheme.typography.labelSmall) }
     }
 }

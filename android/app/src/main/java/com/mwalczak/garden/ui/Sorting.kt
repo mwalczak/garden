@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +85,7 @@ fun SortingScreen(snapshot: Snapshot, all: List<ShownPhoto>) {
     if (accepting) {
         val sorted = hinted.flatMap { (one, section) -> one.photos.map { Sorted(it.photo.id, section = section.id) } }
         val lines = hinted.groupBy({ it.second }, { it.first.photos.size }).map { (section, sizes) -> "${section.title}: ${photoCount(sizes.sum())}" }
-        Confirm("Zatwierdzić podpowiedzi?", lines.joinToString("\n"), "Zatwierdź", { accepting = false }) {
+        Confirm("Zatwierdzić podpowiedzi?", lines.joinToString("\n"), "Zatwierdź", { accepting = false }, lost = false) {
             val before = hinted.flatMap { (one, _) -> one.photos.map { it.photo } }
             ui.act({ ui.undoable("Przypisano: ${photoCount(sorted.size)}.") { ui.app.gardens.putPhotosBack(before) } }) { ui.app.gardens.sortPhotos(sorted) }
         }
@@ -114,7 +113,7 @@ private fun SeriesCard(snapshot: Snapshot, lacking: Lacking, series: PhotoSeries
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, Card) {
         Column(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
             Text(listOfNotNull(series.day.short(), snapshot.nameOf(series.subject), photoCount(ids.size)).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
                 items(series.photos, { it.photo.id }) { shown ->
                     val on = shown.photo.id !in off
                     Box {
@@ -139,7 +138,7 @@ private fun SeriesCard(snapshot: Snapshot, lacking: Lacking, series: PhotoSeries
             if (lacking != Lacking.Section) SubjectField(snapshot, ASSIGN, subject ?: Subject("")) { choosing = true }
             if (needsSection) {
                 if (hint.section != null && section == hint.section.id) Column {
-                    Text("Podpowiedź: ${hint.section.title}", fontWeight = FontWeight.SemiBold)
+                    Text("Podpowiedź: ${hint.section.title}", fontWeight = FontWeight.Bold)
                     Text(hint.why.orEmpty(), color = Muted, style = MaterialTheme.typography.bodyMedium)
                 } else if (hint.section == null && hint.why != null) Text(hint.why, color = Muted, style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {

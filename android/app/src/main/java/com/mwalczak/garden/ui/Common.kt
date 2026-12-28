@@ -41,7 +41,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,7 +75,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +128,14 @@ fun OutlinedButton(
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = Green), border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit,
 ) = androidx.compose.material3.OutlinedButton(onClick, modifier, enabled, shape, colors, border = border, contentPadding = contentPadding, content = content)
+
+/** A choice; the chosen one has an outline too, so that it isn't told by its colour alone. */
+@Composable
+fun FilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, leadingIcon: (@Composable () -> Unit)? = null, trailingIcon: (@Composable () -> Unit)? = null) =
+    androidx.compose.material3.FilterChip(
+        selected, onClick, label, modifier, enabled, leadingIcon, trailingIcon,
+        border = FilterChipDefaults.filterChipBorder(enabled, selected, selectedBorderColor = Green, selectedBorderWidth = 1.5.dp),
+    )
 
 /** The main action of a list, beside its title; only a screen reader hears what it adds, as the title says it to the rest. */
 @Composable
@@ -218,36 +225,37 @@ fun SpeciesMark(species: Species?, photo: ShownPhoto?, size: Dp, modifier: Modif
 @Composable
 fun ViewSwitch(labels: List<String>, chosen: Int, modifier: Modifier = Modifier, onChoose: (Int) -> Unit) = BoxWithConstraints(modifier) {
     // A little smaller where they wouldn't fit side by side.
-    val style = if (labels.size > 3) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.labelLarge
+    val styles = listOf(MaterialTheme.typography.labelLarge, MaterialTheme.typography.labelMedium)
     val beside = if (labels.size > 2) 4.dp else 6.dp
     val measurer = rememberTextMeasurer()
-    val room = constraints.maxWidth / labels.size - with(LocalDensity.current) { (beside * 2 + 1.dp).roundToPx() }
-    val fits = remember(labels, room, style, measurer) { labels.flatMap(::wordsOf).all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room } }
-    if (fits) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    val room = constraints.maxWidth / labels.size - with(LocalDensity.current) { (beside * 2 + 4.dp).roundToPx() }
+    val style = remember(labels, room, styles, measurer) { styles.firstOrNull { style -> labels.flatMap(::wordsOf).all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room } } }
+    if (style != null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         for ((i, label) in labels.withIndex()) SegmentedButton(
             i == chosen, { onChoose(i) }, SegmentedButtonDefaults.itemShape(i, labels.size), Modifier.fillMaxHeight(),
-            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), icon = {}, contentPadding = PaddingValues(beside, 4.dp),
+            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Card), border = SegmentedButtonDefaults.borderStroke(if (i == chosen) Green else MaterialTheme.colorScheme.outline, if (i == chosen) 2.dp else 1.dp), icon = {}, contentPadding = PaddingValues(beside, 4.dp),
         ) { Text(label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style) }
     } else FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
         for ((i, label) in labels.withIndex()) FilterChip(i == chosen, { onChoose(i) }, { Text(label) })
     }
 }
 
+/** The title of a section, under a line that parts it from the one before; the `first` one has nothing to be parted from. */
 @Composable
-fun Section(text: String, modifier: Modifier = Modifier, /** How it works, for those who ask. */ info: String? = null, action: @Composable () -> Unit = {}) = Row(
-    modifier.fillMaxWidth().padding(top = APART, bottom = NEAR),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-) {
-    // The button is never squeezed: a long title goes to the next line.
-    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-    if (info != null) InfoButton(info)
-    action()
+fun Section(text: String, modifier: Modifier = Modifier, /** How it works, for those who ask. */ info: String? = null, first: Boolean = false, action: @Composable () -> Unit = {}) = Column(modifier.fillMaxWidth().padding(top = if (first) 0.dp else APART / 2)) {
+    if (!first) Separator()
+    Row(Modifier.fillMaxWidth().padding(top = if (first) NEAR else APART / 2, bottom = NEAR), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
+        // The button is never squeezed: a long title goes to the next line.
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        if (info != null) InfoButton(info)
+        action()
+    }
 }
 
 /** A part that opens when asked for; `about` tells what is inside while it is closed. What was typed in it stays when it closes. */
 @Composable
-fun Folding(title: String, about: String? = null, open: Boolean, onOpen: (Boolean) -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
+fun Folding(title: String, about: String? = null, open: Boolean, onOpen: (Boolean) -> Unit, modifier: Modifier = Modifier, /** Parted from what is above. */ line: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
+    if (line) Separator(Modifier.padding(vertical = NEAR))
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (open) "Zwiń" else "Rozwiń", role = Role.Button) { onOpen(!open) }.heightIn(min = 48.dp).padding(vertical = 4.dp),
         Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
@@ -282,13 +290,14 @@ fun Empty(text: String, modifier: Modifier = Modifier, action: @Composable () ->
 fun Loading(modifier: Modifier = Modifier) =
     Box(modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
+/** Asks before something. When something is `lost` by it, its button says so by its colour. */
 @Composable
-fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, cancel: String = "Anuluj", onConfirm: () -> Unit) = AlertDialog(
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, cancel: String = "Anuluj", lost: Boolean = true, onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text(title) },
     text = { Text(text) },
     confirmButton = {
-        TextButton({ onDismiss(); onConfirm() }) { Text(action, color = MaterialTheme.colorScheme.error) }
+        Button({ onDismiss(); onConfirm() }, colors = if (lost) ButtonDefaults.buttonColors(containerColor = Clay) else ButtonDefaults.buttonColors()) { Text(action) }
     },
     dismissButton = { TextButton(onDismiss) { Text(cancel) } },
 )
@@ -307,7 +316,7 @@ fun ChoiceField(label: String, value: String, icon: ImageVector, modifier: Modif
     Icon(icon, null, tint = Muted)
 }
 
-private val FIELD = RoundedCornerShape(4.dp)
+private val FIELD = RoundedCornerShape(12.dp)
 
 @Composable
 fun DayField(label: String, day: LocalDate?, modifier: Modifier = Modifier, pastOnly: Boolean = false, onPick: (LocalDate) -> Unit) {
@@ -327,8 +336,8 @@ fun DayButton(
     onPick: (LocalDate?) -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
-    OutlinedButton({ picking = true }, modifier, shape = RoundedCornerShape(12.dp)) {
-        Icon(Icons.Rounded.Event, null, Modifier.size(18.dp))
+    OutlinedButton({ picking = true }, modifier) {
+        Icon(Icons.Rounded.Event, null, Modifier.size(20.dp))
         Text(day?.short() ?: empty, Modifier.padding(start = 8.dp))
     }
     if (picking) DayPicker(day, clearable, pastOnly, { picking = false }) { picking = false; onPick(it) }

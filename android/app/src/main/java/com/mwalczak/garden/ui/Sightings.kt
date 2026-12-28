@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -76,7 +75,7 @@ fun SightingsScreen(snapshot: Snapshot) {
 
 @Composable
 private fun SightingCard(seen: Sighting, onClick: () -> Unit) = Column(
-    Modifier.clip(MaterialTheme.shapes.medium).background(Card).clickable(onClick = onClick),
+    Modifier.clip(MaterialTheme.shapes.large).background(Card).clickable(onClick = onClick),
 ) {
     Box(Modifier.fillMaxWidth().aspectRatio(4 / 3f).background(GreenSoft), Alignment.Center) {
         val picture = seen.picture

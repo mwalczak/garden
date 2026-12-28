@@ -396,7 +396,7 @@ fun Marker(icon: String, colour: Color) = Box(Modifier.size(36.dp).background(co
 private fun SignsMeaning(modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     TextButton({ open = true }, modifier, contentPadding = PaddingValues(horizontal = 8.dp)) {
-        Icon(Icons.Outlined.Info, null, Modifier.size(18.dp))
+        Icon(Icons.Outlined.Info, null, Modifier.size(20.dp))
         Text("Oznaczenia", Modifier.padding(start = 6.dp))
     }
     if (open) Sheet("Oznaczenia w kalendarzu", { open = false }, gap = 10.dp) {

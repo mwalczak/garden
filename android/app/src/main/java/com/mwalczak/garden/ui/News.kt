@@ -28,7 +28,7 @@ fun NewsDialog(entries: List<NewsEntry>, onDismiss: () -> Unit) = AlertDialog(
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp)) {
             for (entry in entries) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(entry.title, color = Ink, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+                    Text(entry.title, color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Text(entry.date.short(), color = Muted, style = MaterialTheme.typography.bodySmall)
                     for (item in entry.items) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

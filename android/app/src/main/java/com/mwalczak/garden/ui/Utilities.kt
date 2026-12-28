@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -548,7 +547,7 @@ private fun FoldingPanel(title: String, folded: Boolean, onFold: (Boolean) -> Un
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(32.dp, 4.dp).background(Line, CircleShape))
-                Row(Modifier.heightIn(min = 36.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.heightIn(min = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Text(if (folded) "Rozwiń" else "Zwiń", color = Green, style = MaterialTheme.typography.labelLarge)
                     Icon(if (folded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Green)

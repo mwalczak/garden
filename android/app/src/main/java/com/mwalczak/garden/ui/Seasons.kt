@@ -101,7 +101,7 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                 items(snapshot.beds, { it.id }) { Box(Modifier.padding(vertical = 4.dp)) { BedCard(snapshot, it) } }
             } else if (part == SeasonsPart.Notes) {
                 for ((year, ofYear) in snapshot.seasonNotes.groupBy { it.year }.toSortedMap(reverseOrder())) {
-                    item("year $year") { Section("Z sezonu $year") }
+                    item("year $year") { Section("Z sezonu $year", first = year == snapshot.seasonNotes.maxOf { it.year }) }
                     items(ofYear, { it.id }) { NoteRow(snapshot, it, linked = true) }
                 }
             } else {
@@ -109,7 +109,7 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                     TextButton({ marking = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Oznacz wydarzenie z kalendarza") }
                 }
                 for (sign in found) {
-                    item("sign ${sign.name}") { Section(sign.name) }
+                    item("sign ${sign.name}") { Section(sign.name, first = sign == found.first()) }
                     items(sign.years, { it.event.id }) { (event, shift) ->
                         val before = sign.years.getOrNull(sign.years.indexOfFirst { it.event.id == event.id } + 1)?.event
                         val details = listOfNotNull(if (shift != null && before != null) compared(shift, before.day.year) else null, snapshot.nameOf(event.subject))

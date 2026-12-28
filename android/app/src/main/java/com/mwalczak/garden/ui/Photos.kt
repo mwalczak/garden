@@ -142,7 +142,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 Zoomable(page == pager.currentPage, { zoomed = it }, if (bare) "Pokaż paski" else "Ukryj paski", { bare = !bare }) { PhotoImage(photos[page], Modifier.fillMaxSize(), small = false, contentScale = ContentScale.Fit) }
             }
             val plant = snapshot.titleOf(Subject(shown.photo.speciesId, shown.photo.plantId), null)
-            if (!bare) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+            if (!bare) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 // The plant of the photo is named below it, so not here again.
                 val title = if (screen.filter != null || shown.photo.id !in fitting) "Galeria" else snapshot.titleOf(screen.subject, screen.about)
@@ -155,7 +155,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 IconButton({ deleting = true }) { Icon(Icons.Rounded.Delete, "Usuń zdjęcie") }
             }
             if (!bare) Row(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding().padding(16.dp, 10.dp),
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.62f)).systemBarsPadding().padding(16.dp, 10.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -169,7 +169,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.let { Fact({ Icon(Icons.Rounded.LocationOn, "Strefa", Modifier.size(20.dp)) }, it.title) }
                     snapshot.ageOf(shown)?.let { age ->
                         Row(
-                            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż historię wzrostu") { ui.nav.open(Screen.Growth(shown.photo.plantId!!)) }.heightIn(min = 40.dp),
+                            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż historię wzrostu") { ui.nav.open(Screen.Growth(shown.photo.plantId!!)) }.heightIn(min = 48.dp),
                             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.History, null, Modifier.width(24.dp).height(20.dp))

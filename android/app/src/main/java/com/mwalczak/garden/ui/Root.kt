@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,11 +72,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -192,8 +195,8 @@ private fun SignedIn() {
             if (!screen.alone && screen != Screen.Gardens && !nav.planAlone) TabBar()
         },
     ) { inside ->
-        // The depth tells apart the same screen opened twice.
-        Box(Modifier.padding(inside).consumeWindowInsets(inside)) {
+        // Above the keyboard, so that the last row of what is searched can be reached. The depth tells apart the same screen opened twice.
+        Box(Modifier.padding(inside).consumeWindowInsets(inside).imePadding()) {
             kept.SaveableStateProvider("${nav.stack.size} $screen") {
                 when {
                     screen == Screen.Gardens -> GardensScreen()
@@ -285,10 +288,12 @@ private fun HomeBar(snapshot: Snapshot?) {
             // Each has its own `button` of room; a finger beside the circle counts too.
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                 val circle = Modifier.width(button).wrapContentWidth().size(if (button < 46.dp) 36.dp else 40.dp)
+                // Only the main one is filled.
+                val beside = IconButtonDefaults.outlinedIconButtonColors(containerColor = Card, contentColor = Green)
                 val plan = nav.tab == Tab.Plan && snapshot?.garden?.areas?.isNotEmpty() == true
                 // The plan has its own, which leads here too.
-                if (!plan) FilledIconButton({ if (snapshot != null) nav.open(Screen.Search) }, circle) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
-                FilledIconButton({ if (snapshot != null) nav.open(Screen.Journal) }, circle) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
+                if (!plan) OutlinedIconButton({ if (snapshot != null) nav.open(Screen.Search) }, circle, colors = beside) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
+                OutlinedIconButton({ if (snapshot != null) nav.open(Screen.Journal) }, circle, colors = beside) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
                 // Here it covers nothing.
                 FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, circle) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
             }
@@ -413,10 +418,10 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
     if (arranging) StartSheet { arranging = false }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { TabTitle("Więcej", Modifier.padding(horizontal = 16.dp)) }
-        fun part(title: String) = item(title) { Section(title, Modifier.padding(horizontal = 16.dp)) }
+        fun part(title: String, first: Boolean = false) = item(title) { Section(title, Modifier.padding(horizontal = 16.dp), first = first) }
         fun open(icon: ImageVector, title: String, about: String, screen: Screen) = item(title) { MoreItem(icon, title, about) { ui.nav.open(screen) } }
         if (garden != null) {
-            part("Mój ogród")
+            part("Mój ogród", first = true)
             open(Icons.Rounded.Dashboard, "Strefy", "Co w nich rośnie i ich zdjęcia", Screen.Sections)
             open(Icons.Rounded.Grass, "Grządki i skrzynie", "Uprawy w kolejnych latach, czyli płodozmian", Screen.Seasons(SeasonsPart.Crops))
             open(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach", Screen.PlanHistory)
@@ -459,7 +464,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
         Confirm(
             "Wylogować?",
             if (waiting > 0) "Niewysłane zmiany i zdjęcia ($waiting) zostaną usunięte z telefonu." else "Zdjęcia i ogród zostają na serwerze.",
-            "Wyloguj", { leaving = false },
+            "Wyloguj", { leaving = false }, lost = waiting > 0,
         ) {
             ui.act {
                 ui.app.photoImport.clear()

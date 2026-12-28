@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -148,7 +149,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     ) { inside ->
         LazyVerticalGrid(
             GridCells.Fixed(COLUMNS), Modifier.padding(inside), grid, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(BESIDE), verticalArrangement = Arrangement.spacedBy(BESIDE),
         ) {
             wide("tabs") {
                 ViewSwitch(listOf(species.sort.label, "Galeria (${photos.size})"), if (gallery) 1 else 0, Modifier.fillMaxWidth().padding(bottom = 6.dp)) { gallery = it == 1 }
@@ -190,7 +191,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     sections.joinToString { it.title }.ifEmpty { plants.mapNotNull { snapshot.area(it.areaId)?.name }.distinct().joinToString() }.ifEmpty { null },
                     if (plants.isEmpty()) null else manyMarks(plants.size), snapshot.garden.sectionsFromPhotos(species, photos).firstOrNull()?.let { "są zdjęcia ze strefy „${it.title}”" },
                 )
-                Folding("Lokalizacje", places.joinToString(" · ").ifEmpty { "Jeszcze nie wiadomo" }, where, { where = it }) {
+                Folding("Lokalizacje", places.joinToString(" · ").ifEmpty { "Jeszcze nie wiadomo" }, where, { where = it }, line = true) {
                     Where(snapshot, species, plant, plants, photos) {
                         chosen = it.id
                         scope.launch { grid.animateScrollToItem(0) }
@@ -199,7 +200,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             }
             val open = tasks.filter { it.doneOn == null }.sortedBy { it.dueOn }
             if (archived == null || open.isNotEmpty()) wide("care") {
-                Folding("Prace", open.firstOrNull()?.let { "${it.heading().first}, ${it.dueOn.relative()}" + if (open.size > 1) " · razem ${open.size}" else "" } ?: "Nic nie zaplanowano", work, { work = it }) {
+                Folding("Prace", open.firstOrNull()?.let { "${it.heading().first}, ${it.dueOn.relative()}" + if (open.size > 1) " · razem ${open.size}" else "" } ?: "Nic nie zaplanowano", work, { work = it }, line = true) {
                     for (task in open) TaskRow(snapshot, task, showPlace = false, stays = false) { editingTask = TaskEdit(task, null) }
                     if (archived == null) OutlinedButton({ editingTask = TaskEdit(null, about) }) { Text("Zaplanuj pracę") }
                 }
@@ -210,7 +211,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 val known = listOfNotNull(
                     "warto sprawdzić wcześniej: ${forecasts.size}".takeIf { forecasts.isNotEmpty() }, if (records.isEmpty()) null else count(records.size, "wpis", "wpisy", "wpisów"),
                 )
-                Folding("Zdrowie", known.joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { "Bez wpisów" }, health, { health = it }) {
+                Folding("Zdrowie", known.joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { "Bez wpisów" }, health, { health = it }, line = true) {
                     for (f in forecasts) ForecastCard(snapshot, f)
                     for (r in records.take(3)) RecordRow(snapshot, r, showPlant = plant == null)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,7 +225,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             wide("past") {
                 val done = tasks.filter { it.doneOn != null }.sortedByDescending { it.doneOn }
                 val notes = snapshot.seasonNotes.filter { it.isOf(about) }
-                Folding("Historia", done.firstOrNull()?.let { "${it.heading().first}, ${it.doneOn!!.relative()}" } ?: if (notes.isEmpty()) "Bez wykonanych prac" else "Wnioski: ${notes.size}", past, { past = it }) {
+                Folding("Historia", done.firstOrNull()?.let { "${it.heading().first}, ${it.doneOn!!.relative()}" } ?: if (notes.isEmpty()) "Bez wykonanych prac" else "Wnioski: ${notes.size}", past, { past = it }, line = true) {
                     var all by rememberSaveable { mutableStateOf(false) }
                     for (t in if (all || archived != null) done else done.take(DONE_SHOWN)) Text("✓ ${t.heading().first}, ${t.doneOn!!.relative()}", Modifier.padding(vertical = 2.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
                     if (!all && archived == null && done.size > DONE_SHOWN) Link("Pokaż wszystkie (${done.size})") { all = true }
@@ -322,7 +323,7 @@ private fun Places(snapshot: Snapshot, species: Species, section: GardenSection?
     val point = { ui.nav.placeSpecies(species.id, section?.id?.takeIf { section.places.isNotEmpty() }) }
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Zwiń" else "Rozwiń") { open = !open }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (open) "Zwiń" else "Rozwiń") { open = !open }.padding(vertical = 6.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             if (section != null) SectionDot(section)
@@ -351,7 +352,7 @@ private fun Places(snapshot: Snapshot, species: Species, section: GardenSection?
 @Composable
 private fun Place(snapshot: Snapshot, plant: Plant, species: Species, chosen: Boolean, onChoose: () -> Unit) {
     val history = remember(snapshot, plant) { snapshot.historyOf(plant) }
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Wybierz", onClick = onChoose).padding(vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Wybierz", onClick = onChoose).padding(vertical = 6.dp), Arrangement.Center) {
         Text(snapshot.placeOf(plant) + if (chosen) " (wybrany)" else "", fontWeight = if (chosen) FontWeight.Bold else null)
         species.since(plant.plantedOn)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
         for (line in history.take(HISTORY_SHOWN)) Text(line, color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -469,7 +470,7 @@ private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, spe
         items(taken, { it.photo.id }) { shown ->
             val ui = LocalUi.current
             Column {
-                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(3 / 4f)) { ui.nav.open(Screen.Viewer(Subject(species.id), shown.photo.id, only = only)) }
+                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f)) { ui.nav.open(Screen.Viewer(Subject(species.id), shown.photo.id, only = only)) }
                 Text(shown.photo.takenOn.dayAndMonth(), color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -507,7 +508,7 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
     }
     if (archiving) {
         val what = if (plant != null) "Zniknie z planu i z listy." else if (planted > 0) "Z planu znikną wszystkie znaczniki ($planted)." else "Zniknie z listy."
-        Confirm("Przenieść do archiwum?", "$what Zdjęcia i historia zostaną, a z archiwum można ${species.sort.them} przywrócić.", "Przenieś", { archiving = false }) {
+        Confirm("Przenieść do archiwum?", "$what Zdjęcia i historia zostaną, a z archiwum można ${species.sort.them} przywrócić.", "Przenieś", { archiving = false }, lost = false) {
             ui.act({ ui.say("Przeniesiono do archiwum.") }) {
                 if (plant != null) ui.app.gardens.archivePlants(listOf(plant.id), true) else ui.app.gardens.archiveSpecies(species.id, true)
             }

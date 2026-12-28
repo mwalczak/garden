@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Badge
@@ -41,7 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +78,7 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.byName
+import com.mwalczak.garden.data.isFavourite
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.lacking
 import com.mwalczak.garden.data.matches
@@ -222,7 +223,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
         Box(Modifier.padding(inside)) {
         LazyVerticalGrid(
             GridCells.Fixed(columns), Modifier.pinched(::resize), state, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(BESIDE), verticalArrangement = Arrangement.spacedBy(BESIDE),
         ) {
             item("actions", { GridItemSpan(maxLineSpan) }) {
                 Column {
@@ -274,7 +275,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                             val there = of != null && id in of.galleryPhotoIds
                             val on = there || picked != null && id in picked
                             Box {
-                                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (picked == null) Modifier else Modifier.semantics { selected = on })) {
+                                Thumb(shown, Modifier.fillMaxWidth().aspectRatio(1f).then(if (picked == null) Modifier else Modifier.semantics { selected = on }.then(if (on) Modifier.border(3.dp, Green, MaterialTheme.shapes.small) else Modifier))) {
                                 // A third one takes the place of the one chosen last.
                                 when {
                                     picked == null -> ui.nav.open(Screen.Viewer(Subject(""), id, filter = filter))
@@ -286,6 +287,9 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                 }
                                 }
                                 if (picked != null) Pickable(on, Modifier.align(Alignment.TopStart))
+                                if (picked != null && snapshot.isFavourite(Marked(MarkKind.Photo, id))) Icon(
+                                    Icons.Rounded.Star, "Ulubione", Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).background(Ink.copy(alpha = 0.55f), CircleShape).padding(3.dp), tint = Gold,
+                                )
                                 // On the smallest ones it would leave nothing to see, or to touch.
                                 if (picked == null && shown.pending == null && columns <= NAMED) StarButton(
                                     snapshot, Marked(MarkKind.Photo, id), Modifier.align(Alignment.BottomEnd).size(40.dp), Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), off = Color.White,

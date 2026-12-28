@@ -34,53 +34,61 @@ val shortText @Composable get() = if (outdoor || LocalDensity.current.fontScale 
 
 private fun colour(usual: Long, outdoors: Long) = Color(if (outdoor) outdoors else usual)
 
-// The web app's colours. Only a light theme: the app is used outdoors, in full sun.
-val Ink get() = colour(0xFF22301F, 0xFF000000)
-val Muted get() = colour(0xFF5C6855, 0xFF2B3427)
+// Only a light theme: the app is used outdoors, in full sun.
+val Ink get() = colour(0xFF203C30, 0xFF000000)
+val Muted get() = colour(0xFF58685D, 0xFF2B3427)
 /** Outdoors darker than cards, so that they, and the days of the calendar, have edges also in full sun. */
-val Paper get() = colour(0xFFF4F1E6, 0xFFE6E9DF)
-val Card get() = colour(0xFFFFFDF7, 0xFFFFFFFF)
-val Line get() = colour(0xFFD9D5C3, 0xFF5E6557)
-val Green get() = colour(0xFF24432F, 0xFF0B2E19)
-val GreenSoft get() = colour(0xFFDFE8CF, 0xFFCBE3A6)
+val Paper get() = colour(0xFFF8F6EC, 0xFFE6E9DF)
+val Card get() = colour(0xFFFFFEFA, 0xFFFFFFFF)
+val Line get() = colour(0xFFD5DACD, 0xFF5E6557)
+val Green get() = colour(0xFF204933, 0xFF0B2E19)
+val GreenSoft get() = colour(0xFFE2EBD5, 0xFFCBE3A6)
 /** Marks plants that nobody has recognised; dark enough for white numbers. */
 val Orange get() = colour(0xFFC75B00, 0xFF9C4300)
-val Clay get() = colour(0xFFB5482A, 0xFF8A2608)
-private val Outline get() = colour(0xFF9B9F8C, 0xFF20281D)
-private val Raised get() = colour(0xFFEAE6D6, 0xFFD6D9CB)
+val Clay get() = colour(0xFFA65531, 0xFF8A2608)
+private val Outline get() = colour(0xFF868D7E, 0xFF20281D)
+private val Raised get() = colour(0xFFECEADC, 0xFFD6D9CB)
 private val ClaySoft get() = colour(0xFFF6DDD3, 0xFFFFCDB8)
 private val OnClaySoft get() = colour(0xFF5A2312, 0xFF3A0E00)
 
 private fun colors() = lightColorScheme(
-    primary = Green, onPrimary = Color.White, primaryContainer = GreenSoft, onPrimaryContainer = Ink,
-    secondary = Green, onSecondary = Color.White, secondaryContainer = GreenSoft, onSecondaryContainer = Ink,
-    tertiary = Clay, onTertiary = Color.White, tertiaryContainer = ClaySoft, onTertiaryContainer = OnClaySoft,
-    error = Clay, onError = Color.White, errorContainer = ClaySoft, onErrorContainer = OnClaySoft,
+    primary = Green, onPrimary = Card, primaryContainer = GreenSoft, onPrimaryContainer = Ink,
+    secondary = Green, onSecondary = Card, secondaryContainer = GreenSoft, onSecondaryContainer = Ink,
+    tertiary = Clay, onTertiary = Card, tertiaryContainer = ClaySoft, onTertiaryContainer = OnClaySoft,
+    error = Clay, onError = Card, errorContainer = ClaySoft, onErrorContainer = OnClaySoft,
     background = Paper, onBackground = Ink, surface = Paper, onSurface = Ink, surfaceVariant = Raised,
-    onSurfaceVariant = Muted, outline = Outline, outlineVariant = Line, surfaceTint = Paper,
+    onSurfaceVariant = Muted, outline = Outline, outlineVariant = Outline, surfaceTint = Paper,
     surfaceContainerLowest = Card, surfaceContainerLow = Card, surfaceContainer = Card,
     surfaceContainerHigh = Card, surfaceContainerHighest = Raised,
     inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Color(0xFFB9D59A),
 )
 
-private val Fraunces = FontFamily(Font(R.font.fraunces, FontWeight.SemiBold), Font(R.font.fraunces_bold, FontWeight.Bold))
-private fun title(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold) = TextStyle(fontFamily = Fraunces, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+private val Lora = FontFamily(Font(R.font.lora_bold, FontWeight.Bold))
+private val Inter = FontFamily(Font(R.font.inter, FontWeight.Normal), Font(R.font.inter_bold, FontWeight.Bold))
+private fun title(size: Int, line: Int) = TextStyle(fontFamily = Lora, fontWeight = FontWeight.Bold, fontSize = size.sp, lineHeight = line.sp)
+private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
 /**
- * Screens have titles in `headlineSmall` and sections in `titleLarge`. Names, subtitles and buttons are `titleMedium` and
- * `labelLarge`, what is read `bodyLarge`, and counts, dates and descriptions `bodyMedium`.
+ * Screens have titles in `headlineSmall` and sections in `titleLarge`. Names and subtitles are `titleMedium`, buttons and chips
+ * `labelLarge`, the tabs at the bottom `labelMedium`, what is read `bodyLarge`, and counts, dates and descriptions `bodyMedium`.
  */
-private fun typography() = Typography().run {
-    val action = titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-    copy(
-        displaySmall = title(38, 42, FontWeight.Bold), headlineSmall = title(24, 30, FontWeight.Bold), titleLarge = title(20, 26),
-        titleMedium = action, titleSmall = action, labelLarge = action, bodySmall = bodyMedium,
+private fun typography(): Typography {
+    val name = text(16, 22, FontWeight.Bold)
+    val about = text(14, 20)
+    val tab = text(12, 16, FontWeight.Bold)
+    val section = title(20, 26)
+    val screen = title(24, 30)
+    val large = title(38, 44)
+    return Typography(
+        displayLarge = large, displayMedium = large, displaySmall = large, headlineLarge = screen, headlineMedium = screen, headlineSmall = screen, titleLarge = section, titleMedium = name, titleSmall = name,
+        bodyLarge = text(16, 24), bodyMedium = about, bodySmall = about, labelLarge = text(14, 20, FontWeight.Bold), labelMedium = tab, labelSmall = tab,
     )
 }
 
-/** Between what belongs together, between things to touch, and between sections. */
+/** Between lines about one thing, within a group, between groups, and between sections. */
 val NEAR = 4.dp
 val BESIDE = 8.dp
+val GROUPS = 16.dp
 val APART = 24.dp
 
 @Composable
@@ -88,7 +96,8 @@ fun GardenTheme(content: @Composable () -> Unit) {
     val colors = remember(outdoor) { colors() }
     MaterialTheme(
         colorScheme = colors,
-        shapes = Shapes(small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp)),
+        // Pictures and what is touched in text; fields, menus and messages; cards.
+        shapes = Shapes(extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp)),
         typography = remember { typography() },
     ) {
         // Buttons take more room, so that a finger, also in a glove, doesn't touch the one beside.

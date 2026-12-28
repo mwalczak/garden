@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -86,11 +87,11 @@ fun DayTitle(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
         sky.quarter?.let { SignName(it, day) }
         for (sign in dates) SignName(sign, day)
         if (location != null) Row(
-            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Zmień miejscowość", role = Role.Button) { choosingPlace = true }.padding(vertical = 8.dp),
+            Modifier.heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Zmień miejscowość", role = Role.Button) { choosingPlace = true }.padding(vertical = 8.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
-            Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp), tint = Green)
-            Text(if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.weight(1f, fill = false), color = Green, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Icon(Icons.Rounded.LocationOn, null, Modifier.size(20.dp), tint = Green)
+            Text(if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.weight(1f, fill = false), color = Green, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Green)
         }
         if (elsewhere != null) TextButton({ ui.app.weather.back() }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(garden.location?.let { "Wróć do: ${it.place}" } ?: "Zakończ podgląd") }
@@ -117,7 +118,7 @@ fun DayCard(snapshot: Snapshot, day: LocalDate, today: LocalDate, parts: List<St
     var more by rememberSaveable { mutableStateOf(false) }
     val weather = StartPart.Weather in parts
     val ofSky = StartPart.Sky in parts
-    Column(modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.medium).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.large).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
         if (location == null) TextButton({ choosingPlace = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) {
             Text(if (!ofSky) "Wybierz miejscowość, żeby widzieć pogodę" else if (!weather) "Wybierz miejscowość, żeby widzieć wschody i zachody" else "Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę")
         }
@@ -209,7 +210,7 @@ fun ForecastAge(garden: Garden, place: Location, got: Coming?) {
 /** What is said about the day; touched, it opens the week ahead. */
 @Composable
 private fun Ahead(onClick: () -> Unit, content: @Composable () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Prognoza na 7 dni", role = Role.Button, onClick = onClick),
+    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Prognoza na 7 dni", role = Role.Button, onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) { content() }

@@ -85,7 +85,7 @@ fun GrowthScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, id: String) {
                 Column {
                     // A third one takes the place of the one chosen last.
                     val choose = { chosen = if (on) chosen - photo else chosen.filter { it in two }.take(1) + photo }
-                    val frame = if (on) Modifier.border(4.dp, Clay, MaterialTheme.shapes.small) else Modifier
+                    val frame = if (on) Modifier.border(3.dp, Green, MaterialTheme.shapes.small) else Modifier
                     Thumb(shown, Modifier.fillMaxWidth().aspectRatio(3 / 4f).then(frame).then(if (comparing) Modifier.semantics { selected = on } else Modifier), onClick = choose.takeIf { comparing })
                     Text(shown.photo.takenOn.short(), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleMedium)
                     snapshot.ageOf(shown)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }

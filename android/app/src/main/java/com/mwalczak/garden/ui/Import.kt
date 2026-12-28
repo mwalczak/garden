@@ -229,7 +229,7 @@ private fun Preview(snapshot: Snapshot, state: ImportState, shared: Boolean) {
     }
     LazyVerticalGrid(
         GridCells.Fixed(3), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(BESIDE), verticalArrangement = Arrangement.spacedBy(BESIDE),
     ) {
         item("notes", { GridItemSpan(maxLineSpan) }) {
             Column {

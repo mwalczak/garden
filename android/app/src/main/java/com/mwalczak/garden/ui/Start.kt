@@ -87,7 +87,7 @@ fun StartAdding() {
 /** How many there are of something; it leads to their list. */
 @Composable
 private fun Counter(n: Int, name: String, more: String?, modifier: Modifier, onClick: () -> Unit, bad: Boolean = false) = Column(
-    modifier.fillMaxHeight().clip(MaterialTheme.shapes.medium).background(if (bad) MaterialTheme.colorScheme.errorContainer else GreenSoft)
+    modifier.fillMaxHeight().clip(MaterialTheme.shapes.large).background(if (bad) MaterialTheme.colorScheme.errorContainer else GreenSoft)
         .clickable(role = Role.Button, onClick = onClick).padding(14.dp, 10.dp)
         .clearAndSetSemantics { contentDescription = listOfNotNull("$name: $n", more).joinToString() },
 ) {

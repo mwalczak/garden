@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,14 +154,16 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
     val of = filter.subject
     fun fits(species: String?, plant: String?, problem: String?, section: String? = null) =
         (filter.sectionId == null || section == filter.sectionId) && (of == null || if (of.plantId != null) plant == of.plantId else species == of.speciesId) && (filter.problemId == null || problem == filter.problemId)
-    if (!filter.treated) forecasts(snapshot, health.forecasts.filter { fits(snapshot.plants[it.plantId]?.speciesId, it.plantId, it.problemId) })
+    val early = if (filter.treated) emptyList() else health.forecasts.filter { fits(snapshot.plants[it.plantId]?.speciesId, it.plantId, it.problemId) }
+    forecasts(snapshot, early, first = true)
     val planned = snapshot.tasks.filter { t ->
         val seen = health.occurrence(t.occurrenceId)
         t.isCheck && t.doneOn == null &&
             fits(seen?.speciesId ?: snapshot.plants[t.plantId]?.speciesId, seen?.plantId ?: t.plantId, t.problemId ?: seen?.problemId, seen?.sectionId)
     }.sortedBy { it.dueOn }
-    if (planned.isNotEmpty() && !filter.treated) {
-        item("planned") { Section("Zaplanowane kontrole") }
+    val waiting = planned.isNotEmpty() && !filter.treated
+    if (waiting) {
+        item("planned") { Section("Zaplanowane kontrole", first = early.isEmpty()) }
         items(planned, { it.id }) { task ->
             var editing by remember { mutableStateOf(false) }
             TaskRow(snapshot, task) { editing = true }
@@ -168,7 +171,7 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
         }
     }
     item("history") {
-        Section("Historia")
+        Section("Historia", first = early.isEmpty() && !waiting)
     }
     val everything = health.history(HistoryFilter())
     val records = health.history(filter).filter { filter.search.isBlank() || matches(snapshot.words(it), filter.search.trim()) }
@@ -249,14 +252,17 @@ fun AddButton(text: String, onClick: () -> Unit) = TextButton(onClick, contentPa
 @Composable
 fun Line(
     icon: String, title: String, facts: List<String?>, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}, more: @Composable ColumnScope.() -> Unit = {},
-) = Row(modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
+) = Row(modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = BESIDE), Arrangement.spacedBy(12.dp)) {
+    // Beside the name there is no room for more in large letters.
+    val under = LocalDensity.current.fontScale > 1.4f
     Text(icon, fontSize = 22.sp)
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         for (fact in facts) if (!fact.isNullOrBlank()) Text(fact, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (under) end()
         more()
     }
-    end()
+    if (!under) end()
 }
 
 @Composable
@@ -267,7 +273,7 @@ fun Badge(text: String, bad: Boolean = false) = Text(
 )
 
 @Composable
-private fun Badges(o: Occurrence) = Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+private fun Badges(o: Occurrence) = Column(horizontalAlignment = if (LocalDensity.current.fontScale > 1.4f) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(NEAR)) {
     Badge(o.status.label, bad = o.status == OccurrenceStatus.Active)
     if (o.problemId != null) Badge(o.diagnosis.label)
 }
@@ -306,15 +312,15 @@ fun RecordRow(snapshot: Snapshot, record: HealthRecord, showPlant: Boolean = tru
 fun PhotoStrip(photos: List<ShownPhoto>, subject: Subject, about: About, shown: List<ShownPhoto> = photos.of(subject, about)) {
     val ui = LocalUi.current
     if (shown.isEmpty()) return
-    LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyRow(Modifier.padding(top = BESIDE), horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
         items(shown, { it.photo.id }) { Thumb(it, Modifier.size(72.dp, 92.dp)) { ui.nav.open(Screen.Viewer(subject, it.photo.id, about)) } }
     }
 }
 
-fun LazyListScope.forecasts(snapshot: Snapshot, forecasts: List<Forecast>) {
+fun LazyListScope.forecasts(snapshot: Snapshot, forecasts: List<Forecast>, first: Boolean = false) {
     if (forecasts.isEmpty()) return
     item("forecasts") {
-        Section("Warto sprawdzić wcześniej", info = "Ten sam problem pojawił się na tej samej roślinie o podobnej porze dwa sezony z rzędu. To tylko obejrzenie rośliny, bez oprysku na zapas.")
+        Section("Warto sprawdzić wcześniej", info = "Ten sam problem pojawił się na tej samej roślinie o podobnej porze dwa sezony z rzędu. To tylko obejrzenie rośliny, bez oprysku na zapas.", first = first)
     }
     items(forecasts, { it.key }) { ForecastCard(snapshot, it) }
 }
@@ -328,11 +334,11 @@ fun ForecastCard(snapshot: Snapshot, forecast: Forecast) {
     val subject = Subject(plant.speciesId, plant.id)
     var day by remember(forecast) { mutableStateOf(forecast.checkOn) }
     var rejecting by remember { mutableStateOf(false) }
-    if (rejecting) Confirm("Nie planować tej kontroli?", "W tym sezonie aplikacja już jej nie podpowie. Kontrolę można zawsze zaplanować samemu.", "Nie planuj", { rejecting = false }) {
+    if (rejecting) Confirm("Nie planować tej kontroli?", "W tym sezonie aplikacja już jej nie podpowie. Kontrolę można zawsze zaplanować samemu.", "Nie planuj", { rejecting = false }, lost = false) {
         ui.act { ui.app.gardens.rejectForecast(forecast) }
     }
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Card, MaterialTheme.shapes.medium).padding(12.dp), Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp).background(Card, MaterialTheme.shapes.large).padding(12.dp), Arrangement.spacedBy(4.dp),
     ) {
         Text("$CHECK_ICON ${snapshot.health.problemName(forecast.problemId)} · ${snapshot.plantName(subject)}", style = MaterialTheme.typography.titleMedium)
         Text("Zauważone wcześniej: ${forecast.basedOn.joinToString { it.noticedOn.short() }}.", color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -351,7 +357,7 @@ fun Link(text: String, onClick: () -> Unit) = TextButton(onClick, shape = Rectan
 private fun LazyListScope.problems(snapshot: Snapshot) {
     val health = snapshot.health
     item("problems") {
-        Section("Szkodniki i choroby")
+        Section("Szkodniki i choroby", first = true)
         Text(
             "Z tej listy wybierasz, zapisując problem na roślinie. Każdy może wystąpić wiele razy, na różnych roślinach.",
             color = Muted, style = MaterialTheme.typography.bodyMedium,
@@ -416,7 +422,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
                     if (status != null && status != o.status) ui.act({ ui.undoable("Status: ${status.label.lowercase()}.") { save(o.status) } }) { save(status) }
                 }
                 health.problem(o.problemId)?.notes?.let {
-                    Text(it, Modifier.padding(vertical = 6.dp).fillMaxWidth().background(GreenSoft, MaterialTheme.shapes.medium).padding(12.dp))
+                    Text(it, Modifier.padding(vertical = 6.dp).fillMaxWidth().background(GreenSoft, MaterialTheme.shapes.large).padding(12.dp))
                 }
             }
             item("actions") {

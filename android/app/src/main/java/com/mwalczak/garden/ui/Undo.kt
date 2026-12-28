@@ -39,7 +39,7 @@ class Steps<T> {
 
 @Composable
 fun UndoButton(enabled: Boolean, onClick: () -> Unit) = OutlinedButton(onClick, enabled = enabled) {
-    Icon(Icons.AutoMirrored.Rounded.Undo, null, Modifier.size(18.dp))
+    Icon(Icons.AutoMirrored.Rounded.Undo, null, Modifier.size(20.dp))
     Spacer(Modifier.width(6.dp))
     Text("Cofnij")
 }

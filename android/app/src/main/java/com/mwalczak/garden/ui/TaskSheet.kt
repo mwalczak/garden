@@ -18,7 +18,6 @@ import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -154,7 +153,7 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
     EditSheet(if (task == null) "Zaplanuj pracę" else "Zmień pracę", listOf(kind, due, repeat, notes, subject, section, equipment, product, cost), onClose, saving) {
         val check = task?.takeIf { done == null }?.let(snapshot::checkOf)
         if (check != null) Button({ onClose(); ui.form = check }, Modifier.fillMaxWidth()) { Text("Zapisz wynik kontroli") }
-        if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (photos.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
             items(photos, { it.photo.id }) { photo ->
                 Thumb(photo, Modifier.size(84.dp, 108.dp)) {
                     onClose()
@@ -223,7 +222,7 @@ private fun WhenChips(due: LocalDate, monthly: Boolean, month: YearMonth?, onDay
     FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
         FilterChip(!monthly && due == today, { onDay(today) }, { Text("Dzisiaj") })
         FilterChip(!monthly && due == today.plusDays(1), { onDay(today.plusDays(1)) }, { Text("Jutro") })
-        FilterChip(other, { picking = true }, { Text(if (other) due.short() else "Wybierz datę") }, leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(18.dp)) })
+        FilterChip(other, { picking = true }, { Text(if (other) due.short() else "Wybierz datę") }, leadingIcon = { Icon(Icons.Rounded.Event, null, Modifier.size(20.dp)) })
         if (month != null) FilterChip(monthly, onMonth, { Text(if (month == YearMonth.from(today)) "W tym miesiącu" else "W miesiącu: ${month.title().lowercase()}") })
     }
     if (picking) DayPicker(due, false, false, { picking = false }) { picking = false; if (it != null) onDay(it) }

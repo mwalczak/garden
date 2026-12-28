@@ -363,6 +363,7 @@ fun PlanCanvas(
             if (plant.id == selected || (highlighted != null && !faded)) {
                 val radius = max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx())
                 val color = if (plant.id in numbered) Orange else Clay
+                drawCircle(Card, radius, at, style = Stroke(if (plant.id == selected) 6.5.dp.toPx() else 4.dp.toPx()))
                 drawCircle(color, radius, at, style = Stroke(if (plant.id == selected) 3.5.dp.toPx() else 2.dp.toPx()))
                 // Among others that are pointed out too, it needs more to be seen.
                 if (highlighted != null && plant.id == selected) drawCircle(color, radius + 6.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
@@ -374,6 +375,8 @@ fun PlanCanvas(
             numbers.textSize = 12.sp.toPx()
             val size = Size(numbers.measureText(text) + 10.dp.toPx(), numbers.descent() - numbers.ascent() + 4.dp.toPx())
             val at = corner(plant.x, plant.y) - Offset(size.width / 2, max(plant.spread.toFloat() * scale * 0.5f, 9.dp.toPx()) + size.height * 0.7f)
+            val rim = 1.5.dp.toPx()
+            drawRoundRect(Card, at - Offset(rim, rim), Size(size.width + 2 * rim, size.height + 2 * rim), CornerRadius(size.height / 2 + rim))
             drawRoundRect(Orange, at, size, CornerRadius(size.height / 2))
             drawContext.canvas.nativeCanvas.drawText(text, at.x + size.width / 2, at.y + size.height / 2 - (numbers.ascent() + numbers.descent()) / 2, numbers)
         }
@@ -387,6 +390,9 @@ fun PlanCanvas(
         }
         // Only numbers, so that nothing hides the plants; touching one shows the name.
         for ((section, box) in numberBoxes(marked, camera, numbers)) {
+            // A light rim, so that it is told from the ground of the same colour and from plants.
+            val rim = 1.5.dp.toPx()
+            drawRoundRect(Card, box.topLeft - Offset(rim, rim), Size(box.width + 2 * rim, box.height + 2 * rim), CornerRadius(box.height / 2 + rim))
             drawRoundRect(Color(section.color).shown(), box.topLeft, box.size, CornerRadius(box.height / 2))
             drawContext.canvas.nativeCanvas.drawText("${section.number}", box.center.x, box.center.y - (numbers.ascent() + numbers.descent()) / 2, numbers)
         }
@@ -404,7 +410,7 @@ private fun Density.numberBoxes(marked: List<Marked>, camera: PlanCamera, paint:
     pieces.map { piece ->
         val at = piece.map { (row, col) -> camera.view.toDrawing(col + 0.5, row + 0.5) }.minWith(compareBy({ it.second }, { it.first }))
         val corner = camera.offset + Offset((at.first - 0.5).toFloat(), (at.second - 0.5).toFloat()) * camera.scale + Offset(2.dp.toPx(), 2.dp.toPx())
-        paint.textSize = 11.sp.toPx()
+        paint.textSize = 12.sp.toPx()
         val height = paint.textSize * 1.5f
         section to Rect(corner, Size(max(height, paint.measureText("${section.number}") + height / 2), height))
     }
@@ -525,7 +531,7 @@ fun DrawScope.mark(at: Offset, size: Float, species: Species, paint: Paint, alph
     drawCircle(Color(0xFFFFFDF6), size * 0.46f, at, alpha = 0.82f * alpha)
     drawCircle(
         Color(species.kind.color).let { if (paint.colorFilter == null) it else it.quiet() }, size * 0.46f, at, alpha = alpha,
-        style = Stroke((size * 0.05f).coerceIn(1.dp.toPx(), 2.5.dp.toPx())),
+        style = Stroke((size * 0.05f).coerceIn(1.5.dp.toPx(), 2.5.dp.toPx())),
     )
     paint.textSize = min(size * 0.55f, 40.dp.toPx())
     paint.alpha = (alpha * 255).toInt()

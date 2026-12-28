@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +75,7 @@ private fun List<Crop>.byYear() = groupBy { it.year }.toSortedMap(reverseOrder()
 @Composable
 fun BedCard(snapshot: Snapshot, bed: Bed) {
     val ui = LocalUi.current
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(Card).clickable { ui.nav.open(Screen.BedHistory(bed.id)) }.padding(16.dp, 12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Card).clickable { ui.nav.open(Screen.BedHistory(bed.id)) }.padding(16.dp, 12.dp)) {
         Text("$BED_ICON ${bed.name}", style = MaterialTheme.typography.titleMedium)
         Text(snapshot.area(bed.areaId)?.name.orEmpty(), color = Muted, style = MaterialTheme.typography.bodyMedium)
         for ((year, crops) in bed.crops.byYear().entries.take(YEARS_SHOWN)) Text("$year: ${snapshot.line(crops)}", style = MaterialTheme.typography.bodyMedium)
@@ -236,8 +235,8 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         val again = if (crop.speciesId.isEmpty()) emptyList() else bed.repeated(now, snapshot.garden.cropRestYears)
-        if (again.isNotEmpty()) Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.SemiBold)
-        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(GreenSoft).padding(12.dp)) {
+        if (again.isNotEmpty()) Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(GreenSoft).padding(12.dp)) {
             Text("Co rosło tu wcześniej", fontWeight = FontWeight.Bold)
             val before = others.filter { it.year < now.year }.byYear().entries.take(YEARS_SHOWN)
             for ((past, crops) in before) Text("$past: ${snapshot.line(crops)}")

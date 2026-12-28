@@ -42,7 +42,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -467,9 +466,9 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             editing -> EditingPanel(plant?.let { moved[it.id] ?: it }, plant?.let { snapshot.species[it.speciesId] }, moved.size, { spread -> plant?.let { move((moved[it.id] ?: it).copy(spread = spread), first = true) } }, {
                 UndoButton(movedBefore.any(moved) && !ui.busy) { movedBefore.back(moved)?.let { (before, on) -> moved = before; areaId = on } }
             }, {
-                AssistChip({ lock(); choosing = true }, { Text("Dodaj na plan") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
+                AssistChip({ lock(); choosing = true }, { Text("Dodaj na plan") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(20.dp)) })
                 if (sectionsShown) {
-                    AssistChip({ lock(); newSection() }, { Text("Nowa strefa") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) })
+                    AssistChip({ lock(); newSection() }, { Text("Nowa strefa") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(20.dp)) })
                     if (saved.isNotEmpty()) Pick("Granice strefy", null, saved.map { it to it.title }, null, { SectionDot(it) }) { if (it != null) { lock(); mark(it) } }
                 }
             }, ::lock) {

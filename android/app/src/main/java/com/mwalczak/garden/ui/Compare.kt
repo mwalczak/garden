@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -180,7 +179,7 @@ private fun Strip(label: String, photos: List<ShownPhoto>, chosen: ShownPhoto, o
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         ) {
             items(photos, { it.photo.id }) { shown ->
-                val border = if (shown == chosen) Modifier.border(3.dp, Clay, MaterialTheme.shapes.small) else Modifier
+                val border = if (shown == chosen) Modifier.border(3.dp, Green, MaterialTheme.shapes.small) else Modifier
                 Thumb(shown, Modifier.size(52.dp, 68.dp).then(border)) { onChoose(shown.photo.id) }
             }
         }

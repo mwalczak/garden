@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +25,6 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -79,7 +79,7 @@ fun rememberSky(garden: Garden, day: LocalDate): Sky = remember(day, garden.loca
 @Composable
 fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
-    for (date in garden.yearlyDates.on(day)) SignRow(date.sign, modifier.fillMaxWidth().clickable(onClickLabel = "Zmień") { ui.yearlyDate = date }.padding(vertical = 4.dp))
+    for (date in garden.yearlyDates.on(day)) SignRow(date.sign, modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Zmień") { ui.yearlyDate = date }.padding(vertical = 4.dp))
 }
 
 /** What a day is, by the moon or by custom; touching it tells more in a bubble below, over what is there. */
@@ -87,7 +87,7 @@ fun YearlyDates(garden: Garden, day: LocalDate, modifier: Modifier = Modifier) {
 fun SignName(sign: Sign, day: LocalDate) {
     if (sign.about.isEmpty()) return Row(Modifier.padding(vertical = 8.dp).clearAndSetSemantics { contentDescription = sign.name }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         SignIcon(sign)
-        Text(sign.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        Text(sign.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
     }
     // Each day begins without it.
     var told by remember(day, sign.name) { mutableStateOf(false) }
@@ -97,7 +97,7 @@ fun SignName(sign: Sign, day: LocalDate) {
             Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
             SignIcon(sign)
-            Text(sign.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Text(sign.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
             Icon(Icons.Outlined.Info, null, Modifier.size(16.dp), tint = Green)
         }
         if (told) Bubble(sign.about) { told = false }
@@ -166,7 +166,7 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
             if (garden.location != null) "Wybierz miejscowość, by sprawdzić pogodę oraz godziny wschodów i zachodów." else "Wybierz miejscowość ogrodu albo większą w pobliżu.",
             color = Muted,
         )
-        if (elsewhere != null) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, GreenSoft) {
+        if (elsewhere != null) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, GreenSoft) {
             Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
                 Text("Oglądasz teraz: ${elsewhere.place}")
                 Button(
@@ -244,7 +244,7 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
 @Composable
 fun RestDay(garden: Garden) = Text(
     garden.moonAdvice.restDay, Modifier.fillMaxWidth().background(RestColor, RoundedCornerShape(8.dp)).padding(12.dp, 8.dp),
-    color = OnRestColor, fontWeight = FontWeight.SemiBold,
+    color = OnRestColor, fontWeight = FontWeight.Bold,
 )
 
 /** The moon on `day`, whether the garden rests then, and its next main phases, always here; the pin also puts them with the days. */

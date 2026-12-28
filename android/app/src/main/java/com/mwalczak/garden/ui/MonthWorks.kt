@@ -65,8 +65,8 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
                 val ticked = work in done
                 Row(
                     Modifier.fillMaxWidth().toggleable(ticked, enabled = !ui.busy, role = Role.Checkbox) { ui.act { ui.app.gardens.tickWork(month, work, it) } }
-                        .heightIn(min = 40.dp).padding(vertical = 4.dp),
-                    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+                        .heightIn(min = 48.dp).padding(vertical = 4.dp),
+                    Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
                 ) {
                     Icon(if (ticked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(24.dp), tint = Green)
                     Text(
