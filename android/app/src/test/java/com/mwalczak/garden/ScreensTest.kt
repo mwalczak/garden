@@ -9,14 +9,17 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.Looper
 import android.view.MotionEvent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -89,6 +92,7 @@ import com.mwalczak.garden.data.MonthWorks
 import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
+import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.PlanContent
 import com.mwalczak.garden.data.PlanVersion
 import com.mwalczak.garden.data.Plant
@@ -128,12 +132,15 @@ import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.withYear
 import com.mwalczak.garden.data.withoutReminders
 import com.mwalczak.garden.ui.CalendarView
+import com.mwalczak.garden.ui.CompareScreen
 import com.mwalczak.garden.ui.GardenTheme
+import com.mwalczak.garden.ui.GrowthScreen
 import com.mwalczak.garden.ui.LocalUi
 import com.mwalczak.garden.ui.Nav
 import com.mwalczak.garden.ui.SaveScreen
 import com.mwalczak.garden.ui.Screen
 import com.mwalczak.garden.ui.Ui
+import com.mwalczak.garden.ui.ViewerScreen
 import com.mwalczak.garden.ui.outdoor
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -1536,6 +1543,91 @@ class ScreensTest {
     }
 
     @Test
+    fun `what a photo is assigned to, and how its plant grew`() {
+        val apple = SAMPLE.garden.plants.first { it.id == "apple" }
+        val today = LocalDate.now()
+        // Another apple tree, and a photo of this one from before it was planted here.
+        FakeServer.garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants + apple.copy(id = "apple2", x = 9.0))
+        val long = "Pierwsze kwiaty po zimie. ".repeat(12).trim()
+        FakeServer.photos = SAMPLE.photos.map { if (it.id == "f6") it.copy(notes = long) else it } +
+            Photo("g1", "apple-s", "apple2", today.minusDays(30)) + Photo("g2", "apple-s", "apple", today.minusYears(4))
+        refresh()
+        tap("Galeria")
+        await("Wszystkie: ")
+        fun view(id: String) = screen.runOnUiThread {
+            screen.activity.setContent {
+                val nav = remember(id) { Nav().apply { open(Screen.Viewer(Subject(""), id, filter = PhotoFilter())) } }
+                val app = screen.activity.application as GardenApp
+                val ui = Ui(app, nav, remember { SnackbarHostState() }, rememberCoroutineScope())
+                val snapshot = app.gardens.state.collectAsState().value.snapshot!!
+                val all = shownPhotos(snapshot, emptyList())
+                val kept = rememberSaveableStateHolder()
+                GardenTheme {
+                    CompositionLocalProvider(LocalUi provides ui) {
+                        BackHandler { nav.back() }
+                        val open = nav.current
+                        kept.SaveableStateProvider("$id ${nav.stack.size} $open") {
+                            when (open) {
+                                is Screen.Viewer -> ViewerScreen(snapshot, all, open)
+                                is Screen.Growth -> GrowthScreen(snapshot, all, open.plant)
+                                is Screen.Compare -> CompareScreen(snapshot, all, open)
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // With a section and a long note.
+        view("f6")
+        await("Lawenda")
+        assertEquals(1, screen.onAllNodesWithText("Lawenda", substring = true).fetchSemanticsNodes().size)
+        awaitIcon("Strefa")
+        await("Rozwiń")
+        picture("viewer-facts")
+        val top = screen.onNodeWithText("Lawenda").getBoundsInRoot().top
+        tap("Rozwiń")
+        await("Zwiń")
+        assertTrue(screen.onNodeWithText("Lawenda").getBoundsInRoot().top < top)
+        picture("viewer-note")
+        // The next one is of no plant, and the one after it of a tree without a section or a note.
+        screen.onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
+        assertEquals(0, screen.onAllNodesWithText("Jabłoń").fetchSemanticsNodes().size + screen.onAllNodesWithText("Ogród").fetchSemanticsNodes().size)
+        screen.onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Jabłoń").fetchSemanticsNodes().size == 1 && screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
+        assertEquals(0, screen.onAllNodesWithText("Zwiń").fetchSemanticsNodes().size + screen.onAllNodesWithText("Rozwiń").fetchSemanticsNodes().size)
+        assertEquals(0, screen.onAllNodesWithContentDescription("Strefa").fetchSemanticsNodes().size)
+        val count = screen.onNodeWithText(" / ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        tap("po posadzeniu")
+        await("Historia wzrostu")
+        // Six of this tree since it was planted, none of the other.
+        await("6 zdjęć")
+        screen.onNodeWithText("Porównaj").assertIsNotEnabled()
+        val thumbs = { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true) }
+        thumbs()[0].performClick()
+        thumbs()[2].performClick()
+        thumbs()[3].performClick()
+        await("Wybrane: 2")
+        picture("growth")
+        tap("Porównaj")
+        await("Dopasuj kadr")
+        picture("growth-compared")
+        assertEquals(0, screen.onAllNodesWithText("Kiedyś i dziś").fetchSemanticsNodes().size)
+        tapIcon("Wstecz")
+        await("Wybrane: 2")
+        tapIcon("Wstecz")
+        await(count)
+        // The only one of a tree is shown without comparing.
+        view("g1")
+        await("po posadzeniu")
+        tap("po posadzeniu")
+        await("1 zdjęcie")
+        assertEquals(0, screen.onAllNodesWithText("Porównaj").fetchSemanticsNodes().size)
+        picture("growth-one")
+    }
+
+    @Test
     fun `sliding a photo's form down saves it`() {
         await("Podlewanie")
         tap("Rośliny")
@@ -1588,7 +1680,7 @@ class ScreensTest {
         assertTrue("\"species_id\":null" in FakeServer.changes.single())
         // The same photo is still there, though it isn't of the apple tree any more.
         assertEquals(whole, count())
-        screen.onNodeWithText("Ogród").assertExists()
+        screen.onNodeWithText("Galeria").assertExists()
         assertEquals(1, FakeServer.requests.count { it.startsWith("PATCH /v1/gardens/g1/photos/") })
 
         // The buttons are as they were.

@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -36,6 +39,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
@@ -51,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +65,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -69,6 +76,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
@@ -125,9 +134,12 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !zoomed, key = { photos[it].photo.id }) { page ->
                 Zoomable(page == pager.currentPage, { zoomed = it }, if (bare) "Pokaż paski" else "Ukryj paski", { bare = !bare }) { PhotoImage(photos[page], Modifier.fillMaxSize(), small = false, contentScale = ContentScale.Fit) }
             }
+            val plant = snapshot.titleOf(Subject(shown.photo.speciesId, shown.photo.plantId), null)
             if (!bare) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).systemBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
-                Text(if (screen.filter != null || shown.photo.id !in fitting) snapshot.species[shown.photo.speciesId]?.name ?: "Ogród" else snapshot.titleOf(screen.subject, screen.about), Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
+                // The plant of the photo is named below it, so not here again.
+                val title = if (screen.filter != null || shown.photo.id !in fitting) "Galeria" else snapshot.titleOf(screen.subject, screen.about)
+                Text(if (title == plant) "Zdjęcia" else title, Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) {
                     if (!shown.photo.ofThing) StarButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), off = Color.White)
                     TagButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), "Tagi zdjęcia", Color.White)
@@ -143,9 +155,20 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     Text(shown.photo.takenOn.short(), style = MaterialTheme.typography.titleLarge)
                     val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
-                    val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.title, snapshot.ageOf(shown), "czeka na wysłanie".takeIf { shown.pending != null })
+                    val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, "czeka na wysłanie".takeIf { shown.pending != null })
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
-                    shown.photo.notes?.let { Text(it) }
+                    if (plant.isNotEmpty()) Fact({ Text(snapshot.species[shown.photo.speciesId]?.emoji.orEmpty()) }, plant)
+                    snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }?.let { Fact({ Icon(Icons.Rounded.LocationOn, "Strefa", Modifier.size(20.dp)) }, it.title) }
+                    snapshot.ageOf(shown)?.let { age ->
+                        Row(
+                            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Pokaż historię wzrostu") { ui.nav.open(Screen.Growth(shown.photo.plantId!!)) }.heightIn(min = 40.dp),
+                            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.History, null, Modifier.width(24.dp).height(20.dp))
+                            Text(age, textDecoration = TextDecoration.Underline)
+                        }
+                    }
+                    shown.photo.notes?.takeIf { it.isNotBlank() }?.let { key(shown.photo.id) { Description(it) } }
                     snapshot.tagLine(Marked(MarkKind.Photo, shown.photo.id))?.let { Text(it, color = Color.White.copy(alpha = 0.8f)) }
                 }
                 if (photos.size > 1) {
@@ -271,6 +294,28 @@ private fun Zoomable(current: Boolean, onZoomed: (Boolean) -> Unit, tapLabel: St
 }
 
 fun Snapshot.titleOf(subject: Subject, about: About?) = about?.let(::nameOf) ?: plants[subject.plantId]?.temporaryName?.takeIf { plants[subject.plantId]!!.toIdentify } ?: species[subject.speciesId]?.name.orEmpty()
+
+/** What a photo is assigned to. */
+@Composable
+private fun Fact(icon: @Composable () -> Unit, name: String) = Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Box(Modifier.width(24.dp), Alignment.Center) { icon() }
+    Text(name)
+}
+
+/** The first lines of what is written about a photo; the rest when touched. */
+@Composable
+private fun Description(text: String) {
+    var whole by rememberSaveable { mutableStateOf(false) }
+    var long by remember { mutableStateOf(false) }
+    val opening = if (long || whole) Modifier.clickable(onClickLabel = if (whole) "Zwiń opis" else "Rozwiń opis") { whole = !whole } else Modifier
+    Column(Modifier.padding(top = 4.dp).then(opening)) {
+        Text(
+            text, if (whole) Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()) else Modifier,
+            maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!whole) long = it.hasVisualOverflow },
+        )
+        if (long || whole) Text(if (whole) "Zwiń" else "Rozwiń", Modifier.padding(vertical = 6.dp), textDecoration = TextDecoration.Underline, style = MaterialTheme.typography.labelLarge)
+    }
+}
 
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {

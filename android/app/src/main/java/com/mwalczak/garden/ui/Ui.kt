@@ -39,7 +39,9 @@ sealed interface Screen {
     @Serializable data class Page(val subject: Subject, val gallery: Boolean = false) : Screen
     /** The photos of a plant, or those about something in its health; `Compare` shows two of them. */
     @Serializable data class Viewer(val subject: Subject, val photoId: String, val about: About? = null, /** Among the photos of the garden that fit it. */ val filter: PhotoFilter? = null) : Screen
-    @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two; without `about`, of all photos of the garden. */ val chosen: List<String>? = null) : Screen
+    @Serializable data class Compare(val subject: Subject, val about: About? = null, /** These two; without a subject and `about`, of all photos of the garden. */ val chosen: List<String>? = null) : Screen
+    /** One plant from the day it was planted, photo by photo. */
+    @Serializable data class Growth(val plant: String) : Screen
     /** Without a subject, the plant is chosen after taking the photo. With `forForm`, the photo goes back to the form of an animal or of a document. */
     @Serializable data class Camera(val subject: Subject?, val about: About? = null, val forForm: Boolean = false, /** The photo's description, to begin with. */ val note: String = "") : Screen
     @Serializable data class Save(val drafts: List<Draft>, val subject: Subject?, val about: About? = null, val note: String = "") : Screen
@@ -47,8 +49,7 @@ sealed interface Screen {
     @Serializable data class Photos(val section: String) : Screen
     /** The calendar at the month that begins on `first`. */
     @Serializable data class Month(val first: Day) : Screen
-    /** Many photos from the phone at once, at first of the given plant. */
-    /** `shared`: with photos from another app, to which it goes back. */
+    /** Many photos from the phone at once, at first of the given plant. When `shared` by another app, it goes back there. */
     @Serializable data class Import(val subject: Subject?, val shared: Boolean = false) : Screen
     /** One occurrence of a pest or disease. */
     @Serializable data class Occurrence(val id: String) : Screen
@@ -99,7 +100,7 @@ enum class SeasonsPart(val label: String, val add: String? = null) { Year("Rok")
 enum class Tab(val label: String) { Start("Start"), Plan("Plan"), Plants("Rośliny"), Gallery("Galeria"), More("Więcej") }
 
 /** Screens that need all the room, or are left only by finishing or giving up; the others keep the bottom bar. */
-val Screen.alone get() = this is Screen.Viewer || this is Screen.Compare || this is Screen.Camera || this is Screen.Save || this is Screen.Import || this is Screen.SightingForm
+val Screen.alone get() = this is Screen.Viewer || this is Screen.Compare || this is Screen.Growth || this is Screen.Camera || this is Screen.Save || this is Screen.Import || this is Screen.SightingForm
 
 /** The screens open one over another. Survives Android closing the app in the background. */
 class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {

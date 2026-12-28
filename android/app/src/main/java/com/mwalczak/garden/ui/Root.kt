@@ -196,6 +196,7 @@ private fun SignedIn() {
                     else -> when (screen) {
                         is Screen.Page -> SubjectScreen(snapshot, photos, screen.subject, screen.gallery)
                         is Screen.Viewer -> ViewerScreen(snapshot, all, screen)
+                        is Screen.Growth -> GrowthScreen(snapshot, all, screen.plant)
                         is Screen.Compare -> CompareScreen(snapshot, all, screen)
                         is Screen.Camera -> CameraScreen(snapshot, all, screen)
                         is Screen.Save -> SaveScreen(snapshot, all, screen)

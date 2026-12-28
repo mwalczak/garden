@@ -742,5 +742,14 @@
       "Zsunięcie formularza zdjęcia w dół zapisuje zmiany, na przykład przypisaną roślinę lub strefę; aby z nich zrezygnować, wybierz „Anuluj”",
       "Po zapisaniu zostajesz przy tym samym zdjęciu, także gdy nie pasuje już do oglądanej rośliny lub filtrów"
     ]
+  },
+  {
+    "id": 75,
+    "date": "2026-12-28",
+    "title": "Roślina i historia wzrostu przy zdjęciu",
+    "items": [
+      "W podglądzie zdjęcia widać przypisaną roślinę, strefę i opis, a dłuższy opis można rozwinąć",
+      "Dotknięcie czasu od posadzenia otwiera historię wzrostu tej rośliny: jej zdjęcia od posadzenia, z których dwa porównasz suwakiem"
+    ]
   }
 ]
