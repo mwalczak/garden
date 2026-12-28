@@ -99,10 +99,10 @@ const SHEETS: [Sheet; 17] = [
     Sheet {
         name: "rosliny.csv",
         columns: &[
-            "Nazwa", "Gatunek", "Odmiana", "~Rodzaj", "Część ogrodu", "Strefa", "#Od lewej (m)", "#Od góry (m)", "#Średnica (m)",
+            "Nazwa", "Gatunek", "Odmiana", "~Rodzaj", "Część ogrodu", "Strefa", "#Od lewej (m)", "#Od góry (m)", "#Średnica (m)", "#Liczba roślin",
             "Data posadzenia", "W archiwum od", "Do identyfikacji", "Opis",
         ],
-        rows: "SELECT ARRAY[p.title, p.species, p.variety, p.kind, a.name, p.section, p.x::text, p.y::text, p.spread::text, p.planted_on::text,
+        rows: "SELECT ARRAY[p.title, p.species, p.variety, p.kind, a.name, p.section, p.x::text, p.y::text, p.spread::text, p.plant_count::text, p.planted_on::text,
                  p.archived_at::date::text, CASE WHEN p.to_identify THEN 'tak' END, p.notes]
                FROM plant p JOIN areas a ON a.id = p.area_id ORDER BY p.archived_at NULLS FIRST, p.title, p.id",
     },
@@ -118,10 +118,9 @@ const SHEETS: [Sheet; 17] = [
     },
     Sheet {
         name: "prace-miesiaca.csv",
-        columns: &["Miesiąc", "Praca", "Wykonano w latach"],
-        rows: "SELECT ARRAY[m.month::text, w.work, (SELECT string_agg(d.year::text, ', ' ORDER BY d.year) FROM month_works_done d
-                 WHERE d.garden_id = $1 AND d.month = m.month AND d.work = w.work)]
-               FROM month_works m, unnest(m.works) WITH ORDINALITY AS w (work, place) WHERE m.garden_id = $1 ORDER BY m.month, w.place",
+        columns: &["Miesiąc", "Praca", "Od roku", "Do roku", "Bez lat", "Wykonano w latach"],
+        rows: "SELECT ARRAY[month::text, work, from_year::text, until_year::text, array_to_string(skipped, ', '), array_to_string(done, ', ')]
+               FROM monthly_works WHERE garden_id = $1 ORDER BY month, position",
     },
     Sheet {
         name: "dziennik.csv",
@@ -232,7 +231,7 @@ const SHEETS: [Sheet; 17] = [
 ];
 
 /// What goes to `ogrod.json` as it is kept. Those who manage the garden, whose stars are only theirs, and the trash stay out.
-const TABLES: [&str; 34] = [
+const TABLES: [&str; 33] = [
     "areas",
     "beds",
     "checks",
@@ -243,8 +242,7 @@ const TABLES: [&str; 34] = [
     "equipment_pictures",
     "events",
     "forecast_decisions",
-    "month_works",
-    "month_works_done",
+    "monthly_works",
     "occurrences",
     "photos",
     "plan_versions",

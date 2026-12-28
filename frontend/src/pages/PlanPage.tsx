@@ -156,7 +156,7 @@ export function PlanPage() {
   const place = (x: number, y: number) => {
     if (tool.type !== 'plant') return
     const body = {
-      area_id: area.id, species_id: tool.species.id, x, y, spread: tool.spread, planted_on: plantedOn || null, notes: null,
+      area_id: area.id, species_id: tool.species.id, x, y, spread: tool.spread, planted_on: plantedOn || null, notes: null, plant_count: null,
     }
     void run(async () => {
       const created = await calls.createPlant(body)
@@ -521,6 +521,7 @@ function PlantDetails({ plant, onUpdate, onArchive, onRemove, onSection }: {
   const { busy, run } = useAction()
   const toast = useToast()
   const [notes, setNotes] = useState(plant.notes ?? '')
+  const [count, setCount] = useState(plant.plant_count?.toString() ?? '')
   const sendPhotos = useSendPhotos()
   const [planning, setPlanning] = useState(false)
   const species = garden.species.find((s) => s.id === plant.species_id)
@@ -555,6 +556,19 @@ function PlantDetails({ plant, onUpdate, onArchive, onRemove, onSection }: {
           <input type="date" value={plant.planted_on ?? ''} onChange={(e) => onUpdate({ planted_on: e.target.value || null })} />
         </Field>
       </div>
+      <Field label="Liczba roślin w tej grupie (opcjonalnie)">
+        <input
+          type="number"
+          min={1}
+          max={10000}
+          value={count}
+          onChange={(e) => setCount(e.target.value)}
+          onBlur={(e) => {
+            const next = count === '' ? null : Number(count)
+            if (e.target.reportValidity() && next !== plant.plant_count) onUpdate({ plant_count: next })
+          }}
+        />
+      </Field>
       <Field label="Notatki">
         <textarea
           rows={3}

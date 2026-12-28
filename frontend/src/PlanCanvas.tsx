@@ -221,8 +221,9 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
               transform={`translate(${place.x * scale} ${place.y * scale})`}
               onPointerDown={(e) => grab(e, p)}
             >
-              <title>{kind.name}</title>
+              <title>{kind.name}{(p.plant_count ?? 0) > 1 && `, roślin: ${p.plant_count}`}</title>
               <PlantMark species={kind} size={p.spread * scale} />
+              {(p.plant_count ?? 0) > 1 && <PlantCount count={p.plant_count!} size={p.spread * scale} />}
             </g>
           )
         })}
@@ -245,6 +246,18 @@ export function PlanCanvas({ area, plants, species, tool, scale, selected, highl
         )}
       </g>
     </svg>
+  )
+}
+
+/** How many plants a mark stands for, at its lower right edge. */
+function PlantCount({ count, size }: { count: number; size: number }) {
+  const width = Math.max(17, `${count}`.length * 7 + 8)
+  const edge = Math.max(size * 0.46, 7) * 0.7
+  return (
+    <g className="plant-count" transform={`translate(${edge - 8.5} ${edge - 8.5})`}>
+      <rect width={width} height="17" rx="8.5" />
+      <text x={width / 2} y="12.5">{count}</text>
+    </g>
   )
 }
 

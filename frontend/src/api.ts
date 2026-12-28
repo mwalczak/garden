@@ -37,6 +37,8 @@ export interface NewPlant {
   spread: number
   planted_on: string | null
   notes: string | null
+  /** How many plants the mark stands for, where the user said so. */
+  plant_count: number | null
 }
 export interface Plant extends NewPlant { id: string; archived_at: string | null }
 /** Where the garden is, for sunrise and the like. */
@@ -89,7 +91,9 @@ export interface NewTask {
 export interface Task extends NewTask { id: string }
 export interface Sharing { public_token: string | null; members: { id: string; email: string }[] }
 /** What to do in a month (1 to 12) of every year. `done`: those ticked off, each in its year. */
-export interface MonthWorks { month: number; works: string[]; done: { year: number; work: string }[] }
+export interface MonthWorks { month: number; entries: MonthWork[] }
+/** For the years from the first to the last one, but for those skipped; without the last one it comes back every year. */
+export interface MonthWork { id: string; work: string; from_year: number; until_year: number | null; skipped: number[]; done: number[] }
 /** Something to remember on a day, with photos: never something to do. */
 export interface NewEvent {
   id?: string
@@ -541,8 +545,11 @@ export const api = {
       acceptForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season' | 'check_on'>) => call<Task>('POST', `${base}/forecasts/accept`, f),
       rejectForecast: (f: Pick<Forecast, 'plant_id' | 'problem_id' | 'season'>) => call<void>('POST', `${base}/forecasts/reject`, f),
       months: () => call<MonthWorks[]>('GET', `${base}/months`),
-      setMonth: (month: number, works: string[]) => call<MonthWorks>('PUT', `${base}/months/${month}`, { works }),
-      tickWork: (month: number, body: { year: number; work: string; done: boolean }) => call<MonthWorks>('PUT', `${base}/months/${month}/done`, body),
+      addMonthWork: (month: number, body: { work: string; year: number; yearly: boolean }) => call<MonthWorks>('POST', `${base}/months/${month}/works`, body),
+      updateMonthWork: (month: number, id: string, body: { work: string; yearly: boolean }) => call<MonthWorks>('PATCH', `${base}/months/${month}/works/${id}`, body),
+      deleteMonthWork: (month: number, id: string, years: 'one' | 'following' | 'all', year: number) =>
+        call<MonthWorks>('DELETE', `${base}/months/${month}/works/${id}?years=${years}&year=${year}`),
+      tickWork: (month: number, body: { year: number; id: string; done: boolean }) => call<MonthWorks>('PUT', `${base}/months/${month}/done`, body),
       sightings: () => call<Sighting[]>('GET', `${base}/sightings`),
       createSighting: async (body: Pick<Sighting, 'name'> & Partial<Pick<Sighting, 'seen_from' | 'seen_to' | 'seasons'>>, file: File | null) => {
         const form = new FormData()

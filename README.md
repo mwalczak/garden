@@ -26,7 +26,8 @@ to scale and keep track of what was planted and what needs doing.
 - **Species**: the garden's own list of plants to choose from, copied from a default list when the garden is created.
 - **Plant**: a species placed on an area: a circle of diameter `spread` centred at (`x`, `y`) metres. It may stand for a clump or
   a part of a row, so the apps call it a mark ("znacznik"); how many plants of a species grow in a section is a number of its
-  own, given by the user or not at all.
+  own, given by the user or not at all. So is how many a mark stands for (`plant_count`), shown on it from 2 up; the two are
+  never added or worked out from each other.
 - **Archive**: a plant no longer in the garden can be archived instead of deleted. It leaves the plan, and keeps its photos,
   the work done, its health history and its planting in the calendar; its open tasks are hidden. It can be brought back to
   where it was. A species can be archived once none of its plants are on the plan; planting or bringing back a plant brings
@@ -76,8 +77,9 @@ to scale and keep track of what was planted and what needs doing.
 - **Yearly dates**: what the calendar reminds of on a day of every year, with an icon and notes: never something to do. Each
   garden has its own list, which starts with the "ice saints" of 12–15 May; people change it in the calendar. The public link
   doesn't show them.
-- **Month's works**: short hints for a month of every year, shown under its name in the calendar. They have no day, so they
-  make no tasks and are never overdue. They are ticked off each year anew. The public link doesn't show them.
+- **Month's works**: short hints for a month, shown under its name in the calendar: of one year, or of every year from the
+  first one on, ticked off each year anew. They have no day, so they make no tasks and are never overdue. One can be deleted
+  from one year, from it and all later ones, or whole; the years that stay keep their ticks. The public link doesn't show them.
 - **Sky**: the calendar shows the four main moon phases on their days, the kind of plants its quarter traditionally favours (leaf, fruit,
   root, or no sowing). Days of the phases in `rest_phases` (by default new and full moon) are rest days. What is advised then
   comes with the garden as `moon_advice` (`backend/src/moon.rs`), the same for all gardens. When the garden has a `location`,

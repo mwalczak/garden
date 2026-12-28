@@ -1755,51 +1755,125 @@ async fn works_of_months(db: PgPool) {
     let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
     let (garden, ..) = app.garden(&ola).await;
     let path = format!("{garden}/months");
-    let put = async |month: &str, token: &str, works: Value| {
-        app.call(Method::PUT, &format!("{path}/{month}"), token, json!({ "works": works })).await
+    let call =
+        async |method: Method, at: &str, body: Value| app.call(method, &format!("{path}/{at}"), &ola, body).await;
+    let add = async |month: &str, work: &str, year: i32, yearly: bool| {
+        call(Method::POST, &format!("{month}/works"), json!({ "work": work, "year": year, "yearly": yearly })).await
     };
+    // The works a month has in a year, those done with a tick.
+    let of = |month: &Value, year: i64| {
+        let years = |v: &Value| v.as_array().unwrap().iter().map(|y| y.as_i64().unwrap()).collect::<Vec<_>>();
+        let there = month["entries"].as_array().unwrap().iter().filter(|e| {
+            e["from_year"].as_i64().unwrap() <= year
+                && e["until_year"].as_i64().is_none_or(|last| year <= last)
+                && !years(&e["skipped"]).contains(&year)
+        });
+        there
+            .map(|e| {
+                format!("{}{}", e["work"].as_str().unwrap(), if years(&e["done"]).contains(&year) { " ✓" } else { "" })
+            })
+            .collect::<Vec<_>>()
+    };
+    let id = |month: &Value, at: usize| month["entries"][at]["id"].as_str().unwrap().to_owned();
     assert_eq!(app.get(&path, &ola).await, json!([]));
 
-    put("2", &ola, json!(["Pierwszy oprysk?"])).await;
-    let (status, january) = put("1", &ola, json!([" Usuń mumie ", "", "Bielenie pni"])).await;
-    assert_eq!(
-        (status, &january),
-        (StatusCode::OK, &json!({ "month": 1, "works": ["Usuń mumie", "Bielenie pni"], "done": [] }))
-    );
-    let february = json!({ "month": 2, "works": ["Pierwszy oprysk?"], "done": [] });
-    assert_eq!(app.get(&path, &ola).await, json!([january, february]));
+    // Once: only in its year. Yearly: from its year on.
+    assert_eq!(add("5", " Kup korę ", 2099, false).await.0, StatusCode::CREATED);
+    let (_, may) = add("5", "Oprysk", 2098, true).await;
+    assert_eq!((of(&may, 2097), of(&may, 2098)), (vec![], vec!["Oprysk".to_owned()]));
+    assert_eq!((of(&may, 2099), of(&may, 2100)), (vec!["Kup korę".into(), "Oprysk".into()], vec!["Oprysk".into()]));
+    assert_eq!((&may["works"], &may["done"]), (&json!(["Kup korę", "Oprysk"]), &json!([])));
+    let (once, yearly) = (id(&may, 0), id(&may, 1));
 
-    // The new list takes the place of the old one; an empty one clears the month.
-    put("2", &ola, json!(["Cięcie jabłoni"])).await;
-    put("1", &ola, json!([" "])).await;
-    assert_eq!(app.get(&path, &ola).await, json!([{ "month": 2, "works": ["Cięcie jabłoni"], "done": [] }]));
-
-    // Ticked off for one year; it stays so when others are added, and goes with its work.
-    let tick = async |month: &str, year: i32, work: &str, done: bool| {
-        let body = json!({ "year": year, "work": work, "done": done });
-        app.call(Method::PUT, &format!("{path}/{month}/done"), &ola, body).await
+    let tick = async |year: i32, id: &str, done: bool| {
+        call(Method::PUT, "5/done", json!({ "year": year, "id": id, "done": done })).await
     };
-    for _ in 0..2 {
-        let (status, february) = tick("2", 2027, "Cięcie jabłoni", true).await;
-        assert_eq!((status, &february["done"]), (StatusCode::OK, &json!([{ "year": 2027, "work": "Cięcie jabłoni" }])));
+    for year in [2098, 2099, 2099, 2101] {
+        assert_eq!(tick(year, &yearly, true).await.0, StatusCode::OK);
     }
-    tick("2", 2026, "Cięcie jabłoni", true).await;
-    let (_, february) = tick("2", 2026, "Cięcie jabłoni", false).await;
-    assert_eq!(february["done"].as_array().unwrap().len(), 1);
-    let (_, february) = put("2", &ola, json!(["Oprysk", "Cięcie jabłoni"])).await;
-    assert_eq!(february["done"][0]["year"], 2027);
-    assert_eq!(put("2", &ola, json!(["Oprysk"])).await.1["done"], json!([]));
-    assert_eq!(tick("2", 2027, "Cięcie jabłoni", true).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(tick("5", 2027, "Oprysk", true).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(tick("2", 20270, "Oprysk", true).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(tick(2097, &yearly, true).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(tick(2098, &once, true).await.0, StatusCode::NOT_FOUND);
+    // As older apps do it, by the text.
+    let (_, may) = call(Method::PUT, "5/done", json!({ "year": 2099, "work": "Kup korę", "done": true })).await;
+    assert_eq!(of(&may, 2099), ["Kup korę ✓", "Oprysk ✓"]);
+    assert_eq!(may["done"][0], json!({ "year": 2099, "work": "Kup korę" }));
+    let (_, may) = tick(2099, &once, false).await;
+    assert_eq!(of(&may, 2099), ["Kup korę", "Oprysk ✓"]);
 
-    for (month, works) in [("0", json!([])), ("13", json!(["x"])), ("maj", json!([])), ("3", json!(["x".repeat(201)]))]
+    // One year goes, and the others stay with their ticks.
+    let delete =
+        async |id: &str, query: &str| call(Method::DELETE, &format!("5/works/{id}?{query}"), Value::Null).await;
+    let (status, may) = delete(&yearly, "years=one&year=2099").await;
+    assert_eq!((status, of(&may, 2099)), (StatusCode::OK, vec!["Kup korę".into()]));
+    assert_eq!(
+        (of(&may, 2098), of(&may, 2100), of(&may, 2101)),
+        (vec!["Oprysk ✓".into()], vec!["Oprysk".into()], vec!["Oprysk ✓".into()])
+    );
+    assert_eq!(delete(&yearly, "years=one&year=2099").await.0, StatusCode::NOT_FOUND);
+    // It and all after it.
+    let (_, may) = delete(&yearly, "years=following&year=2101").await;
+    assert_eq!(
+        (of(&may, 2098), of(&may, 2100), of(&may, 2101)),
+        (vec!["Oprysk ✓".into()], vec!["Oprysk".into()], vec![])
+    );
+    // Nothing is left of what is deleted year by year.
+    let (_, may) = delete(&once, "years=one&year=2099").await;
+    assert_eq!(may["entries"].as_array().unwrap().len(), 1);
+    let (_, may) = delete(&yearly, "years=following&year=2098").await;
+    assert_eq!(may["entries"], json!([]));
+
+    // Another text in all years, and once becomes yearly.
+    let (_, may) = add("5", "Kora", 2099, false).await;
+    let bark = id(&may, 0);
+    tick(2099, &bark, true).await;
+    let at = format!("5/works/{bark}");
+    let (_, may) = call(Method::PATCH, &at, json!({ "work": "Ściółka", "yearly": true })).await;
+    assert_eq!((of(&may, 2099), of(&may, 2105)), (vec!["Ściółka ✓".into()], vec!["Ściółka".into()]));
+    assert_eq!(call(Method::PATCH, &at, json!({ "work": " " })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(delete(&bark, "years=one").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(delete(&bark, "years=some&year=2099").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(call(Method::PATCH, &format!("6/works/{bark}"), json!({})).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(delete(&bark, "years=all").await.1["entries"], json!([]));
+    assert_eq!(app.get(&path, &ola).await, json!([]));
+
+    for (month, work, year) in
+        [("0", "x", 2099), ("13", "x", 2099), ("maj", "x", 2099), ("3", "", 2099), ("3", "x", 20990)]
     {
-        assert_eq!(put(month, &ola, works).await.0, StatusCode::BAD_REQUEST, "{month}");
+        assert_eq!(add(month, work, year, true).await.0, StatusCode::BAD_REQUEST, "{month} {work} {year}");
     }
-    assert_eq!(put("3", &ola, json!(vec!["x"; 51])).await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(put("3", &jan, json!(["x"])).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(add("3", &"x".repeat(201), 2099, true).await.0, StatusCode::BAD_REQUEST);
+    let march = json!({ "work": "x", "year": 2099 });
+    assert_eq!(app.call(Method::POST, &format!("{path}/3/works"), &jan, march).await.0, StatusCode::NOT_FOUND);
     assert_eq!(app.call(Method::GET, &path, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test]
+async fn plants_of_a_mark(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, area, species) = app.garden(&ola).await;
+    let put = async |x: i32, count: Value| {
+        let body = json!({ "area_id": area, "species_id": species, "x": x, "y": 1, "plant_count": count });
+        app.call(Method::POST, &format!("{garden}/plants"), &ola, body).await
+    };
+    let (three, seven) = (put(1, json!(3)).await.1, put(2, json!(7)).await.1);
+    assert_eq!((&three["plant_count"], &seven["plant_count"]), (&json!(3), &json!(7)));
+    assert_eq!(put(3, Value::Null).await.1["plant_count"], Value::Null);
+    for wrong in [0, 10_001] {
+        assert_eq!(put(3, json!(wrong)).await.0, StatusCode::BAD_REQUEST);
+    }
+    let change = async |plant: &Value, body: Value| {
+        app.call(Method::PATCH, &format!("{garden}/plants/{}", plant["id"].as_str().unwrap()), &ola, body).await.1
+    };
+    // Moving it doesn't change the number, and one mark doesn't change another.
+    assert_eq!(change(&three, json!({ "x": 2.5 })).await["plant_count"], 3);
+    assert_eq!(change(&three, json!({ "plant_count": 4 })).await["plant_count"], 4);
+    let all = app.get(&format!("{garden}/plants"), &ola).await;
+    assert_eq!(
+        all.as_array().unwrap().iter().map(|p| p["plant_count"].clone()).collect::<Vec<_>>(),
+        [json!(4), json!(7), Value::Null]
+    );
+    assert_eq!(change(&three, json!({ "plant_count": null })).await["plant_count"], Value::Null);
 }
 
 #[sqlx::test]

@@ -2,14 +2,14 @@ import { expect, test } from 'vitest'
 import type { Check, Garden, Health, Occurrence, Product } from './api'
 import { history, isAvailable, noticed, noticedKey, plantName, steps, summary } from './health'
 
-const plant = (id: string, species_id: string, area_id: string, x = 1) => ({ id, species_id, area_id, x, y: 2.5, spread: 1, planted_on: null, notes: null, archived_at: null })
+const plant = (id: string, species_id: string, area_id: string, x = 1) => ({ id, species_id, area_id, x, y: 2.5, spread: 1, planted_on: null, notes: null, archived_at: null, plant_count: null })
 const garden: Garden = {
   id: 'g', name: 'Ogród', role: 'owner', location: null, rest_phases: [], moon_advice: { quarters: [], rest_day: '' }, yearly_dates: [], crop_rest_years: 3,
   areas: [{ id: 'front', name: 'Przód', width: 9, height: 9, zones: [] }, { id: 'back', name: 'Tył', width: 9, height: 9, zones: [] }],
   sections: [],
   species: [{ id: 'rose', name: 'Róża', emoji: '🌹', kind: 'flower', notes: null, archived_at: null, section_ids: [], plant_counts: [] }, { id: 'oak', name: 'Dąb', emoji: '🌳', kind: 'tree', notes: null, archived_at: null, section_ids: [], plant_counts: [] }],
   plants: [plant('r1', 'rose', 'front'), plant('r2', 'rose', 'front', 3), plant('r3', 'rose', 'back'), plant('o1', 'oak', 'back')],
-  archived_plants: [{ ...plant('r4', 'rose', 'back'), archived_at: '2026-05-05T10:00:00Z' }],
+  archived_plants: [{ ...plant('r4', 'rose', 'back'), archived_at: '2026-05-05T10:00:00Z', plant_count: null }],
 }
 const check = (id: string, checked_on: string, result: Check['result'], about: Partial<Check> = {}): Check =>
   ({ id, checked_on, result, occurrence_id: null, species_id: null, plant_id: null, problem_id: null, severity: null, notes: null, ...about })

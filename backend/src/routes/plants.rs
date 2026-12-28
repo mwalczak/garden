@@ -42,6 +42,16 @@ pub struct Plant {
     /// The variety of this plant alone.
     #[schema(example = "Szampion")]
     pub variety: Option<String>,
+    /// How many plants grow here, when the mark stands for a group. It isn't added to the species' `plant_counts`.
+    #[schema(example = 7)]
+    pub plant_count: Option<i32>,
+}
+
+fn check_count(count: Option<i32>) -> ApiResult<Option<i32>> {
+    if count.is_some_and(|count| !(1..=10_000).contains(&count)) {
+        return Err(ApiError::bad_request("plant_count must be from 1 to 10000"));
+    }
+    Ok(count)
 }
 
 fn check_place(x: f64, y: f64, spread: f64, (width, height): (i32, i32)) -> ApiResult<()> {
@@ -117,6 +127,8 @@ pub struct CreatePlant {
     pub temporary_name: Option<String>,
     /// Up to 100 characters.
     pub variety: Option<String>,
+    /// How many plants grow here, from 1 to 10000.
+    pub plant_count: Option<i32>,
 }
 
 /// Put a plant on the plan.
@@ -184,8 +196,8 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> Ap
         None => return Err(ApiError::bad_request("species_id is needed, unless the plant is to be identified")),
     };
     let plant: Plant = sqlx::query_as(
-        "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes, to_identify, temporary_name, variety)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *",
+        "INSERT INTO plants (id, garden_id, area_id, species_id, x, y, spread, planted_on, notes, to_identify, temporary_name, variety, plant_count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
@@ -199,6 +211,7 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreatePlant) -> Ap
     .bind(body.to_identify)
     .bind(optional("temporary_name", body.temporary_name, MAX_NAME)?)
     .bind(optional("variety", body.variety, MAX_NAME)?)
+    .bind(check_count(body.plant_count)?)
     .fetch_one(&mut *db)
     .await?;
     restore_species(db, garden_id, plant.species_id).await?;
@@ -231,6 +244,10 @@ pub struct UpdatePlant {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub variety: Option<Option<String>>,
+    /// From 1 to 10000.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<i32>)]
+    pub plant_count: Option<Option<i32>>,
 }
 
 /// Move or change a plant, archive it or bring it back.
@@ -269,7 +286,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
            spread = COALESCE($6, spread), planted_on = CASE WHEN $7 THEN $8 ELSE planted_on END,
            notes = CASE WHEN $9 THEN $10 ELSE notes END, area_id = $11, updated_at = now(),
            to_identify = COALESCE($16, to_identify), temporary_name = CASE WHEN $17 THEN $18 ELSE temporary_name END,
-           variety = CASE WHEN $19 THEN $20 ELSE variety END
+           variety = CASE WHEN $19 THEN $20 ELSE variety END, plant_count = CASE WHEN $21 THEN $22 ELSE plant_count END
          WHERE garden_id = $1 AND id = $2 AND area_id = $12 RETURNING *",
     )
     .bind(garden_id)
@@ -293,6 +310,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
     .bind(optional("temporary_name", body.temporary_name.flatten(), MAX_NAME)?)
     .bind(body.variety.is_some())
     .bind(optional("variety", body.variety.flatten(), MAX_NAME)?)
+    .bind(body.plant_count.is_some())
+    .bind(check_count(body.plant_count.flatten())?)
     .fetch_optional(&mut *db)
     .await?
     .ok_or_else(|| ApiError::not_found("plant"))?;

@@ -223,10 +223,9 @@ pub async fn public_garden(State(state): State<AppState>, Path(token): Path<Stri
     });
     garden.archived_plants.clear();
     garden.species.retain(|s| s.archived_at.is_none());
-    garden
-        .plants
-        .iter_mut()
-        .for_each(|p| (p.notes, p.temporary_name, p.identify_number, p.variety) = (None, None, None, None));
+    garden.plants.iter_mut().for_each(|p| {
+        (p.notes, p.temporary_name, p.identify_number, p.variety, p.plant_count) = (None, None, None, None, None)
+    });
     garden.species.iter_mut().for_each(|s| s.notes = None);
     Ok(Json(garden))
 }

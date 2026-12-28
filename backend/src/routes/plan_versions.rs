@@ -40,7 +40,7 @@ pub struct SavedPlan {
     #[sqlx(flatten)]
     pub version: PlanVersion,
     /// `areas` with their zones and `sections` as in the garden; `plants` with `id`, `area_id`, `species_id`, `x`, `y`,
-    /// `spread`, `planted_on`, `to_identify` and `temporary_name`; and the `species` of these plants with `id`, `name`,
+    /// `spread`, `plant_count`, `planted_on`, `to_identify` and `temporary_name`; and the `species` of these plants with `id`, `name`,
     /// `emoji` and `kind`. As it was then: some of it may be deleted by now.
     #[schema(value_type = Object)]
     pub plan: Value,
@@ -94,7 +94,7 @@ async fn current(db: &mut PgConnection, garden_id: Uuid) -> anyhow::Result<Value
     let (plants, species): (Value, Value) = sqlx::query_as(
         "SELECT
            (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'area_id', area_id, 'species_id', species_id, 'x', x,
-                     'y', y, 'spread', spread, 'planted_on', planted_on, 'to_identify', to_identify,
+                     'y', y, 'spread', spread, 'planted_on', planted_on, 'plant_count', plant_count, 'to_identify', to_identify,
                      'temporary_name', temporary_name) ORDER BY id), '[]')
             FROM plants WHERE garden_id = $1 AND archived_at IS NULL),
            (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'emoji', emoji, 'kind', kind)
