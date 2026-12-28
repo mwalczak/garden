@@ -94,6 +94,7 @@ import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photosOf
+import com.mwalczak.garden.data.plantName
 import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.suggestedSection
@@ -198,7 +199,6 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
     val old = remember { Subject(shown.photo.speciesId, shown.photo.plantId) }
     var subject by remember { mutableStateOf(old) }
     var section by remember { mutableStateOf(shown.photo.sectionId) }
-    var choosing by remember { mutableStateOf(false) }
     // What a label or symptoms are of is known already.
     val free = shown.photo.run { !ofThing && occurrenceId == null && checkId == null }
     var event by remember { mutableStateOf(snapshot.events.firstOrNull { it.id == shown.photo.eventId }) }
@@ -223,23 +223,42 @@ private fun EditPhoto(snapshot: Snapshot, shown: ShownPhoto, onClose: () -> Unit
         }
     }
     EditSheet("Edytuj zdjęcie", listOf(day, notes, subject, section, event), onClose, saving, slideSaves = true) {
-        if (free) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+        fun assign(to: Subject) { section = snapshot.suggestedSection(section, subject, to); subject = to }
+        if (free) PlantField(snapshot, subject, onChange = ::assign)
         if (!shown.photo.ofThing) SectionField(snapshot, section) { section = it }
-        DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }
-        OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis zdjęcia") }, keyboardOptions = SENTENCES)
-        // A photo of work is in the calendar already.
-        if (!shown.photo.ofThing && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
-    }
-    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, none = true) {
-        section = snapshot.suggestedSection(section, subject, it)
-        subject = it
-        choosing = false
+        OutlinedTextField(notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis") }, keyboardOptions = SENTENCES)
+        Details(MORE, listOf(day.short(), event?.name), lacking = !event.ready) {
+            if (free) OnePlantField(snapshot, subject, ::assign)
+            DayField("Data wykonania zdjęcia · ${day.season.label}", day, pastOnly = true) { day = it }
+            // A photo of work is in the calendar already.
+            if (!shown.photo.ofThing && shown.photo.taskId == null) EventFields(snapshot, event, day) { event = it }
+        }
     }
 }
 
 const val ASSIGN = "Przypisz do rośliny"
 const val WHOLE_GARDEN = "Cały ogród"
 private val SENTENCES = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+
+private const val MORE = "Więcej szczegółów"
+
+/** What a photo shows; a species is enough, which of its plants it is can be told in the details. */
+@Composable
+private fun PlantField(snapshot: Snapshot, subject: Subject, recent: List<Subject> = emptyList(), onChange: (Subject) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    SubjectField(snapshot, "Roślina", subject) { choosing = true }
+    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, recent, none = true, anyOne = true) { onChange(it); choosing = false }
+}
+
+/** Which plant of the species, where it has more than one on the plan. */
+@Composable
+private fun OnePlantField(snapshot: Snapshot, subject: Subject, onChange: (Subject) -> Unit) {
+    val species = snapshot.species[subject.speciesId] ?: return
+    if (snapshot.garden.plants.count { it.speciesId == species.id } < 2) return
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    ChoiceField("Konkretny egzemplarz", if (subject.plantId == null) "Cały gatunek" else snapshot.plantName(subject), Icons.Rounded.ArrowDropDown) { choosing = true }
+    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, first = species) { onChange(it); choosing = false }
+}
 
 /** Shows which plant something is about; touching it chooses another. */
 @Composable
@@ -353,9 +372,10 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
     // Takes a while the first time.
     LaunchedEffect(Unit) { if (drafts.any { it.picked }) ui.app.lookAlikes.prepare() }
     var notes by rememberSaveable { mutableStateOf(screen.note) }
-    var choosing by rememberSaveable { mutableStateOf(false) }
     var event by remember { mutableStateOf<GardenEvent?>(null) }
     val undated = drafts.count { it.takenOn == null }
+    var dateless by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(undated) { if (undated > 0) dateless = true }
     val recent = remember(allPhotos) {
         // Ids made when photos are saved don't tell the order, so the newest days stand for "recently".
         allPhotos.asReversed().filter { it.photo.ofPlant }.map { Subject(it.photo.speciesId, it.photo.plantId) }.distinct().take(4)
@@ -425,21 +445,25 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                 if (undated > 0) Text("W pliku nie ma daty zrobienia zdjęcia. Podaj ją, żeby trafiło na swoje miejsce w historii.", color = Clay)
                 if (screen.about != null) Text(snapshot.nameOf(screen.about))
-                if (screen.about == null || screen.about.taskId != null || screen.about.eventId != null) SubjectField(snapshot, ASSIGN, subject) { choosing = true }
+                fun assign(to: Subject) { section = snapshot.suggestedSection(section, subject, to); subject = to }
+                val free = screen.about == null || screen.about.taskId != null || screen.about.eventId != null
+                val one = drafts.singleOrNull()
+                val date = @Composable { one?.let { DayField(listOfNotNull("Data wykonania zdjęcia", it.takenOn?.season?.label).joinToString(" · "), it.takenOn, pastOnly = true) { day -> drafts = listOf(it.copy(takenOn = day)) } } }
+                // One that has to be given stays in view also after that.
+                if (dateless) date()
+                if (free) PlantField(snapshot, subject, recent, ::assign)
                 if (screen.about?.ofThing != true) SectionField(snapshot, section) { section = it }
-                drafts.singleOrNull()?.let { one -> DayField(listOfNotNull("Data wykonania zdjęcia", one.takenOn?.season?.label).joinToString(" · "), one.takenOn, pastOnly = true) { drafts = listOf(one.copy(takenOn = it)) } }
                 OutlinedTextField(
-                    notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text(if (drafts.size == 1) "Opis zdjęcia" else "Opis zdjęć") },
+                    notes, { notes = it.take(4000) }, Modifier.fillMaxWidth(), label = { Text("Opis") },
                     singleLine = true, keyboardOptions = SENTENCES,
                 )
-                if (screen.about == null) EventFields(snapshot, event, drafts.firstNotNullOfOrNull { it.takenOn }) { event = it }
+                Details(MORE, listOf(one?.takenOn?.short(), event?.name), lacking = !event.ready) {
+                    if (free) OnePlantField(snapshot, subject, ::assign)
+                    if (!dateless) date()
+                    if (screen.about == null) EventFields(snapshot, event, drafts.firstNotNullOfOrNull { it.takenOn }) { event = it }
+                }
             }
         }
-    }
-    if (choosing) SubjectPicker(snapshot, ASSIGN, { choosing = false }, recent, none = true) {
-        section = snapshot.suggestedSection(section, subject, it)
-        subject = it
-        choosing = false
     }
     if (copies.isNotEmpty()) {
         val repeated = copies.mapTo(HashSet()) { it.key }

@@ -784,5 +784,14 @@
       "Pracę można zaplanować dla całej strefy: z panelu strefy na planie i z jej strony",
       "Do zapisania preparatu lub sprzętu wystarczy nazwa, a przy preparacie od razu wpiszesz ilość. Resztę dopiszesz w rozwijanych częściach, teraz albo później"
     ]
+  },
+  {
+    "id": 79,
+    "date": "2026-12-28",
+    "title": "Prostszy opis zdjęcia",
+    "items": [
+      "Przy zdjęciu od razu widać trzy pola: „Roślina”, „Strefa” i „Opis”",
+      "Wystarczy wybrać gatunek, bez wskazywania znacznika na planie. Konkretny egzemplarz, datę i wydarzenie w kalendarzu znajdziesz pod „Więcej szczegółów”"
+    ]
   }
 ]

@@ -2980,8 +2980,27 @@ class ScreensTest {
         tapIcon("Zdjęcie: 10 maja")
         await("wiosna")
         tapIcon("Zmień datę")
+        await("Więcej szczegółów")
+        picture("photo-simple", "Edytuj zdjęcie")
+        assertEquals(0, screen.onAllNodesWithText("Data wykonania", substring = true).fetchSemanticsNodes().size)
+        tap("Więcej szczegółów")
         await("Data wykonania zdjęcia · wiosna")
+        // A species with many plants is enough; which one can still be told.
+        screen.onNode(hasText("Roślina") and hasClickAction()).performClick()
+        await("Szukaj rośliny")
+        tapLast("Lawenda")
+        await("Konkretny egzemplarz")
+        await("Cały gatunek")
         picture("photo-season", "Edytuj zdjęcie")
+        tap("Cały gatunek")
+        await("Dotknij jej na planie.")
+        tap("Cały gatunek, bez wskazywania")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Dotknij jej na planie.").fetchSemanticsNodes().isEmpty() }
+        // Closed, the details still count.
+        tap("Więcej szczegółów")
+        screen.onNodeWithText("Zapisz").performScrollTo().performClick()
+        screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
+        assertTrue(FakeServer.changes.single().let { "\"species_id\":\"lavender-s\"" in it && "plant_id" !in it })
     }
 
     @Test
@@ -3158,7 +3177,7 @@ class ScreensTest {
         tapIcon("Zmień datę")
         await("Strefa")
         assertEquals(0, screen.onAllNodesWithText("1. Warzywnik").fetchSemanticsNodes().size)
-        tap("Przypisz do rośliny")
+        screen.onNode(hasText("Roślina") and hasClickAction()).performClick()
         await("Pomidor")
         tapLast("Pomidor")
         await("1. Warzywnik")
@@ -3254,7 +3273,7 @@ class ScreensTest {
         }
         begin("first")
         await("W pliku nie ma daty")
-        screen.onNode(hasSetTextAction() and hasText("Opis zdjęć")).performTextInput("Pąki")
+        screen.onNode(hasSetTextAction() and hasText("Opis")).performTextInput("Pąki")
         // One taken out, then the other: what was written stays, and others can be picked.
         screen.onAllNodesWithContentDescription("Usuń z wyboru")[0].performClick()
         await("Dodaj zdjęcie")
@@ -3269,6 +3288,7 @@ class ScreensTest {
         await("Szukaj rośliny")
         picture("whose", "Szukaj rośliny")
         tap("Jabłoń")
+        tap("Więcej szczegółów")
         tap("Dodaj do kalendarza")
         screen.onNode(hasSetTextAction() and hasText("Nazwa wydarzenia")).performTextInput("Szadź")
         picture("event-new")
@@ -3564,7 +3584,7 @@ class ScreensTest {
             }
         }
         await("Dodaj zdjęcia")
-        screen.onNode(hasSetTextAction() and hasText("Opis zdjęć")).performTextInput("Wiosna")
+        screen.onNode(hasSetTextAction() and hasText("Opis")).performTextInput("Wiosna")
         picture("save-many")
         tap("Zapisz")
         await("Powtórzenia: 3 zdjęcia")

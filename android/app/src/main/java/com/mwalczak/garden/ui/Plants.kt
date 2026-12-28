@@ -234,7 +234,7 @@ fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) =
 @Composable
 fun SubjectPicker(
     snapshot: Snapshot, title: String, onClose: () -> Unit, recent: List<Subject> = emptyList(), onePlant: Boolean = false,
-    first: Species? = null, none: Boolean = false, onPick: (Subject) -> Unit,
+    first: Species? = null, none: Boolean = false, /** Without asking which plant of the species. */ anyOne: Boolean = false, onPick: (Subject) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
     var species by remember { mutableStateOf(first) }
@@ -261,7 +261,7 @@ fun SubjectPicker(
                 }
                 items(rows, { it.species.id }) { row ->
                     SpeciesItem(row) {
-                        if (row.plants.size > 1) species = row.species else onPick(Subject(row.species.id, row.plants.singleOrNull()?.id))
+                        if (row.plants.size > 1 && !anyOne) species = row.species else onPick(Subject(row.species.id, row.plants.singleOrNull()?.id))
                     }
                 }
                 if (rows.isEmpty()) item { EmptyList("Nie ma takiej pozycji na liście.") }
