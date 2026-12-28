@@ -666,5 +666,15 @@
       "Nazwa ogrodu u góry znów mieści się w całości, a dłuższa zajmuje dwa wiersze",
       "W „Szukaj w ogrodzie” podpowiedź i kursor są w jednej linii, a klawiatura ma przycisk „Szukaj”"
     ]
+  },
+  {
+    "id": 67,
+    "date": "2026-12-28",
+    "title": "Fazy Księżyca na pinezce",
+    "items": [
+      "W „Słońce i Księżyc” (dotknij miejscowości przy dacie) pinezka decyduje, czy fazy Księżyca widać w widoku dnia i w kalendarzu",
+      "W tym samym panelu są daty i godziny najbliższych faz, a opisy są krótsze",
+      "Miejscowość ma ikonę lokalizacji i strzałkę, a „Dzisiaj” to teraz zielony przycisk, widoczny przy innej dacie"
+    ]
   }
 ]

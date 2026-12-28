@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
@@ -28,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -64,6 +67,8 @@ import com.mwalczak.garden.data.RiseAndSet
 import com.mwalczak.garden.data.Sign
 import com.mwalczak.garden.data.Sky
 import com.mwalczak.garden.data.on
+import com.mwalczak.garden.data.phasesFrom
+import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.skyOf
 import java.time.LocalDate
 
@@ -134,10 +139,10 @@ fun Times(icon: String, name: String, times: RiseAndSet) = Text(
     softWrap = false,
 )
 
-/** Whose weather, sun and moon are shown for a while, where the garden is, and when it rests; every change is saved at once. */
+/** Whose weather, sun and moon are shown for a while, where the garden is, the phases around `day`, and when it rests; every change is saved at once. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SkySheet(garden: Garden, onClose: () -> Unit) {
+fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Unit) {
     val ui = LocalUi.current
     var name by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<Place>?>(null) }
@@ -177,13 +182,12 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
                 TextButton(onClose) { Text("Gotowe") }
             }
             Text(
-                garden.location?.let { "Miejscowość ogrodu: ${it.place}. Według niej liczone są wschody, zachody i godziny faz." }
-                    ?: "Wybierz miejscowość ogrodu albo większą w pobliżu.",
+                if (garden.location != null) "Wybierz miejscowość, by sprawdzić pogodę oraz godziny wschodów i zachodów." else "Wybierz miejscowość ogrodu albo większą w pobliżu.",
                 color = Muted,
             )
             if (elsewhere != null) Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.medium, GreenSoft) {
                 Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("Oglądasz teraz: ${elsewhere.place}. Miejscowość ogrodu się nie zmieniła.")
+                    Text("Oglądasz teraz: ${elsewhere.place}")
                     Button(
                         {
                             // The town the garden is leaving stays at hand.
@@ -205,7 +209,6 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
                     PlaceRow(own.place, "miejscowość ogrodu", { ui.app.weather.back(); onClose() }) { Icon(Icons.Rounded.Star, "Zawsze w ulubionych", Modifier.padding(12.dp), tint = Gold) }
                 }
                 for (place in others) PlaceRow(place, true, { choose(place) }) { star(place) }
-                if (garden.location != null) Text("Dotknij miejscowości, a zobaczysz jej pogodę i godziny Słońca oraz Księżyca w wybranym dniu.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
             OutlinedTextField(
                 name, { name = it.take(100) }, Modifier.fillMaxWidth(), label = { Text("Nazwa miejscowości") }, singleLine = true,
@@ -225,6 +228,7 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
                 }
                 Text("Źródło: Open-Meteo, GeoNames", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
+            Phases(if (elsewhere == null) garden else garden.copy(location = elsewhere), day, today)
             Text("Dni odpoczynku, bez siewu i sadzenia", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (phase in MoonPhase.entries) {
@@ -236,6 +240,28 @@ fun SkySheet(garden: Garden, onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** The moon on `day` and its next main phases, always here; the pin also puts them with the days. */
+@Composable
+private fun Phases(garden: Garden, day: LocalDate, today: LocalDate) = Column {
+    val session = LocalUi.current.app.session
+    val pinned by session.phases.collectAsStateWithLifecycle()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Fazy Księżyca", style = MaterialTheme.typography.titleMedium)
+            Text(if (pinned) "Przypięte do widoku dnia i kalendarza" else "Widoczne tylko tutaj", color = Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        IconToggleButton(pinned, { session.pinPhases(it) }) {
+            Icon(if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin, "Pokazuj fazy w widoku dnia i w kalendarzu", tint = if (pinned) Green else Muted)
+        }
+    }
+    val now = rememberSky(garden, day).phase
+    val next = remember(day, garden.location) { phasesFrom(day, garden) }
+    for ((date, phase) in listOfNotNull((day to now).takeIf { now.icon == null }) + next) Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), Arrangement.spacedBy(12.dp)) {
+        Text("${phase.icon ?: "🌙"} ${phase.name}", Modifier.weight(1f))
+        Text(listOfNotNull(date.short(today), phase.time).joinToString(), color = Muted)
     }
 }
 

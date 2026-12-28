@@ -10,7 +10,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,7 +29,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -58,6 +66,7 @@ fun DayPanel(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
     val location = elsewhere ?: garden.location
     val sky = rememberSky(if (elsewhere == null) garden else garden.copy(location = elsewhere), day)
     val dates = garden.yearlyDates.on(day).map { Sign(it.icon, it.name, snapshot.about(it, day)) }
+    val phases by ui.app.session.phases.collectAsStateWithLifecycle()
     var choosingPlace by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
@@ -66,16 +75,22 @@ fun DayPanel(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
         sky.quarter?.let { SignName(it, day) }
         for (sign in dates) SignName(sign, day)
-        if (location != null) Text(
-            if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.clickable(onClickLabel = "Zmień miejscowość") { choosingPlace = true }.padding(vertical = 8.dp), color = Green, style = MaterialTheme.typography.labelLarge,
-        )
+        if (location != null) Row(
+            Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Zmień miejscowość", role = Role.Button) { choosingPlace = true }.padding(vertical = 8.dp),
+            Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.LocationOn, null, Modifier.size(18.dp), tint = Green)
+            Text(if (elsewhere == null) location.place else "${location.place} (podgląd)", Modifier.weight(1f, fill = false), color = Green, style = MaterialTheme.typography.labelLarge)
+            Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp), tint = Green)
+        }
         if (elsewhere != null) TextButton({ ui.app.weather.back() }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(garden.location?.let { "Wróć do: ${it.place}" } ?: "Zakończ podgląd") }
-        if (day != today) TextButton({ onDay(today) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Dzisiaj") }
+        // On a background, as it changes the day and isn't another name of a place.
+        if (day != today) TextButton({ onDay(today) }, colors = ButtonDefaults.textButtonColors(GreenSoft, Green), contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Dzisiaj") }
     }
     Column(Modifier.fillMaxWidth().background(Card, MaterialTheme.shapes.medium).padding(14.dp, 12.dp), Arrangement.spacedBy(6.dp)) {
         if (location != null) WeatherOf(garden, location, day, today)
         else TextButton({ choosingPlace = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Wybierz miejscowość, żeby widzieć wschody, zachody i pogodę") }
-        Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
+        if (phases) Text("${sky.phase.icon ?: "🌙"} ${sky.phase.name}${sky.phase.time?.let { ", $it" }.orEmpty()}")
         if (location != null) {
             val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -99,7 +114,7 @@ fun DayPanel(snapshot: Snapshot, day: LocalDate, today: LocalDate, onDay: (Local
     }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(elsewhere, lifecycle) { if (elsewhere != null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { ui.app.weather.keepElsewhereFresh() } }
-    if (choosingPlace) SkySheet(garden) { choosingPlace = false }
+    if (choosingPlace) SkySheet(garden, day, today) { choosingPlace = false }
     if (comparing) WeatherSheet(garden, day) { comparing = false }
 }
 

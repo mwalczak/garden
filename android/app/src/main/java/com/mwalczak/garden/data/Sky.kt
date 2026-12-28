@@ -61,6 +61,10 @@ fun skyOf(day: LocalDate, garden: Garden): Sky {
     )
 }
 
+/** The next four main phases, one of each, with their days; also the one on `day` itself. */
+fun phasesFrom(day: LocalDate, garden: Garden): List<Pair<LocalDate, ShownPhase>> =
+    generateSequence(day) { it.plusDays(1) }.map { it to skyOf(it, garden).phase }.filter { it.second.icon != null }.take(4).toList()
+
 fun sunTimes(day: LocalDate, location: Location): RiseAndSet = riseAndSet(day, location) { altitude(sun(it), it, location) + 0.833 }
 
 fun moonTimes(day: LocalDate, location: Location): RiseAndSet = riseAndSet(day, location) {

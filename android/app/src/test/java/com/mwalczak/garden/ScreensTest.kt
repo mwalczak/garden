@@ -69,6 +69,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.getBoundsInRoot
+import com.mwalczak.garden.data.Session
+import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.WaterLineKind
 import com.mwalczak.garden.data.WaterLine
 import com.mwalczak.garden.data.WaterCircuit
@@ -716,8 +718,8 @@ class ScreensTest {
         await("Powiat piaseczyński")
         picture("place", "Słońce i Księżyc")
         tap("Powiat piaseczyński")
-        await("Miejscowość ogrodu: Piaseczno")
-        tap("Pierwsza kwadra")
+        await("miejscowość ogrodu")
+        tapLast("Pierwsza kwadra")
         screen.waitUntil(10_000) { FakeServer.requests.count { it == "PATCH /v1/gardens/g1" } == 2 }
         tap("Gotowe")
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -1202,10 +1204,10 @@ class ScreensTest {
         tap("Reykjavík")
         await("Reykjavík (podgląd)")
         tap("Reykjavík")
-        await("Oglądasz teraz: Reykjavík.")
+        await("Oglądasz teraz: Reykjavík")
         picture("place-for-good", "Słońce i Księżyc")
         tap("Ustaw na stałe dla ogrodu")
-        await("Miejscowość ogrodu: Reykjavík")
+        await("miejscowość ogrodu")
         awaitIcon("Usuń z ulubionych: Piaseczno")
         assertEquals(changes + 1, FakeServer.requests.count { it == "PATCH /v1/gardens/g1" })
     }
@@ -1256,6 +1258,43 @@ class ScreensTest {
         picture("weather-years", "10 lat")
         tap("10 lat")
         await("2016")
+    }
+
+    @Test
+    fun `the phases of the moon are pinned to the days or taken off`() {
+        await("Podlewanie")
+        val app = screen.activity.application as GardenApp
+        val garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"), restPhases = listOf(MoonPhase.FullMoon))
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                var shown by remember { mutableStateOf<LocalDate?>(LocalDate.of(2026, 1, 3)) }
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(SAMPLE.copy(garden = garden), LocalDate.of(2026, 1, 2), shown, { shown = it }) {} } }
+            }
+        }
+        fun cell(what: String) = screen.onAllNodes(hasContentDescription("3 stycznia", substring = true) and hasContentDescription(what, substring = true)).fetchSemanticsNodes().size
+        await("🌕 Pełnia, 11:03")
+        fun sun() = screen.onNode(hasContentDescription("Słońce: wschód", substring = true)).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
+        val sun = sun()
+        assertEquals(1, cell("Pełnia"))
+        picture("phases-pinned")
+        tap("Piaseczno")
+        await("Przypięte do widoku dnia i kalendarza")
+        await("3 sty, 11:03")
+        picture("phases-sheet", "Słońce i Księżyc")
+        screen.onNodeWithContentDescription("Pokazuj fazy", substring = true).performScrollTo().performClick()
+        await("Widoczne tylko tutaj")
+        await("3 sty, 11:03")
+        picture("phases-sheet-off", "Słońce i Księżyc")
+        tap("Gotowe")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Pełnia", substring = true).fetchSemanticsNodes().isEmpty() }
+        // Rest days and the hours of the sun stay as they were.
+        assertEquals(0, cell("Pełnia"))
+        assertEquals(1, cell("dzień odpoczynku"))
+        await("Dzień odpoczynku")
+        assertEquals(sun, sun())
+        picture("phases-off")
+        assertFalse(Session(app).phases.value)
     }
 
     @Test

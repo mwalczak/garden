@@ -35,6 +35,15 @@ class Session(context: Context) {
         get() = store.getBoolean("outdoor", false)
         set(value) = store.edit { putBoolean("outdoor", value) }
 
+    private val _phases = MutableStateFlow(store.getBoolean("phases", true))
+    /** The moon's phases are shown with the days, and not only where the town is chosen. */
+    val phases: StateFlow<Boolean> = _phases
+
+    fun pinPhases(on: Boolean) {
+        store.edit { putBoolean("phases", on) }
+        _phases.value = on
+    }
+
     /** Towns whose weather, sun and moon are looked at often, besides the garden's own. */
     var places: List<Place>
         get() = store.getString("places", null)?.let { runCatching { json.decodeFromString<List<Place>>(it) }.getOrNull() }.orEmpty()

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.Snapshot
@@ -251,6 +252,7 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
     fun weeks(page: Int) = monthAt(page).grid().size / 7f
     val offset = pager.currentPageOffsetFraction
     val beside = (pager.currentPage + if (offset < 0) -1 else 1).coerceIn(0, pager.pageCount - 1)
+    val phases by LocalUi.current.app.session.phases.collectAsStateWithLifecycle()
     val height = week * lerp(weeks(pager.currentPage), weeks(beside), kotlin.math.abs(offset))
     HorizontalPager(pager, Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.Top) { page ->
         val month = monthAt(page)
@@ -260,7 +262,7 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
             for (row in days.chunked(7)) {
                 Row(Modifier.height(week)) {
                     for (day in row) {
-                        DayCell(snapshot, day, entries[day].orEmpty(), photos, day in pictured, today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
+                        DayCell(snapshot, day, entries[day].orEmpty(), photos, day in pictured, phases, today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
                     }
                 }
             }
@@ -270,13 +272,13 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
 
 @Composable
 private fun RowScope.DayCell(
-    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, pictured: Boolean, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
+    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, pictured: Boolean, phases: Boolean, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val garden = snapshot.garden
     val sky = rememberSky(garden, day)
     val signs = listOfNotNull(sky.quarter) + garden.yearlyDates.on(day).map { it.sign }
-    val about = signs.map { it.name } + sky.phase.name + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
+    val about = signs.map { it.name } + listOfNotNull(sky.phase.name.takeIf { phases }) + listOfNotNull("dzień odpoczynku".takeIf { sky.rest })
     val said = "${day.long()}, ${about.joinToString()}, ${if (entries.isEmpty()) "nic" else count(entries.size, "wpis", "wpisy", "wpisów")}" + if (pictured) ", są zdjęcia" else ""
     Column(
         Modifier.weight(1f).fillMaxSize().padding(1.dp).alpha(if (!outside) 1f else if (outdoor) 0.75f else 0.55f).clip(shape).background(if (chosen) GreenSoft else if (outside && outdoor) Paper else Card)
@@ -298,16 +300,18 @@ private fun RowScope.DayCell(
             Text(signs.joinToString("") { it.drawable }, fontSize = 9.sp, lineHeight = 17.sp, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
         }
         val hidden = entries.size - SHOWN_PER_DAY
-        if (sky.phase.icon != null || hidden > 0) Row(
+        val phase = sky.phase.takeIf { phases && it.icon != null }
+        // A rest day keeps its colour also without the phase.
+        if (phase != null || sky.rest || hidden > 0) Row(
             Modifier.fillMaxWidth().then(if (sky.rest) Modifier.background(RestColor, RoundedCornerShape(3.dp)) else Modifier)
                 .padding(horizontal = 1.dp).clearAndSetSemantics {},
             Arrangement.SpaceBetween, Alignment.CenterVertically,
         ) {
             // With both, the time of the phase has no room; it is shown below after touching the day.
-            val time = sky.phase.time.takeIf { hidden <= 0 }
+            val time = phase?.time.takeIf { hidden <= 0 }
             // The letters are smaller only where the hour wouldn't fit whole.
             BasicText(
-                "${sky.phase.icon.orEmpty()}${time?.let { " $it" }.orEmpty()}", Modifier.weight(1f),
+                "${phase?.icon.orEmpty()}${time?.let { " $it" }.orEmpty()}", Modifier.weight(1f),
                 LocalTextStyle.current.copy(color = if (sky.rest) OnRestColor else Muted, lineHeight = 13.sp, letterSpacing = 0.sp),
                 maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(6.sp, 9.sp, 0.25.sp),
             )
