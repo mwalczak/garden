@@ -241,9 +241,10 @@ spec:
               emptyDir: {}
             - name: photos
               persistentVolumeClaim: { claimName: photos }
-            # A plain directory, not a volume claim, so that deleting the namespace doesn't delete the copies.
+            # On the server's second disk. A plain directory, not a volume claim, so that deleting the namespace doesn't
+            # delete the copies. It must exist: without the disk the job fails, rather than fill the system disk.
             - name: backups
-              hostPath: { path: /var/backups/garden, type: DirectoryOrCreate }
+              hostPath: { path: /mnt/backup/garden, type: Directory }
 ---
 # Never runs by itself: the README says how to restore with it.
 apiVersion: batch/v1
@@ -300,7 +301,7 @@ spec:
             - name: photos
               persistentVolumeClaim: { claimName: photos }
             - name: backups
-              hostPath: { path: /var/backups/garden, type: DirectoryOrCreate }
+              hostPath: { path: /mnt/backup/garden, type: Directory }
 ---
 # Sends plain http to https. The deploy checks first that the server knows this kind: a route that names a missing
 # middleware stops working.

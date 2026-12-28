@@ -286,15 +286,19 @@ secret or redirect URI is used.
 
 ## Backups
 
-Every night at 3:30 (Warsaw) the CronJob `backup` copies the database and the photos to `/var/backups/garden` on the
-server, a [restic](https://restic.net) repository, and checks it. Unchanged photos take no extra space. It keeps 14 daily,
+Every night at 3:30 (Warsaw) the CronJob `backup` copies the database and the photos to `/mnt/backup/garden` on the
+server's second disk, a [restic](https://restic.net) repository, and checks it. Unchanged photos take no extra space. It keeps 14 daily,
 8 weekly, 12 monthly and 10 yearly copies.
 
-The copies are on the same machine as the data: they help after a mistake or a bad update, **not when the server or its
-disk is lost**. They also don't hold the secrets kept in Kubernetes (`KEY_SECRET`, the Android signing key).
+The copies are on another disk than the data, but in the same server: they help after a mistake, a bad update or a failure
+of the system disk, **not when the whole server is lost**. They also don't hold the secrets kept in Kubernetes (`KEY_SECRET`, the Android signing key).
 
 The workflow **Backups** fails when the last good copy is over a day old, so GitHub sends an e-mail. Started by hand, it
 makes a copy right away.
+
+The disk is mounted at `/mnt/backup` by its line in `/etc/fstab`, and other projects can use it too. When it isn't
+mounted, copies fail instead of filling the system disk. A new server needs such a disk and the directory
+`/mnt/backup/garden` (`sudo mkdir`) before its first copy.
 
 To restore, on the server:
 
