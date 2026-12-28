@@ -88,12 +88,12 @@ private val FilterSaver = Saver<HistoryFilter, String>(
 )
 
 /** Which part of the health screen has the products. */
-private const val PRODUCTS = 1
+const val PRODUCTS = 1
 
 @Composable
-fun HealthScreen(snapshot: Snapshot, photos: List<ShownPhoto>) {
+fun HealthScreen(snapshot: Snapshot, photos: List<ShownPhoto>, start: Int) {
     val ui = LocalUi.current
-    var part by rememberSaveable { mutableIntStateOf(0) }
+    var part by rememberSaveable { mutableIntStateOf(start) }
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(HistoryFilter()) }
     Scaffold(
         containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, 
@@ -140,7 +140,7 @@ fun HistoryScreen(snapshot: Snapshot, photos: List<ShownPhoto>, start: HistoryFi
     val ui = LocalUi.current
     var filter by rememberSaveable(stateSaver = FilterSaver) { mutableStateOf(start) }
     Scaffold(
-        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar("Historia zdrowia", ui.nav::back) { AddProblem(snapshot, filter) } },
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) }, topBar = { PageBar(if (start.treated) "Zabiegi" else "Historia zdrowia", ui.nav::back) { AddProblem(snapshot, filter) } },
     ) { inside ->
         LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp)) {
             history(snapshot, photos, filter) { filter = it }
@@ -153,13 +153,13 @@ private fun LazyListScope.history(snapshot: Snapshot, photos: List<ShownPhoto>, 
     val of = filter.subject
     fun fits(species: String?, plant: String?, problem: String?, section: String? = null) =
         (filter.sectionId == null || section == filter.sectionId) && (of == null || if (of.plantId != null) plant == of.plantId else species == of.speciesId) && (filter.problemId == null || problem == filter.problemId)
-    forecasts(snapshot, health.forecasts.filter { fits(snapshot.plants[it.plantId]?.speciesId, it.plantId, it.problemId) })
+    if (!filter.treated) forecasts(snapshot, health.forecasts.filter { fits(snapshot.plants[it.plantId]?.speciesId, it.plantId, it.problemId) })
     val planned = snapshot.tasks.filter { t ->
         val seen = health.occurrence(t.occurrenceId)
         t.isCheck && t.doneOn == null &&
             fits(seen?.speciesId ?: snapshot.plants[t.plantId]?.speciesId, seen?.plantId ?: t.plantId, t.problemId ?: seen?.problemId, seen?.sectionId)
     }.sortedBy { it.dueOn }
-    if (planned.isNotEmpty()) {
+    if (planned.isNotEmpty() && !filter.treated) {
         item("planned") { Section("Zaplanowane kontrole") }
         items(planned, { it.id }) { task ->
             var editing by remember { mutableStateOf(false) }
@@ -204,6 +204,7 @@ private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: His
         filter.problemId?.let { Criterion(health.problemName(it)) { onFilter(filter.copy(problemId = null)) } },
         filter.productId?.let { id -> Criterion(health.products.firstOrNull { it.id == id }?.name.orEmpty()) { onFilter(filter.copy(productId = null)) } },
         filter.year?.let { Criterion("$it") { onFilter(filter.copy(year = null)) } },
+        if (filter.treated) Criterion("Tylko z zabiegami") { onFilter(filter.copy(treated = false)) } else null,
     )
     FilterBar(
         filter.search, { onFilter(filter.copy(search = it)) }, criteria, { words -> onFilter(HistoryFilter(search = if (words) "" else filter.search)) }, found,
@@ -216,6 +217,7 @@ private fun Filters(snapshot: Snapshot, records: List<HealthRecord>, filter: His
             Pick("Problem", "Wszystkie", health.problems.map { it.id to it.name }, filter.problemId) { onFilter(filter.copy(problemId = it)) }
             if (health.products.isNotEmpty()) Pick("Środek", "Dowolny", health.products.map { it.id to it.name }, filter.productId) { onFilter(filter.copy(productId = it)) }
             Pick("Sezon", "Wszystkie", records.mapNotNull { it.year }.distinct().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
+            FilterChip(filter.treated, { onFilter(filter.copy(treated = !filter.treated)) }, { Text("Tylko z zabiegami") })
         }
     }
 }

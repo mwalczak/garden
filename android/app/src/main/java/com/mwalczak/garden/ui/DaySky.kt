@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,10 +56,13 @@ import com.mwalczak.garden.data.Place
 import com.mwalczak.garden.data.RiseAndSet
 import com.mwalczak.garden.data.Sign
 import com.mwalczak.garden.data.Sky
+import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.moonTimes
 import com.mwalczak.garden.data.on
 import com.mwalczak.garden.data.phasesFrom
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.skyOf
+import com.mwalczak.garden.data.sunTimes
 import java.time.LocalDate
 
 /** The shovel came with Unicode 16 (2024), so phones before Android 16 can't draw it and get an older tool. */
@@ -157,6 +161,7 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
     }
 
     Sheet("Słońce i Księżyc", onClose, gap = 12.dp) {
+        Text("Miejscowość i ulubione", style = MaterialTheme.typography.titleLarge)
         Text(
             if (garden.location != null) "Wybierz miejscowość, by sprawdzić pogodę oraz godziny wschodów i zachodów." else "Wybierz miejscowość ogrodu albo większą w pobliżu.",
             color = Muted,
@@ -180,7 +185,6 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
         }
         val others = favourites.filter { garden.location == null || !it.isAt(garden.location) }
         if (garden.location != null || others.isNotEmpty()) Column {
-            Text("Ulubione", style = MaterialTheme.typography.titleMedium)
             garden.location?.let { own ->
                 PlaceRow(own.place, "miejscowość ogrodu", { ui.app.weather.back(); onClose() }) { Icon(Icons.Rounded.Star, "Zawsze w ulubionych", Modifier.padding(12.dp), tint = Gold) }
             }
@@ -204,15 +208,33 @@ fun SkySheet(garden: Garden, day: LocalDate, today: LocalDate, onClose: () -> Un
             }
             Text("Źródło: Open-Meteo, GeoNames", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
+        Separator()
+        Column(verticalArrangement = Arrangement.spacedBy(NEAR)) {
+            Text("Wschody i zachody", style = MaterialTheme.typography.titleLarge)
+            val location = elsewhere ?: garden.location
+            Text(listOfNotNull(day.long().replaceFirstChar { it.uppercase() }, location?.place).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            if (location == null) Text("Wybierz miejscowość, żeby widzieć godziny.") else {
+                val (sun, moon) = remember(location, day) { sunTimes(day, location) to moonTimes(day, location) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Times("☀️", "Słońce", sun)
+                    Times("🌙", "Księżyc", moon)
+                }
+            }
+        }
+        Separator()
         Phases(if (elsewhere == null) garden else garden.copy(location = elsewhere), day, today)
-        Text("Dni odpoczynku, bez siewu i sadzenia", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (phase in MoonPhase.entries) {
-                val on = phase in garden.restPhases
-                FilterChip(
-                    on, { save { ui.app.gardens.restOn(MoonPhase.entries.filter { if (it == phase) !on else it in garden.restPhases }) } },
-                    { Text("${phase.icon} ${phase.label}") }, enabled = !ui.busy,
-                )
+        Separator()
+        var settings by rememberSaveable { mutableStateOf(false) }
+        Folding("Ustawienia kalendarza księżycowego", "Dni odpoczynku: ${garden.restPhases.joinToString { it.label.lowercase() }.ifEmpty { "brak" }}", settings, { settings = it }) {
+            Text("Dni odpoczynku, bez siewu i sadzenia", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (phase in MoonPhase.entries) {
+                    val on = phase in garden.restPhases
+                    FilterChip(
+                        on, { save { ui.app.gardens.restOn(MoonPhase.entries.filter { if (it == phase) !on else it in garden.restPhases }) } },
+                        { Text("${phase.icon} ${phase.label}") }, enabled = !ui.busy,
+                    )
+                }
             }
         }
     }
@@ -232,7 +254,7 @@ private fun Phases(garden: Garden, day: LocalDate, today: LocalDate) = Column {
     val pinned by session.phases.collectAsStateWithLifecycle()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Fazy Księżyca", style = MaterialTheme.typography.titleMedium)
+            Text("Fazy Księżyca", style = MaterialTheme.typography.titleLarge)
             Text(if (pinned) "Przypięte do widoku dnia i kalendarza" else "Widoczne tylko tutaj", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         IconToggleButton(pinned, { session.pinPhases(it) }) {

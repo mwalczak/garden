@@ -259,6 +259,7 @@ fun Snapshot.plantName(subject: Subject): String {
 data class HistoryFilter(
     val subject: Subject? = null, val problemId: String? = null, val productId: String? = null, val year: Int? = null,
     val sectionId: String? = null, val status: OccurrenceStatus? = null, /** Used by the list itself, as it needs the names. */ val search: String = "",
+    /** Only where something was done. */ val treated: Boolean = false,
 )
 
 /** Something in the history of plants' health. */
@@ -295,10 +296,10 @@ fun Health.history(filter: HistoryFilter): List<HealthRecord> {
             (filter.sectionId == null || section == filter.sectionId)
     val seen = occurrences.filter { o ->
         fits(o.speciesId, o.plantId, o.sectionId, o.problemId, o.noticedOn?.year ?: o.noticedYear) &&
-            (filter.productId == null || o.treatments.any { it.productId == filter.productId }) && (filter.status == null || o.status == filter.status)
+            (filter.productId == null || o.treatments.any { it.productId == filter.productId }) && (filter.status == null || o.status == filter.status) && (!filter.treated || o.treatments.isNotEmpty())
     }.map { HealthRecord.Seen(it) }
     // Only problems have a status.
-    val prevention = if (filter.productId != null || filter.status != null) emptyList() else {
+    val prevention = if (filter.productId != null || filter.status != null || filter.treated) emptyList() else {
         preventiveChecks.filter { fits(it.speciesId, it.plantId, null, it.problemId, it.checkedOn.year) }.map { HealthRecord.Prevention(it) }
     }
     val used = if (filter.status != null) emptyList() else uses.filter {

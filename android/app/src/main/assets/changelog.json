@@ -763,5 +763,15 @@
       "Przy przypisywaniu zdjęć najpierw zaznaczasz je na miniaturach, a strefę wybierasz na końcu",
       "Na wąskim telefonie i przy dużych literach przyciski i zakładki układają się w kilku wierszach zamiast ucinać tekst"
     ]
+  },
+  {
+    "id": 77,
+    "date": "2026-12-28",
+    "title": "Menu „Więcej” i panel „Słońce i Księżyc”",
+    "items": [
+      "„Więcej” jest podzielone na pięć części: Mój ogród, Pielęgnacja, Organizacja, Obserwacje i Ustawienia",
+      "Są w nim nowe wejścia: Strefy, Grządki i skrzynie, Preparaty, Zabiegi, Dokumenty i Dziennik ogrodu",
+      "Panel „Słońce i Księżyc” ma cztery części: miejscowość, wschody i zachody wybranego dnia, fazy Księżyca i zwinięte ustawienia dni odpoczynku"
+    ]
   }
 ]

@@ -40,10 +40,14 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
@@ -57,6 +61,7 @@ import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingCart
@@ -109,6 +114,7 @@ import com.mwalczak.garden.BuildConfig
 import com.mwalczak.garden.GardenApp
 import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.Garden
+import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
@@ -205,7 +211,7 @@ private fun SignedIn() {
                         is Screen.Photos -> GardenPhotosScreen(snapshot, all, screen.section)
                         is Screen.Month -> MonthScreen(snapshot, screen.first)
                         is Screen.Import -> ImportScreen(snapshot, all, screen.subject, screen.shared)
-                        Screen.Health -> HealthScreen(snapshot, all)
+                        is Screen.Health -> HealthScreen(snapshot, all, screen.part)
                         is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
                         Screen.Journal -> JournalScreen(snapshot, all)
                         Screen.Shopping -> ShoppingScreen(snapshot)
@@ -213,6 +219,8 @@ private fun SignedIn() {
                         is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
                         Screen.Search -> SearchScreen(snapshot, all)
                         is Screen.SectionCard -> SectionCardScreen(snapshot, all, screen.id)
+                        Screen.Sections -> SectionsScreen(snapshot)
+                        Screen.Papers -> PapersScreen(snapshot)
                         Screen.Tags -> TagsScreen(snapshot)
                         Screen.Waiting -> WaitingScreen(snapshot)
                         Screen.Copy -> GardenCopyScreen(snapshot.garden)
@@ -402,28 +410,40 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
     if (arranging) StartSheet { arranging = false }
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { TabTitle("Więcej", Modifier.padding(horizontal = 16.dp)) }
+        fun part(title: String) = item(title) { Section(title, Modifier.padding(horizontal = 16.dp)) }
+        fun open(icon: ImageVector, title: String, about: String, screen: Screen) = item(title) { MoreItem(icon, title, about) { ui.nav.open(screen) } }
         if (garden != null) {
-            item { MoreItem(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu") { ui.nav.open(Screen.Month(LocalDate.now().withDayOfMonth(1))) } }
-            item { MoreItem(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano") { ui.nav.open(Screen.ToIdentify) } }
-            item { MoreItem(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach") { ui.nav.open(Screen.PlanHistory) } }
-            item { MoreItem(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki, środki i zabiegi") { ui.nav.open(Screen.Health) } }
-            item { MoreItem(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia") { ui.nav.open(Screen.Shopping) } }
-            item { MoreItem(Icons.Rounded.Handyman, "Sprzęt i narzędzia", "Gwarancje, dokumenty, serwis i naprawy") { ui.nav.open(Screen.Equipment) } }
-            item { MoreItem(Icons.Rounded.Eco, "Sezony", "Podsumowanie roku, pierwsze oznaki, wnioski i płodozmian") { ui.nav.open(Screen.Seasons()) } }
-            item { MoreItem(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie") { ui.nav.open(Screen.Sightings) } }
-            item { MoreItem(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu") { ui.nav.open(Screen.Import(null)) } }
-            item { MoreItem(Icons.AutoMirrored.Rounded.Label, "Tagi", "Własne oznaczenia roślin, zdjęć i wpisów") { ui.nav.open(Screen.Tags) } }
-            item { MoreItem(Icons.Rounded.Delete, "Kosz", "Przywróć usunięte rośliny i zdjęcia") { ui.nav.open(Screen.Trash) } }
+            part("Mój ogród")
+            open(Icons.Rounded.Dashboard, "Strefy", "Co w nich rośnie i ich zdjęcia", Screen.Sections)
+            open(Icons.Rounded.Grass, "Grządki i skrzynie", "Uprawy w kolejnych latach, czyli płodozmian", Screen.Seasons(SeasonsPart.Crops))
+            open(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach", Screen.PlanHistory)
+            open(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano", Screen.ToIdentify)
+            part("Pielęgnacja")
+            open(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki i kontrole", Screen.Health())
+            open(Icons.Rounded.Science, "Preparaty", "Środki i domowe przepisy: ile zostało i do kiedy są ważne", Screen.Health(PRODUCTS))
+            open(Icons.Rounded.Healing, "Zabiegi", "Co i kiedy zastosowano", Screen.History(HistoryFilter(treated = true)))
+            part("Organizacja")
+            open(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu", Screen.Month(LocalDate.now().withDayOfMonth(1)))
+            open(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia", Screen.Shopping)
+            open(Icons.Rounded.Handyman, "Sprzęt i narzędzia", "Gwarancje, serwis i naprawy", Screen.Equipment)
+            open(Icons.Rounded.Description, "Dokumenty", "Paragony, gwarancje i instrukcje sprzętu", Screen.Papers)
+            open(Icons.AutoMirrored.Rounded.Label, "Tagi", "Własne oznaczenia roślin, zdjęć i wpisów", Screen.Tags)
+            part("Obserwacje")
+            open(Icons.Rounded.AutoStories, "Dziennik ogrodu", "Co się działo, dzień po dniu", Screen.Journal)
+            open(Icons.Rounded.Eco, "Sezony", "Podsumowanie roku, pierwsze oznaki i wnioski", Screen.Seasons())
+            open(Icons.Rounded.Pets, "Mieszkańcy i goście", "Zwierzęta widziane w ogrodzie", Screen.Sightings)
+            open(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu", "Dawne zdjęcia trafią do swoich dni", Screen.Import(null))
         }
-        item { Section("Ustawienia", Modifier.padding(horizontal = 16.dp)) }
+        part("Ustawienia")
         if (garden != null) item { MoreItem(Icons.Rounded.DashboardCustomize, "Widok Start", "Sekcje pierwszego ekranu i ich kolejność") { arranging = true } }
+        item {
+            MoreItem(Icons.Rounded.WbSunny, "Tryb ogrodowy: ${if (outdoor) "włączony" else "wyłączony"}", "Większy kontrast i większe przyciski w pełnym słońcu") { turnOutdoor(ui, activity) }
+        }
         ui.app.session.gardenId?.let { id ->
             item { MoreItem(Icons.Rounded.Settings, "Ustawienia ogrodu", "Części ogrodu, lista roślin i położenie, w przeglądarce") { browse(context, "${BuildConfig.WEB_URL}/ogrod/$id/ustawienia") } }
         }
         if (garden?.role == "owner") item { MoreItem(Icons.Rounded.SaveAlt, "Kopia ogrodu", "Dane i zdjęcia w pliku na telefonie") { ui.nav.open(Screen.Copy) } }
-        item {
-            MoreItem(Icons.Rounded.WbSunny, "Tryb ogrodowy: ${if (outdoor) "włączony" else "wyłączony"}", "Większy kontrast i większe przyciski w pełnym słońcu") { turnOutdoor(ui, activity) }
-        }
+        if (garden != null) open(Icons.Rounded.Delete, "Kosz", "Przywróć usunięte rośliny i zdjęcia", Screen.Trash)
         item { MoreItem(Icons.Rounded.Yard, "Moje ogrody") { ui.nav.open(Screen.Gardens) } }
         item { MoreItem(Icons.Rounded.Language, "Otwórz w przeglądarce") { browse(context, BuildConfig.WEB_URL) } }
         item { MoreItem(Icons.Rounded.Lightbulb, "Zgłoś błąd lub pomysł") { browse(context, "${BuildConfig.WEB_URL}/zglos?platform=android") } }

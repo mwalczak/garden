@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
@@ -239,6 +242,22 @@ fun Section(text: String, modifier: Modifier = Modifier, /** How it works, for t
     Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
     if (info != null) InfoButton(info)
     action()
+}
+
+/** A part that opens when asked for; `about` tells what is inside while it is closed. What was typed in it stays when it closes. */
+@Composable
+fun Folding(title: String, about: String? = null, open: Boolean, onOpen: (Boolean) -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth()) {
+    Row(
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = if (open) "Zwiń" else "Rozwiń", role = Role.Button) { onOpen(!open) }.heightIn(min = 48.dp).padding(vertical = 4.dp),
+        Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (about != null && !open) Text(about, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+        Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = Muted)
+    }
+    if (open) content()
 }
 
 @Composable

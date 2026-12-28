@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -244,6 +245,25 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
+}
+
+/** The papers of every tool and machine in one place; they are added on the page of each. */
+@Composable
+fun PapersScreen(snapshot: Snapshot) {
+    val ui = LocalUi.current
+    val owners = snapshot.equipment.filter { it.documents.isNotEmpty() }
+    Scaffold(
+        containerColor = Paper, snackbarHost = { SnackbarHost(ui.snackbar) },
+        topBar = { PageBar("Dokumenty", ui.nav::back) { InfoButton("Paragon, gwarancję albo instrukcję dodasz na karcie sprzętu. Nie widać ich w publicznym podglądzie ogrodu.") } },
+    ) { inside ->
+        LazyColumn(Modifier.padding(inside).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 32.dp)) {
+            if (owners.isEmpty()) item { Empty("Nie ma jeszcze żadnego dokumentu. Dodasz go na karcie sprzętu.") { Button({ ui.nav.open(Screen.Equipment) }) { Text("Sprzęt i narzędzia") } } }
+            for (one in owners) {
+                item(one.id) { Section(one.name) { TextButton({ ui.nav.open(Screen.EquipmentCard(one.id)) }) { Text("Karta sprzętu") } } }
+                items(one.documents, { it.id }) { DocumentRow(it) }
+            }
+        }
+    }
 }
 
 @Composable

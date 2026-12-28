@@ -56,7 +56,7 @@ sealed interface Screen {
     /** The history of a plant, a problem or a product. */
     @Serializable data class History(val filter: HistoryFilter) : Screen
     /** Pests, diseases and what there is to use against them. */
-    @Serializable data object Health : Screen
+    @Serializable data class Health(/** 0 for the history, 1 for the products, 2 for the list of problems. */ val part: Int = 0) : Screen
     /** Something for plants the user has or had: its label or recipe, how much is left, and what it was used on. */
     @Serializable data class ProductCard(val id: String) : Screen
     /** What was done, seen and photographed in the garden, day by day. */
@@ -65,6 +65,10 @@ sealed interface Screen {
     @Serializable data object Search : Screen
     /** What grows in a section, and its photos. */
     @Serializable data class SectionCard(val id: String) : Screen
+    /** All sections of the garden. */
+    @Serializable data object Sections : Screen
+    /** The papers of all tools and machines. */
+    @Serializable data object Papers : Screen
     /** The garden's own tags. */
     @Serializable data object Tags : Screen
     @Serializable data object Copy : Screen

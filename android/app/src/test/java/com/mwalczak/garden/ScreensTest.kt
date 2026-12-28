@@ -432,6 +432,14 @@ class ScreensTest {
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
+    /** A page from the tab "Więcej". */
+    private fun openMore(page: String) {
+        tapLast("Więcej")
+        screen.waitForIdle()
+        screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(page))
+        screen.onNode(hasText(page) and hasClickAction()).performClick()
+    }
+
     /** What can be done with many photos, from the menu of the gallery. */
     private fun openPhotoActions(action: String) {
         tapIcon("Więcej działań")
@@ -503,7 +511,7 @@ class ScreensTest {
         // The bar at the top has no switch for it.
         assertEquals(0, screen.onAllNodesWithContentDescription("tryb ogrodowy", substring = true).fetchSemanticsNodes().size)
         tap("Więcej")
-        await("Kalendarz")
+        await("Mój ogród")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tryb ogrodowy: wyłączony"))
         tap("Tryb ogrodowy: wyłączony")
         await("Tryb ogrodowy: włączony")
@@ -603,8 +611,7 @@ class ScreensTest {
     @Config(qualifiers = "w360dp-h720dp-420dpi")
     fun `a plant nobody recognises waits for its species`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Do identyfikacji")
+        openMore("Do identyfikacji")
         await("Nic nie czeka na rozpoznanie.")
         tap("Dodaj nieznaną roślinę")
         await("Nazwa tymczasowa")
@@ -647,10 +654,7 @@ class ScreensTest {
     @Config(qualifiers = "w360dp-h720dp-420dpi")
     fun `deleted plants and photos come back from the trash`() {
         await("Podlewanie")
-        tap("Więcej")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Kosz"))
-        picture("more")
-        tap("Kosz")
+        openMore("Kosz")
         await("Od babci.")
         await("Zdjęcie z 1 cze 2025, Jabłoń")
         await("Zniknie na zawsze ${LocalDate.now().plusDays(30).short()}")
@@ -676,8 +680,7 @@ class ScreensTest {
     @Config(qualifiers = "w360dp-h720dp-420dpi")
     fun `the plan of two years side by side`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Historia planu")
+        openMore("Historia planu")
         await("4 znaczniki · zapisany ręcznie")
         picture("plan-history")
         tap("Porównaj lata")
@@ -749,7 +752,11 @@ class ScreensTest {
         picture("place", "Słońce i Księżyc")
         tap("Powiat piaseczyński")
         await("miejscowość ogrodu")
-        tapLast("Pierwsza kwadra")
+        // The day in the garden's town, and the settings, which open when asked for.
+        await("Wschody i zachody")
+        await("Dni odpoczynku: nów, pełnia")
+        screen.onNodeWithText("Ustawienia kalendarza księżycowego", substring = true).performScrollTo().performClick()
+        screen.onNode(hasText("🌓 Pierwsza kwadra") and hasClickAction()).performScrollTo().performClick()
         screen.waitUntil(10_000) { FakeServer.requests.count { it == "PATCH /v1/gardens/g1" } == 2 }
         screen.onNodeWithContentDescription("Zamknij").performClick()
         screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription("Słońce: wschód", substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -1260,7 +1267,7 @@ class ScreensTest {
         tapIcon("Następny dzień")
         val here = sun()
         tap("Piaseczno")
-        await("Ulubione")
+        await("Miejscowość i ulubione")
         screen.onNode(hasSetTextAction()).performTextInput("Rey")
         tap("Szukaj")
         await("Islandia")
@@ -1286,7 +1293,7 @@ class ScreensTest {
         // Only a button of its own moves the garden, and its former town stays at hand.
         tap("Lista")
         tap("Piaseczno")
-        await("Ulubione")
+        await("Miejscowość i ulubione")
         tap("Reykjavík")
         await("Reykjavík (podgląd)")
         tap("Reykjavík")
@@ -1301,9 +1308,7 @@ class ScreensTest {
     @Test
     fun `a copy of the garden goes on after an error`() {
         await("Podlewanie")
-        tap("Więcej")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Kopia ogrodu"))
-        tap("Kopia ogrodu")
+        openMore("Kopia ogrodu")
         await("Wybierz miejsce i zapisz")
         picture("copy")
         val app = screen.activity.application as GardenApp
@@ -1387,8 +1392,7 @@ class ScreensTest {
     @Test
     fun `first signs of the season and conclusions for the next`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Sezony")
+        openMore("Sezony")
         await("Wykonane prace")
         tap("Oznaki")
         await("Pierwszy krokus")
@@ -1427,8 +1431,7 @@ class ScreensTest {
     @Test
     fun `a year in numbers, compared with the one before`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Sezony")
+        openMore("Sezony")
         await("Wykonane prace")
         picture("year")
         val year = LocalDate.now().year
@@ -1444,8 +1447,7 @@ class ScreensTest {
     @Test
     fun `what grew in a bed, and what will`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Sezony")
+        openMore("Sezony")
         await("Płodozmian")
         tap("Płodozmian")
         await("Skrzynia przy tarasie")
@@ -2012,8 +2014,7 @@ class ScreensTest {
     @Test
     fun `pests and diseases`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Zdrowie")
+        openMore("Zdrowie")
         await("Warto sprawdzić wcześniej")
         picture("health")
         tap("Dodaj do kalendarza")
@@ -2072,8 +2073,7 @@ class ScreensTest {
     @Test
     fun `a problem of a whole section without a day`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Zdrowie")
+        openMore("Zdrowie")
         await("Warto sprawdzić wcześniej")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("maj 2023", substring = true))
         picture("health-section")
@@ -2102,8 +2102,7 @@ class ScreensTest {
     @Test
     fun `the shopping list`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Lista zakupów")
+        openMore("Lista zakupów")
         await("Lawenda wąskolistna")
         await("3 szt.")
         picture("shopping")
@@ -2200,7 +2199,7 @@ class ScreensTest {
         openPhotoActions("Przypisz zdjęcia do strefy"); tap("Zaznacz wszystkie"); look("gallery-choice"); tap("Anuluj")
         tapLast("Więcej"); look("more")
         for ((where, page) in listOf(
-            "identify" to "Do identyfikacji", "history" to "Historia planu", "health" to "Zdrowie", "shopping" to "Lista zakupów", "equipment" to "Sprzęt i narzędzia", "seasons" to "Sezony",
+            "sections" to "Strefy", "beds" to "Grządki i skrzynie", "products" to "Preparaty", "treatments" to "Zabiegi", "papers" to "Dokumenty", "identify" to "Do identyfikacji", "history" to "Historia planu", "health" to "Zdrowie", "shopping" to "Lista zakupów", "equipment" to "Sprzęt i narzędzia", "seasons" to "Sezony",
             "animals" to "Mieszkańcy i goście", "import" to "Importuj zdjęcia z telefonu", "tags" to "Tagi", "trash" to "Kosz", "copy" to "Kopia ogrodu", "gardens" to "Moje ogrody",
         )) {
             screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(page))
@@ -2230,8 +2229,7 @@ class ScreensTest {
     @Test
     fun `tools and machines`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Sprzęt i narzędzia")
+        openMore("Sprzęt i narzędzia")
         await("Stary sekator")
         await("Stihl RMA 339")
         picture("equipment")
@@ -2286,8 +2284,7 @@ class ScreensTest {
         val text = File(app.cacheDir, "notes.txt").apply { writeText("?") }
         assertEquals("To nie jest PDF ani zdjęcie.", runCatching { runBlocking { Documents.read(app, Uri.fromFile(text)) } }.exceptionOrNull()?.message)
 
-        tap("Więcej")
-        tap("Sprzęt i narzędzia")
+        openMore("Sprzęt i narzędzia")
         await("Stihl RMA 339")
         tap("Kosiarka")
         await("Dodaj wpis")
@@ -2863,7 +2860,7 @@ class ScreensTest {
         screen.onNode(hasSetTextAction()).performTextInput("lawen")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Pomidor").fetchSemanticsNodes().isEmpty() }
         tap("Więcej")
-        await("Kosz")
+        await("Mój ogród")
         picture("more")
         for (item in listOf("Wyloguj", "Kalendarz", "Sezony", "Mieszkańcy i goście", "Zdrowie")) screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(item))
         tap("Zdrowie")
@@ -3160,8 +3157,7 @@ class ScreensTest {
     @Test
     fun `animals seen in the garden`() {
         await("Podlewanie")
-        tap("Więcej")
-        tap("Mieszkańcy i goście")
+        openMore("Mieszkańcy i goście")
         await("lato 2025")
         screen.onNodeWithText("Nieznane zwierzę").assertIsDisplayed()
         picture("sightings")
@@ -3263,8 +3259,7 @@ class ScreensTest {
     fun `many photos from the phone`() {
         await("Podlewanie")
         val app = screen.activity.application as GardenApp
-        tap("Więcej")
-        tap("Importuj zdjęcia z telefonu")
+        openMore("Importuj zdjęcia z telefonu")
         await("Wybierz cały album")
         picture("import-start")
         fun file(i: Int) = Uri.fromFile(File(app.cacheDir, "phone$i.jpg").apply { writeBytes(FakeServer.pictures[i]) })
@@ -3491,9 +3486,7 @@ class ScreensTest {
         tap("Pokaż wyniki (1)")
         await("Wyniki: 1 dzień")
 
-        tap("Więcej")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tagi"))
-        tap("Tagi")
+        openMore("Tagi")
         await("1 roślina · 1 wpis")
         picture("tags-all")
         tapIcon("Zmień tag obserwować")
@@ -3687,9 +3680,7 @@ class ScreensTest {
         screen.activityRule.scenario.recreate()
         await("Podlewanie")
         screen.onAllNodesWithText("Co nowego").fetchSemanticsNodes().let { assertEquals(0, it.size) }
-        tap("Więcej")
-        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Co nowego"))
-        tap("Co nowego")
+        openMore("Co nowego")
         await("Pierwsza wersja")
         picture("news-all", "Pierwsza wersja")
     }
