@@ -154,7 +154,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                 IconButton(ui.nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Wstecz") }
                 // The plant of the photo is named below it, so not here again.
                 val title = if (screen.filter != null || shown.photo.id !in fitting) "Galeria" else snapshot.titleOf(screen.subject, screen.about)
-                Text(if (title == plant) "Zdjęcia" else title, Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
+                Text(if (title == plant || title.isEmpty()) "Zdjęcia" else title, Modifier.weight(1f), maxLines = shortText, style = MaterialTheme.typography.titleMedium)
                 if (shown.pending == null) {
                     if (!shown.photo.ofThing) StarButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), off = Color.White)
                     TagButton(snapshot, Marked(MarkKind.Photo, shown.photo.id), "Tagi zdjęcia", Color.White)

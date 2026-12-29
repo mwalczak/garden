@@ -25,6 +25,11 @@ class Session(context: Context) {
         get() = store.getBoolean("calendar", false)
         set(value) = store.edit { putBoolean("calendar", value) }
 
+    /** Only the title of a month's works is shown in the calendar. */
+    var worksFolded: Boolean
+        get() = store.getBoolean("works_folded", false)
+        set(value) = store.edit { putBoolean("works_folded", value) }
+
     /** The plan is shown without the garden's sections. */
     var sectionsHidden: Boolean
         get() = store.getBoolean("sections_hidden", false)

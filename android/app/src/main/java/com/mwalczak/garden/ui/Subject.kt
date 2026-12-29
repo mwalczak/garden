@@ -306,10 +306,10 @@ private fun Where(snapshot: Snapshot, species: Species, chosen: Plant?, plants: 
             }, enabled = !ui.busy) { Text("Tak, dodaj") }
         }
     }
-    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (garden.sections.isNotEmpty()) OutlinedButton({ choosing = true }) { Text("Dodaj do strefy") }
+    EqualButtons(Modifier.padding(top = 4.dp)) {
+        if (garden.sections.isNotEmpty()) OutlinedButton({ choosing = true }, contentPadding = IN_ROW) { Text("Dodaj do strefy") }
         // A section has a button of its own.
-        if (garden.areas.isNotEmpty() && sections.isEmpty()) OutlinedButton({ ui.nav.placeSpecies(species.id, null) }) { Text("Wskaż miejsce na planie") }
+        if (garden.areas.isNotEmpty() && sections.isEmpty()) OutlinedButton({ ui.nav.placeSpecies(species.id, null) }, contentPadding = IN_ROW) { Text("Wskaż miejsce na planie") }
     }
     if (choosing) SpeciesSectionsSheet(snapshot, species) { choosing = false }
 }
@@ -338,12 +338,12 @@ private fun Places(snapshot: Snapshot, species: Species, section: GardenSection?
             if (plants.isEmpty() && !open) TextButton(point) { Text("Wskaż miejsce") }
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Zwiń" else "Rozwiń", tint = Muted)
         }
-        if (open) Column(Modifier.padding(start = 24.dp, bottom = 8.dp)) {
-            for (plant in plants) Place(snapshot, plant, species, plant.id == chosen?.id && (!alone || plants.size > 1)) { onChoose(plant) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (open) Column {
+            Column(Modifier.padding(start = 24.dp)) { for (plant in plants) Place(snapshot, plant, species, plant.id == chosen?.id && (!alone || plants.size > 1)) { onChoose(plant) } }
+            EqualButtons {
                 // Things and mushrooms aren't counted, unless they were before.
-                if (section != null && (species.sort.plant || species.plantsIn(section) != null)) OutlinedButton({ counting = true }) { Text(if (species.plantsIn(section) == null) "Podaj liczbę ${species.sort.ofMany}" else "Zmień liczbę ${species.sort.ofMany}") }
-                if (section != null) OutlinedButton(point) { Text(if (plants.isEmpty()) "Wskaż miejsce" else "Wskaż kolejne miejsce") }
+                if (section != null && (species.sort.plant || species.plantsIn(section) != null)) OutlinedButton({ counting = true }, contentPadding = IN_ROW) { Text(if (species.plantsIn(section) == null) "Podaj liczbę ${species.sort.ofMany}" else "Zmień liczbę ${species.sort.ofMany}") }
+                if (section != null) OutlinedButton(point, contentPadding = IN_ROW) { Text(if (plants.isEmpty()) "Wskaż miejsce" else "Wskaż kolejne miejsce") }
             }
         }
     }

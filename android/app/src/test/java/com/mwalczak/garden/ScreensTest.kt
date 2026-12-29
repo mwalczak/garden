@@ -40,8 +40,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -71,6 +73,7 @@ import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
@@ -458,6 +461,12 @@ class ScreensTest {
     private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
+    private fun back() {
+        screen.waitForIdle()
+        screen.runOnUiThread { screen.activity.onBackPressedDispatcher.onBackPressed() }
+        screen.waitForIdle()
+    }
+
     /** A folded part of a plant's card. */
     private fun openPart(title: String) {
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title) and hasClickAction())
@@ -566,7 +575,7 @@ class ScreensTest {
         assertFalse(drawn.single().hasVisualOverflow)
         screen.onNodeWithContentDescription("Zrób zdjęcie rośliny").assertIsDisplayed()
         tap("Kalendarz")
-        await("Prace bez ustalonego dnia")
+        await("Prace na ")
         picture("outdoor-calendar")
         tap("Lista")
         tap("Rośliny")
@@ -1036,6 +1045,22 @@ class ScreensTest {
         list.performScrollToNode(hasText("3 lata temu"))
         await(LocalDate.now().minusYears(3).plusDays(3).withYear())
         picture("start-weeks")
+        // One touch opens a photo of that week, and closing it comes back to the same place of the list.
+        for (day in listOf(LocalDate.now().minusYears(1).minusDays(3), LocalDate.now().minusYears(3).plusDays(3))) {
+            val photo = screen.onAllNodes(hasContentDescription("Zdjęcie: ", substring = true) and hasAnySibling(hasText(day.withYear()))).onLast()
+            // The older ones are below the screen.
+            if (day.isBefore(LocalDate.now().minusYears(2))) list.performTouchInput { swipeUp() }
+            screen.waitForIdle()
+            val before = photo.getBoundsInRoot()
+            photo.performClick()
+            awaitIcon("Wstecz")
+            await(day.withYear())
+            picture("start-weeks-photo")
+            assertEquals(0, screen.onAllNodesWithText("Ten tydzień w poprzednich latach").fetchSemanticsNodes().size)
+            back()
+            await("3 lata temu")
+            assertEquals(before, photo.getBoundsInRoot())
+        }
         list.performScrollToNode(hasText("Dostosuj widok Start"))
         tap("Dostosuj widok Start")
         await("Przywróć domyślny układ")
@@ -1383,15 +1408,24 @@ class ScreensTest {
             }
         }
         fun texts(text: String) = screen.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
-        await("Prace bez ustalonego dnia")
+        await("Prace na ")
         assertEquals(0, texts("Brak "))
+        await("Prace na marzec")
         picture("month-works-only")
+        // Folded, only the title stays, also in other months.
+        tapIcon("Zwiń prace miesiąca")
+        screen.waitUntil(10_000) { texts("Bielenie pni") == 0 }
+        await("0/1")
+        picture("month-works-folded")
+        assertTrue(app.session.worksFolded)
+        tapIcon("Rozwiń prace miesiąca")
+        await("Bielenie pni")
         // The next month has none at all.
         tapIcon("Następny miesiąc")
         await("Brak zaplanowanych prac w tym miesiącu.")
-        assertEquals(0, texts("Prace bez ustalonego dnia"))
+        assertEquals(0, texts("Prace na "))
         tapIcon("Poprzedni miesiąc")
-        await("Prace bez ustalonego dnia")
+        await("Prace na ")
         screen.waitUntil(10_000) { texts("Brak ") == 0 }
         // The last one deleted, and one with a day added.
         shown = only
@@ -2911,6 +2945,139 @@ class ScreensTest {
         await("Wybrany okaz")
         await("Strefa 2 · Przed domem: 2,5 m")
         await("(wybrany)")
+    }
+
+    private fun buttonsOfPlaces(name: String, beside: Boolean) {
+        screen.waitUntil(10_000) { (screen.activity.application as GardenApp).gardens.state.value.snapshot != null }
+        tap("Rośliny")
+        await("Lawenda")
+        tap("Lawenda")
+        await("Lokalizacje")
+        openPart("Lokalizacje")
+        val list = screen.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("Strefa 2") and hasClickAction())
+        screen.onNode(hasText("Strefa 2") and hasClickAction()).performClick()
+        list.performScrollToNode(hasText("Dodaj do strefy"))
+        screen.waitForIdle()
+        picture(name)
+        fun bounds(text: String) = screen.onNode(hasText(text) and hasClickAction()).getUnclippedBoundsInRoot()
+        val (count, place, add) = listOf("Podaj liczbę roślin", "Wskaż kolejne miejsce", "Dodaj do strefy").map(::bounds)
+        assertEquals(add.left, count.left)
+        assertTrue(kotlin.math.abs((add.right - place.right).value) < 1)
+        assertTrue(kotlin.math.abs(((count.right - count.left) - (place.right - place.left)).value) < 1)
+        assertTrue(kotlin.math.abs(((count.bottom - count.top) - (place.bottom - place.top)).value) < 1)
+        assertEquals(beside, count.top == place.top)
+        // Also when the section is folded.
+        list.performScrollToNode(hasText("Strefa 2") and hasClickAction())
+        screen.onNode(hasText("Strefa 2") and hasClickAction()).performClick()
+        list.performScrollToNode(hasText("Dodaj do strefy"))
+        assertEquals(0, screen.onAllNodesWithText("Podaj liczbę roślin").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `the buttons of places are of one width`() = buttonsOfPlaces("places-buttons", beside = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `the buttons of places are of one width in large letters`() = buttonsOfPlaces("places-buttons-large", beside = false)
+
+    @Test
+    fun `from a plant to the plan and back`() {
+        await("Podlewanie")
+        tap("Rośliny")
+        await("Lawenda")
+        tap("Lawenda")
+        openPart("Lokalizacje")
+        val list = screen.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("Strefa 2") and hasClickAction())
+        screen.onNode(hasText("Strefa 2") and hasClickAction()).performClick()
+        await("Przed domem: 2,5 m od lewej, 10,5 m od góry")
+        list.performScrollToNode(hasText("Pokaż na planie"))
+        screen.waitForIdle()
+        val before = screen.onNodeWithText("Lokalizacje").getBoundsInRoot().top
+        tap("Pokaż na planie")
+        await("1/3")
+        tapIcon("Następne miejsce")
+        await("2/3")
+        back()
+        await("Przed domem: 2,5 m od lewej, 10,5 m od góry")
+        assertEquals(before, screen.onNodeWithText("Lokalizacje").getBoundsInRoot().top)
+        // Then to the list, as before.
+        back()
+        await("Moje rośliny")
+        // Nothing is looked for on the plan any more, and all of it is as large as it fits.
+        tap("Plan")
+        await("Przed domem")
+        assertEquals(0, screen.onAllNodesWithText("/3").fetchSemanticsNodes().size)
+        picture("plan-after-card")
+
+        // The same from one of the plants.
+        screen.onNodeWithContentDescription("Plan: Przed domem", substring = true).performTouchInput {
+            val scale = minOf(width / 12f, height / 24f) * 0.96f
+            click(Offset((width - 12 * scale) / 2 + (12 - 3) * scale, (height - 24 * scale) / 2 + 4 * scale))
+        }
+        tap("Otwórz")
+        await("Lokalizacje")
+        tap("Pokaż na planie")
+        await("Edytuj znacznik")
+        back()
+        await("Lokalizacje")
+        back()
+        awaitIcon("Edytuj plan")
+        // Another tab forgets the way.
+        await("Przed domem")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a section fills the plan above its panel`() {
+        refresh()
+        tapIcon("Szukaj w ogrodzie")
+        screen.onNode(hasSetTextAction()).performTextReplacement("strefa 2")
+        await("Strefy")
+        screen.onAllNodes(hasText("Strefa 2") and hasClickAction() and !hasSetTextAction()).onFirst().performClick()
+        await("Co tu rośnie")
+        tap("Pokaż na planie")
+        await("Zmień granice")
+        picture("plan-section-shown")
+        // Touching outside takes it off.
+        back()
+        await("Co tu rośnie")
+        tap("Pokaż na planie")
+        await("Zmień granice")
+        tapIcon("Zamknij")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zmień granice").fetchSemanticsNodes().isEmpty() }
+        picture("plan-section-closed")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `marks close together are one from far away`() {
+        val many = List(5) { Plant("n$it", "front", "lavender-s", 12.0 + it * 0.5, 4.0, 1.0) } + List(3) { Plant("m$it", "front", if (it == 0) "apple-s" else "lavender-s", 17.0 + it * 0.5, 7.0, 1.0) }
+        FakeServer.garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants + many)
+        refresh()
+        tap("Plan")
+        await("Przed domem")
+        fun plan() = screen.onNodeWithContentDescription("Plan: Przed domem", substring = true)
+        fun touch(x: Double, y: Double) = plan().performTouchInput {
+            val scale = minOf(width / 12f, height / 24f) * 0.96f
+            click(Offset(((width - 12 * scale) / 2 + (12 - y) * scale).toFloat(), ((height - 24 * scale) / 2 + x * scale).toFloat()))
+        }
+        picture("plan-groups")
+        touch(13.0, 4.0)
+        screen.waitForIdle()
+        // It came closer, and nothing was chosen.
+        assertEquals(0, screen.onAllNodesWithText("Otwórz").fetchSemanticsNodes().size)
+        picture("plan-group-open")
+        plan().performTouchInput { click(center) }
+        await("Otwórz")
+        tap("Edytuj znacznik")
+        tap("Przesuń")
+        await("Przeciągnij znacznik")
+        picture("plan-moving-one")
+        tap("Anuluj")
+        await("Więcej")
+        picture("plan-moving-cancelled")
     }
 
     /** A tap is on the plan already, as a mark. */

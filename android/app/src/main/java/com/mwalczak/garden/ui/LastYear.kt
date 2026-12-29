@@ -79,7 +79,7 @@ fun EarlierWeeks(snapshot: Snapshot, day: LocalDate, withoutDay: Boolean, modifi
             if (loose.isNotEmpty()) LazyRow(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(loose, { it.photo.id }) { shown ->
                     Column(Modifier.width(96.dp)) {
-                        Thumb(shown, Modifier.size(96.dp, 122.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id)) }
+                        Thumb(shown, Modifier.size(96.dp, 122.dp)) { ui.nav.open(Screen.Viewer(Subject(""), shown.photo.id, only = loose.map { it.photo.id })) }
                         Text(shown.photo.takenOn.withYear(), color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }

@@ -1,5 +1,7 @@
 package com.mwalczak.garden
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Area
 import com.mwalczak.garden.data.Bed
@@ -137,6 +139,7 @@ import com.mwalczak.garden.data.thisTimeInEarlierYears
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.toCompareWith
 import com.mwalczak.garden.data.toIdentify
+import com.mwalczak.garden.data.together
 import com.mwalczak.garden.data.utilitiesNow
 import com.mwalczak.garden.data.weekInEarlierYears
 import com.mwalczak.garden.data.withoutPlace
@@ -144,6 +147,7 @@ import com.mwalczak.garden.data.workOn
 import com.mwalczak.garden.data.yearBefore
 import com.mwalczak.garden.data.yearsAgo
 import com.mwalczak.garden.data.yearsWritten
+import com.mwalczak.garden.ui.PlanCamera
 import com.mwalczak.garden.ui.key
 import com.mwalczak.garden.ui.plantAt
 import com.mwalczak.garden.ui.tied
@@ -950,5 +954,56 @@ class GardenTest {
     fun `the kind of work is told by its words`() {
         val told = listOf("Podlać pomidory", "trzeba zasilić róże", "Wysiać rzodkiewkę", "zebrać jabłka", "Naprawić siatkę", "Umyć zbiornik", "Ustawić sadzonki", "Posadź czosnek").map(::kindIn)
         assertEquals(listOf(TaskKind.Watering, TaskKind.Fertilizing, TaskKind.Sowing, TaskKind.Harvesting, null, null, null, TaskKind.Planting), told)
+    }
+
+    @Test
+    fun `plants close together are one group`() {
+        fun plant(id: String, x: Double) = Plant(id, "a", "s", x, 1.0, 1.0)
+        val plants = listOf(plant("a", 0.0), plant("b", 1.0), plant("c", 5.0), plant("d", 5.5), plant("e", 9.0))
+        assertEquals(listOf(listOf("a", "b"), listOf("c", "d"), listOf("e")), together(plants, 1.5).map { group -> group.plants.map { it.id } })
+        assertEquals(0.5, together(plants, 1.5)[0].x, 0.0)
+        assertEquals(5, together(plants, 0.3).size)
+        assertEquals(1, together(plants, 20.0).size)
+    }
+
+    @Test
+    fun `all of the plan stays as large as it fits`() {
+        val camera = PlanCamera(PlanView(Area("a", "A", 10, 20), false))
+        val (whole, short) = IntSize(1000, 2000) to IntSize(1000, 1000)
+        // Shown while a panel took half of the screen.
+        camera.resized(short)
+        val small = camera.scale
+        camera.resized(whole)
+        assertEquals(small * 2, camera.scale, 0.01f)
+        // The panel covers some of it again, and nothing gets smaller.
+        camera.resized(short)
+        assertEquals(small * 2, camera.scale, 0.01f)
+        camera.resized(whole)
+        // Come back to from a place shown closely.
+        val before = camera.shown(false, false)
+        camera.centreOn(3.0, 4.0)
+        camera.resized(short)
+        camera.put(before)
+        assertEquals(small, camera.scale, 0.01f)
+        camera.resized(whole)
+        assertEquals(small * 2, camera.scale, 0.01f)
+        // Moved by the user, it stays as they left it.
+        camera.zoom(Offset(500f, 500f), Offset.Zero, 3f)
+        val close = camera.scale
+        camera.resized(short)
+        camera.resized(whole)
+        assertEquals(close, camera.scale, 0.01f)
+    }
+
+    @Test
+    fun `all of a section is shown above its panel`() {
+        val camera = PlanCamera(PlanView(Area("a", "A", 40, 40), false))
+        val cells = (5..34).map { CellPosition(it, 2) }
+        camera.resized(IntSize(1000, 2000))
+        camera.show(cells)
+        camera.resized(IntSize(1000, 1200))
+        val (top, bottom) = camera.toScreen(2.0, 5.0) to camera.toScreen(3.0, 35.0)
+        assertTrue(top.x >= 0 && top.y > 0 && bottom.x <= 1000 && bottom.y < 1200)
+        assertTrue(bottom.y - top.y > 1000)
     }
 }

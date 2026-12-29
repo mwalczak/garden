@@ -883,5 +883,19 @@
       "Wszystkie ikony na planie mają ten sam rozmiar i rzadziej na siebie nachodzą. Zapisane średnice zostały: znajdziesz je w danych rośliny, w „Więcej szczegółów”.",
       "Rośliny można stawiać dokładniej, co ćwierć metra."
     ]
+  },
+  {
+    "id": 88,
+    "date": "2026-12-29",
+    "title": "Plan, karta rośliny i kalendarz",
+    "items": [
+      "Po „Pokaż na planie” jedno „Wstecz” wraca do tej samej karty rośliny lub strefy, w to samo miejsce",
+      "Plan znów wypełnia ekran po zamknięciu panelu, a gdy jest oddalony, bliskie znaczniki łączą się w jeden z liczbą; dotknij go, żeby je przybliżyć",
+      "„Pokaż na planie” z karty strefy pokazuje ją całą, z mocnym obrysem, a pozostałe strefy i ich znaczniki są przygaszone",
+      "Przy przesuwaniu znacznika tylko on jest kolorowy i zawsze na wierzchu, a pozostałe są szare",
+      "Równe przyciski w części „Lokalizacje” na karcie rośliny",
+      "Prace na miesiąc są w kalendarzu na jednej karcie, którą można zwinąć do samego tytułu",
+      "Zdjęcia z „Ten tydzień w poprzednich latach” znów otwierają się po dotknięciu"
+    ]
   }
 ]

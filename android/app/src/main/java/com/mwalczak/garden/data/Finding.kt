@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /** Which part of the plan was on screen, to go back there. */
 @Serializable
-data class PlanShown(val area: String, val turned: Boolean, val scale: Float, val x: Float, val y: Float, val water: Boolean = false, val power: Boolean = false)
+data class PlanShown(val area: String, val turned: Boolean, val scale: Float, val x: Float, val y: Float, val water: Boolean = false, val power: Boolean = false, /** All of it was, as large as it fitted. */ val whole: Boolean = false)
 
 /** A species looked for on the plan, now at one of its spots. */
 @Serializable

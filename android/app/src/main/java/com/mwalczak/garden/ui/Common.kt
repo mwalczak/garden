@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -78,6 +79,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +93,7 @@ import com.mwalczak.garden.data.short
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 
 /** The title of a screen opened over others, with what can be done there. A long title takes more lines, as nothing of it may be lost. */
@@ -128,6 +131,27 @@ fun OutlinedButton(
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = Green), border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit,
 ) = androidx.compose.material3.OutlinedButton(onClick, modifier, enabled, shape, colors, border = border, contentPadding = contentPadding, content = content)
+
+/** Room in buttons that stand side by side, so that their words fit also on a narrow phone. */
+val IN_ROW = PaddingValues(10.dp, 8.dp)
+
+/** Buttons of one width: side by side when the words of each fit in one line, else one under another. Together they are as wide as there is room. */
+@Composable
+fun EqualButtons(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Layout(content, modifier.fillMaxWidth()) { buttons, room ->
+    val gap = BESIDE.roundToPx()
+    val each = if (buttons.isEmpty()) 0 else (room.maxWidth - gap * (buttons.size - 1)) / buttons.size
+    val beside = buttons.all { it.maxIntrinsicWidth(Constraints.Infinity) <= each }
+    val placed = buttons.map { it.measure(Constraints.fixedWidth(if (beside) each else room.maxWidth)) }
+    // The place to touch a button is higher than the button, so there is more between them.
+    val under = NEAR.roundToPx()
+    layout(room.maxWidth, if (beside) placed.maxOfOrNull { it.height } ?: 0 else placed.sumOf { it.height } + under * max(0, placed.size - 1)) {
+        var y = 0
+        placed.forEachIndexed { at, button ->
+            button.placeRelative(if (beside) at * (each + gap) else 0, y)
+            if (!beside) y += button.height + under
+        }
+    }
+}
 
 /** A choice; the chosen one has an outline too, so that it isn't told by its colour alone. */
 @Composable

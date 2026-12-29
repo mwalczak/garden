@@ -7,7 +7,11 @@ import java.time.temporal.ChronoUnit
 
 // The calendar, worked out on the phone as the API does it, so that it also works without a signal.
 
+private val monthOnly = DateTimeFormatter.ofPattern("LLLL", POLISH)
 private val monthAndYear = DateTimeFormatter.ofPattern("LLLL yyyy", POLISH)
+/** E.g. "luty". */
+fun YearMonth.name(): String = format(monthOnly)
+
 fun YearMonth.title(): String = format(monthAndYear).replaceFirstChar { it.uppercase() }
 
 /** The days shown for a month: whole weeks, from Monday. */

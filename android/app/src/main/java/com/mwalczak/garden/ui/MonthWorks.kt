@@ -1,10 +1,11 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -24,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,39 +46,45 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.DeletedYears
 import com.mwalczak.garden.data.MonthWork
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.name
 import com.mwalczak.garden.data.title
 import java.time.YearMonth
 
 /** So many are shown until the rest is opened. */
 private const val SHOWN = 2
 
-/** Hints for a month, once or every year, ticked off each year anew. Without any, there is nothing. */
+/** Hints for a month, once or every year, ticked off each year anew, on one card that folds to its title. Without any, there is nothing. */
 @Composable
 fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val works = snapshot.worksOf(month)
     var open by remember(month) { mutableStateOf(false) }
+    var folded by remember { mutableStateOf(ui.app.session.worksFolded) }
     /** With the month it was opened in, as another one may be turned to meanwhile. */
     var editing by remember { mutableStateOf<Pair<YearMonth, MonthWork?>?>(null) }
-    if (works.isNotEmpty()) {
-        Column(modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    if (works.isNotEmpty()) Surface(modifier.fillMaxWidth().padding(16.dp, NEAR, 16.dp, BESIDE), MaterialTheme.shapes.medium, Card, border = BorderStroke(1.dp, Line)) {
+        Column {
+            Row(Modifier.fillMaxWidth().background(GreenSoft).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val count = works.count { month.year in it.done }
-                Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Text("Prace bez ustalonego dnia", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.weight(1f), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
+                    Text("Prace na ${month.name()}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
                     Text(
                         "$count/${works.size}", Modifier.semantics { contentDescription = "zrobione $count z ${works.size}" },
                         color = Muted, softWrap = false, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 IconButton({ editing = month to null }) { Icon(Icons.Rounded.Add, "Dodaj pracę na ten miesiąc", Modifier.size(24.dp), tint = Green) }
+                IconButton({ folded = !folded; ui.app.session.worksFolded = folded }) {
+                    Icon(if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, if (folded) "Rozwiń prace miesiąca" else "Zwiń prace miesiąca", Modifier.size(24.dp), tint = Green)
+                }
             }
-            for (work in if (open) works else works.take(SHOWN)) {
+            if (!folded) for (work in if (open) works else works.take(SHOWN)) {
+                Separator()
                 val ticked = month.year in work.done
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         Modifier.weight(1f).toggleable(ticked, enabled = !ui.busy, role = Role.Checkbox) { ui.act { ui.app.gardens.tickWork(month, work, it) } }
-                            .heightIn(min = 48.dp).padding(vertical = 4.dp),
+                            .heightIn(min = 48.dp).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
                         Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
                     ) {
                         Icon(if (ticked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(24.dp), tint = Green)
@@ -86,8 +96,9 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
                     IconButton({ editing = month to work }) { Icon(Icons.Rounded.Edit, "Zmień: ${work.work}", Modifier.size(20.dp), tint = Muted) }
                 }
             }
-            if (works.size > SHOWN) {
-                TextButton({ open = !open }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text(if (open) "Mniej" else "Więcej (${works.size - SHOWN})") }
+            if (!folded && works.size > SHOWN) {
+                Separator()
+                TextButton({ open = !open }, Modifier.fillMaxWidth(), shape = RectangleShape) { Text(if (open) "Mniej" else "Więcej (${works.size - SHOWN})") }
             }
         }
     }

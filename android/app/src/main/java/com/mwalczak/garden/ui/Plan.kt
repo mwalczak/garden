@@ -119,6 +119,8 @@ private data class Placing(
     /** The mark this one is another of, which stays as it is. */ val copied: Plant? = null, val details: MarkDetails = MarkDetails(),
 )
 
+private class ShownSection(val id: String)
+
 private const val EDIT_PLAN = "Edytuj plan"
 
 /** Marks are put every quarter of a metre, up to the edge. */
@@ -166,6 +168,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     var selectedSection by rememberSaveable { mutableStateOf<String?>(null) }
     var sectionsShown by remember { mutableStateOf(!ui.app.session.sectionsHidden) }
     var choosingSection by remember { mutableStateOf(false) }
+    /** The section to have all of on screen, above its panel; a new one each time that is asked for. */
+    var shownSection by remember { mutableStateOf<ShownSection?>(null) }
     /** The section whose name and number are being given or changed. */
     var naming by remember { mutableStateOf<GardenSection?>(null) }
     /** The section being marked with a finger, with its cells on each area so far, and whether the finger adds or takes out. */
@@ -299,6 +303,15 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         section.places.firstOrNull { it.cells.isNotEmpty() }?.let { areaId = it.areaId }
         sectionsShown = true
         selectedSection = section.id
+        shownSection = ShownSection(section.id)
+    }
+    LaunchedEffect(shownSection, current) {
+        saved.firstOrNull { it.id == shownSection?.id }?.let { current.show(it.cellsOn(area.id)) }
+    }
+    LaunchedEffect(selectedSection) {
+        if (shownSection == null || selectedSection == shownSection?.id) return@LaunchedEffect
+        shownSection = null
+        current.rest()
     }
     /** Unlocks moving plants, for the one given or for any. */
     fun edit(plant: String? = null) {
@@ -388,7 +401,7 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
         if (section != null) show(section) else { stop(); clear() }
         placing = Placing(species, pointed = emptyList())
         current.free = true
-        current.show(section?.cellsOn(area.id).orEmpty())
+        current.show(section?.cellsOn(area.id).orEmpty(), aimed = true)
     }
     fun newSection() {
         naming = GardenSection(UUID.randomUUID().toString(), generateSequence(1) { it + 1 }.first { n -> saved.none { it.number == n } })
@@ -396,6 +409,17 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
     BackHandler(ui.nav.wholePlan) { ui.nav.wholePlan = false }
     BackHandler(finding != null) { endFinding() }
     BackHandler(placing != null || placingBed != null || marking != null || selected != null || selectedBed != null || selectedSection != null || pointed != null) { stop(); clear() }
+    // At once to where it was shown from, and the plan is as before.
+    BackHandler(ui.nav.before != null && !ui.nav.wholePlan && !editing && placing == null && placingBed == null && marking == null) {
+        finding?.before?.let {
+            areaId = it.area
+            if (it.area == area.id && it.turned == turned) current.put(it)
+            showUtilities(it.water, it.power)
+        }
+        stop()
+        clear()
+        ui.nav.backFromPlan()
+    }
     BackHandler(changing != null && changing == selected && placing == null && !editing) { changing = null }
     BackHandler(placing?.copied != null) { endCopying(placing?.copied?.id) }
     // Another area can be turned to for a copy.
@@ -433,10 +457,15 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             val place = placing
             val looked = finding?.species
             val alone = spot?.takeIf { it.plant == null }?.section
+            /** The section whose panel is open. */
+            val outlined = saved.firstOrNull { it.id == selectedSection }?.takeIf { browsing && looked == null && selected == null && selectedBed == null }
+            val here = alone ?: outlined
             PlanCanvas(
                 current, plants, snapshot.species, selected = if (looked != null) spot?.plant?.id else selected,
                 highlighted = looked?.let { id -> plants.filter { it.speciesId == id }.mapTo(HashSet()) { it.id } },
-                beds = beds, selectedBed = selectedBed, sections = if (alone != null && sections.isEmpty()) listOf(alone) else sections, selectedSection = marking ?: alone?.id ?: selectedSection,
+                beds = beds, selectedBed = selectedBed, sections = if (here != null && sections.isEmpty()) listOf(here) else sections, selectedSection = marking ?: alone?.id ?: selectedSection,
+                outlined = outlined != null, faint = remember(outlined, plants) { if (outlined == null) emptySet() else plants.filter { snapshot.garden.sectionOf(it)?.id != outlined.id }.mapTo(HashSet()) { it.id } },
+                lifted = editing, grouped = browsing && looked == null,
                 onMark = marking?.let { id ->
                     { cells, first ->
                         val had = marks[area.id] ?: saved.firstOrNull { it.id == id }?.cellsOn(area.id).orEmpty().toSet()
@@ -588,8 +617,8 @@ fun PlanTab(snapshot: Snapshot, photos: List<ShownPhoto>, all: List<ShownPhoto>,
             choosingSection = false
             showUtilities(false, false)
             show(it)
-            // It may be off the screen.
-            current.fit()
+            // Without a place on the plan, all of the plan.
+            if (it.places.any { place -> place.cells.isNotEmpty() }) shownSection = ShownSection(it.id) else current.fit()
         }
     }
     naming?.let { section ->

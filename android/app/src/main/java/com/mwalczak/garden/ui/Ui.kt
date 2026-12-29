@@ -111,7 +111,10 @@ enum class Tab(val label: String) { Start("Start"), Plan("Plan"), Plants("Rośli
 val Screen.alone get() = this is Screen.Viewer || this is Screen.Compare || this is Screen.Growth || this is Screen.Camera || this is Screen.Save || this is Screen.Import || this is Screen.SightingForm
 
 /** The screens open one over another. Survives Android closing the app in the background. */
-class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
+class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start, before: Before? = null) {
+    /** What was open before something was shown on the plan, to come back to it. */
+    @Serializable data class Before(val stack: List<Screen>, val tab: Tab)
+
     val stack = mutableStateListOf<Screen>().apply { addAll(start) }
     var tab by mutableStateOf(tab)
     /** The plan fills the screen. */
@@ -133,6 +136,9 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
     /** The species whose places are to be pointed out when the plan opens, and the section to point them out in. */
     var speciesToPlace by mutableStateOf<Pair<String, String?>?>(null)
     val current get() = stack.last()
+    /** Where the way back from the plan leads, until another tab is chosen. */
+    var before by mutableStateOf(before)
+        private set
 
     fun open(screen: Screen) {
         stack += screen
@@ -153,6 +159,21 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
         this.tab = tab
         wholePlan = false
         editingPlan = false
+        before = null
+    }
+
+    /** Opens the plan over the screen it was asked for on, which stays as it is. */
+    private fun plan() {
+        val now = Before(stack.toList(), tab).takeIf { stack.size > 1 }
+        home(Tab.Plan)
+        before = now
+    }
+
+    /** From the plan to the screen something on it was shown from. */
+    fun backFromPlan() {
+        val (screens, tab) = before ?: return
+        home(tab)
+        stack += screens.drop(1)
     }
 
     fun addPlant() {
@@ -177,22 +198,22 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start) {
 
     fun showSection(id: String) {
         pointedSection = id
-        home(Tab.Plan)
+        plan()
     }
 
     fun showOnPlan(subject: Subject) {
         pointed = subject
-        home(Tab.Plan)
+        plan()
     }
 
     @Serializable
-    private data class Saved(val stack: List<Screen>, val tab: Tab)
+    private data class Saved(val stack: List<Screen>, val tab: Tab, val before: Before? = null)
 
     companion object {
         val Saver = Saver<Nav, String>(
-            save = { json.encodeToString(Saved.serializer(), Saved(it.stack.toList(), it.tab)) },
+            save = { json.encodeToString(Saved.serializer(), Saved(it.stack.toList(), it.tab, it.before)) },
             // What an older version of the app left may not be understood any more.
-            restore = { text -> runCatching { json.decodeFromString(Saved.serializer(), text).let { Nav(it.stack, it.tab) } }.getOrElse { Nav() } },
+            restore = { text -> runCatching { json.decodeFromString(Saved.serializer(), text).let { Nav(it.stack, it.tab, it.before) } }.getOrElse { Nav() } },
         )
     }
 }

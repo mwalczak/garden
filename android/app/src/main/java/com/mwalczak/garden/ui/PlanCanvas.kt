@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,10 +45,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -69,7 +72,10 @@ import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.border
 import com.mwalczak.garden.data.pieces
 import com.mwalczak.garden.data.strips
+import com.mwalczak.garden.data.together
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.log2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -88,7 +94,14 @@ class PlanCamera(val view: PlanView) {
     /** Where the drawing was on a screen of another size, until it is moved, so that it comes back there. */
     private val before = HashMap<IntSize, Offset>()
 
+    /** All of the plan is on screen, and is to be when there is more room for it. */
+    private var whole = false
+    /** Shows the same again on a screen of another size, until the plan is moved. */
+    private var again: (() -> Unit)? = null
+
     private val fit get() = min(size.width.toFloat() / view.width, size.height.toFloat() / view.height) * 0.96f
+    /** The largest scale. */
+    val closest get() = max(fit * 12, 60f)
 
     fun resized(new: IntSize) {
         if (new == size || new.width == 0 || new.height == 0) return
@@ -96,10 +109,15 @@ class PlanCamera(val view: PlanView) {
         val old = size
         // What is in the middle stays there, also when the bars around the plan go away.
         val shift = if (old != IntSize.Zero && (free || centred)) Offset((new.width - old.width) / 2f, (new.height - old.height) / 2f) else Offset.Zero
-        val whole = centred && scale == fit
         before[old] = offset
         size = new
-        if (first) fit() else if (whole) scaleTo(fit) else moveTo(before[new].takeIf { !free } ?: (offset + shift))
+        // Nothing changes when a panel goes away, only when one takes the room.
+        val repeated = again.takeIf { old == IntSize.Zero || new.width < old.width || new.height < old.height }
+        if (first) fit()
+        else if (repeated != null) repeated()
+        // A panel that opens covers some of it, rather than make all of it smaller.
+        else if (whole && (centred || fit > scale)) scaleTo(fit)
+        else moveTo(before[new].takeIf { !free } ?: (offset + shift))
         wanted?.invoke()
     }
 
@@ -111,6 +129,11 @@ class PlanCamera(val view: PlanView) {
         }
     private var centred = false
 
+    /** What was shown is not to be shown again. */
+    fun rest() {
+        again = null
+    }
+
     private fun scaleTo(new: Float) {
         scale = new
         moveTo(Offset.Zero)
@@ -118,29 +141,35 @@ class PlanCamera(val view: PlanView) {
 
     fun fit() {
         before.clear()
+        again = null
+        whole = true
         scaleTo(fit)
     }
 
     fun zoom(centre: Offset, pan: Offset, by: Float) {
         before.clear()
+        again = null
         if (!alone) centred = false
-        val new = (scale * by).coerceIn(min(fit, scale), max(fit * 12, 60f))
+        val new = (scale * by).coerceIn(min(fit, scale), max(closest, scale))
+        whole = new <= fit
         val moved = centre - (centre - offset) * (new / scale) + pan
         scale = new
         moveTo(moved)
     }
 
     private fun moveTo(to: Offset) {
+        // As much as around all of the plan, so that also what is at its edge is seen whole.
+        val margin = min(size.width, size.height) * 0.02f
         fun hold(at: Float, drawing: Float, screen: Int) = when {
             free -> at.coerceIn(screen / 2f - drawing, screen / 2f)
             drawing <= screen -> (screen - drawing) / 2
-            else -> at.coerceIn(screen - drawing, 0f)
+            else -> at.coerceIn(screen - drawing - margin, margin)
         }
         offset = Offset(hold(to.x, view.width * scale, size.width), hold(to.y, view.height * scale, size.height))
     }
 
     /** What is on screen now, to be put back later. */
-    fun shown(water: Boolean, power: Boolean) = PlanShown(view.area.id, view.turned, scale, offset.x, offset.y, water, power)
+    fun shown(water: Boolean, power: Boolean) = PlanShown(view.area.id, view.turned, scale, offset.x, offset.y, water, power, whole || scale == 0f)
 
     fun put(shown: PlanShown) {
         if (size == IntSize.Zero) {
@@ -149,8 +178,10 @@ class PlanCamera(val view: PlanView) {
         }
         wanted = null
         before.clear()
+        again = null
         centred = alone
-        if (shown.scale == 0f) return fit()
+        if (shown.whole || shown.scale == 0f) return fit()
+        whole = false
         scale = shown.scale
         moveTo(Offset(shown.x, shown.y))
     }
@@ -163,6 +194,8 @@ class PlanCamera(val view: PlanView) {
         }
         wanted = null
         before.clear()
+        again = null
+        whole = false
         // Also once the panel about it has taken some of the room.
         centred = true
         scale = max(scale, min(fit * 12, size.width / 10f))
@@ -170,29 +203,44 @@ class PlanCamera(val view: PlanView) {
         moveTo(Offset(size.width / 2f - dx.toFloat() * scale, size.height / 2f - dy.toFloat() * scale))
     }
 
-    /** Shows these square metres as large as they fit, with one of them in the middle. */
-    fun show(cells: List<CellPosition>) {
+    /** Shows these square metres as large as they all fit; `aimed`, with one of them in the middle. */
+    fun show(cells: List<CellPosition>, aimed: Boolean = false) {
         if (cells.isEmpty()) return
         if (size == IntSize.Zero) {
-            wanted = { show(cells) }
+            wanted = { show(cells, aimed) }
             return
         }
         wanted = null
         before.clear()
+        whole = false
+        again = { show(cells, aimed) }
         centred = true
         val points = cells.map { (row, col) -> view.toDrawing(col + 0.5, row + 0.5) }
         val (left, right) = points.minOf { it.first } to points.maxOf { it.first }
         val (top, bottom) = points.minOf { it.second } to points.maxOf { it.second }
-        scale = min(size.width / (right - left + 1), size.height / (bottom - top + 1)).toFloat().times(0.85f).coerceIn(fit, max(fit * 12, 60f))
-        val (x, y) = points.minBy { hypot(it.first - (left + right) / 2, it.second - (top + bottom) / 2) }
+        scale = min(size.width / (right - left + 1), size.height / (bottom - top + 1)).toFloat().times(if (aimed) 0.85f else 0.92f).coerceIn(fit, closest)
+        val middle = (left + right) / 2 to (top + bottom) / 2
+        val (x, y) = if (aimed) points.minBy { hypot(it.first - middle.first, it.second - middle.second) } else middle
         moveTo(Offset(size.width / 2f - x.toFloat() * scale, size.height / 2f - y.toFloat() * scale))
+    }
+
+    /** Comes so close to these points of the area that they are told apart, though not closer than `most`. */
+    fun part(points: List<Pair<Double, Double>>, most: Float) {
+        before.clear()
+        again = null
+        whole = false
+        val drawn = points.map { (x, y) -> view.toDrawing(x, y) }
+        val (left, right) = drawn.minOf { it.first } to drawn.maxOf { it.first }
+        val (top, bottom) = drawn.minOf { it.second } to drawn.maxOf { it.second }
+        scale = min(size.width / (right - left + 2), size.height / (bottom - top + 2)).toFloat().coerceAtMost(most).coerceAtLeast(scale * 1.5f).coerceAtMost(closest)
+        moveTo(Offset(size.width / 2f - ((left + right) / 2).toFloat() * scale, size.height / 2f - ((top + bottom) / 2).toFloat() * scale))
     }
 
     /** Keeps which part is shown, for coming back to the plan. */
     companion object {
         fun saver(view: PlanView) = listSaver<PlanCamera, Float>(
-            save = { listOf(it.scale, it.offset.x, it.offset.y) },
-            restore = { (scale, x, y) -> PlanCamera(view).also { it.scale = scale; it.offset = Offset(x, y) } },
+            save = { listOf(it.scale, it.offset.x, it.offset.y, if (it.whole) 1f else 0f) },
+            restore = { (scale, x, y, whole) -> PlanCamera(view).also { it.scale = scale; it.offset = Offset(x, y); it.whole = whole == 1f } },
         )
     }
 
@@ -211,6 +259,9 @@ fun plantAt(plants: List<Plant>, x: Double, y: Double, reach: Double): Plant? = 
 
 /** How wide the mark of every plant is, whatever its `spread`: a metre, but never too small to be told apart nor so large that neighbours can't be. */
 fun Density.markSize(scale: Float) = scale.coerceIn(22.dp.toPx(), 42.dp.toPx())
+
+/** The mark of many is never as small as that of one, to have room for the number. */
+private fun Density.groupSize(scale: Float) = max(markSize(scale), 28.dp.toPx())
 
 private data class Marked(val section: GardenSection, val cells: List<CellPosition>, val sides: List<Pair<Pair<Int, Int>, Pair<Int, Int>>>, val pieces: List<List<CellPosition>>)
 
@@ -240,6 +291,13 @@ fun PlanCanvas(
     onHold: ((Double, Double) -> Boolean)? = null,
     /** Plants, sections and the ground are grey, to be only the background of `over`, which is drawn on them. */
     quiet: Boolean = false,
+    /** `selectedSection` stands out by its outline, and the other sections and `faint` plants fade. */
+    outlined: Boolean = false,
+    faint: Set<String> = emptySet(),
+    /** The selected plant is being moved: it is over everything, and the others are grey. */
+    lifted: Boolean = false,
+    /** Marks that would cover one another from far away are one with their number, which a tap opens by coming closer. */
+    grouped: Boolean = false,
     over: (DrawScope.() -> Unit)? = null,
     /** A tap at a point of the area, with a fingertip in metres; `true` when something answered to it, and nothing under it will. */
     onTouch: ((Double, Double, Double) -> Boolean)? = null,
@@ -261,6 +319,18 @@ fun PlanCanvas(
     val haptics = LocalHapticFeedback.current
     // The chosen one over its neighbours.
     val ordered = remember(plants, selected) { plants.sortedBy { it.id == selected } }
+    val density = LocalDensity.current
+    val apart = with(density) { min(24.dp.toPx(), camera.closest * 0.8f) }
+    // Counted again only when the scale changes noticeably.
+    val step by remember(camera, grouped, apart) { derivedStateOf { if (!grouped || camera.scale == 0f || camera.scale >= apart) null else floor(log2(camera.scale) * 4) } }
+    val groups = remember(plants, selected, faint, step) {
+        val far = step?.let { 2f.pow(it / 4) }
+        if (far == null) emptyList() else {
+            val (pale, others) = plants.filter { it.id != selected }.partition { it.id in faint }
+            listOf(pale, others).flatMap { together(it, with(density) { markSize(far) } / far.toDouble()) }.filter { it.plants.size > 1 }
+        }
+    }
+    val inGroups = remember(groups) { groups.flatMapTo(HashSet()) { group -> group.plants.map { it.id } } }
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val numbers = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = 0xFFFFFFFF.toInt() } }
     val counts = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = Ink.toArgb() } }
@@ -287,11 +357,11 @@ fun PlanCanvas(
                 }
                 else detectTransformGestures { centre, pan, zoom, _ -> camera.zoom(centre, pan, zoom) }
             }
-            .pointerInput(camera, plants, highlighted, beds, sections, onMark == null, onHold == null) {
+            .pointerInput(camera, plants, groups, highlighted, beds, sections, onMark == null, onHold == null) {
                 fun tap(point: Offset) {
                     val (x, y) = camera.at(point)
                     if (touch?.invoke(x, y, 20.dp.toPx() / camera.scale.toDouble()) == true) return
-                    val candidates = if (highlighted == null) plants else plants.filter { it.id in highlighted }
+                    val candidates = if (highlighted == null) plants.filter { it.id !in inGroups } else plants.filter { it.id in highlighted }
                     val bed = beds.filter { it.place?.has(x, y) == true }.minByOrNull { it.place!!.width * it.place.height }
                     // A number is small, so the space around it counts too, unless a plant is there.
                     val number = numberBoxes(marked, camera, numbers).let { all ->
@@ -301,6 +371,11 @@ fun PlanCanvas(
                         named = number
                         return
                     }
+                    val group = groups.minByOrNull { hypot(it.x - x, it.y - y) }?.takeIf { group ->
+                        val far = hypot(group.x - x, group.y - y)
+                        far * camera.scale <= groupSize(camera.scale) / 2 + 6.dp.toPx() && plantAt(candidates, x, y, far) == null
+                    }
+                    if (group != null) return camera.part(group.plants.map { it.x to it.y }, apart * 3)
                     // Within a bed the space between plants belongs to it.
                     val plant = plantAt(candidates, x, y, (markSize(camera.scale) / 2 + if (bed == null) 14.dp.toPx() else 0f) / camera.scale.toDouble())
                     onTap(plant, bed.takeIf { plant == null }, if (plant == null) sections.at(area.id, x, y) else null)
@@ -342,12 +417,16 @@ fun PlanCanvas(
         }
         drawRect(Ink.copy(alpha = 0.5f), corner, whole, style = Stroke(1.dp.toPx()))
 
-        for ((section, cells, sides) in marked) {
+        for ((section, cells, sides) in marked.sortedBy { outlined && it.section.id == selectedSection }) {
             val color = Color(section.color).shown()
-            for ((row, col) in cells) block(col.toDouble(), row.toDouble(), 1.0, 1.0, color.copy(alpha = if (section.id == selectedSection) 0.34f else 0.16f), gap = 0f)
-            for ((from, to) in sides) {
-                drawLine(color, corner(from.first.toDouble(), from.second.toDouble()), corner(to.first.toDouble(), to.second.toDouble()), 2.5.dp.toPx(), StrokeCap.Square)
+            val here = section.id == selectedSection
+            val away = outlined && !here
+            for ((row, col) in cells) block(col.toDouble(), row.toDouble(), 1.0, 1.0, color.copy(alpha = if (away) 0.05f else if (here && !outlined) 0.34f else 0.16f), gap = 0f)
+            fun edge(color: Color, width: Dp) {
+                for ((from, to) in sides) drawLine(color, corner(from.first.toDouble(), from.second.toDouble()), corner(to.first.toDouble(), to.second.toDouble()), width.toPx(), StrokeCap.Square)
             }
+            if (here && outlined) edge(Card, 8.dp)
+            edge(if (away) color.copy(alpha = 0.3f) else color, if (here && outlined) 5.dp else 2.5.dp)
         }
         for (bed in beds) {
             val place = bed.place ?: continue
@@ -355,14 +434,30 @@ fun PlanCanvas(
             val from = Offset(min(a.x, b.x), min(a.y, b.y))
             bedAt(from, Size(max(a.x, b.x) - from.x, max(a.y, b.y) - from.y), if (bed.id == selectedBed) Clay else BedColor, BedColor.shown())
         }
-        paint.colorFilter = if (quiet) GREY else null
+        val held = if (lifted) selected else null
+        paint.colorFilter = if (quiet || held != null) GREY else null
         val wide = markSize(scale)
         val radius = wide * 0.5f
+        /** How many plants a mark stands for, at its lower right, so that the picture and the numbers above it are seen. */
+        fun badge(at: Offset, radius: Float, text: String, solid: Boolean = false, alpha: Float = 1f) {
+            val letters = if (solid) numbers else counts
+            letters.textSize = 12.sp.toPx()
+            letters.alpha = (alpha * 255).toInt()
+            val height = letters.descent() - letters.ascent() + 2.dp.toPx()
+            val size = Size(max(height, letters.measureText(text) + 8.dp.toPx()), height)
+            val from = at + Offset(radius * 0.75f - height / 4, radius * 0.75f - height / 4)
+            val rim = 1.5.dp.toPx()
+            drawRoundRect(if (solid) Card else Green, from - Offset(rim, rim), Size(size.width + 2 * rim, size.height + 2 * rim), CornerRadius(size.height / 2 + rim), alpha = alpha)
+            drawRoundRect(if (solid) Green else Card, from, size, CornerRadius(size.height / 2), alpha = alpha)
+            drawContext.canvas.nativeCanvas.drawText(text, from.x + size.width / 2, from.y + size.height / 2 - (letters.ascent() + letters.descent()) / 2, letters)
+            letters.alpha = 255
+        }
         for (plant in ordered) {
+            if (plant.id == held || plant.id in inGroups) continue
             val kind = species[plant.speciesId] ?: continue
             val at = corner(plant.x, plant.y)
             val faded = highlighted != null && plant.id !in highlighted
-            mark(at, wide, kind, paint, if (quiet) 0.4f else if (faded) 0.25f else 1f)
+            mark(at, wide, kind, paint, if (quiet) 0.4f else if (held != null) 0.5f else if (faded || plant.id in faint) 0.25f else 1f)
             if (plant.id == selected || (highlighted != null && !faded)) {
                 val color = if (plant.id in numbered) Orange else Clay
                 drawCircle(Card, radius, at, style = Stroke(if (plant.id == selected) 6.5.dp.toPx() else 4.dp.toPx()))
@@ -371,19 +466,27 @@ fun PlanCanvas(
                 if (highlighted != null && plant.id == selected) drawCircle(color, radius + 6.dp.toPx(), at, style = Stroke(2.5.dp.toPx()))
             }
         }
-        // How many plants a mark stands for, at its lower right, so that the picture and the numbers above it are seen.
-        for (plant in if (quiet) emptyList() else ordered) {
-            if ((plant.plantCount ?: 0) < 2 || highlighted != null && plant.id !in highlighted) continue
-            val text = "${plant.plantCount}"
-            counts.textSize = 12.sp.toPx()
-            val height = counts.descent() - counts.ascent() + 2.dp.toPx()
-            val size = Size(max(height, counts.measureText(text) + 8.dp.toPx()), height)
-            val beside = radius * 0.75f
-            val at = corner(plant.x, plant.y) + Offset(beside - height / 4, beside - height / 4)
-            val rim = 1.5.dp.toPx()
-            drawRoundRect(Green, at - Offset(rim, rim), Size(size.width + 2 * rim, size.height + 2 * rim), CornerRadius(size.height / 2 + rim))
-            drawRoundRect(Card, at, size, CornerRadius(size.height / 2))
-            drawContext.canvas.nativeCanvas.drawText(text, at.x + size.width / 2, at.y + size.height / 2 - (counts.ascent() + counts.descent()) / 2, counts)
+        for (plant in if (quiet || held != null) emptyList() else ordered) {
+            if ((plant.plantCount ?: 0) < 2 || highlighted != null && plant.id !in highlighted || plant.id in inGroups || plant.id in faint) continue
+            badge(corner(plant.x, plant.y), radius, "${plant.plantCount}")
+        }
+        for (group in groups) {
+            val at = corner(group.x, group.y)
+            val alpha = if (group.plants[0].id in faint) 0.25f else 1f
+            val kind = group.plants.map { it.speciesId }.distinct().singleOrNull()?.let { species[it] }
+            val size = groupSize(scale)
+            if (kind != null) {
+                mark(at, wide, kind, paint, alpha)
+                badge(at, radius, "${group.plants.size}", solid = true, alpha = alpha)
+                continue
+            }
+            // Of many kinds, only the number.
+            drawCircle(Card, size / 2, at, alpha = alpha)
+            drawCircle(Green, size / 2 - 1.5.dp.toPx(), at, alpha = alpha)
+            numbers.textSize = 13.sp.toPx().coerceAtMost(size * 0.55f)
+            numbers.alpha = (alpha * 255).toInt()
+            drawContext.canvas.nativeCanvas.drawText("${group.plants.size}", at.x, at.y - (numbers.ascent() + numbers.descent()) / 2, numbers)
+            numbers.alpha = 255
         }
         // The chosen one last, over its neighbours.
         for (plant in ordered.filter { it.id in numbered }.sortedBy { it.id == selected }) {
@@ -408,9 +511,18 @@ fun PlanCanvas(
         for ((section, box) in numberBoxes(marked, camera, numbers)) {
             // A light rim, so that it is told from the ground of the same colour and from plants.
             val rim = 1.5.dp.toPx()
-            drawRoundRect(Card, box.topLeft - Offset(rim, rim), Size(box.width + 2 * rim, box.height + 2 * rim), CornerRadius(box.height / 2 + rim))
-            drawRoundRect(Color(section.color).shown(), box.topLeft, box.size, CornerRadius(box.height / 2))
+            val alpha = if (outlined && section.id != selectedSection) 0.4f else 1f
+            drawRoundRect(Card, box.topLeft - Offset(rim, rim), Size(box.width + 2 * rim, box.height + 2 * rim), CornerRadius(box.height / 2 + rim), alpha = alpha)
+            drawRoundRect(Color(section.color).shown(), box.topLeft, box.size, CornerRadius(box.height / 2), alpha = alpha)
             drawContext.canvas.nativeCanvas.drawText("${section.number}", box.center.x, box.center.y - (numbers.ascent() + numbers.descent()) / 2, numbers)
+        }
+        ordered.lastOrNull()?.takeIf { it.id == held }?.let { plant ->
+            val at = corner(plant.x, plant.y)
+            paint.colorFilter = null
+            drawCircle(Card, radius + 5.dp.toPx(), at)
+            species[plant.speciesId]?.let { mark(at, wide, it, paint) }
+            drawCircle(Clay, radius + 2.dp.toPx(), at, style = Stroke(4.dp.toPx()))
+            if ((plant.plantCount ?: 0) > 1) badge(at, radius, "${plant.plantCount}")
         }
         over?.invoke(this)
     }
