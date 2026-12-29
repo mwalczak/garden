@@ -293,6 +293,30 @@ fun Folding(title: String, about: String? = null, open: Boolean, onOpen: (Boolea
     if (open) content()
 }
 
+/** A list on a card of its own that folds to its title. `what` is folded, for a screen reader; `done` of all, where they are counted; `add` with what it adds. */
+@Composable
+fun FoldingCard(
+    title: String, colour: Color, what: String, folded: Boolean, onFold: (Boolean) -> Unit, modifier: Modifier = Modifier, done: Pair<Int, Int>? = null, add: Pair<String, () -> Unit>? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) = Surface(modifier.fillMaxWidth().padding(16.dp, NEAR, 16.dp, BESIDE), MaterialTheme.shapes.medium, Card, border = BorderStroke(1.dp, Line)) {
+    Column {
+        Row(Modifier.fillMaxWidth().background(colour).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).padding(vertical = NEAR), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                if (done != null) Text(
+                    "${done.first}/${done.second}", Modifier.semantics { contentDescription = "zrobione ${done.first} z ${done.second}" },
+                    color = Muted, softWrap = false, style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (add != null) IconButton(add.second) { Icon(Icons.Rounded.Add, add.first, Modifier.size(24.dp), tint = Green) }
+            IconButton({ onFold(!folded) }) {
+                Icon(if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, if (folded) "Rozwiń $what" else "Zwiń $what", Modifier.size(24.dp), tint = Green)
+            }
+        }
+        if (!folded) content()
+    }
+}
+
 /** A part of a form that is filled in later or never; closed, it tells what is `known` already. */
 @Composable
 fun Details(title: String, known: List<String?>, /** Something in it has to be filled in, so it can't be closed. */ lacking: Boolean = false, content: @Composable ColumnScope.() -> Unit) {

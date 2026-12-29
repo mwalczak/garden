@@ -30,6 +30,14 @@ class Session(context: Context) {
         get() = store.getBoolean("works_folded", false)
         set(value) = store.edit { putBoolean("works_folded", value) }
 
+    /** The same for its work with a day, and for what happens in the sky. */
+    var plannedFolded: Boolean
+        get() = store.getBoolean("planned_folded", false)
+        set(value) = store.edit { putBoolean("planned_folded", value) }
+    var skyFolded: Boolean
+        get() = store.getBoolean("sky_folded", false)
+        set(value) = store.edit { putBoolean("sky_folded", value) }
+
     /** The plan is shown without the garden's sections. */
     var sectionsHidden: Boolean
         get() = store.getBoolean("sections_hidden", false)

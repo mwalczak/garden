@@ -337,6 +337,9 @@ data class Snapshot(
     /** Work that only says what the calendar reminds of by itself; see `withoutReminders`. */
     @kotlinx.serialization.Transient
     val reminders: List<Task> = emptyList(),
+    /** Tasks that say what happens in the sky, such as an eclipse; see `withoutSky`. */
+    @kotlinx.serialization.Transient
+    val sky: List<Task> = emptyList(),
 ) {
     @kotlinx.serialization.Transient
     val stars: Set<Marked> = favourites.toHashSet()

@@ -54,6 +54,7 @@ import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.period
 import com.mwalczak.garden.data.photoCount
+import com.mwalczak.garden.data.skyEvent
 import com.mwalczak.garden.data.speciesRows
 import java.time.LocalDate
 
@@ -117,7 +118,7 @@ private fun FoundRow(snapshot: Snapshot, photos: List<ShownPhoto>, found: Found,
         is Found.OfSection -> Fact({ SectionDot(found.section) }, found.section.title, photoCount(photos.inSection(found.section.id).size), Modifier) { ui.nav.open(Screen.SectionCard(found.section.id)) }
         is Found.OfBed -> Fact({ Text(BED_ICON, fontSize = 22.sp) }, found.bed.name, "Płodozmian", Modifier) { ui.nav.open(Screen.BedHistory(found.bed.id)) }
         is Found.OfPhoto -> {}
-        is Found.OfTask -> TaskRow(snapshot, found.task) { onEdit(found.task) }
+        is Found.OfTask -> snapshot.skyEvent(found.task).let { sky -> if (sky != null) SkyRow(found.task.dueOn, sky, Modifier) { onEdit(found.task) } else TaskRow(snapshot, found.task) { onEdit(found.task) } }
         is Found.OfMonth -> Fact({ Text("🗓️", fontSize = 22.sp) }, found.work.work, "Prace miesiąca: ${monthName(found.month)}${if (found.work.once) " ${found.work.fromYear}" else ""}", Modifier) {
             // This year's, or the nearest one that has it.
             val year = LocalDate.now().year.coerceIn(found.work.fromYear, found.work.untilYear ?: Int.MAX_VALUE)

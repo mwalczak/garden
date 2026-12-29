@@ -89,6 +89,7 @@ import com.mwalczak.garden.data.DocumentKind
 import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Equipment
+import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.GardenSummary
 import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.LinePoint
@@ -138,6 +139,7 @@ import com.mwalczak.garden.data.skyOf
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.withYear
 import com.mwalczak.garden.data.withoutReminders
+import com.mwalczak.garden.data.withoutSky
 import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.CompareScreen
 import com.mwalczak.garden.ui.GardenTheme
@@ -3079,6 +3081,61 @@ class ScreensTest {
         await("Więcej")
         picture("plan-moving-cancelled")
     }
+
+    private fun monthInCards(name: String) {
+        screen.waitUntil(10_000) { (screen.activity.application as GardenApp).gardens.state.value.snapshot != null }
+        val app = screen.activity.application as GardenApp
+        val month = YearMonth.of(2027, 2)
+        val more = listOf(
+            Task("moon", TaskKind.Other, "🌕 Półcieniowe zaćmienie Księżyca w Rybniku – noc z 20 na 21 lutego. Początek 20.02 o 22:12, maksimum 21.02 o 00:12, koniec o 02:13. Czas lokalny.", dueOn = month.atDay(20)),
+            Task("a", TaskKind.Other, "Szklarnia – umyj szyby i półki.", dueOn = month.atDay(3)),
+            Task("b", TaskKind.Sowing, "Rzodkiewka pod osłonami", dueOn = month.atDay(10), doneOn = month.atDay(10)), Task("c", TaskKind.Other, "Kurier dostarczy zamówioną szklarnię.", dueOn = month.atDay(10)),
+            Task("d", TaskKind.Watering, "Tylko przy bezchmurnym niebie.", plantId = "tomato", dueOn = month.atDay(17)), Task("e", TaskKind.Planting, "Truskawki", dueOn = month.atDay(20)),
+        )
+        val garden = SAMPLE.copy(
+            garden = SAMPLE.garden.copy(location = Location("Rybnik", 50.1, 18.54, "Europe/Warsaw")), tasks = more, months = emptyList(),
+            events = listOf(GardenEvent("s", "Składanie szklarni 1", month.atDay(12)), GardenEvent("m", "zaćmienie księżyca", month.atDay(21))),
+        ).withoutSky()
+        var day by mutableStateOf<LocalDate?>(null)
+        var added = 0
+        screen.runOnUiThread {
+            screen.activity.setContent {
+                val ui = Ui(app, remember { Nav() }, remember { SnackbarHostState() }, rememberCoroutineScope())
+                GardenTheme { CompositionLocalProvider(LocalUi provides ui) { CalendarView(garden, month.atDay(1), day, { day = it }, month, onAdd = { added++ }) {} } }
+            }
+        }
+        screen.waitForIdle()
+        picture("$name-grid")
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
+        list.performScrollToNode(hasText("Zaplanowane prace"))
+        screen.onNodeWithContentDescription("zrobione 1 z 5").assertExists()
+        screen.onAllNodesWithContentDescription("Zaplanuj pracę").onFirst().performClick()
+        assertEquals(1, added)
+        list.performScrollToNode(hasText("Wydarzenia astronomiczne"))
+        list.performTouchInput { swipeUp() }
+        screen.waitForIdle()
+        picture("$name-cards")
+        // Each folds on its own.
+        list.performScrollToNode(hasContentDescription("Zwiń zaplanowane prace"))
+        tapIcon("Zwiń zaplanowane prace")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Szklarnia", substring = true, useUnmergedTree = false).fetchSemanticsNodes().isEmpty() }
+        await("Półcieniowe zaćmienie Księżyca")
+        assertTrue(app.session.plannedFolded && !app.session.skyFolded)
+        picture("$name-folded")
+        // A day that is touched shows all it has, with whole names.
+        day = month.atDay(20)
+        await("Truskawki")
+        list.performScrollToNode(hasText("Półcieniowe zaćmienie Księżyca"))
+        await("noc z 20 na 21 lutego".replaceFirstChar { it.uppercase() })
+        picture("$name-day")
+    }
+
+    @Test
+    fun `work and the sky are on two cards under the days`() { monthInCards("month-cards") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `work and the sky are on two cards in large letters`() { monthInCards("month-cards-large") }
 
     /** A tap is on the plan already, as a mark. */
     private fun gardenWithWater(utilities: Utilities) {

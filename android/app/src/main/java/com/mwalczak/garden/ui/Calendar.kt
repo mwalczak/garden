@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Repeat
@@ -50,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,12 +72,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -83,10 +90,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.HistoryFilter
+import com.mwalczak.garden.data.SkyEvent
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
-import com.mwalczak.garden.data.brief
 import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.daysWithPhotos
@@ -95,7 +102,9 @@ import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.inOrder
+import com.mwalczak.garden.data.isSky
 import com.mwalczak.garden.data.isWork
+import com.mwalczak.garden.data.labels
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.on
@@ -123,7 +132,7 @@ private const val SHOWN_PER_DAY = 2
 /** Work month by month: one day's, or the month's list without a `day`. `onMonth` tells which month is looked at. */
 @Composable
 fun CalendarView(
-    snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (LocalDate?) -> Unit, start: YearMonth = YearMonth.from(day ?: today), onMonth: (YearMonth) -> Unit = {}, onEdit: (Task) -> Unit,
+    snapshot: Snapshot, today: LocalDate, day: LocalDate?, onDay: (LocalDate?) -> Unit, start: YearMonth = YearMonth.from(day ?: today), onMonth: (YearMonth) -> Unit = {}, /** New work for the chosen day, or for one of the month. */ onAdd: (() -> Unit)? = null, onEdit: (Task) -> Unit,
 ) {
     val ui = LocalUi.current
     val scope = rememberCoroutineScope()
@@ -144,7 +153,7 @@ fun CalendarView(
 
     val listed = remember(snapshot, month, day, today) { if (day == null) ofMonth(snapshot, month, today) else ofDay(snapshot, day, today) }
     val ofTasks = photosOfTasks(snapshot)
-    fun photos(entry: Entry) = (entry as? Entry.Work)?.let { ofTasks[it.task.id]?.size } ?: 0
+    fun photos(entry: Entry) = ((entry as? Entry.Work)?.task ?: (entry as? Entry.Sky)?.task)?.let { ofTasks[it.id]?.size } ?: 0
     val all = allPhotos(snapshot)
     val pictured = remember(snapshot, all) { snapshot.daysWithPhotos(all) }
     val swipe = if (day == null) Modifier else Modifier.onDaySwipe { show(day.plusDays(it)) }
@@ -183,7 +192,20 @@ fun CalendarView(
             }
         }
         if (day == null) item("signs") { SignsMeaning(Modifier.padding(horizontal = 8.dp)) }
-        items(listed.todo, { it.key }) { EntryRow(snapshot, it, photos(it), day != null, Modifier.padding(horizontal = 16.dp).animateItem(), onEdit) }
+        if (listed.todo.isNotEmpty()) item("planned") {
+            val work = listed.todo.filterIsInstance<Entry.Work>()
+            // A day that was touched shows what it has.
+            var folded by remember(day) { mutableStateOf(day == null && ui.app.session.plannedFolded) }
+            FoldingCard(
+                "Zaplanowane prace", GreenSoft, "zaplanowane prace", folded, { folded = it; if (day == null) ui.app.session.plannedFolded = it },
+                done = (work.count { !it.open } to work.size).takeIf { work.isNotEmpty() }, add = onAdd?.let { "Zaplanuj pracę" to it },
+            ) {
+                for (entry in listed.todo) key(entry.key) {
+                    Separator()
+                    PlannedRow(snapshot, entry, photos(entry), day != null, onEdit)
+                }
+            }
+        }
         if (listed.todo.isEmpty()) {
             item("nothing") {
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -197,6 +219,15 @@ fun CalendarView(
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
                         }
                     }
+                }
+            }
+        }
+        if (listed.sky.isNotEmpty()) item("sky") {
+            var folded by remember(day) { mutableStateOf(day == null && ui.app.session.skyFolded) }
+            FoldingCard("Wydarzenia astronomiczne", Lavender, "wydarzenia astronomiczne", folded, { folded = it; if (day == null) ui.app.session.skyFolded = it }) {
+                for (entry in listed.sky) key(entry.key) {
+                    Separator()
+                    EntryRow(snapshot, entry, photos(entry), day != null, Modifier.padding(start = NEAR, end = BESIDE), onEdit)
                 }
             }
         }
@@ -258,12 +289,13 @@ private fun MonthTitle(month: YearMonth, modifier: Modifier, onClick: () -> Unit
     }
 }
 
-/** `todo` also has work that is done; `past` is what else happened. */
-class Listed(val todo: List<Entry>, val past: List<Entry>)
+/** `todo` also has work that is done; `sky` is what happens there, and `past` what else happened. */
+class Listed(val todo: List<Entry>, val sky: List<Entry>, val past: List<Entry>)
 
 val Entry.key get() = when (this) {
     is Entry.Work -> task.id
     is Entry.Repeat -> "repeat ${task.id}"
+    is Entry.Sky -> "sky ${task.id}"
     is Entry.Warranty -> "warranty ${equipment.id}"
     is Entry.Planting -> "planted $day ${species.id}"
     is Entry.Event -> "event $id"
@@ -275,16 +307,18 @@ private fun late(snapshot: Snapshot, before: LocalDate, today: LocalDate) =
 
 /** Work left from earlier belongs to today. */
 fun ofDay(snapshot: Snapshot, day: LocalDate, today: LocalDate): Listed {
-    val (todo, past) = snapshot.entries(day, day, today).partition { it.isWork }
-    return Listed(if (day == today) late(snapshot, today, today) + todo else todo, past)
+    val (todo, others) = snapshot.entries(day, day, today).partition { it.isWork }
+    val (sky, past) = others.partition(snapshot::isSky)
+    return Listed(if (day == today) late(snapshot, today, today) + todo else todo, sky, past)
 }
 
 /** Work repeated many times in a month is listed once. */
 private fun ofMonth(snapshot: Snapshot, month: YearMonth, today: LocalDate): Listed {
-    val (todo, past) = snapshot.entries(month.atDay(1), month.atEndOfMonth(), today).partition { it.isWork }
+    val (todo, others) = snapshot.entries(month.atDay(1), month.atEndOfMonth(), today).partition { it.isWork }
+    val (sky, past) = others.partition(snapshot::isSky)
     val left = if (month == YearMonth.from(today)) late(snapshot, month.atDay(1), today) else emptyList()
     val once = (left + todo).distinctBy { if (it is Entry.Repeat) it.task.id else it.key }
-    return Listed(once, past.sortedByDescending { it.day })
+    return Listed(once, sky, past.sortedByDescending { it.day })
 }
 
 /** What is left beside the days, which need the room where everything is larger. */
@@ -299,25 +333,30 @@ private fun Months(pager: PagerState, snapshot: Snapshot, photos: (Entry) -> Int
     val beside = (pager.currentPage + if (offset < 0) -1 else 1).coerceIn(0, pager.pageCount - 1)
     val phases by LocalUi.current.app.session.phases.collectAsStateWithLifecycle()
     val height = week * lerp(weeks(pager.currentPage), weeks(beside), kotlin.math.abs(offset))
-    HorizontalPager(pager, Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.Top) { page ->
-        val month = monthAt(page)
-        val days = remember(month) { month.grid() }
-        val entries = remember(snapshot, month, today) { snapshot.entries(days.first(), days.last(), today).groupBy { it.day } }
-        Column(Modifier.padding(horizontal = GRID)) {
-            for (row in days.chunked(7)) {
-                Row(Modifier.height(week)) {
-                    for (day in row) {
-                        DayCell(snapshot, day, entries[day].orEmpty(), photos, day in pictured, phases, today, YearMonth.from(day) != month, day == chosen) { onChoose(day) }
+    val words = rememberTextMeasurer(64)
+    // What is left for words in a day, without what is around them.
+    BoxWithConstraints {
+        val room = (maxWidth - GRID * 2) / 7 - 5.dp
+        HorizontalPager(pager, Modifier.fillMaxWidth().height(height), verticalAlignment = Alignment.Top) { page ->
+            val month = monthAt(page)
+            val days = remember(month) { month.grid() }
+            val entries = remember(snapshot, month, today) { snapshot.entries(days.first(), days.last(), today).groupBy { it.day } }
+            Column(Modifier.padding(horizontal = GRID)) {
+                for (row in days.chunked(7)) {
+                    Row(Modifier.height(week)) {
+                        for (day in row) {
+                            DayCell(snapshot, day, entries[day].orEmpty(), photos, day in pictured, phases, today, YearMonth.from(day) != month, day == chosen, words, room) { onChoose(day) }
+                        }
                     }
                 }
             }
-        }
+    }
     }
 }
 
 @Composable
 private fun RowScope.DayCell(
-    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, pictured: Boolean, phases: Boolean, today: LocalDate, outside: Boolean, chosen: Boolean, onChoose: () -> Unit,
+    snapshot: Snapshot, day: LocalDate, entries: List<Entry>, photos: (Entry) -> Int, pictured: Boolean, phases: Boolean, today: LocalDate, outside: Boolean, chosen: Boolean, words: TextMeasurer, room: Dp, onChoose: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
     val garden = snapshot.garden
@@ -333,7 +372,7 @@ private fun RowScope.DayCell(
             // Days with photos have a thin frame; the chosen one keeps its thick frame around it.
             .then(if (chosen) Modifier.border(2.dp, Green, shape) else Modifier)
             .then(if (pictured) Modifier.padding(if (chosen) 3.5.dp else 0.dp).border(if (outdoor) 1.5.dp else 1.dp, Green, if (chosen) RoundedCornerShape(5.dp) else shape) else Modifier)
-            .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(if (chosen && pictured) 1.dp else if (outdoor) 2.dp else 3.dp),
+            .clickable(onClick = onChoose).semantics { contentDescription = said; selected = chosen }.padding(if (chosen && pictured) 1.dp else 2.dp),
         Arrangement.spacedBy(1.dp),
     ) {
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
@@ -363,14 +402,42 @@ private fun RowScope.DayCell(
             if (hidden > 0) Text("+$hidden", color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1)
         }
         Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(1.dp)) {
-            for (entry in entries.take(SHOWN_PER_DAY)) Chip(photos(entry).let { if (it > 0) "📷$it " else "" } + snapshot.brief(entry), entry, today, alone = entries.size == 1)
+            for (entry in entries.take(SHOWN_PER_DAY)) Chip(photos(entry).let { n -> snapshot.labels(entry).map { if (n > 0) "📷$n $it" else it } }, entry, snapshot.isSky(entry), today, alone = entries.size == 1, words, room - if (chosen && pictured) 9.dp else 4.dp)
         }
     }
 }
 
+/**
+ * The first of the names that fits in so many lines, whole or cut after a word, which three dots tell; with its size in `sp`.
+ * Where not even a word fits, the last one, to be cut anywhere.
+ */
+private fun TextMeasurer.fitting(names: List<String>, lines: Int, room: Int, /** What the mark takes of the first line. */ mark: Int, sizes: List<Float>, style: TextStyle): Triple<String, Float, Int> {
+    for (size in sizes) {
+        val sized = style.copy(fontSize = size.sp)
+        fun wide(text: String) = measure(text, sized, softWrap = false, maxLines = 1).size.width
+        fun fits(text: String): Boolean {
+            // The indent isn't in the measured width.
+            if (wide(text) + mark <= room) return true
+            // A word is never broken between lines.
+            return lines > 1 && wide(text.substringBefore(' ')) + mark <= room && text.split(' ').all { wide(it) <= room } && !measure(text, sized, maxLines = lines, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+        }
+        for (name in names) {
+            if (fits(name)) return Triple(name, size, if (wide(name) + mark <= room) 1 else lines)
+            val parts = name.split(' ')
+            for (n in parts.size - 1 downTo 1) {
+                // "Rozsada i…" says no more than "Rozsada…".
+                if (parts[n - 1].count(Char::isLetter) < 3) continue
+                val cut = parts.take(n).joinToString(" ").trimEnd(',', '.', ':') + "…"
+                if (fits(cut)) return Triple(cut, size, if (wide(cut) + mark <= room) 1 else lines)
+            }
+        }
+    }
+    return Triple(names.last(), sizes.last(), 1)
+}
+
 /** An entry in a day of the month; alone, it has room for two lines. */
 @Composable
-private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
+private fun Chip(names: List<String>, entry: Entry, sky: Boolean, today: LocalDate, alone: Boolean, words: TextMeasurer, room: Dp) {
     val done = entry is Entry.Work && !entry.open
     val late = entry.open && entry.day < today
     val colors = MaterialTheme.colorScheme
@@ -382,6 +449,12 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
     }
     // A circle for work, as in the list; a mark in the colour of its kind for what isn't to be done.
     val mark = entry.colour
+    // The sky has a colour of its own, and long names.
+    val wide = if (sky) 0.sp else 8.sp
+    // Only the first line makes room for the mark.
+    val style = LocalTextStyle.current.copy(lineHeight = 13.sp, letterSpacing = 0.sp, textIndent = TextIndent(firstLine = wide))
+    val density = LocalDensity.current
+    val (text, size, lines) = remember(names, alone, room, density, style) { with(density) { words.fitting(names, if (alone) 2 else 1, room.roundToPx(), wide.roundToPx(), /* With larger letters there are smaller ones still as large as the usual. */ if (fontScale > 1.1f) listOf(10f, 9f, 8f) else listOf(10f, 9f), style) } }
     Text(
         text,
         Modifier.fillMaxWidth().then(
@@ -390,18 +463,18 @@ private fun Chip(text: String, entry: Entry, today: LocalDate, alone: Boolean) {
                 late -> Modifier.background(colors.errorContainer, shape)
                 entry is Entry.Repeat -> Modifier.border(1.dp, Line, shape)
                 entry is Entry.Work -> Modifier.background(GreenSoft, shape)
+                sky -> Modifier.background(Lavender, shape)
                 else -> Modifier.background(colors.surfaceVariant, shape)
             },
-        ).padding(horizontal = 2.dp).drawBehind {
+                ).padding(start = 2.dp, end = 1.dp).drawBehind {
+            if (sky) return@drawBehind
             val r = 3.sp.toPx()
             val filled = mark ?: Green.takeIf { done }
             drawCircle(filled ?: color, r, Offset(r + 0.5.dp.toPx(), 6.5.sp.toPx()), style = if (filled != null) Fill else Stroke(1.dp.toPx()))
-        },
-        color = color, fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = 0.sp,
+        }.padding(start = if (lines > 1) 0.dp else with(density) { wide.toDp() }),
+        color = if (sky) OnRestColor else color, fontSize = size.sp,
         textDecoration = if (done) TextDecoration.LineThrough else null,
-        maxLines = if (alone) 2 else 1, softWrap = alone, overflow = TextOverflow.Clip,
-        // Only the first line makes room for it.
-        style = LocalTextStyle.current.copy(textIndent = TextIndent(firstLine = 8.sp)),
+        maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis, style = if (lines > 1) style else style.copy(textIndent = null),
     )
 }
 
@@ -416,6 +489,7 @@ private val Entry.colour get() = when (this) {
     is Entry.Planting -> PlantingColor
     is Entry.Event -> HealthColor
     is Entry.Warranty -> WarrantyColor
+    is Entry.Sky -> SkyColor
 }
 
 /** The picture of something that happened, on the colour of its kind, so that it doesn't look like work. */
@@ -445,6 +519,7 @@ private fun SignsMeaning(modifier: Modifier) {
         meaning("Praca", "Dotknij kółka, aby ją odhaczyć.") { Icon(Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(28.dp), tint = Green) }
         meaning("Praca, która się powtórzy", "Odhaczysz ją, gdy zrobisz poprzednią.") { Icon(Icons.Rounded.Repeat, null, tint = Muted) }
         meaning("Wydarzenie", "Coś, co zapisano, by pamiętać.") { Marker("📌", Gold) }
+        meaning("Wydarzenie astronomiczne", "Np. zaćmienie albo równonoc. To nie jest praca.") { Marker("🌕", SkyColor) }
         meaning("Nowa roślina", "Dzień, w którym pojawiła się na planie ogrodu.") { Marker("🌱", PlantingColor) }
         meaning("Zdrowie roślin", "Zauważony problem, zabieg albo kontrola.") { Marker("🐛", HealthColor) }
         meaning("Koniec gwarancji", "Ostatni dzień gwarancji sprzętu.") { Marker("🛡️", WarrantyColor) }
@@ -453,6 +528,23 @@ private fun SignsMeaning(modifier: Modifier) {
         meaning("Ramka wokół dnia", "Są z niego zdjęcia.") { Box(Modifier.size(28.dp).border(1.5.dp, Green, RoundedCornerShape(8.dp))) }
     }
 }
+
+/** Work with a day, or a tool's warranty, on the card of the calendar. */
+@Composable
+private fun PlannedRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, onEdit: (Task) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val task = (entry as? Entry.Work)?.task ?: (entry as? Entry.Repeat)?.task
+    val inside = Modifier.weight(1f).padding(start = NEAR)
+    if (entry is Entry.Work) TaskRow(snapshot, entry.task, inside, noteLines = if (whole) Int.MAX_VALUE else 2, photos = photos, placeBelow = true) { onEdit(entry.task) }
+    else EntryRow(snapshot, entry, photos, whole, inside, onEdit)
+    if (task != null) IconButton({ onEdit(task) }) { Icon(Icons.Rounded.Edit, "Zmień: ${task.heading().first}", Modifier.size(20.dp), tint = Muted) }
+}
+
+/** Something in the sky, with its hours; nothing to tick off. */
+@Composable
+fun SkyRow(day: LocalDate, event: SkyEvent, modifier: Modifier, photos: Int = 0, whole: Boolean = false, onClick: () -> Unit) = Fact(
+    { Marker(event.icon, SkyColor) }, event.name, listOfNotNull(day.relative(), event.place, event.hours.takeIf { !whole || event.notes == null }, "📷 $photos".takeIf { photos > 0 }).joinToString(" · "), modifier,
+    event.notes.takeIf { whole || event.hours == null }, whole, onClick,
+)
 
 @Composable
 fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modifier: Modifier, onEdit: (Task) -> Unit) {
@@ -463,6 +555,7 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             { Icon(Icons.Rounded.Repeat, null, tint = Muted) }, snapshot.name(entry.task),
             "${entry.day.relative()} · powtórzy się ${repeatLabel(entry.task.repeatDays!!)}", modifier, entry.task.heading().second, whole,
         ) { onEdit(entry.task) }
+        is Entry.Sky -> SkyRow(entry.day, entry.event, modifier, photos, whole) { onEdit(entry.task) }
         is Entry.Warranty -> Fact(
             { Marker("🛡️", WarrantyColor) }, "Koniec gwarancji: ${entry.equipment.name}", listOfNotNull(entry.day.relative(), entry.equipment.make).joinToString(" · "), modifier,
         ) { ui.nav.open(Screen.EquipmentCard(entry.equipment.id)) }

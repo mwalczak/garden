@@ -99,6 +99,7 @@ fun PastRow(snapshot: Snapshot, entry: Entry, photo: ShownPhoto? = null, date: S
     )
     when (entry) {
         is Entry.Work -> entry.task.heading().let { (name, notes) -> row(entry.task.icon, name, snapshot.placeOf(entry.task), notes) { onEdit(entry.task) } }
+        is Entry.Sky -> row(entry.event.icon, entry.event.name, listOfNotNull(entry.event.place, entry.event.hours).joinToString(" · ")) { onEdit(entry.task) }
         is Entry.Planting -> row(entry.species.emoji, "${entry.species.came}: ${entry.species.name}", manyMarks(entry.plants.size)) { ui.nav.open(entry.screen) }
         is Entry.Event -> row(entry.icon, "${entry.problem}: ${entry.what}", entry.place) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> row(entry.event.icon, entry.event.name, snapshot.nameOf(entry.event.subject), entry.event.notes) { ui.event = entry.event }

@@ -45,6 +45,7 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.picturesOf
 import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.skyEvent
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -204,7 +205,7 @@ fun EventRow(snapshot: Snapshot, event: GardenEvent, modifier: Modifier) {
     val photos = photosOf(snapshot, event)
     Column(modifier) {
         Fact(
-            { Marker(event.icon, Gold) }, event.name, listOfNotNull(event.day.short(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
+            { snapshot.skyEvent(event).let { if (it != null) Marker(it.icon, SkyColor) else Marker(event.icon, Gold) } }, event.name, listOfNotNull(event.day.short(), "pierwsza oznaka sezonu".takeIf { event.firstSign }, snapshot.nameOf(event.subject)).joinToString(" · "), Modifier, event.notes, whole = true,
         ) { ui.event = event }
         for (crop in snapshot.cropsOf(event.id)) Text(crop, Modifier.padding(start = 52.dp, bottom = 4.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
         for (note in snapshot.seasonNotes) if (note.eventId == event.id) {

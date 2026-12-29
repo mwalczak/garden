@@ -36,6 +36,7 @@ fun Snapshot.hasTags(wanted: List<String>, vararg of: Marked) = wanted.isEmpty()
 val Entry.marked: Marked?
     get() = when (this) {
         is Entry.Work -> Marked(MarkKind.Task, task.id)
+        is Entry.Sky -> Marked(MarkKind.Task, task.id)
         is Entry.Occasion -> Marked(MarkKind.Event, event.id)
         is Entry.Event -> Marked(if (id == occurrenceId) MarkKind.Occurrence else if (icon == CHECK_ICON) MarkKind.Check else MarkKind.Treatment, id)
         is Entry.Repeat, is Entry.Warranty, is Entry.Planting -> null
@@ -45,7 +46,7 @@ val Entry.marked: Marked?
 fun Snapshot.uses(tag: Tag): Triple<Int, Int, Int> {
     val known by lazy {
         val records = health.occurrences.flatMap { o -> listOf(o.id) + o.treatments.map { it.id } + o.checks.map { it.id } } + health.preventiveChecks.map { it.id } + health.uses.map { it.id }
-        (tasks.map { it.id } + events.map { it.id } + sightings.map { it.id } + records).toHashSet()
+        (allTasks.map { it.id } + events.map { it.id } + sightings.map { it.id } + records).toHashSet()
     }
     val shown = photos.mapTo(HashSet()) { it.id }
     return Triple(

@@ -34,6 +34,10 @@ sealed interface Entry {
     data class Occasion(val event: GardenEvent) : Entry {
         override val day get() = event.day
     }
+    /** What happens in the sky, written down as a task. */
+    data class Sky(val task: Task, val event: SkyEvent) : Entry {
+        override val day get() = task.dueOn
+    }
     /** The last day of a tool's warranty. */
     data class Warranty(override val day: LocalDate, val equipment: Equipment) : Entry
     /** A pest or disease noticed, treated or checked. Without an occurrence, it was a preventive check, or with `productId` a product used. */
@@ -51,20 +55,20 @@ const val EVENT_ICON = "📌"
 
 /** The photos taken on a day and those of its work, but for those of its events: they are shown with them. */
 fun Snapshot.picturesOf(day: LocalDate, photos: List<ShownPhoto>): List<ShownPhoto> {
-    val work = tasks.filter { it.dueOn == day }.mapTo(HashSet()) { it.id }
+    val work = allTasks.filter { it.dueOn == day }.mapTo(HashSet()) { it.id }
     val events = events.filter { it.day == day }.mapTo(HashSet()) { it.id }
     return photos.filter { (photo) -> !photo.ofThing && photo.eventId !in events && (photo.takenOn == day || photo.taskId in work) }
 }
 
 /** The days on which `picturesOf` or an event has photos. */
 fun Snapshot.daysWithPhotos(photos: List<ShownPhoto>): Set<LocalDate> {
-    val entries = tasks.associate { it.id to it.dueOn } + events.associate { it.id to it.day }
+    val entries = allTasks.associate { it.id to it.dueOn } + events.associate { it.id to it.day }
     return photos.filter { !it.photo.ofThing }.flatMapTo(HashSet()) { (photo) -> listOfNotNull(photo.takenOn, entries[photo.taskId ?: photo.eventId]) }
 }
 
 /** What to write under a photo in the calendar. */
 fun Snapshot.caption(photo: Photo): String =
-    photo.notes ?: tasks.firstOrNull { it.id == photo.taskId }?.takeIf { photo.speciesId.isEmpty() }?.heading()?.first ?: species[photo.speciesId]?.name ?: "Ogród"
+    photo.notes ?: allTasks.firstOrNull { it.id == photo.taskId }?.takeIf { photo.speciesId.isEmpty() }?.heading()?.first ?: species[photo.speciesId]?.name ?: "Ogród"
 
 /** What happens in a range of dates, day by day: on each day first the work, done or not. */
 fun Snapshot.entries(from: LocalDate, to: LocalDate, today: LocalDate): List<Entry> {
@@ -83,14 +87,16 @@ fun Snapshot.yearBefore(day: LocalDate): List<Entry> {
 /** Whether a photo shows what an entry is about, on its day. Work has photos of its own. */
 fun Photo.isOf(entry: Entry): Boolean = when (entry) {
     is Entry.Work -> taskId == entry.task.id
+    is Entry.Sky -> taskId == entry.task.id
     is Entry.Occasion -> eventId == entry.event.id
     is Entry.Event -> checkId == entry.id || occurrenceId != null && occurrenceId == entry.occurrenceId && takenOn == entry.day
     is Entry.Planting -> ofPlant && eventId == null && takenOn == entry.day && speciesId == entry.species.id && (plantId == null || entry.plants.any { it.id == plantId })
     is Entry.Repeat, is Entry.Warranty -> false
 }
 
-/** Events, plant health and plantings. */
+/** Events, also those in the sky, plant health and plantings. */
 fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events.filter { it.day in from..to }.sortedBy { it.id }.map { Entry.Occasion(it) } +
+    sky.filter { it.dueOn in from..to }.mapNotNull { task -> skyEvent(task)?.let { Entry.Sky(task, it) } } +
     healthEvents().filter { it.day in from..to } +
     plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
@@ -154,7 +160,37 @@ fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Repeat -> brief(entry.task)
     is Entry.Warranty -> "🛡️ ${entry.equipment.name}"
     is Entry.Event -> "${entry.icon} ${entry.problem}"
-    is Entry.Occasion -> "${entry.event.icon} ${entry.event.name}"
+    is Entry.Occasion -> skyEvent(entry.event)?.let { "${it.icon} ${it.short}" } ?: "${entry.event.icon} ${entry.event.name}"
+    is Entry.Sky -> "${entry.event.icon} ${entry.event.short}"
+}
+
+/** What to call it in a day of the calendar, the shorter the later. */
+fun Snapshot.labels(entry: Entry): List<String> {
+    val task = (entry as? Entry.Work)?.task ?: (entry as? Entry.Repeat)?.task
+    val sky = (entry as? Entry.Sky)?.event ?: (entry as? Entry.Occasion)?.let { skyEvent(it.event) }
+    val kind = task?.let { if (it.isCheck) null else if (it.kind == TaskKind.Other) kindIn(it.heading().first) else it.kind }
+    // The colour of the mark tells what kind of event it is.
+    val name = when (entry) {
+        is Entry.Occasion -> entry.event.name
+        is Entry.Planting -> entry.species.name
+        is Entry.Warranty -> "Gwarancja"
+        is Entry.Event -> entry.problem
+        else -> null
+    }
+    return listOfNotNull(brief(entry), name.takeIf { sky == null }, "Kontrola".takeIf { task?.isCheck == true }, kind?.short, sky?.let { "${it.icon} ${it.short.substringBefore(' ')}" }, sky?.short?.substringBefore(' '))
+}
+
+private val TaskKind.short get() = when (this) {
+    TaskKind.Watering -> "Woda"
+    TaskKind.Fertilizing -> "Nawóz"
+    TaskKind.Pruning -> "Cięcie"
+    TaskKind.Weeding -> "Pielić"
+    TaskKind.Spraying -> "Oprysk"
+    TaskKind.Sowing -> "Siew"
+    TaskKind.Planting -> "Sadzić"
+    TaskKind.Harvesting -> "Zbiór"
+    TaskKind.Protecting -> "Osłona"
+    TaskKind.Other -> null
 }
 
 private fun Snapshot.brief(task: Task): String {

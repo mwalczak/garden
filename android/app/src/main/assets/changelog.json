@@ -897,5 +897,15 @@
       "Prace na miesiąc są w kalendarzu na jednej karcie, którą można zwinąć do samego tytułu",
       "Zdjęcia z „Ten tydzień w poprzednich latach” znów otwierają się po dotknięciu"
     ]
+  },
+  {
+    "id": 89,
+    "date": "2026-12-29",
+    "title": "Czytelniejszy kalendarz",
+    "items": [
+      "Nazwy w dniach kalendarza nie urywają się już w połowie: są krótsze, np. „Siew”, a gdy się nie mieszczą, kończą się wielokropkiem",
+      "Pod kalendarzem są dwie karty, które zwijasz osobno: „Zaplanowane prace” z licznikiem i ołówkiem przy każdej pracy oraz „Wydarzenia astronomiczne”",
+      "Zaćmienia, równonoce i przesilenia to teraz wydarzenia z godzinami, bez pola do odhaczenia, i nie liczą się jako prace"
+    ]
   }
 ]

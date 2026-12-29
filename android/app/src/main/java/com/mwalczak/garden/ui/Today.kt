@@ -51,6 +51,7 @@ import com.mwalczak.garden.data.agenda
 import com.mwalczak.garden.data.cropsOf
 import com.mwalczak.garden.data.equipmentOf
 import com.mwalczak.garden.data.heading
+import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.thisTimeInEarlierYears
@@ -87,7 +88,7 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
             AddWork { editing = if (calendar) newWork(day.takeIf { whole == null }, month, today) else newWork(day, YearMonth.from(day), today) }
         }
         if (calendar) {
-            CalendarView(snapshot, today, day.takeIf { whole == null }, { if (it == null) whole = month else choose(it) }, whole ?: YearMonth.from(day), { month = it }) { editing = TaskEdit(it, null) }
+            CalendarView(snapshot, today, day.takeIf { whole == null }, { if (it == null) whole = month else choose(it) }, whole ?: YearMonth.from(day), { month = it }, { editing = newWork(day.takeIf { whole == null }, month, today).copy(monthly = false) }) { editing = TaskEdit(it, null) }
         } else {
             AgendaList(snapshot, photos, today, day, ::choose) { editing = TaskEdit(it, null) }
         }
@@ -118,7 +119,7 @@ fun MonthScreen(snapshot: Snapshot, first: LocalDate, today: LocalDate = LocalDa
         topBar = { PageBar("Kalendarz", ui.nav::back) { AddWork(Modifier.padding(end = 12.dp)) { editing = newWork(day, month, today) } } },
     ) { inside ->
         Box(Modifier.padding(inside).consumeWindowInsets(inside)) {
-            CalendarView(snapshot, today, day, { day = it }, YearMonth.from(first), { month = it }) { editing = TaskEdit(it, null) }
+            CalendarView(snapshot, today, day, { day = it }, YearMonth.from(first), { month = it }, { editing = newWork(day, month, today).copy(monthly = false) }) { editing = TaskEdit(it, null) }
         }
     }
     editing?.let { TaskSheet(snapshot, it) { editing = null } }
@@ -183,6 +184,10 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
                                 tasks(snapshot, plan.overdue + plan.today, ofTasks, onEdit)
                             }
                             forecasts(snapshot, snapshot.health.forecasts)
+                        }
+                        if (listed.sky.isNotEmpty()) {
+                            item("sky events") { Section("Wydarzenia astronomiczne") }
+                            items(listed.sky, { it.key }, itemContent = row)
                         }
                     }
                 }
@@ -255,7 +260,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.tasks(snapshot: Snaps
  * doesn't, a message offers to take it back.
  */
 @Composable
-fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, photos: Int = 0, stays: Boolean = true, onEdit: () -> Unit) {
+fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showPlace: Boolean = true, noteLines: Int = 2, photos: Int = 0, stays: Boolean = true, /** The place stands under the name, not beside it. */ placeBelow: Boolean = false, onEdit: () -> Unit) {
     val ui = LocalUi.current
     val today = LocalDate.now()
     val check = remember(snapshot, task) { snapshot.checkOf(task) }
@@ -275,7 +280,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
             Icon(if (done != null) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, action, Modifier.size(28.dp), tint = Green)
         }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-            Text(snapshot.name(task, showPlace), color = if (done != null) Muted else Color.Unspecified, textDecoration = crossed, style = MaterialTheme.typography.titleMedium)
+            Text(snapshot.name(task, showPlace && !placeBelow), color = if (done != null) Muted else Color.Unspecified, textDecoration = crossed, style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val late = done == null && task.dueOn < today
                 Text(
@@ -285,6 +290,7 @@ fun TaskRow(snapshot: Snapshot, task: Task, modifier: Modifier = Modifier, showP
                 task.repeatDays?.let { Text("· ${repeatLabel(it)}", color = Muted, style = MaterialTheme.typography.bodyMedium) }
                 PhotoCount(photos)
             }
+            if (placeBelow) snapshot.placeOf(task)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
             task.heading().second?.let { Text(it, color = Muted, textDecoration = crossed, maxLines = noteLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }
             snapshot.health.products.firstOrNull { it.id == task.productId }?.let { Text(it.name, color = Muted, style = MaterialTheme.typography.bodyMedium) }
             snapshot.equipmentOf(task)?.let { Text(it.title, color = Muted, style = MaterialTheme.typography.bodyMedium) }

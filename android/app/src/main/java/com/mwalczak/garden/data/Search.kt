@@ -93,7 +93,7 @@ class Index(snapshot: Snapshot, photos: List<ShownPhoto>) {
         ofSpecies + ofPlants +
             garden.sections.map { the(Found.OfSection(it), it.title, "Strefa ${it.number}") } + beds.map { the(Found.OfBed(it), it.name, *it.crops.map { crop -> species[crop.speciesId]?.name }.toTypedArray()) } +
             photos.filter { !it.photo.ofThing }.sortedByDescending { it.photo.takenOn }.map { the(Found.OfPhoto(it), "", ofPhoto(it.photo), tagsOn(MarkKind.Photo, it.photo.id)) } +
-            tasks.sortedByDescending { it.doneOn ?: it.dueOn }.sortedBy { it.doneOn != null }
+            allTasks.sortedByDescending { it.doneOn ?: it.dueOn }.sortedBy { it.doneOn != null }
                 .map { the(Found.OfTask(it), it.heading().first, it.kind.label, it.notes, placeOf(it), equipmentOf(it)?.name, tagsOn(MarkKind.Task, it.id)) } +
             months.flatMap { month -> month.entries.map { the(Found.OfMonth(month.month, it), it.work) } } +
             events.sortedByDescending { it.day }.map { the(Found.OfEvent(it), it.name, it.notes, nameOf(it.subject), tagsOn(MarkKind.Event, it.id)) } +

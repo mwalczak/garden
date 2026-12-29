@@ -86,10 +86,12 @@ import com.mwalczak.garden.data.id
 import com.mwalczak.garden.data.inSection
 import com.mwalczak.garden.data.isCheck
 import com.mwalczak.garden.data.isOf
+import com.mwalczak.garden.data.isSky
 import com.mwalczak.garden.data.journal
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.kindIn
 import com.mwalczak.garden.data.labelOf
+import com.mwalczak.garden.data.labels
 import com.mwalczak.garden.data.marked
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.moment
@@ -126,6 +128,7 @@ import com.mwalczak.garden.data.shiftBetween
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.since
+import com.mwalczak.garden.data.skyEvent
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.speciesIn
 import com.mwalczak.garden.data.speciesRows
@@ -143,6 +146,7 @@ import com.mwalczak.garden.data.together
 import com.mwalczak.garden.data.utilitiesNow
 import com.mwalczak.garden.data.weekInEarlierYears
 import com.mwalczak.garden.data.withoutPlace
+import com.mwalczak.garden.data.withoutSky
 import com.mwalczak.garden.data.workOn
 import com.mwalczak.garden.data.yearBefore
 import com.mwalczak.garden.data.yearsAgo
@@ -245,6 +249,7 @@ class GardenTest {
                     is Entry.Warranty -> "warranty ${it.equipment.id}"
                     is Entry.Planting -> "planted ${it.plants.size}"
                     is Entry.Event -> it.what
+                    is Entry.Sky -> error("none here")
                     is Entry.Occasion -> it.event.name
                 }
             },
@@ -274,6 +279,7 @@ class GardenTest {
                 is Entry.Planting -> it.species.id
                 is Entry.Repeat -> "repeat"
                 is Entry.Warranty -> "warranty ${it.equipment.id}"
+                is Entry.Sky -> error("none here")
                 is Entry.Occasion -> it.event.id
             }
         })
@@ -1005,5 +1011,31 @@ class GardenTest {
         val (top, bottom) = camera.toScreen(2.0, 5.0) to camera.toScreen(3.0, 35.0)
         assertTrue(top.x >= 0 && top.y > 0 && bottom.x <= 1000 && bottom.y < 1200)
         assertTrue(bottom.y - top.y > 1000)
+    }
+
+    @Test
+    fun `what happens in the sky is not work`() {
+        fun task(id: String, notes: String) = Task(id, TaskKind.Other, notes, dueOn = LocalDate.of(2027, 2, 20))
+        val moon = task("moon", "🌕 Półcieniowe zaćmienie Księżyca w Rybniku – noc z 20 na 21 lutego. Początek 20.02 o 22:12, maksimum 21.02 o 00:12, koniec o 02:13. Czas lokalny.")
+        val sun = task("sun", "Częściowe zaćmienie Słońca w Gliwicach – początek 10:19, maksimum 11:19, koniec 12:21. Używaj okularów do zaćmień.")
+        val spring = task("spring", "🌱 Równonoc wiosenna – początek astronomicznej wiosny o 21:24 czasu polskiego.")
+        val works = listOf(
+            task("w1", "Okryć rośliny przed zaćmieniem Księżyca."), task("w2", "Przygotować teleskop na zaćmienie Słońca"), task("w3", "Zamówić deski."),
+            spring.copy(id = "w4", speciesId = "apple-s"), spring.copy(id = "w5", kind = TaskKind.Sowing),
+        )
+        val garden = SAMPLE.copy(garden = SAMPLE.garden.copy(location = Location("Rybnik", 50.1, 18.5, "Europe/Warsaw")), tasks = works + moon + sun + spring).withoutSky()
+        assertEquals(works, garden.tasks)
+        assertEquals(listOf("moon", "sun", "spring"), garden.sky.map { it.id })
+        val (first, second, third) = garden.sky.map { garden.skyEvent(it)!! }
+        assertEquals(listOf("🌕", "Półcieniowe zaćmienie Księżyca", "Rybnik", "początek 22:12, maksimum 00:12, koniec 02:13"), listOf(first.icon, first.name, first.place, first.hours))
+        assertEquals(listOf("☀️", "Częściowe zaćmienie Słońca", "w Gliwicach", "początek 10:19, maksimum 11:19, koniec 12:21"), listOf(second.icon, second.name, second.place, second.hours))
+        assertEquals(listOf("🌱", "Równonoc wiosenna", null, "początek 21:24"), listOf(third.icon, third.name, third.place, third.hours))
+        val entries = garden.entries(moon.dueOn, moon.dueOn, moon.dueOn).filter(garden::isSky)
+        assertEquals(3, entries.size)
+        assertEquals(listOf("🌕 Zaćmienie Księżyca", "🌕 Zaćmienie", "Zaćmienie"), garden.labels(entries[0]))
+        // The same written down as an event.
+        assertTrue(garden.isSky(Entry.Occasion(GardenEvent("e", "zaćmienie księżyca", moon.dueOn))))
+        assertFalse(garden.isSky(Entry.Occasion(GardenEvent("e", "Składanie szklarni 1", moon.dueOn))))
+        assertEquals(listOf("🌰 Pomidory", "Siew"), garden.labels(Entry.Work(moon.dueOn, Task("s", TaskKind.Sowing, "Pomidory – w domu", dueOn = moon.dueOn))))
     }
 }

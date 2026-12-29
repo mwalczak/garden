@@ -43,6 +43,9 @@ val Card get() = colour(0xFFFFFEFA, 0xFFFFFFFF)
 val Line get() = colour(0xFFD5DACD, 0xFF5E6557)
 val Green get() = colour(0xFF204933, 0xFF0B2E19)
 val GreenSoft get() = colour(0xFFE2EBD5, 0xFFCBE3A6)
+/** What happens in the sky, such as an eclipse. */
+val Lavender get() = colour(0xFFE6DFF4, 0xFFD2C5EE)
+val SkyColor get() = colour(0xFF7A5BA8, 0xFF4B2C7D)
 /** Marks plants that nobody has recognised; dark enough for white numbers. */
 val Orange get() = colour(0xFFC75B00, 0xFF9C4300)
 val Clay get() = colour(0xFFA65531, 0xFF8A2608)

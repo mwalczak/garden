@@ -97,6 +97,7 @@ import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
+import com.mwalczak.garden.data.allTasks
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
@@ -168,7 +169,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
             ) {
                 Column(Modifier.weight(1f)) {
                     if (!wide) Text(shown.photo.takenOn.short(), style = MaterialTheme.typography.titleLarge)
-                    val work = snapshot.tasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
+                    val work = snapshot.allTasks.firstOrNull { it.id == shown.photo.taskId && screen.about?.taskId == null }
                     val event = snapshot.events.firstOrNull { it.id == shown.photo.eventId && screen.about?.eventId == null }
                     val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, "czeka na wysłanie".takeIf { shown.pending != null }) +
                         snapshot.equipment.filter { it != tool && shown.photo.id in it.galleryPhotoIds }.map { it.title }
@@ -378,7 +379,7 @@ private fun Description(text: String) {
 
 /** What a photo is of, when it is more than a plant. */
 fun Snapshot.nameOf(about: About): String {
-    tasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
+    allTasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
     events.firstOrNull { it.id == about.eventId }?.let { return "${it.icon} ${it.name}" }
     equipment.firstOrNull { it.id == about.equipmentId }?.let { return it.title }
     val product = health.product(about.productId)

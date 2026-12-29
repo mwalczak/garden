@@ -1,7 +1,5 @@
 package com.mwalczak.garden.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,11 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,8 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.DeletedYears
@@ -62,44 +54,31 @@ fun MonthWorks(snapshot: Snapshot, month: YearMonth, modifier: Modifier = Modifi
     var folded by remember { mutableStateOf(ui.app.session.worksFolded) }
     /** With the month it was opened in, as another one may be turned to meanwhile. */
     var editing by remember { mutableStateOf<Pair<YearMonth, MonthWork?>?>(null) }
-    if (works.isNotEmpty()) Surface(modifier.fillMaxWidth().padding(16.dp, NEAR, 16.dp, BESIDE), MaterialTheme.shapes.medium, Card, border = BorderStroke(1.dp, Line)) {
-        Column {
-            Row(Modifier.fillMaxWidth().background(GreenSoft).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val count = works.count { month.year in it.done }
-                Row(Modifier.weight(1f), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
-                    Text("Prace na ${month.name()}", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+    if (works.isNotEmpty()) FoldingCard(
+        "Prace na ${month.name()}", GreenSoft, "prace miesiąca", folded, { folded = it; ui.app.session.worksFolded = it }, modifier,
+        done = works.count { month.year in it.done } to works.size, add = "Dodaj pracę na ten miesiąc" to { editing = month to null },
+    ) {
+        for (work in if (open) works else works.take(SHOWN)) {
+            Separator()
+            val ticked = month.year in work.done
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).toggleable(ticked, enabled = !ui.busy, role = Role.Checkbox) { ui.act { ui.app.gardens.tickWork(month, work, it) } }
+                        .heightIn(min = 48.dp).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                    Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
+                ) {
+                    Icon(if (ticked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(24.dp), tint = Green)
                     Text(
-                        "$count/${works.size}", Modifier.semantics { contentDescription = "zrobione $count z ${works.size}" },
-                        color = Muted, softWrap = false, style = MaterialTheme.typography.bodyMedium,
+                        work.work, color = if (ticked) Muted else Color.Unspecified, textDecoration = if (ticked) TextDecoration.LineThrough else null,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                IconButton({ editing = month to null }) { Icon(Icons.Rounded.Add, "Dodaj pracę na ten miesiąc", Modifier.size(24.dp), tint = Green) }
-                IconButton({ folded = !folded; ui.app.session.worksFolded = folded }) {
-                    Icon(if (folded) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess, if (folded) "Rozwiń prace miesiąca" else "Zwiń prace miesiąca", Modifier.size(24.dp), tint = Green)
-                }
+                IconButton({ editing = month to work }) { Icon(Icons.Rounded.Edit, "Zmień: ${work.work}", Modifier.size(20.dp), tint = Muted) }
             }
-            if (!folded) for (work in if (open) works else works.take(SHOWN)) {
-                Separator()
-                val ticked = month.year in work.done
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.weight(1f).toggleable(ticked, enabled = !ui.busy, role = Role.Checkbox) { ui.act { ui.app.gardens.tickWork(month, work, it) } }
-                            .heightIn(min = 48.dp).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-                        Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
-                    ) {
-                        Icon(if (ticked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, Modifier.size(24.dp), tint = Green)
-                        Text(
-                            work.work, color = if (ticked) Muted else Color.Unspecified, textDecoration = if (ticked) TextDecoration.LineThrough else null,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    IconButton({ editing = month to work }) { Icon(Icons.Rounded.Edit, "Zmień: ${work.work}", Modifier.size(20.dp), tint = Muted) }
-                }
-            }
-            if (!folded && works.size > SHOWN) {
-                Separator()
-                TextButton({ open = !open }, Modifier.fillMaxWidth(), shape = RectangleShape) { Text(if (open) "Mniej" else "Więcej (${works.size - SHOWN})") }
-            }
+        }
+        if (works.size > SHOWN) {
+            Separator()
+            TextButton({ open = !open }, Modifier.fillMaxWidth(), shape = RectangleShape) { Text(if (open) "Mniej" else "Więcej (${works.size - SHOWN})") }
         }
     }
     editing?.let { (of, work) -> MonthWorkSheet(work, of) { editing = null } }

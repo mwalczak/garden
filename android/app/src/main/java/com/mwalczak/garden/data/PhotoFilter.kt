@@ -51,7 +51,7 @@ fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPho
 /** What a photo is searched by. */
 fun Snapshot.photoWords(): (Photo) -> String {
     val names = garden.sections.associate { it.id to it.title }
-    val work = tasks.associate { it.id to it.heading().first }
+    val work = allTasks.associate { it.id to it.heading().first }
     val happened = events.associate { it.id to it.name }
     return { photo -> listOfNotNull(species[photo.speciesId]?.name, photo.notes, names[photo.sectionId], work[photo.taskId], happened[photo.eventId]).joinToString(" ") }
 }
