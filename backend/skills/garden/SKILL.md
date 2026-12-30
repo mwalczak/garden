@@ -72,6 +72,11 @@ With `G` = `/v1/gardens/{garden_id}`:
   sets them; a new name makes a new tag. `PATCH` and `DELETE G/tags/{id}` rename and delete a tag everywhere.
 - `GET G/favourites`: the species and photos with the user's own star; `PUT` the same with `kind`, `id` and `favourite`.
 - `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
+- `GET G/seeds`: the packets of seeds the user has, with their `stock` (`full`, `opened`, `low`, `used_up`), `expires_on` and photos.
+- `GET G/harvests`: what was picked, with `taste` (1 to 5), `crop_size` (`small`, `medium`, `abundant`) and `grow_again` (`yes`,
+  `maybe`, `no`). Look at them when the user asks what to grow again.
+- `GET G/expenses`: small purchases. What the garden cost in a year is these, the `price` of the tools bought then, and the `cost`
+  of their entries and of done tasks.
 - `GET G/equipment`: tools and machines, with their `status`, warranty, history (`entries`), papers and photos. A task with an
   `equipment_id` belongs to the history of that tool once it is done; plan a service of a tool in the same way. `section_id` makes
   a task concern a whole section, and `product_id` says which product it needs.
@@ -177,8 +182,8 @@ When the user made a homemade product again, record it: `POST G/product-batches 
 ## One record at a time
 
 `POST G/species`, `PATCH G/species/{id}`, `DELETE G/species/{id}`, and the same for `plants`, `tasks`,
-`areas`, `products`, `shopping-items`, `problems`, `occurrences`, `treatments` and `checks`. A species with plants on the plan, photos or a
-history of pests and diseases can't be deleted, nor can a problem or a product that is in the history: set the product's
+`areas`, `products`, `shopping-items`, `problems`, `occurrences`, `treatments` and `checks`. A species with plants on the plan, photos, seeds,
+harvests or a history of pests and diseases can't be deleted, nor can a problem or a product that is in the history: set the product's
 `used_up_on` instead. Also:
 
 - When a plant died or was given away, archive it rather than delete it: `PATCH G/plants/{id} {"archived": true}`. Its photos,
@@ -223,6 +228,16 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Conclusions for the next season: `GET G/season-notes`, `POST G/season-notes {"year": 2026, "text": "Posadzić pomidory w większych
   odstępach", "plant_id": …}` (or `species_id`, `event_id`, or none), `PATCH` and `DELETE G/season-notes/{id}`. `year` is the season
   it was learnt in. Read them before planning a season; they are not tasks.
+- Seeds: `POST G/seeds {"species_id": …, "variety": "Malinowy", "expires_on": "2027-12-31"}`, or `"own": true` for those gathered in
+  the garden; `PATCH` and `DELETE G/seeds/{id}`. Having seeds plants nothing: a sowing is a task. Photos of the packet have its
+  `seed_id`.
+- A harvest: `POST G/harvests {"plant_id": …, "variety": …, "harvested_on": "2026-08-01", "taste": 5, "crop_size": "abundant",
+  "grow_again": "yes", "notes": …}` (or `species_id`; also `section_id`, `weight_kg` and `pieces`), `PATCH` and `DELETE
+  G/harvests/{id}`. Give only what the user said. Its photos have its `harvest_id`: `PATCH G/photos/{id}` puts one of the gallery there.
+- A purchase: `POST G/expenses {"name": "Ziemia", "spent_on": "2026-05-01", "amount": 39.9, "category": "soil"}`; `category` is
+  `plants_and_seeds`, `soil`, `protection`, `tools`, `service` or `other`, and it can have a `plant_id` or `species_id`, and an
+  `equipment_id`. `PATCH` and `DELETE G/expenses/{id}`. A receipt is a photo with its `expense_id`. When a tool was bought, write its
+  `price` on the tool instead, so that it counts once.
 - Water and power: `PATCH G/utilities {"circuits": [{"id": …, "number": 1, "name": "Szklarnia i skrzynie"}], "points": [{"kind": "tap",
   "name": …, "area_id": …, "x": 3, "y": 4.5}], "lines": [{"area_id": …, "circuit_id": …, "kind": "drip", "points": [{"x": 1, "y": 2},
   {"x": 6, "y": 2}]}], "delete": […]}`, all or nothing. Send only what changes, but each item whole, with its `id`: what you leave out
@@ -232,7 +247,8 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
   "Skrzynia przy tarasie", "area_id": …, "place": {"x": 1, "y": 2, "width": 1.2, "height": 0.8}}` (metres; `place` may be left out),
   `PATCH` and `DELETE G/beds/{id}`, which deletes the history too. `POST G/beds/{id}/crops {"species_id": …, "year": 2026, "stage":
   "main", "grown_from": "2026-05-10", "grown_to": null, "task_ids": […], "event_ids": […]}`, `PATCH` and `DELETE G/crops/{id}`.
-  `stage` is `before`, `main` or `after` the main crop. Look at the past crops before planning, and don't guess days.
+  `stage` is `before`, `main` or `after` the main crop. Look at the past crops before planning, and don't guess days. Crops of one
+  bed whose days overlap are pointed out to the user, but for those with `"companion": true`, grown together on purpose.
   The same species shouldn't come back within the garden's `crop_rest_years` (`GET G`, changed with `PATCH G`).
 - A photo with no plant and no task shows the garden in general. `GET G/photos?all=true` lists these too. `PATCH G/photos/{id}`
   changes the links later: `plant_id`, `species_id` (`null`: no plant) and `task_id` (`null`: out of the calendar).

@@ -67,6 +67,8 @@ pub struct Crop {
     pub grown_from: Option<NaiveDate>,
     /// The last day in the bed; `null`: not known, or still growing.
     pub grown_to: Option<NaiveDate>,
+    /// Grown at the same time as another crop of the bed on purpose, such as basil under tomatoes.
+    pub companion: bool,
     pub notes: Option<String>,
     /// The work in the calendar it is linked with.
     pub task_ids: Vec<Uuid>,
@@ -287,6 +289,9 @@ pub struct CreateCrop {
     pub stage: Stage,
     pub grown_from: Option<NaiveDate>,
     pub grown_to: Option<NaiveDate>,
+    /// Whether it grows at the same time as another crop of the bed on purpose.
+    #[serde(default)]
+    pub companion: bool,
     pub notes: Option<String>,
     #[serde(default)]
     pub task_ids: Vec<Uuid>,
@@ -380,8 +385,8 @@ pub async fn create_crop(
     check_species(&mut tx, garden_id, body.species_id).await?;
     check_room(&mut tx, garden_id, "crops").await?;
     let created = sqlx::query(
-        "INSERT INTO crops (id, garden_id, bed_id, species_id, year, stage, grown_from, grown_to, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
+        "INSERT INTO crops (id, garden_id, bed_id, species_id, year, stage, grown_from, grown_to, notes, companion)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING",
     )
     .bind(id)
     .bind(garden_id)
@@ -392,6 +397,7 @@ pub async fn create_crop(
     .bind(body.grown_from)
     .bind(body.grown_to)
     .bind(notes)
+    .bind(body.companion)
     .execute(&mut *tx)
     .await?;
     if created.rows_affected() == 0 {
@@ -416,6 +422,7 @@ pub struct UpdateCrop {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<NaiveDate>)]
     pub grown_to: Option<Option<NaiveDate>>,
+    pub companion: Option<bool>,
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
@@ -451,7 +458,7 @@ pub async fn update_crop(
     sqlx::query(
         "UPDATE crops SET bed_id = COALESCE($3, bed_id), species_id = COALESCE($4, species_id), year = COALESCE($5, year),
            stage = COALESCE($6, stage), grown_from = $7, grown_to = $8, notes = CASE WHEN $9 THEN $10 ELSE notes END,
-           updated_at = now()
+           companion = COALESCE($11, companion), updated_at = now()
          WHERE garden_id = $1 AND id = $2",
     )
     .bind(garden_id)
@@ -464,6 +471,7 @@ pub async fn update_crop(
     .bind(to)
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
+    .bind(body.companion)
     .execute(&mut *tx)
     .await?;
     link(&mut tx, garden_id, id, body.task_ids.as_deref(), body.event_ids.as_deref()).await?;

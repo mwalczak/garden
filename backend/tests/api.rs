@@ -1480,12 +1480,13 @@ async fn what_grew_in_a_bed(db: PgPool) {
         app.post(&format!("{one}/crops"), &ola, crop).await
     };
     let after = grow(json!({ "stage": "after", "grown_from": "2026-09-01" })).await;
-    let main = grow(json!({ "event_ids": [event["id"]], "notes": "Obok siebie" })).await;
+    let main = grow(json!({ "event_ids": [event["id"]], "notes": "Obok siebie", "companion": true })).await;
     let before = grow(
         json!({ "stage": "before", "task_ids": [task["id"]], "grown_from": "2026-03-10", "grown_to": "2026-05-10" }),
     )
     .await;
     let old = grow(json!({ "year": 2025 })).await;
+    assert_eq!((&main["companion"], &before["companion"]), (&json!(true), &json!(false)));
     assert_eq!((&before["task_ids"], &main["event_ids"]), (&json!([task["id"]]), &json!([event["id"]])));
     let listed = async || app.get(&beds, &ola).await[0]["crops"].clone();
     assert_eq!(listed().await, json!([before, main, after, old]));
@@ -3107,6 +3108,127 @@ async fn equipment_with_history_and_papers(db: PgPool) {
     assert_eq!(app.get(&at("photos?all=true"), &ola).await[0]["id"], lawn["id"]);
     let left = app.get(&at("tasks?open=false"), &ola).await;
     assert_eq!((&left[0]["id"], &left[0]["equipment_id"]), (&json!(mowing), &Value::Null));
+}
+
+#[sqlx::test]
+async fn seeds_harvests_and_expenses(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, _, jans_species) = app.garden(&jan).await;
+    let at = |path: &str| format!("{garden}/{path}");
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+    let call = async |method: Method, path: &str, body: Value| app.call(method, path, &ola, body).await;
+    let picture = turned_jpeg(40, 30);
+    let section = id(&app.post(&at("sections"), &ola, json!({ "number": 1, "name": "Warzywnik" })).await);
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1, "variety": "Malinowy" });
+    let plant = id(&app.post(&at("plants"), &ola, plant).await);
+
+    // Seeds need only a species; those of the own harvest have no date, and none of them plants anything.
+    let own = app.post(&at("seeds"), &ola, json!({ "species_id": species, "own": true })).await;
+    assert_eq!((&own["stock"], &own["own"], &own["expires_on"]), (&json!("full"), &json!(true), &Value::Null));
+    let packet = json!({ "id": "018f0000-0000-7000-8000-00000000000b", "species_id": species, "variety": " Malinowy ",
+        "expires_on": "2027-12-31" });
+    let (status, first) = call(Method::POST, &at("seeds"), packet.clone()).await;
+    assert_eq!((status, &first["variety"]), (StatusCode::CREATED, &json!("Malinowy")));
+    assert_eq!(call(Method::POST, &at("seeds"), packet).await, (StatusCode::OK, first.clone()));
+    let packet = id(&first);
+    let changed = json!({ "stock": "low", "expires_on": null });
+    let changed = call(Method::PATCH, &at(&format!("seeds/{packet}")), changed).await.1;
+    assert_eq!((&changed["stock"], &changed["expires_on"]), (&json!("low"), &Value::Null));
+    assert_eq!((&changed["variety"], app.get(&at("tasks"), &ola).await), (&json!("Malinowy"), json!([])));
+
+    // An expense counts from its day, a receipt is only there, like a side of the packet.
+    let soil =
+        json!({ "name": "Ziemia", "spent_on": "2026-05-01", "amount": 39.9, "category": "soil", "plant_id": plant });
+    let soil = app.post(&at("expenses"), &ola, soil).await;
+    assert_eq!((&soil["species_id"], &soil["amount"]), (&json!(species), &json!(39.9)));
+    let fixed = call(Method::PATCH, &at(&format!("expenses/{}", id(&soil))), json!({ "amount": 41 })).await.1;
+    assert_eq!((&fixed["amount"], &fixed["plant_id"], &fixed["name"]), (&json!(41.0), &json!(plant), &json!("Ziemia")));
+    let mut alone = Vec::new();
+    for (column, of, list) in [("seed_id", packet.clone(), "seeds"), ("expense_id", id(&soil), "expenses")] {
+        let texts = [(column, of.as_str()), ("taken_on", "2026-05-01")];
+        let (status, photo) = app.send_photo(&garden, &ola, &texts, Some(&picture)).await;
+        assert_eq!(status, StatusCode::CREATED, "{photo}");
+        let both = [(column, of.as_str()), ("species_id", &species), ("taken_on", "2026-05-01")];
+        assert_eq!(app.send_photo(&garden, &ola, &both, Some(&picture)).await.0, StatusCode::BAD_REQUEST);
+        let moved = call(Method::PATCH, &at(&format!("photos/{}", id(&photo))), json!({ "species_id": species })).await;
+        assert_eq!(moved.0, StatusCode::BAD_REQUEST);
+        let all = app.get(&at(list), &ola).await;
+        let one = all.as_array().unwrap().iter().find(|one| one["id"] == json!(of)).unwrap();
+        assert_eq!(one["photos"], json!([photo]));
+        assert_eq!(app.get(&at(&format!("photos?{column}={of}")), &ola).await, json!([photo]));
+        alone.push((photo, at(&format!("{list}/{of}"))));
+    }
+    assert_eq!(app.get(&at("photos?all=true"), &ola).await, json!([]));
+
+    // A harvest needs a plant or a species and a day. A photo of the gallery keeps all it had.
+    let work = json!({ "kind": "harvesting", "species_id": species, "due_on": "2026-08-01" });
+    let work = id(&app.post(&at("tasks"), &ola, work).await);
+    let texts = [("plant_id", plant.as_str()), ("task_id", &work), ("taken_on", "2026-08-01"), ("notes", "Pierwsze")];
+    let (_, ripe) = app.send_photo(&garden, &ola, &texts, Some(&picture)).await;
+    assert_eq!(
+        call(Method::POST, &at("harvests"), json!({ "harvested_on": "2026-08-01" })).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let harvest = json!({ "plant_id": plant, "variety": "Malinowy", "harvested_on": "2026-08-01", "taste": 5 });
+    let harvest = app.post(&at("harvests"), &ola, harvest).await;
+    assert_eq!((&harvest["species_id"], &harvest["weight_kg"]), (&json!(species), &Value::Null));
+    let of_harvest = at(&format!("harvests/{}", id(&harvest)));
+    assert_eq!(call(Method::PATCH, &of_harvest, json!({ "taste": 6 })).await.0, StatusCode::BAD_REQUEST);
+    let more = json!({ "crop_size": "abundant", "grow_again": "yes", "section_id": section, "pieces": 12 });
+    let more = call(Method::PATCH, &of_harvest, more).await.1;
+    assert_eq!((&more["taste"], &more["crop_size"], &more["pieces"]), (&json!(5), &json!("abundant"), &json!(12)));
+    let of_ripe = at(&format!("photos/{}", id(&ripe)));
+    let linked = call(Method::PATCH, &of_ripe, json!({ "harvest_id": harvest["id"] })).await.1;
+    assert_eq!(
+        (&linked["harvest_id"], &linked["task_id"], &linked["plant_id"]),
+        (&harvest["id"], &json!(work), &json!(plant))
+    );
+    let kept = call(Method::PATCH, &of_ripe, json!({ "notes": "Słodkie" })).await.1;
+    assert_eq!((&kept["harvest_id"], &kept["task_id"]), (&harvest["id"], &json!(work)));
+    let photos = app.get(&at(&format!("photos?harvest_id={}", id(&harvest))), &ola).await;
+    assert_eq!((photos.as_array().unwrap().len(), app.get(&at("photos?all=true"), &ola).await), (1, photos));
+
+    // The species can't go, and the harvest remembers a deleted plant, which gets it back.
+    let of_species = at(&format!("species/{species}"));
+    let of_plant = at(&format!("plants/{plant}"));
+    assert_eq!(call(Method::DELETE, &of_plant, Value::Null).await.0, StatusCode::NO_CONTENT);
+    let left = &app.get(&at("harvests"), &ola).await[0];
+    assert_eq!((&left["plant_id"], &left["variety"]), (&Value::Null, &json!("Malinowy")));
+    call(Method::POST, &at(&format!("trash/{plant}/restore")), Value::Null).await;
+    assert_eq!(app.get(&at("harvests"), &ola).await[0]["plant_id"], json!(plant));
+    assert_eq!(app.get(&at("expenses"), &ola).await[0]["plant_id"], json!(plant));
+    assert_eq!(call(Method::DELETE, &of_species, Value::Null).await.0, StatusCode::CONFLICT);
+
+    // Others see none of it, and the copy has it all.
+    for list in ["seeds", "harvests", "expenses"] {
+        assert_eq!(app.call(Method::GET, &at(list), &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(app.get(&format!("{jans}/{list}"), &jan).await, json!([]));
+        let stolen = json!({ "species_id": species, "harvested_on": "2026-08-01", "name": "x", "spent_on": "2026-08-01", "amount": 1 });
+        assert_eq!(app.call(Method::POST, &format!("{jans}/{list}"), &jan, stolen).await.0, StatusCode::NOT_FOUND);
+        let mine = json!({ "id": app.get(&at(list), &ola).await[0]["id"], "species_id": jans_species,
+            "harvested_on": "2026-08-01", "name": "x", "spent_on": "2026-08-01", "amount": 1 });
+        assert_eq!(app.call(Method::POST, &format!("{jans}/{list}"), &jan, mine).await.0, StatusCode::CONFLICT);
+    }
+    let copy = app.get(&at("export"), &ola).await.to_string();
+    for text in [";Malinowy;Końcówka;", ";5;Obfity;Tak;", ";Ziemia;41;Ziemia i nawozy;"] {
+        assert!(copy.contains(text), "{text}");
+    }
+
+    // Deleted, seeds and expenses leave no files, also of a photo in the trash; photos of a harvest stay.
+    assert_eq!(app.photo_files(), 6);
+    let (photo, _) = &alone[0];
+    call(Method::DELETE, &at(&format!("photos/{}", id(photo))), Value::Null).await;
+    let name = app.get(&garden, &ola).await["species"][0]["name"].clone();
+    assert_eq!(app.get(&at("trash"), &ola).await[0]["name"], name);
+    for (_, thing) in &alone {
+        assert_eq!(call(Method::DELETE, thing, Value::Null).await.0, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(call(Method::DELETE, &of_harvest, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!((app.photo_files(), app.get(&at("trash"), &ola).await), (2, json!([])));
+    let left = &app.get(&at("photos?all=true"), &ola).await[0];
+    assert_eq!((&left["id"], &left["harvest_id"], &left["notes"]), (&ripe["id"], &Value::Null, &json!("Słodkie")));
 }
 
 #[sqlx::test]

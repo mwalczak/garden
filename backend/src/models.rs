@@ -142,6 +142,53 @@ pub enum ShoppingKind {
     Accessory,
 }
 
+/// How much of a packet of seeds is left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum SeedStock {
+    Full,
+    Opened,
+    /// Hardly any left.
+    Low,
+    UsedUp,
+}
+
+/// How much there was in a harvest, as the user judges it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum CropSize {
+    Small,
+    Medium,
+    Abundant,
+}
+
+/// Whether the user wants to grow it again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum GrowAgain {
+    Yes,
+    Maybe,
+    No,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
+pub enum ExpenseCategory {
+    PlantsAndSeeds,
+    /// Soil, compost, mulch and fertilizers.
+    Soil,
+    /// Against pests and diseases.
+    Protection,
+    /// Tools and accessories.
+    Tools,
+    Service,
+    Other,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]

@@ -21,10 +21,11 @@ use crate::{
 const KEPT_DAYS: i32 = 30;
 
 /// Records of these tables may be about a plant; they forget it when it is deleted.
-const ABOUT_PLANTS: [&str; 7] = ["tasks", "photos", "occurrences", "treatments", "checks", "events", "season_notes"];
+const ABOUT_PLANTS: [&str; 9] =
+    ["tasks", "photos", "occurrences", "treatments", "checks", "events", "season_notes", "harvests", "expenses"];
 
 /// What a photo's columns point at, but for its species.
-const OF_PHOTOS: [(&str, &str); 8] = [
+const OF_PHOTOS: [(&str, &str); 11] = [
     ("plant_id", "plants"),
     ("occurrence_id", "occurrences"),
     ("check_id", "checks"),
@@ -33,6 +34,9 @@ const OF_PHOTOS: [(&str, &str); 8] = [
     ("section_id", "sections"),
     ("product_id", "products"),
     ("equipment_id", "equipment"),
+    ("seed_id", "seed_packets"),
+    ("expense_id", "expenses"),
+    ("harvest_id", "harvests"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, ToSchema)]
@@ -49,7 +53,8 @@ pub struct TrashItem {
     /// The plant's or the photo's.
     pub id: Uuid,
     pub kind: TrashKind,
-    /// The plant's temporary name, or its species, also of a plant in the photo; or the tool in it.
+    /// The plant's temporary name, or its species, also of a plant in the photo; or the tool, the seeds or the purchase
+    /// it was of.
     pub name: Option<String>,
     pub emoji: Option<String>,
     /// The area the plant stood on.
@@ -75,13 +80,15 @@ pub async fn list(
     EditableGarden(garden_id): EditableGarden,
 ) -> ApiResult<Json<Vec<TrashItem>>> {
     let items = sqlx::query_as(
-        "SELECT t.id, t.kind, COALESCE(t.content->>'temporary_name', s.name, t.species->>'name', e.name) AS name,
+        "SELECT t.id, t.kind, COALESCE(t.content->>'temporary_name', s.name, t.species->>'name', e.name, x.name, (SELECT name FROM species WHERE id = d.species_id)) AS name,
            COALESCE(s.emoji, t.species->>'emoji') AS emoji, a.name AS area,
            t.content->>'archived_at' IS NOT NULL AS archived, (t.content->>'taken_on')::date AS taken_on,
            t.content->>'notes' AS notes, t.deleted_at, t.deleted_at + make_interval(days => $2) AS gone_at
          FROM trash t
          LEFT JOIN species s ON s.garden_id = t.garden_id AND s.id = (t.content->>'species_id')::uuid
          LEFT JOIN equipment e ON e.garden_id = t.garden_id AND e.id = (t.content->>'equipment_id')::uuid
+         LEFT JOIN seed_packets d ON d.garden_id = t.garden_id AND d.id = (t.content->>'seed_id')::uuid
+         LEFT JOIN expenses x ON x.garden_id = t.garden_id AND x.id = (t.content->>'expense_id')::uuid
          LEFT JOIN areas a ON a.garden_id = t.garden_id AND a.id = (t.content->>'area_id')::uuid
          WHERE t.garden_id = $1 AND t.deleted_at > now() - make_interval(days => $2) ORDER BY t.deleted_at DESC, t.id",
     )
@@ -253,7 +260,7 @@ async fn restore_plant(
     for table in ABOUT_PLANTS {
         // Not what is about something else by now. Photos and a plant's health always name its species too.
         let same_species = match table {
-            "tasks" | "events" | "season_notes" => "(species_id IS NULL OR species_id = $4)",
+            "tasks" | "events" | "season_notes" | "expenses" => "(species_id IS NULL OR species_id = $4)",
             _ => "species_id = $4",
         };
         sqlx::query(AssertSqlSafe(format!(
@@ -332,8 +339,8 @@ async fn restore_photo(db: &mut PgConnection, garden_id: Uuid, id: Uuid, mut con
         .fetch_one(&mut *db)
         .await?;
         // A photo of nothing else would become one of the garden.
-        if !exists && matches!(column, "product_id" | "equipment_id") {
-            return Err(ApiError::conflict("the product or tool in the photo was deleted"));
+        if !exists && matches!(column, "product_id" | "equipment_id" | "seed_id" | "expense_id") {
+            return Err(ApiError::conflict("the product, tool, seeds or purchase in the photo was deleted"));
         }
         if !exists {
             content[column] = Value::Null;

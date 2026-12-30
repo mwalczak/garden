@@ -72,7 +72,8 @@ to scale and keep track of what was planted and what needs doing.
   marked on the plan. Its **crops** say what grew there in which season, as the main crop, before or after it, many at once,
   with days when they are known; those of a later day or year are plans. They can be linked with tasks and events of the
   calendar. Planning one shows what grew there before, and the same species in the garden's `crop_rest_years` (3 at first, set
-  under the beds in the web app) is pointed out. A species with crops can't be deleted, nor an area whose beds have any. The
+  under the beds in the web app) is pointed out, and so are crops whose days overlap, but for a
+  `companion`, grown with another one on purpose. A species with crops, seeds or harvests can't be deleted, nor an area whose beds have any. The
   public link doesn't show beds.
 - **Yearly dates**: what the calendar reminds of on a day of every year, with an icon and notes: never something to do. Each
   garden has its own list, which starts with the "ice saints" of 12–15 May; people change it in the calendar. The public link
@@ -118,6 +119,15 @@ to scale and keep track of what was planted and what needs doing.
   **entries** of their history. A task can have an `equipment_id` and a cost: a service to be reminded of, or work done with
   the tool, which is then in its history too. A retired tool keeps everything; deleting one takes its history, photos and
   papers at once. The public link shows none of it. Only the Android app shows it.
+- **Seeds**: packets the user has, with a species, a variety, how much is left and the date they are good until, or seeds of their
+  own harvest, with photos of both sides of the packet that are only there. Having them plants nothing. Table `seed_packets`.
+- **Harvest**: what was picked from a plant or a species on a day, with its taste, how much there was and whether to grow it again;
+  weight and pieces only if someone counted. Those of one species and variety are read together. Its photos have its `harvest_id`
+  and stay in the gallery as they were.
+- **Expense**: a small purchase with its day, amount and category. What the garden cost adds these to the `price` of tools and the
+  `cost` of their entries and of tasks (Android `data/YearSummary.kt`); an expense in `tools` of the day its tool was bought is the
+  purchase of that tool, and counts once. Its receipt is a photo that is only there. The public link shows none of these three, and
+  only the Android app shows them.
 - **Forecast**: when the same confirmed problem was noticed on the same plant within 31 days of the same date in two
   seasons in a row, the API proposes to look at the plant two weeks before it may be back. Forecasts are worked out on
   each request (`backend/src/routes/forecasts.rs`); only the decision is stored. Accepting adds one task.

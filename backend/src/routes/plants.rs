@@ -321,6 +321,7 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdatePl
             "UPDATE occurrences SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
             "UPDATE checks SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
             "UPDATE treatments SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
+            "UPDATE harvests SET species_id = $3 WHERE garden_id = $1 AND plant_id = $2",
         ] {
             sqlx::query(query).bind(garden_id).bind(id).bind(plant.species_id).execute(&mut *db).await?;
         }

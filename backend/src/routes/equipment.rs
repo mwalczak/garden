@@ -12,7 +12,7 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::{photos::Photo, trash};
+use super::photos::{self, Photo};
 use crate::{
     AppState,
     auth::EditableGarden,
@@ -118,14 +118,7 @@ async fn load(db: &mut PgConnection, garden_id: Uuid, id: Option<Uuid>) -> sqlx:
     .bind(id)
     .fetch_all(&mut *db)
     .await?;
-    let photos: Vec<Photo> = sqlx::query_as(
-        "SELECT * FROM photos WHERE garden_id = $1 AND equipment_id IS NOT NULL AND ($2::uuid IS NULL OR equipment_id = $2)
-         ORDER BY taken_on, created_at, id",
-    )
-    .bind(garden_id)
-    .bind(id)
-    .fetch_all(&mut *db)
-    .await?;
+    let photos = photos::of_things(&mut *db, garden_id, "equipment_id", id).await?;
     let pictures: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT e.equipment_id, p.id FROM equipment_pictures e JOIN photos p ON p.garden_id = e.garden_id AND p.id = e.photo_id
          WHERE e.garden_id = $1 AND ($2::uuid IS NULL OR e.equipment_id = $2) ORDER BY p.taken_on, p.created_at, p.id",
@@ -316,7 +309,8 @@ async fn put_pictures(db: &mut PgConnection, garden_id: Uuid, id: Uuid, photos: 
     }
     let known: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM unnest($2::uuid[]) AS given (id) WHERE EXISTS (SELECT 1 FROM photos p
-           WHERE p.garden_id = $1 AND p.id = given.id AND p.product_id IS NULL AND p.equipment_id IS NULL)",
+           WHERE p.garden_id = $1 AND p.id = given.id
+             AND num_nonnulls(p.product_id, p.equipment_id, p.seed_id, p.expense_id) = 0)",
     )
     .bind(garden_id)
     .bind(photos)
@@ -324,7 +318,7 @@ async fn put_pictures(db: &mut PgConnection, garden_id: Uuid, id: Uuid, photos: 
     .await?;
     if known != photos.len() as i64 {
         return Err(ApiError::bad_request(
-            "gallery_photo_ids must be photos of the garden, not of a product or a tool",
+            "gallery_photo_ids must be photos of the garden, not of a product, a tool, seeds or a receipt",
         ));
     }
     sqlx::query(
@@ -361,14 +355,7 @@ pub async fn delete(
     ItemId(id): ItemId,
 ) -> ApiResult<StatusCode> {
     let mut tx = state.db.begin().await?;
-    let mut files: Vec<Uuid> =
-        sqlx::query_scalar("DELETE FROM photos WHERE garden_id = $1 AND equipment_id = $2 RETURNING id")
-            .bind(garden_id)
-            .bind(id)
-            .fetch_all(&mut *tx)
-            .await?;
-    // Its photos can't come back without it.
-    files.extend(trash::forget_photos_of(&mut tx, garden_id, "equipment_id", id).await?);
+    let files = photos::delete_of_thing(&mut tx, garden_id, "equipment_id", id).await?;
     let documents: Vec<Uuid> =
         sqlx::query_scalar("DELETE FROM equipment_documents WHERE garden_id = $1 AND equipment_id = $2 RETURNING id")
             .bind(garden_id)

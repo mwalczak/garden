@@ -73,7 +73,7 @@ const NAMES: &str = "WITH plant AS (
     WHERE o.garden_id = $1
   ) ";
 
-const SHEETS: [Sheet; 17] = [
+const SHEETS: [Sheet; 20] = [
     Sheet {
         name: "plan.csv",
         columns: &["Część ogrodu", "Szerokość (m)", "Długość (m)", "~Teren", "Pola (m²)"],
@@ -145,6 +145,9 @@ const SHEETS: [Sheet; 17] = [
                  FROM checks c LEFT JOIN problem o ON o.id = c.occurrence_id LEFT JOIN problems b ON b.id = c.problem_id
                    LEFT JOIN plant p ON p.id = COALESCE(c.plant_id, o.plant_id) LEFT JOIN species s ON s.id = COALESCE(c.species_id, o.species_id)
                  WHERE c.garden_id = $1
+                 UNION ALL SELECT h.harvested_on, 'zbiór', h.variety, COALESCE(p.title, s.name), COALESCE(x.title, p.section), h.notes
+                 FROM harvests h LEFT JOIN plant p ON p.id = h.plant_id LEFT JOIN species s ON s.id = h.species_id
+                   LEFT JOIN section x ON x.id = h.section_id WHERE h.garden_id = $1
                  UNION ALL SELECT n.done_on, 'sprzęt', n.kind, e.name, NULL, n.description
                  FROM equipment_entries n JOIN equipment e ON e.id = n.equipment_id WHERE n.garden_id = $1
                ) j ORDER BY j.day, j.entry, j.what",
@@ -164,9 +167,31 @@ const SHEETS: [Sheet; 17] = [
                  LEFT JOIN events e ON e.id = n.event_id WHERE n.garden_id = $1 ORDER BY n.year, n.id",
     },
     Sheet {
+        name: "nasiona.csv",
+        columns: &["Gatunek", "Odmiana", "~Stan", "Własny zbiór", "Termin ważności", "Opis"],
+        rows: "SELECT ARRAY[s.name, n.variety, n.stock, CASE WHEN n.own THEN 'tak' END, n.expires_on::text, n.notes]
+               FROM seed_packets n JOIN species s ON s.id = n.species_id WHERE n.garden_id = $1 ORDER BY s.name, n.variety, n.id",
+    },
+    Sheet {
+        name: "zbiory.csv",
+        columns: &["Data", "Gatunek", "Odmiana", "Strefa", "Smak (1-5)", "~Plon", "~Czy posadzę ponownie", "#Waga (kg)", "Sztuk", "Opis"],
+        rows: "SELECT ARRAY[h.harvested_on::text, s.name, h.variety, COALESCE(x.title, p.section), h.taste::text, h.crop_size, h.grow_again,
+                 h.weight_kg::text, h.pieces::text, h.notes]
+               FROM harvests h JOIN species s ON s.id = h.species_id LEFT JOIN plant p ON p.id = h.plant_id
+                 LEFT JOIN section x ON x.id = h.section_id WHERE h.garden_id = $1 ORDER BY h.harvested_on, h.id",
+    },
+    Sheet {
+        name: "wydatki.csv",
+        columns: &["Data", "Nazwa", "#Kwota (zł)", "~Kategoria", "Czego dotyczy", "Sprzęt", "Opis"],
+        rows: "SELECT ARRAY[o.spent_on::text, o.name, o.amount::text, o.category,
+                 COALESCE(p.title, s.name), e.name, o.notes]
+               FROM expenses o LEFT JOIN plant p ON p.id = o.plant_id LEFT JOIN species s ON s.id = o.species_id
+                 LEFT JOIN equipment e ON e.id = o.equipment_id WHERE o.garden_id = $1 ORDER BY o.spent_on, o.id",
+    },
+    Sheet {
         name: "plodozmian.csv",
-        columns: &["Miejsce", "Rok", "~Plon", "Uprawa", "Od", "Do", "Opis"],
-        rows: "SELECT ARRAY[b.name, c.year::text, c.stage, s.name, c.grown_from::text, c.grown_to::text, c.notes]
+        columns: &["Miejsce", "Rok", "~Plon", "Uprawa", "Od", "Do", "Współrzędna", "Opis"],
+        rows: "SELECT ARRAY[b.name, c.year::text, c.stage, s.name, c.grown_from::text, c.grown_to::text, CASE WHEN c.companion THEN 'tak' END, c.notes]
                FROM beds b LEFT JOIN crops c ON c.bed_id = b.id LEFT JOIN species s ON s.id = c.species_id
                WHERE b.garden_id = $1 ORDER BY b.name, b.id, c.year, c.id",
     },
@@ -218,20 +243,23 @@ const SHEETS: [Sheet; 17] = [
         name: "zdjecia.csv",
         columns: &[
             "@Plik", "Data", "Opis", "Roślina", "Strefa", "~Praca", "Termin pracy", "Wydarzenie", "Problem", "Środek", "Sprzęt",
+            "Zbiór", "Nasiona", "Wydatek",
         ],
         rows: "SELECT ARRAY[f.id::text, f.taken_on::text, f.notes, COALESCE(p.title, s.name), COALESCE(x.title, p.section), t.kind, t.due_on::text,
-                 e.name, COALESCE(o.title, co.title), d.name, q.name]
+                 e.name, COALESCE(o.title, co.title), d.name, q.name,
+                 h.harvested_on::text, n.name, y.name]
                FROM photos f LEFT JOIN plant p ON p.id = f.plant_id LEFT JOIN species s ON s.id = f.species_id
                  LEFT JOIN section x ON x.id = f.section_id LEFT JOIN tasks t ON t.id = f.task_id LEFT JOIN events e ON e.id = f.event_id
                  LEFT JOIN problem o ON o.id = f.occurrence_id LEFT JOIN checks c ON c.id = f.check_id
                  LEFT JOIN problem co ON co.id = c.occurrence_id LEFT JOIN products d ON d.id = f.product_id
-                 LEFT JOIN equipment q ON q.id = f.equipment_id
+                 LEFT JOIN equipment q ON q.id = f.equipment_id LEFT JOIN harvests h ON h.id = f.harvest_id
+                 LEFT JOIN seed_packets g ON g.id = f.seed_id LEFT JOIN species n ON n.id = g.species_id LEFT JOIN expenses y ON y.id = f.expense_id
                WHERE f.garden_id = $1 ORDER BY f.taken_on, f.id",
     },
 ];
 
 /// What goes to `ogrod.json` as it is kept. Those who manage the garden, whose stars are only theirs, and the trash stay out.
-const TABLES: [&str; 34] = [
+const TABLES: [&str; 37] = [
     "areas",
     "beds",
     "checks",
@@ -241,7 +269,9 @@ const TABLES: [&str; 34] = [
     "equipment_entries",
     "equipment_pictures",
     "events",
+    "expenses",
     "forecast_decisions",
+    "harvests",
     "icons",
     "monthly_works",
     "occurrences",
@@ -254,6 +284,7 @@ const TABLES: [&str; 34] = [
     "season_notes",
     "section_cells",
     "sections",
+    "seed_packets",
     "shopping_items",
     "sightings",
     "species",
@@ -275,9 +306,11 @@ const LINKED_TABLES: [(&str, &str); 3] = [
     ("crop_tasks", "SELECT t.* FROM crop_tasks t JOIN crops c ON c.id = t.crop_id WHERE c.garden_id = $1"),
 ];
 
-const PICTURES: &str = "SELECT f.id, 'photo' AS kind, f.taken_on::text AS day, COALESCE(p.title, s.name, x.title, q.name, d.name, '') AS title
+const PICTURES: &str = "SELECT f.id, 'photo' AS kind, f.taken_on::text AS day, COALESCE(p.title, s.name, x.title, q.name, d.name, n.name, y.name, '') AS title
     FROM photos f LEFT JOIN plant p ON p.id = f.plant_id LEFT JOIN species s ON s.id = f.species_id LEFT JOIN section x ON x.id = f.section_id
-      LEFT JOIN equipment q ON q.id = f.equipment_id LEFT JOIN products d ON d.id = f.product_id WHERE f.garden_id = $1
+      LEFT JOIN equipment q ON q.id = f.equipment_id LEFT JOIN products d ON d.id = f.product_id
+      LEFT JOIN seed_packets g ON g.id = f.seed_id LEFT JOIN species n ON n.id = g.species_id LEFT JOIN expenses y ON y.id = f.expense_id
+    WHERE f.garden_id = $1
     UNION ALL SELECT photo_id, 'photo', seen_from::text, COALESCE(name, 'zwierze') FROM sightings WHERE garden_id = $1 AND photo_id IS NOT NULL
       AND photo_id NOT IN (SELECT id FROM photos WHERE garden_id = $1)
     UNION ALL SELECT t.id, CASE WHEN t.pdf THEN 'pdf' ELSE 'scan' END, NULL, e.name || ' ' || t.name
@@ -285,7 +318,8 @@ const PICTURES: &str = "SELECT f.id, 'photo' AS kind, f.taken_on::text AS day, C
     ORDER BY day NULLS LAST, id";
 
 /// The API's words as people know them, the same as in the apps.
-const WORDS: [(&str, &str); 70] = [
+const WORDS: [(&str, &str); 84] = [
+    ("abundant", "Obfity"),
     ("accessory", "Akcesoria"),
     ("active", "Aktywny"),
     ("after", "Poplon"),
@@ -300,6 +334,7 @@ const WORDS: [(&str, &str); 70] = [
     ("flowerbed", "Rabata"),
     ("foil", "Folia"),
     ("fruit", "Owoc"),
+    ("full", "Pełne"),
     ("fungus", "Grzyby"),
     ("grass", "Trawa"),
     ("gravel", "Żwir"),
@@ -312,28 +347,37 @@ const WORDS: [(&str, &str); 70] = [
     ("improved", "Poprawa"),
     ("irrigation", "Nawadnianie"),
     ("lent", "Wypożyczony"),
+    ("low", "Końcówka"),
     ("machine", "Maszyny"),
     ("main", "Plon główny"),
     ("maintenance", "Konserwacja"),
+    ("maybe", "Może"),
+    ("medium", "Średni"),
     ("mild", "Słabe"),
     ("moderate", "Średnie"),
     ("neighbor", "Sąsiad"),
+    ("no", "Nie"),
     ("no_effect", "Bez efektu"),
     ("no_symptoms", "Bez objawów"),
+    ("opened", "Otwarte"),
     ("other", "Inne"),
     ("partly", "Pomogło częściowo"),
     ("path", "Ścieżka"),
     ("patio", "Taras"),
     ("planting", "Sadzenie"),
+    ("plants_and_seeds", "Rośliny i nasiona"),
     ("protecting", "Osłona na zimę"),
     ("protection", "Środek ochrony roślin"),
     ("pruning", "Przycinanie"),
     ("repair", "Naprawa"),
     ("resolved", "Rozwiązany"),
     ("retired", "Wycofany"),
+    ("service", "Usługi"),
     ("severe", "Silne"),
     ("shed", "Szopa"),
     ("shrub", "Krzew"),
+    ("small", "Mały"),
+    ("soil", "Ziemia i nawozy"),
     ("sowing", "Siew"),
     ("spraying", "Oprysk"),
     ("spring", "wiosna"),
@@ -344,10 +388,12 @@ const WORDS: [(&str, &str); 70] = [
     ("suspected", "Podejrzenie"),
     ("symptoms", "Są objawy"),
     ("to_repair", "Do naprawy"),
+    ("tools", "Narzędzia i akcesoria"),
     ("tree", "Drzewo"),
     ("unchanged", "Bez zmian"),
     ("undetermined", "Nieustalone"),
     ("use", "Użytkowanie"),
+    ("used_up", "Zużyte"),
     ("vegetable", "Warzywo"),
     ("watched", "Obserwacja"),
     ("water", "Woda"),
@@ -356,6 +402,7 @@ const WORDS: [(&str, &str); 70] = [
     ("winter", "zima"),
     ("working", "Sprawny"),
     ("worse", "Pogorszenie"),
+    ("yes", "Tak"),
 ];
 
 /// Each of the words in a list, those unknown as they are.
