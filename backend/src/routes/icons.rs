@@ -179,6 +179,30 @@ async fn picture(state: &AppState, svg: Option<String>, png: Option<String>) -> 
     tokio::task::spawn_blocking(move || draw(&file)).await.context("drawing an icon")?.map_err(ApiError::bad_request)
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct IconFile {
+    /// As when adding an icon; give either this or `png`.
+    pub svg: Option<String>,
+    pub png: Option<String>,
+}
+
+/// See how a file would look as an icon, without adding it.
+#[utoipa::path(
+    post, operation_id = "previewIcon", path = "/v1/gardens/{garden_id}/icons/preview", tag = "icons",
+    params(("garden_id" = Uuid, Path)), request_body = IconFile,
+    responses((status = 200, body = Vec<u8>, content_type = "image/png"),
+              (status = 400, body = ErrorBody, description = "Not an icon that can be used; `message` says why"),
+              (status = 404, body = ErrorBody))
+)]
+pub async fn preview(
+    State(state): State<AppState>,
+    EditableGarden(_garden_id): EditableGarden,
+    Json(body): Json<IconFile>,
+) -> ApiResult<impl IntoResponse> {
+    let picture = picture(&state, body.svg, body.png).await?;
+    Ok(([(header::CONTENT_TYPE, "image/png")], picture.png))
+}
+
 /// Add an icon to the garden from an SVG or a PNG. When the garden can already use one with the same picture, that one is
 /// returned with status 200, and nothing is added.
 #[utoipa::path(

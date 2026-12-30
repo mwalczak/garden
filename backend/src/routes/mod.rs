@@ -147,6 +147,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(species::update, species::delete))
         .routes(routes!(icons::list, icons::create).layer(DefaultBodyLimit::max(icons::MAX_BODY)))
         .routes(routes!(icons::update, icons::delete).layer(DefaultBodyLimit::max(icons::MAX_BODY)))
+        .routes(routes!(icons::preview).layer(DefaultBodyLimit::max(icons::MAX_BODY)))
         .routes(routes!(icons::image))
         .routes(routes!(plants::list, plants::create))
         .routes(routes!(plants::batch))

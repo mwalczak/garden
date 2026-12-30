@@ -2245,6 +2245,14 @@ async fn icons(db: PgPool) {
     let other = app.post(&icons, &ola, json!({ "name": "Karczoch żółty", "kind": "herb", "svg": svg("red") })).await;
     assert_eq!(other["key"], "own-karczoch-zolty-2");
 
+    // Seen before it is added.
+    let preview = format!("{icons}/preview");
+    assert_eq!(app.call(Method::POST, &preview, &ola, json!({ "svg": svg("pink") })).await.0, StatusCode::OK);
+    for body in [json!({}), json!({ "svg": "<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>" })] {
+        assert_eq!(app.call(Method::POST, &preview, &ola, body).await.0, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(app.call(Method::POST, &preview, &jan, json!({ "svg": svg("pink") })).await.0, StatusCode::NOT_FOUND);
+
     // Found by any of its names; the version is that of all icons.
     let all = app.get(&icons, &ola).await;
     assert_ne!(all["version"], empty["version"]);
