@@ -423,6 +423,30 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         edit { s -> s.copy(seasonNotes = s.seasonNotes.filter { it.id != id }) }
     }
 
+    /** Adds a harvest, or changes the one with its id. Of the photos of the gallery, just those with ids in `photos` then show it; null leaves them. */
+    suspend fun saveHarvest(harvest: Harvest, photos: Set<String>? = null) {
+        if (editWaiting(harvest.id, harvest.fields().only("plant_id", "species_id"))) return
+        val new = _state.value.snapshot?.harvests.orEmpty().none { it.id == harvest.id }
+        suspend fun save() {
+            if (new) api.createRecord(gardenId(), "harvests", JsonObject(harvest.fields() + body("id" to harvest.id)))
+            else api.updateRecord(gardenId(), "harvests", harvest.id, harvest.fields())
+            edit { s -> s.copy(harvests = s.harvests.filter { it.id != harvest.id } + harvest) }
+            if (photos == null) return
+            val now = _state.value.snapshot?.photos.orEmpty().filter { it.harvestId == harvest.id }.mapTo(HashSet()) { it.id }
+            for (id in photos - now) updatePhoto(id, body("harvest_id" to harvest.id))
+            for (id in now - photos) updatePhoto(id, body("harvest_id" to null))
+        }
+        // Linking a photo needs the server anyway, so nothing half done is left to wait.
+        if (new && photos.isNullOrEmpty()) orLater({ later(harvest.id, Change.Kind.Harvest, harvest.fields()) }) { save() } else save()
+    }
+
+    /** Its photos stay in the gallery. */
+    suspend fun deleteHarvest(id: String) {
+        if (dropWaiting(id)) return
+        api.deleteRecord(gardenId(), "harvests", id)
+        edit { s -> s.copy(harvests = s.harvests.filter { it.id != id }, photos = s.photos.map { if (it.harvestId == id) it.copy(harvestId = null) else it }) }
+    }
+
     /** Only for this month, or `yearly` from it on. */
     suspend fun addMonthWork(month: YearMonth, work: String, yearly: Boolean) = keep(api.addMonthWork(gardenId(), month, work, yearly))
 
@@ -643,7 +667,10 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         val photo = api.updatePhoto(gardenId(), id, fields)
         edit { s ->
             fun List<Photo>.changed() = map { if (it.id == id) photo else it }
-            s.copy(photos = s.photos.changed(), health = s.health.copy(photos = s.health.photos.changed()), equipment = s.equipment.map { it.copy(photos = it.photos.changed()) })
+            s.copy(
+                photos = s.photos.changed(), health = s.health.copy(photos = s.health.photos.changed()), equipment = s.equipment.map { it.copy(photos = it.photos.changed()) },
+                seeds = s.seeds.map { it.copy(photos = it.photos.changed()) }, purchases = s.purchases.map { it.copy(photos = it.photos.changed()) },
+            )
         }
     }
 
@@ -651,19 +678,25 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         api.deletePhoto(gardenId(), id)
         edit { s ->
             fun List<Photo>.left() = filter { it.id != id }
-            s.copy(photos = s.photos.left(), health = s.health.copy(photos = s.health.photos.left()), equipment = s.equipment.map { it.copy(photos = it.photos.left()) })
+            s.copy(
+                photos = s.photos.left(), health = s.health.copy(photos = s.health.photos.left()), equipment = s.equipment.map { it.copy(photos = it.photos.left()) },
+                seeds = s.seeds.map { it.copy(photos = it.photos.left()) }, purchases = s.purchases.map { it.copy(photos = it.photos.left()) },
+            )
         }
     }
 
     /** A photo has arrived on the server, and before it the `event` it was sent with. */
     suspend fun photoSent(garden: String, photo: Photo, event: GardenEvent?) =
         change(garden) { s ->
+            fun List<Photo>.added() = filter { it.id != photo.id } + photo
             when {
                 s == null -> null
-                photo.productId != null -> s.copy(health = s.health.copy(photos = s.health.photos.filter { it.id != photo.id } + photo))
-                photo.equipmentId != null -> s.copy(equipment = s.equipment.map { if (it.id == photo.equipmentId) it.copy(photos = it.photos.filter { p -> p.id != photo.id } + photo) else it })
+                photo.productId != null -> s.copy(health = s.health.copy(photos = s.health.photos.added()))
+                photo.equipmentId != null -> s.copy(equipment = s.equipment.map { if (it.id == photo.equipmentId) it.copy(photos = it.photos.added()) else it })
+                photo.seedId != null -> s.copy(seeds = s.seeds.map { if (it.id == photo.seedId) it.copy(photos = it.photos.added()) else it })
+                photo.expenseId != null -> s.copy(purchases = s.purchases.map { if (it.id == photo.expenseId) it.copy(photos = it.photos.added()) else it })
                 else -> s.copy(
-                    photos = s.photos.filter { it.id != photo.id } + photo,
+                    photos = s.photos.added(),
                     events = if (event == null || s.events.any { it.id == event.id }) s.events else s.events + event,
                 )
             }

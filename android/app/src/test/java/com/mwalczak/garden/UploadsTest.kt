@@ -68,6 +68,15 @@ class UploadsTest {
     }
 
     @Test
+    fun `a photo of a deleted harvest stays with the plant`() = runBlocking {
+        val uploads = uploads()
+        uploads.add(photo("a").copy(harvestId = "h"), folder.newFile("a-taken.jpg"))
+        answer = { if (it.harvestId != null) throw ApiException(404, "nie ma", "harvest not found") }
+        assertTrue(uploads.sendAll())
+        assertEquals(listOf("p1" to null), sent.map { it.plantId to it.harvestId })
+    }
+
+    @Test
     fun `photos of a new event bring it along`() = runBlocking {
         val uploads = uploads()
         val event = GardenEvent("e", "Pierwszy śnieg", LocalDate.parse("2025-05-01"))

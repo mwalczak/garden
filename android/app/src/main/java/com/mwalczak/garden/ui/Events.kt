@@ -19,6 +19,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,11 +41,12 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.caption
 import com.mwalczak.garden.data.cropsOf
-import com.mwalczak.garden.data.firstSigns
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.nameOf
+import com.mwalczak.garden.data.namesFor
 import com.mwalczak.garden.data.picturesOf
 import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.signBefore
 import com.mwalczak.garden.data.skyEvent
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -119,9 +121,32 @@ fun EventPicker(events: List<GardenEvent>, near: LocalDate, onClose: () -> Unit,
 @Composable
 private fun EventName(name: String, onName: (String) -> Unit) = TextField(name, onName, "Nazwa wydarzenia", 200, "Np. Pierwszy śnieg", needed = "Podaj nazwę.")
 
+/** Names of earlier seasons, to choose one without typing. While a new one is typed, only those that fit it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EventTexts(name: String, onName: (String) -> Unit, day: LocalDate, onDay: (LocalDate) -> Unit, notes: String, onNotes: (String) -> Unit) {
+private fun KnownNames(events: List<GardenEvent>, id: String, name: String, day: LocalDate, onName: (String) -> Unit) {
+    val others = remember(events, id) { events.filter { it.id != id } }
+    val known = remember(others, day.year) { namesFor(others, day.year) }
+    val before = remember(others, name, day.year) { signBefore(others, name, day.year) }
+    val offered = if (name.isBlank() || name in known) known else known.filter { matches(it, name) }
+    if (offered.isNotEmpty()) Column {
+        var all by remember { mutableStateOf(false) }
+        Text("Z poprzednich sezonów", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
+            for (one in if (all) offered else offered.take(NAMES).let { if (name in known && name !in it) it + name else it }) FilterChip(one == name, { onName(one) }, { Text(one) })
+            if (!all && offered.size > NAMES) TextButton({ all = true }) { Text("Wszystkie (${offered.size})") }
+        }
+    }
+    if (before != null) Text(listOfNotNull(before.day.short(), before.notes).joinToString(": "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** How many names are offered before asking for all. */
+private const val NAMES = 6
+
+@Composable
+private fun EventTexts(name: String, onName: (String) -> Unit, day: LocalDate, onDay: (LocalDate) -> Unit, notes: String, onNotes: (String) -> Unit, underName: @Composable () -> Unit = {}) {
     EventName(name, onName)
+    underName()
     DayField("Data wydarzenia", day) { onDay(it) }
     OutlinedTextField(
         notes, { onNotes(it.take(4000)) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") },
@@ -167,22 +192,23 @@ fun EventSheet(snapshot: Snapshot, event: GardenEvent, onClose: () -> Unit) {
     val title = if (stored != null) "Wydarzenie" else if (event.firstSign) "Pierwsza oznaka sezonu" else "Nowe wydarzenie"
     EditSheet(title, listOf(firstSign, name, day, notes, subject), onClose, Saving(name.isNotBlank(), problem = problem, other = withPhoto, deletion = deletion) { save {} }) {
         Pictures(snapshot, photos, About(eventId = event.id), said = event.notes, onOpen = onClose)
-        EventTexts(name, { name = it }, day, { day = it }, notes) { notes = it }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(firstSign, role = Role.Checkbox) { firstSign = it },
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-        ) {
-            Checkbox(firstSign, null)
-            Column {
-                Text("Pierwsza oznaka sezonu")
-                Text("Porówna się z tą samą nazwą w innych latach", color = Muted, style = MaterialTheme.typography.bodySmall)
+        EventTexts(name, { name = it }, day, { day = it }, notes, { notes = it }) { if (firstSign) KnownNames(snapshot.events, event.id, name, day) { name = it } }
+        @Composable
+        fun Rest() {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(firstSign, role = Role.Checkbox) { firstSign = it },
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Checkbox(firstSign, null)
+                Column {
+                    Text("Pierwsza oznaka sezonu")
+                    Text("Porówna się z tą samą nazwą w innych latach", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
             }
+            SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
         }
-        val known = remember(snapshot.events) { firstSigns(snapshot.events).map { it.name } }.filter { it != name }
-        if (firstSign && known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (one in known) FilterChip(false, { name = one }, { Text(one) })
-        }
-        SubjectField(snapshot, "Czego dotyczy", subject) { choosing = true }
+        // For a sign its name, day and note are enough, so the rest is out of the way.
+        if (event.firstSign && stored?.firstSign != false) Details("Więcej szczegółów", listOf(snapshot.nameOf(subject))) { Rest() } else Rest()
         // The server must have the event first.
         if (stored != null) SeasonNotes(snapshot, snapshot.seasonNotes.filter { it.eventId == event.id }) { newNote(event = event) }
     }

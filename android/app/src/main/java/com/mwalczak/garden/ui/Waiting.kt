@@ -98,6 +98,7 @@ private fun Snapshot.titleOf(change: Change): String = when (change.kind) {
     Change.Kind.Occurrence -> listOfNotNull(
         "Szkodnik lub choroba", change["problem_id"]?.let(health::problemName), change["plant_id"]?.let { plants[it] }?.let { species[it.speciesId]?.name },
     ).joinToString(" · ")
+    Change.Kind.Harvest -> listOfNotNull("Zbiór", (change["plant_id"]?.let { plants[it]?.speciesId } ?: change["species_id"])?.let { species[it]?.name }).joinToString(" · ")
     Change.Kind.MonthWork -> "Praca miesiąca · ${change["work"]}"
 }
 

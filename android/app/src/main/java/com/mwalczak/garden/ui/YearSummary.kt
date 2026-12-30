@@ -59,7 +59,7 @@ fun LazyListScope.yearSummary(
     }
     item("explained") {
         Text(
-            "Praca zapisana też jako zabieg albo sadzenie z tego samego dnia liczy się raz, tak samo koszt zapisany przy sprzęcie i w pracy. Wydatki to ceny sprzętu, serwisu i prac, bo przy zakupach i środkach nie ma cen. „$NO_DATA” znaczy, że do końca tego roku nic takiego nie zapisano.",
+            "Praca zapisana też jako zabieg albo sadzenie z tego samego dnia liczy się raz, tak samo koszt zapisany przy sprzęcie i w pracy. Wydatki to zakupy zapisane w „Kosztach ogrodu”, ceny sprzętu, serwis i prace z kosztem. „$NO_DATA” znaczy, że do końca tego roku nic takiego nie zapisano.",
             Modifier.padding(top = 12.dp), color = Muted, style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -145,6 +145,7 @@ private fun LazyListScope.entries(snapshot: Snapshot, year: YearSummary, part: Y
                 when (one) {
                     is Expense.Bought -> ui.nav.open(Screen.EquipmentCard(one.equipment.id))
                     is Expense.Written -> ui.nav.open(Screen.EquipmentCard(one.equipment.id))
+                    is Expense.Small -> ui.form = HealthForm.OfPurchase(one.purchase)
                     is Expense.Work -> onEdit(one.task)
                 }
             }

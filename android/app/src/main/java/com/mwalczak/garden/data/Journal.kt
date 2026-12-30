@@ -38,6 +38,7 @@ private fun Snapshot.speciesOf(entry: Entry, photos: List<ShownPhoto>): Set<Stri
     is Entry.Work -> setOfNotNull(subject(entry.task)?.speciesId, health.occurrence(entry.task.occurrenceId)?.speciesId)
     is Entry.Repeat, is Entry.Warranty, is Entry.Sky -> emptySet()
     is Entry.Planting -> setOf(entry.species.id)
+    is Entry.Picked -> setOf(entry.species.id)
     is Entry.Event -> setOf(entry.subject.speciesId)
     is Entry.Occasion -> photos.filter { it.photo.eventId == entry.event.id }.mapTo(HashSet()) { it.photo.speciesId } + entry.event.subject.speciesId
 }
@@ -48,6 +49,7 @@ private fun Snapshot.words(entry: Entry): String = when (entry) {
     is Entry.Repeat, is Entry.Warranty -> emptyList()
     is Entry.Sky -> listOfNotNull(entry.task.notes)
     is Entry.Planting -> listOf(entry.species.came, entry.species.name)
+    is Entry.Picked -> listOfNotNull(HARVEST, entry.species.name, entry.harvest.variety, entry.harvest.notes)
     is Entry.Event -> listOf(entry.problem, entry.what, entry.place)
     is Entry.Occasion -> listOfNotNull(entry.event.name, entry.event.notes, nameOf(entry.event.subject))
 }.joinToString(" ")
@@ -64,6 +66,7 @@ private fun Snapshot.sectionsOf(entry: Entry, photos: List<ShownPhoto>): Set<Str
         listOfNotNull(entry.task.sectionId, health.occurrence(entry.task.occurrenceId)?.sectionId)
     is Entry.Repeat, is Entry.Warranty, is Entry.Sky -> emptySet()
     is Entry.Planting -> garden.sectionsOf(entry.plants).mapTo(HashSet()) { it.id }
+    is Entry.Picked -> entry.harvest.sectionId?.let(::setOf) ?: sectionsOf(entry.harvest.subject)
     is Entry.Event -> sectionsOf(entry.subject) + listOfNotNull(health.occurrence(entry.occurrenceId)?.sectionId ?: health.uses.firstOrNull { it.id == entry.id }?.sectionId)
     is Entry.Occasion -> sectionsOf(entry.event.subject) + photos.filter { it.photo.eventId == entry.event.id }.mapNotNull { it.photo.sectionId }
 }

@@ -72,10 +72,14 @@ import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.body
+import com.mwalczak.garden.data.byVariety
 import com.mwalczak.garden.data.byYear
 import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.dayAndMonth
+import com.mwalczak.garden.data.edible
+import com.mwalczak.garden.data.harvestOf
+import com.mwalczak.garden.data.harvestsOf
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.history
 import com.mwalczak.garden.data.historyOf
@@ -87,6 +91,7 @@ import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.plantsText
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.said
 import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.sectionsFromPhotos
 import com.mwalczak.garden.data.sectionsOf
@@ -135,6 +140,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     var work by rememberSaveable { mutableStateOf(false) }
     var health by rememberSaveable { mutableStateOf(false) }
     var past by rememberSaveable { mutableStateOf(false) }
+    var picked by rememberSaveable { mutableStateOf(false) }
     val shown = rememberSaveable(saver = GalleryChoice.Saver) { GalleryChoice() }
     val grid = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -187,6 +193,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddPhoto(about)
                     if (archived == null && plants.isNotEmpty()) OutlinedButton({ ui.nav.showOnPlan(about) }) { Text("Pokaż na planie") }
+                    if (archived == null && species.kind.edible) OutlinedButton({ ui.form = HealthForm.OfHarvest(snapshot.harvestOf(about, LocalDate.now())) }) { Text("Zapisz zbiór") }
                 }
             }
             if (archived == null) wide("where") {
@@ -223,6 +230,13 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                         }
                         if (records.isNotEmpty()) TextButton({ ui.nav.open(Screen.History(HistoryFilter(about))) }) { Text("Cała historia zdrowia (${records.size})") }
                     }
+                }
+            }
+            val harvests = snapshot.harvestsOf(about)
+            if (harvests.isNotEmpty() || archived == null && species.sort != Sort.Thing) wide("harvests") {
+                Folding("Zbiory", harvests.firstOrNull()?.let { listOf(it.harvestedOn.short(), it.said()).filter { fact -> fact.isNotEmpty() }.joinToString(" · ") } ?: "Bez zapisanych zbiorów", picked, { picked = it }, line = true) {
+                    for (one in harvests.byVariety()) VarietyHistory(snapshot, allPhotos, one, named = false)
+                    if (archived == null) OutlinedButton({ ui.form = HealthForm.OfHarvest(snapshot.harvestOf(about, LocalDate.now())) }) { Text(if (harvests.isEmpty()) "Zapisz zbiór" else "Zapisz kolejny zbiór") }
                 }
             }
             wide("past") {

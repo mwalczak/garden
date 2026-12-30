@@ -1,8 +1,8 @@
 package com.mwalczak.garden.data
 
-import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlinx.serialization.Serializable
 
 const val SIGN_ICON = "🌱"
 const val NOTE_ICON = "💡"
@@ -47,6 +47,16 @@ fun firstSigns(events: List<GardenEvent>): List<FirstSign> = events.filter { it.
         FirstSign(years.first().name, years.mapIndexed { i, event -> FirstSign.Year(event, years.getOrNull(i + 1)?.let { shiftBetween(it.day, event.day) }) })
     }
     .sortedBy { it.years.first().event.day.inYear() }
+
+/** Names to choose from in the season of `year`: those not seen yet in it first, and of these the ones of the year before. The rest as they come in a year. */
+fun namesFor(events: List<GardenEvent>, year: Int): List<String> = firstSigns(events).sortedBy { sign ->
+    val years = sign.years.map { it.event.day.year }
+    if (year in years) 2 else if (year - 1 in years) 0 else 1
+}.map { it.name }
+
+/** The last one of this name before the season of `year`. */
+fun signBefore(events: List<GardenEvent>, name: String, year: Int): GardenEvent? =
+    firstSigns(events).firstOrNull { it.name.trim().lowercase(POLISH) == name.trim().lowercase(POLISH) }?.years?.firstOrNull { it.event.day.year < year }?.event
 
 /** E.g. "6 dni wcześniej niż w 2024". */
 fun compared(shift: Int, year: Int): String =

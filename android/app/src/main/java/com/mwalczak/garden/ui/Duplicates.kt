@@ -44,8 +44,8 @@ fun addedAndSkipped(added: Int, skipped: Int) =
 
 /** Takes a photo out of those being added. The phone and the garden keep theirs. */
 @Composable
-fun BoxScope.RemoveButton(onClick: () -> Unit) = IconButton(onClick, Modifier.align(Alignment.TopEnd).size(40.dp)) {
-    Icon(Icons.Rounded.Close, "Usuń z wyboru", Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), tint = Color.White)
+fun BoxScope.RemoveButton(what: String = "Usuń z wyboru", onClick: () -> Unit) = IconButton(onClick, Modifier.align(Alignment.TopEnd).size(40.dp)) {
+    Icon(Icons.Rounded.Close, what, Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), tint = Color.White)
 }
 
 /** Asks about each photo that is there already, next to the one it repeats. They are left out unless the user says otherwise. */

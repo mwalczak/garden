@@ -39,6 +39,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
@@ -91,6 +92,8 @@ import coil3.request.crossfade
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Candidate
 import com.mwalczak.garden.data.Change
+import com.mwalczak.garden.data.Crop
+import com.mwalczak.garden.data.CropSize
 import com.mwalczak.garden.data.DocumentKind
 import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.Draft
@@ -99,6 +102,8 @@ import com.mwalczak.garden.data.EquipmentCategory
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.GardenStore
 import com.mwalczak.garden.data.GardenSummary
+import com.mwalczak.garden.data.GrowAgain
+import com.mwalczak.garden.data.Harvest
 import com.mwalczak.garden.data.HomeDevices
 import com.mwalczak.garden.data.Icon
 import com.mwalczak.garden.data.IconCatalogue
@@ -120,9 +125,14 @@ import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.PlantKind
+import com.mwalczak.garden.data.Purchase
+import com.mwalczak.garden.data.PurchaseCategory
 import com.mwalczak.garden.data.SavedPlan
+import com.mwalczak.garden.data.SeedPacket
+import com.mwalczak.garden.data.SeedStock
 import com.mwalczak.garden.data.Session
 import com.mwalczak.garden.data.Species
+import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.StartLayout
 import com.mwalczak.garden.data.StartPart
 import com.mwalczak.garden.data.Subject
@@ -142,14 +152,17 @@ import com.mwalczak.garden.data.WaterLineKind
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.body
+import com.mwalczak.garden.data.costs
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
+import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.sharedPhotos
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.skyOf
+import com.mwalczak.garden.data.sum
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.withYear
 import com.mwalczak.garden.data.withoutReminders
@@ -184,6 +197,7 @@ import java.util.zip.ZipFile
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -227,6 +241,27 @@ object FakeServer : Dispatcher() {
     @Volatile var utilities = Utilities()
     @Volatile var months = SAMPLE.months
     @Volatile var beds = SAMPLE.beds
+    @Volatile var seeds = emptyList<SeedPacket>()
+    @Volatile var harvests = emptyList<Harvest>()
+    @Volatile var purchases = emptyList<Purchase>()
+
+    /** Something of each, as a gardener would have. */
+    fun keep() {
+        val today = LocalDate.now()
+        seeds = listOf(
+            SeedPacket("s1", "tomato-s", "Malinowy Ożarowski", expiresOn = today.plusYears(2), photos = listOf(Photo("s1-front", takenOn = today, notes = "Przód opakowania", seedId = "s1"))),
+            SeedPacket("s2", "lavender-s", stock = SeedStock.Low, own = true, notes = "Zebrane przy tarasie."), SeedPacket("s3", "tomato-s", "Koralik", SeedStock.Opened, expiresOn = today.minusDays(40)),
+        )
+        harvests = listOf(
+            Harvest("h2", "tomato-s", "tomato", "Koralik", harvestedOn = today.minusDays(4), taste = 5, cropSize = CropSize.Abundant, growAgain = GrowAgain.Yes, weightKg = 1.5, notes = "Słodkie, prosto z krzaka."),
+            Harvest("h1", "tomato-s", "tomato", "Koralik", harvestedOn = today.minusDays(100), taste = 3, cropSize = CropSize.Small, growAgain = GrowAgain.Maybe),
+            Harvest("h3", "apple-s", "apple", harvestedOn = today.minusDays(20), pieces = 40),
+        )
+        purchases = listOf(
+            Purchase("x1", "Ziemia do pomidorów", today, 45.5, PurchaseCategory.Soil, "tomato-s", photos = listOf(Photo("x1-receipt", takenOn = today, expenseId = "x1"))),
+            Purchase("x2", "Nasiona sałaty", today.withDayOfYear(1), 6.0, PurchaseCategory.Plants),
+        )
+    }
     @Volatile var icons = IconCatalogue("1")
     /** Whether pictures of icons can be fetched. */
     @Volatile var drawing = true
@@ -294,7 +329,11 @@ object FakeServer : Dispatcher() {
             "/sections/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.garden.sections[1].copy(name = "Rabata", places = emptyList())))
             path.endsWith("/tasks") && request.method == "POST" -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-task","""), 201)
             path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
-            "/photos/" in path && request.method == "PATCH" -> answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
+            "/photos/" in path && request.method == "PATCH" -> if ("harvest_id" in changes.last()) {
+                val harvest = json.parseToJsonElement(changes.last()).jsonObject["harvest_id"]?.jsonPrimitive?.contentOrNull
+                photos = photos.map { if (it.id == path.substringAfterLast('/')) it.copy(harvestId = harvest) else it }
+                answer(json.encodeToString(photos.first { it.id == path.substringAfterLast('/') }))
+            } else answer(json.encodeToString(photos.first { it.id in path }.copy(speciesId = "", plantId = null)))
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/events") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.events))
             "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.first().copy(name = "Przymrozek")))
@@ -314,6 +353,28 @@ object FakeServer : Dispatcher() {
                 val from = LocalDate.parse(request.url.queryParameter("from"))
                 val years = List(request.url.queryParameter("years")!!.toInt()) { """{"from":"${from.minusYears(it.toLong())}","to":"${from.minusYears(it.toLong()).plusDays(if (it == 0) 9 else 30)}","temp_min":-12.3,"temp_max":9.1,"temp_mean":0.4,"precipitation":${if (it == 2) "null" else "31.5"},"frost_days":14,"snow_days":0}""" }
                 answer("""{"source":"Open-Meteo.com","periods":$years}""")
+            }
+            path.endsWith("/seeds") && request.method == "GET" -> answer(json.encodeToString(seeds))
+            path.endsWith("/harvests") && request.method == "GET" -> answer(json.encodeToString(harvests))
+            path.endsWith("/expenses") && request.method == "GET" -> answer(json.encodeToString(purchases))
+            path.endsWith("/seeds") -> {
+                seeds = seeds + json.decodeFromString<SeedPacket>(bodies.last().replaceFirst("{", """{"id":"s9","""))
+                answer("""{"id":"s9"}""", 201)
+            }
+            path.endsWith("/harvests") -> {
+                val sent = JsonObject(json.parseToJsonElement(bodies.last()).jsonObject.let { all -> if ("species_id" in all) all else all + ("species_id" to kotlinx.serialization.json.JsonPrimitive(garden.plants.first { it.id == all["plant_id"]!!.jsonPrimitive.content }.speciesId)) })
+                harvests = harvests + json.decodeFromJsonElement<Harvest>(sent)
+                answer(sent.toString(), 201)
+            }
+            path.endsWith("/expenses") -> {
+                purchases = purchases + json.decodeFromString<Purchase>(bodies.last().replaceFirst("{", """{"id":"x9","""))
+                answer("""{"id":"x9"}""", 201)
+            }
+            "/seeds/" in path || "/harvests/" in path || "/expenses/" in path -> if (request.method == "DELETE") answer("", 204) else {
+                val change = json.parseToJsonElement(changes.last()).jsonObject
+                change["stock"]?.let { stock -> seeds = seeds.map { if (it.id in path) it.copy(stock = json.decodeFromJsonElement(stock)) else it } }
+                change["amount"]?.let { amount -> purchases = purchases.map { if (it.id in path) it.copy(amount = amount.jsonPrimitive.content.toDouble()) else it } }
+                answer("{}")
             }
             path.endsWith("/health") -> answer(json.encodeToString(SAMPLE.health))
             path.endsWith("/utilities") -> {
@@ -505,6 +566,9 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.utilities = Utilities()
         FakeServer.months = SAMPLE.months
         FakeServer.beds = SAMPLE.beds
+        FakeServer.seeds = emptyList()
+        FakeServer.harvests = emptyList()
+        FakeServer.purchases = emptyList()
         FakeServer.icons = IconCatalogue("1")
         FakeServer.drawing = true
         FakeServer.requests.clear()
@@ -530,6 +594,9 @@ class ScreensTest {
     private fun awaitIcon(description: String) = screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
     private fun tap(text: String) = ready(screen.onAllNodesWithText(text, substring = true)) { it.first() }.onFirst().performClick()
     private fun tapLast(text: String) = ready(screen.onAllNodesWithText(text, substring = true)) { it.last() }.onLast().performClick()
+
+    /** The button of a form, not "Zapisz zbiór" of what is under it. */
+    private fun save() = ready(screen.onAllNodes(hasText("Zapisz") and hasClickAction())) { it.last() }.onLast().performClick()
 
     /** Buttons can't be used for a moment while something is being saved, which a finger is too slow to notice. */
     private fun ready(nodes: SemanticsNodeInteractionCollection, which: (List<SemanticsNode>) -> SemanticsNode) = nodes.also {
@@ -1237,7 +1304,7 @@ class ScreensTest {
         await("Nazwa wydarzenia")
         picture("event", "Nazwa wydarzenia")
         screen.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Przymrozek")
-        tap("Zapisz")
+        save()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Nazwa wydarzenia").fetchSemanticsNodes().isEmpty() }
         assertTrue("PATCH /v1/gardens/g1/events/e1" in FakeServer.requests)
         tap("Przymrozek")
@@ -1269,7 +1336,7 @@ class ScreensTest {
         await("Nowa coroczna data")
         screen.onAllNodes(hasSetTextAction())[1].performTextInput("Imieniny ogrodu")
         picture("yearly-date", "Nowa coroczna data")
-        tap("Zapisz")
+        save()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Nowa coroczna data").fetchSemanticsNodes().isEmpty() }
         assertTrue("POST /v1/gardens/g1/yearly-dates" in FakeServer.requests)
         awaitIcon("Imieniny ogrodu")
@@ -1760,6 +1827,17 @@ class ScreensTest {
         await("Pierwszy krokus")
         await("6 dni wcześniej niż w 2019")
         picture("signs")
+        // Last year's name again, without typing it.
+        val now = LocalDate.now()
+        tap("Dodaj w ${now.year}")
+        await("Z poprzednich sezonów")
+        await(LocalDate.of(2021, 2, 24).short())
+        typeInto("Notatka (opcjonalnie)", "na rabacie")
+        picture("sign-again", "Z poprzednich sezonów")
+        save()
+        await("na rabacie")
+        FakeServer.bodies.last().let { assertTrue(it, "\"name\":\"Pierwszy krokus\"" in it && "\"notes\":\"na rabacie\"" in it && "\"first_sign\":true" in it) }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Dodaj w ${now.year}").fetchSemanticsNodes().isEmpty() }
         tap("Oznacz wydarzenie z kalendarza")
         await("Wybierz wydarzenie")
         tap("Pierwszy przymrozek")
@@ -1771,7 +1849,7 @@ class ScreensTest {
         tapIcon("Dodaj oznakę")
         await("Nazwa wydarzenia")
         screen.onNodeWithText("Nazwa wydarzenia").performTextInput("Pierwsza pszczoła")
-        tap("Zapisz")
+        save()
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/events" in FakeServer.requests }
 
         tap("Wnioski")
@@ -1782,7 +1860,7 @@ class ScreensTest {
         await("Czego dotyczy")
         screen.onNode(hasSetTextAction() and hasText("Wniosek")).performTextInput("Kupić agrowłókninę")
         picture("season-note", "Z sezonu")
-        tap("Zapisz")
+        save()
         await("Kupić agrowłókninę")
         tap("Większe odstępy między krzakami")
         await("Wniosek na przyszły sezon")
@@ -1791,6 +1869,192 @@ class ScreensTest {
         await("Usunięto wniosek.")
         tap("Cofnij")
         screen.waitUntil(10_000) { "Większe odstępy" in FakeServer.bodies.last() }
+    }
+
+    @Test
+    fun `a small purchase, corrected later`() {
+        FakeServer.keep()
+        refresh()
+        openMore("Koszty ogrodu")
+        await("Ziemia do pomidorów")
+        val now = LocalDate.now()
+        await("Z paragonem")
+        picture("costs")
+        val month = (screen.activity.application as TestApp).gardens.state.value.snapshot!!.costs().sum(YearMonth.now())
+        await(money(month))
+        tapIcon("Dodaj zakup")
+        typeInto("Co kupiono", "Sekator ręczny")
+        typeInto("Kwota (zł)", "30")
+        screen.onNodeWithText("🧰 Sprzęt i akcesoria").assertIsSelected()
+        picture("purchase", "Nowy zakup")
+        tapSheet("Zapisz")
+        await(money(month + 30))
+        FakeServer.bodies.last().let { assertTrue(it, "\"spent_on\":\"$now\"" in it && "\"category\":\"tools\"" in it && "\"amount\":30" in it) }
+        tap("Ziemia do pomidorów")
+        await("Zmień zakup")
+        typeInto("Kwota (zł)", "50,50")
+        tapSheet("Zapisz")
+        await(money(month + 35))
+        tap("Cały rok ${now.year}")
+        await("Nasiona sałaty")
+        await(money(6.0))
+        picture("costs-year")
+        tap("Nasiona sałaty")
+        await("Usuń zakup")
+        screen.onNodeWithText("Usuń zakup").performScrollTo().performClick()
+        await("Usunąć zakup?")
+        tapLast("Usuń")
+        screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/expenses/x2" in FakeServer.requests }
+    }
+
+    /** A button at the end of a sheet's form. */
+    private fun tapSheet(text: String) = ready(screen.onAllNodesWithText(text)) { it.last() }.onLast().performClick()
+
+    @Test
+    fun `seeds in the bank, sown and bought again`() {
+        FakeServer.keep()
+        refresh()
+        openMore("Bank nasion")
+        await("Pomidor, Malinowy Ożarowski")
+        await("Po terminie")
+        picture("seeds")
+        screen.onNode(hasSetTextAction()).performTextInput("ozarowski")
+        await("Wyniki: 1")
+        tapLast("Malinowy Ożarowski")
+        await("Zaplanuj siew")
+        picture("seeds-card", "Zaplanuj siew")
+        tap("Otwarte")
+        screen.waitUntil(10_000) { FakeServer.changes.lastOrNull()?.contains("opened") == true }
+        tap("Zaplanuj siew")
+        await("Zaplanuj pracę")
+        await("Siew: Malinowy Ożarowski")
+        await("Dotyczy: 🍅 Pomidor")
+        picture("seeds-sowing", "Zaplanuj pracę")
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/tasks" in FakeServer.requests }
+        FakeServer.bodies.last().let { assertTrue(it, "\"kind\":\"sowing\"" in it && "Malinowy Ożarowski" in it) }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zaplanuj pracę").fetchSemanticsNodes().isEmpty() }
+        tapLast("Malinowy Ożarowski")
+        await("Dodaj do listy zakupów")
+        tap("Dodaj do listy zakupów")
+        await("Co kupić")
+        await("Nasiona: Pomidor, Malinowy Ożarowski")
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/shopping-items" in FakeServer.requests }
+        // Own seeds need no photo and no date; nothing is planted.
+        FakeServer.requests.clear()
+        tapIcon("Dodaj nasiona")
+        await("Nowe nasiona")
+        tap("Gatunek")
+        await("Jakie to nasiona?")
+        tapLast("Lawenda")
+        screen.onNode(hasText("Z własnych zbiorów") and isToggleable()).performScrollTo().performClick()
+        picture("seeds-new", "Nowe nasiona")
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/seeds" in FakeServer.requests }
+        FakeServer.bodies.last().let { assertTrue(it, "\"own\":true" in it && "\"species_id\":\"lavender-s\"" in it && "\"expires_on\":null" in it) }
+        assertTrue(FakeServer.requests.none { it.startsWith("POST") && ("plants" in it || "tasks" in it) })
+    }
+
+    @Test
+    fun `a harvest from a plant's card and from the gallery`() {
+        FakeServer.keep()
+        refresh()
+        tapLast("Rośliny")
+        await("Wszystkie: ")
+        tap("Pomidor")
+        await("Zapisz zbiór")
+        tap("Zapisz zbiór")
+        await("Nowy zbiór")
+        tapIcon("Smak 4 z 5")
+        tap("Średni")
+        picture("harvest", "Nowy zbiór")
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/harvests" in FakeServer.requests }
+        FakeServer.bodies.last().let { assertTrue(it, "\"taste\":4" in it && "\"crop_size\":\"medium\"" in it && "\"weight_kg\":null" in it) }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nowy zbiór").fetchSemanticsNodes().isEmpty() }
+        openPart("Zbiory")
+        await("Zapisz kolejny zbiór")
+        await("Słodkie, prosto z krzaka.")
+        picture("plant-harvests")
+        tapIcon("Wstecz")
+
+        // A photo that is in the garden already shows a harvest and isn't added again.
+        val photos = FakeServer.photos.size
+        tapLast("Galeria")
+        awaitIcon("Importuj zdjęcia z telefonu")
+        // The latest one is of a pest.
+        screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true)[1].performClick()
+        await("Zapisz zbiór")
+        picture("viewer-harvest")
+        tap("Zapisz zbiór")
+        await("Nowy zbiór")
+        awaitIcon("Zdejmij zdjęcie ze zbioru")
+        tapIcon("Smak 5 z 5")
+        picture("harvest-photo", "Nowy zbiór")
+        tapSheet("Zapisz")
+        await("Zbiór z ")
+        assertEquals(photos, FakeServer.photos.size)
+        assertEquals(FakeServer.harvests.last().id, FakeServer.photos.single { it.harvestId != null }.harvestId)
+        assertTrue(FakeServer.requests.none { it == "POST /v1/gardens/g1/photos" })
+        tapIcon("Wstecz")
+        openMore("Zbiory i smaki")
+        await("średni smak")
+        picture("harvests")
+    }
+
+    @Test
+    fun `tomatoes planned after lettuce in the same bed`() {
+        val year = LocalDate.now().year + 1
+        FakeServer.beds = listOf(Bed("b1", "front", "Skrzynia przy tarasie", crops = listOf(
+            Crop("k1", "b1", "lavender-s", year, Stage.Before, LocalDate.of(year, 4, 1), LocalDate.of(year, 6, 20)),
+            Crop("k2", "b1", "apple-s", year - 1, Stage.Main, LocalDate.of(year - 1, 1, 1), LocalDate.of(year - 1, 1, 1)),
+        )))
+        refresh()
+        openMore("Grządki i skrzynie")
+        await("Skrzynia przy tarasie")
+        tapIcon("Następny rok")
+        await("Wolne: 1 sty – 31 mar, 21 cze – 31 gru")
+        picture("timeline")
+        tap("Skrzynia przy tarasie")
+        await("Oś czasu")
+        tapIcon("Następny rok")
+        awaitIcon("Lawenda, planowana, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
+        picture("timeline-bed")
+        tapLast("Zaplanuj")
+        await("Co rosło tu wcześniej")
+        await("Wolne w $year: 1 sty – ")
+        await(LocalDate.of(year, 6, 21).short())
+        tap("Co rośnie")
+        await("Co dodajesz na plan?")
+        screen.onAllNodesWithText("Pomidor").onLast().performClick()
+        val app = screen.activity.application as TestApp
+        assertEquals(1, app.gardens.state.value.snapshot!!.beds[0].crops.count { it.year == year })
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "POST /v1/gardens/g1/beds/b1/crops" in FakeServer.requests }
+        FakeServer.bodies.last().let { assertTrue(it, "\"grown_from\":\"$year-06-21\"" in it && "\"companion\":false" in it && "\"year\":$year" in it) }
+        await("Wolne: 1 sty – 31 mar")
+        // Too early, which is explained and can be put right; growing together on purpose is no mistake.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Co rośnie").fetchSemanticsNodes().isEmpty() }
+        FakeServer.beds = FakeServer.beds.map { it.copy(crops = it.crops + Crop("k3", "b1", "tomato-s", year, Stage.Main, LocalDate.of(year, 6, 10), LocalDate.of(year, 9, 30))) }
+        runBlocking { app.gardens.refresh() }
+        awaitIcon("Pomidor, planowana, 10 cze – ${LocalDate.of(year, 9, 30).short()}")
+        picture("timeline-overlap")
+        tapIcon("Pomidor, planowana")
+        await("Miejsce jest wtedy zajęte")
+        await("Wspólne dni: 10 cze – ")
+        picture("crop-overlap", "Co rosło tu wcześniej")
+        screen.onNode(hasText("Współuprawa") and isToggleable()).performScrollTo().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Wspólne dni", substring = true).fetchSemanticsNodes().isEmpty() }
+        screen.onNode(hasText("Współuprawa") and isToggleable()).performScrollTo().performClick()
+        await("Wspólne dni")
+        screen.onNodeWithText("Zacznij ${LocalDate.of(year, 6, 21).short()}").performScrollTo().performClick()
+        await("Zapisz i zaplanuj następną")
+        screen.onNodeWithText("Zapisz i zaplanuj następną").performScrollTo().performClick()
+        screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/crops/k3" in FakeServer.requests }
+        FakeServer.changes.last().let { assertTrue(it, "\"grown_from\":\"$year-06-21\"" in it && "\"grown_to\":\"$year-10-11\"" in it) }
+        await("Wybierz roślinę")
+        await(LocalDate.of(year, 10, 12).short())
     }
 
     @Test
@@ -1833,7 +2097,7 @@ class ScreensTest {
         awaitIcon("Odłącz")
         picture("crop", "Co rosło tu wcześniej")
         screen.onNodeWithText("Zapisz").performScrollTo().performClick()
-        await("planowane")
+        await("planowana")
         assertTrue("POST /v1/gardens/g1/beds/b1/crops" in FakeServer.requests)
         assertTrue("\"event_ids\":[\"e1\"]" in FakeServer.bodies.last() && "\"year\":$next" in FakeServer.bodies.last())
 
@@ -1912,7 +2176,7 @@ class ScreensTest {
         picture("photo-subject", "Szukaj rośliny")
         tapLast("Cały ogród")
         await("Cały ogród")
-        tap("Zapisz")
+        save()
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
         assertTrue("\"species_id\":null" in FakeServer.changes.single())
     }
@@ -2651,7 +2915,7 @@ class ScreensTest {
         await("🍄 Grzyb")
         assertTrue(FakeServer.bodies.last().let { "\"kind\":\"fungus\"" in it && "\"name\":\"Grzyb\"" in it })
         screen.onNode(hasSetTextAction()).assertTextContains("Pod jabłonią")
-        tap("Zapisz")
+        save()
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
         assertTrue(FakeServer.changes.single().let { "\"species_id\":\"new-s\"" in it && "Pod jabłonią" in it })
         assertFalse("POST /v1/gardens/g1/plants" in FakeServer.requests)
@@ -3043,7 +3307,7 @@ class ScreensTest {
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Siarczan magnezu")
         screen.onNode(hasSetTextAction() and hasText("Ilość")).performTextInput("2,5")
         picture("shopping-item", "Co kupić")
-        tap("Zapisz")
+        save()
         await("2,5 szt.")
         assertTrue(FakeServer.bodies.last().let { "\"kind\":\"product\"" in it && "\"amount\":2.5" in it })
 
@@ -3123,7 +3387,9 @@ class ScreensTest {
             squeezed().distinct().filter { where != "calendar" || it.startsWith("small") }.let { if (it.isNotEmpty()) found[where] = it }
             picture("$name-$where", sheet)
         }
+        FakeServer.keep()
         await("Lista")
+        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
         look("start")
         tap("Kalendarz"); await(YearMonth.now().title().substringBefore(' ')); look("calendar"); tap("Lista")
         tapLast("Plan"); awaitIcon("Szukaj na planie"); look("plan")
@@ -3133,7 +3399,7 @@ class ScreensTest {
         openPhotoActions("Przypisz zdjęcia do strefy"); tap("Zaznacz wszystkie"); look("gallery-choice"); tap("Anuluj")
         tapLast("Więcej"); look("more")
         for ((where, page) in listOf(
-            "sections" to "Strefy", "beds" to "Grządki i skrzynie", "products" to "Preparaty", "treatments" to "Zabiegi", "papers" to "Dokumenty", "identify" to "Do identyfikacji", "history" to "Historia planu", "health" to "Zdrowie", "shopping" to "Lista zakupów", "equipment" to "Sprzęt i narzędzia", "seasons" to "Sezony",
+            "sections" to "Strefy", "beds" to "Grządki i skrzynie", "products" to "Preparaty", "treatments" to "Zabiegi", "papers" to "Dokumenty", "identify" to "Do identyfikacji", "history" to "Historia planu", "health" to "Zdrowie", "shopping" to "Lista zakupów", "equipment" to "Sprzęt i narzędzia", "seasons" to "Sezony", "seeds" to "Bank nasion", "harvests" to "Zbiory i smaki", "costs" to "Koszty ogrodu",
             "animals" to "Mieszkańcy i goście", "import" to "Importuj zdjęcia z telefonu", "tags" to "Tagi", "trash" to "Kosz", "copy" to "Kopia ogrodu", "gardens" to "Moje ogrody",
         )) {
             screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(page))
@@ -3146,6 +3412,40 @@ class ScreensTest {
         tapIcon("Dziennik ogrodu"); await("Wszystkie: "); look("journal"); tapIcon("Wstecz")
         tapLast("Rośliny"); tap("Jabłoń"); awaitIcon("Wstecz"); look("plant")
         tap("Galeria ("); screen.waitForIdle(); look("photos")
+        assertEquals("", found.entries.joinToString("\n") { (where, what) -> "$where: $what" })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h760dp-420dpi", fontScale = 1.5f)
+    fun `forms of seeds, harvests, purchases and crops fit in large letters`() {
+        val year = LocalDate.now().year
+        FakeServer.keep()
+        FakeServer.beds = listOf(Bed("b1", "front", "Skrzynia przy tarasie", crops = listOf(
+            Crop("k1", "b1", "lavender-s", year, Stage.Before, LocalDate.of(year, 4, 1), LocalDate.of(year, 6, 20)), Crop("k3", "b1", "tomato-s", year, Stage.Main, LocalDate.of(year, 6, 10), LocalDate.of(year, 9, 30)),
+            Crop("k4", "b1", "tomato-s", year - 1),
+        )))
+        await("Lista")
+        val app = screen.activity.application as TestApp
+        runBlocking { app.gardens.refresh() }
+        val found = LinkedHashMap<String, List<String>>()
+        fun look(name: String, sheet: String) {
+            await(sheet)
+            screen.waitForIdle()
+            squeezed().distinct().let { if (it.isNotEmpty()) found[name] = it }
+            picture("large-$name", sheet)
+            screen.onAllNodesWithContentDescription("Zamknij").onLast().performClick()
+            screen.waitUntil(10_000) { screen.onAllNodesWithText(sheet).fetchSemanticsNodes().isEmpty() }
+        }
+        openMore("Bank nasion"); await("Malinowy"); tapIcon("Dodaj nasiona"); look("seeds-new", "Nowe nasiona")
+        tapLast("Malinowy"); look("seeds-card", "Zaplanuj siew"); tapIcon("Wstecz")
+        openMore("Koszty ogrodu"); awaitIcon("Dodaj zakup"); tapIcon("Dodaj zakup"); look("purchase", "Nowy zakup"); tapIcon("Wstecz")
+        openMore("Zbiory i smaki"); awaitIcon("Zapisz zbiór"); tapIcon("Zapisz zbiór"); look("harvest", "Nowy zbiór"); tapIcon("Wstecz")
+        openMore("Grządki i skrzynie"); await("Skrzynia przy tarasie"); picture("large-beds")
+        tap("Miesiąc"); screen.waitForIdle(); picture("large-beds-month"); tap("Cały rok")
+        tap("Skrzynia przy tarasie"); await("Oś czasu")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Pomidor, ", substring = true))
+        picture("large-timeline")
+        tapIcon("Pomidor, "); look("crop", "Co rosło tu wcześniej")
         assertEquals("", found.entries.joinToString("\n") { (where, what) -> "$where: $what" })
     }
 
@@ -3182,7 +3482,7 @@ class ScreensTest {
         tapIcon("Dodaj sprzęt")
         await("Nowy sprzęt")
         // What is missing is said under its field.
-        tap("Zapisz")
+        save()
         await("Podaj nazwę.")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Taczka")
         picture("equipment-form", "Nowy sprzęt")
@@ -3204,7 +3504,7 @@ class ScreensTest {
         screen.onNode(hasSetTextAction() and hasText("Co zrobiono")).performTextInput("Wymiana oleju")
         screen.onNode(hasSetTextAction() and hasText("Koszt", substring = true)).performTextInput("59,90")
         picture("equipment-entry", "Nowy wpis: Kosiarka")
-        tap("Zapisz")
+        save()
         await("Wpis zapisany.")
         assertEquals("""{"equipment_id":"q2","kind":"maintenance","done_on":"${LocalDate.now()}","description":"Wymiana oleju","cost":59.9}""", FakeServer.bodies.last())
         tap("Zaplanuj serwis")
@@ -3425,7 +3725,7 @@ class ScreensTest {
         picture("section")
         tapIcon("Zmień nazwę i numer")
         await("Zmień strefę")
-        tap("Zapisz")
+        save()
         await("2. Rabata")
         tap("Zdjęcia")
         awaitIcon("Importuj zdjęcia z telefonu")
@@ -3537,7 +3837,7 @@ class ScreensTest {
         tap("Podaj liczbę roślin")
         await("Ile roślin tu rośnie?")
         screen.onNode(hasSetTextAction()).performTextInput("50")
-        tap("Zapisz")
+        save()
         await("2 znaczniki · roślin: 50")
         assertEquals("""{"plant_counts":[{"section_id":"z2","count":50}]}""", FakeServer.changes.single())
         // Nobody said how many grow outside sections.
@@ -4233,7 +4533,7 @@ class ScreensTest {
         picture("utilities-editing")
         onFront(7.0, 8.0, to = 8.0 to 6.0)
         tap("Cofnij")
-        tap("Zapisz")
+        save()
         await("Zapisano.")
         val sent = json.decodeFromString<UtilityChanges>(FakeServer.changes.single())
         assertEquals(listOf("tap", null), sent.points.map { it.plantId })
@@ -4306,7 +4606,7 @@ class ScreensTest {
         screen.waitForIdle()
         drag()
         await("Zmieniono: 1 znacznik")
-        tap("Zapisz")
+        save()
         await("Zapisano: 1 znacznik.")
         val moved = json.parseToJsonElement(FakeServer.bodies.single()).jsonObject["update"]!!.jsonArray.single().jsonObject
         assertEquals(listOf("apple", "9.0", "3.0"), listOf("id", "x", "y").map { moved[it]!!.jsonPrimitive.content })
@@ -4707,7 +5007,7 @@ class ScreensTest {
         tapLast("Pomidor")
         await("1. Warzywnik")
         picture("photo-section", "1. Warzywnik")
-        tap("Zapisz")
+        save()
         screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
         assertTrue("\"section_id\":\"z1\"" in FakeServer.changes.single())
     }
@@ -5090,7 +5390,7 @@ class ScreensTest {
         screen.runOnUiThread { bubble.view.rootView.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_OUTSIDE, 0f, 0f, 0)) }
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Nowa nazwa pojawi się", substring = true).fetchSemanticsNodes().isEmpty() }
         screen.onNode(hasSetTextAction()).performTextReplacement("pilnować")
-        tap("Zapisz")
+        save()
         await("#pilnować")
         tapIcon("Zmień tag pilnować")
         tap("Usuń tag")
@@ -5127,7 +5427,7 @@ class ScreensTest {
         await("Dodaj zdjęcia")
         screen.onNode(hasSetTextAction() and hasText("Opis")).performTextInput("Wiosna")
         picture("save-many")
-        tap("Zapisz")
+        save()
         await("Powtórzenia: 3 zdjęcia")
         await("To zdjęcie jest już w galerii.")
         picture("copies-picked", "Powtórzenia: 3 zdjęcia")

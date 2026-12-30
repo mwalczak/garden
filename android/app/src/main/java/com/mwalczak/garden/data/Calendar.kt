@@ -34,6 +34,10 @@ sealed interface Entry {
     data class Occasion(val event: GardenEvent) : Entry {
         override val day get() = event.day
     }
+    /** Something picked in the garden. */
+    data class Picked(val harvest: Harvest, val species: Species) : Entry {
+        override val day get() = harvest.harvestedOn
+    }
     /** What happens in the sky, written down as a task. */
     data class Sky(val task: Task, val event: SkyEvent) : Entry {
         override val day get() = task.dueOn
@@ -90,14 +94,16 @@ fun Photo.isOf(entry: Entry): Boolean = when (entry) {
     is Entry.Sky -> taskId == entry.task.id
     is Entry.Occasion -> eventId == entry.event.id
     is Entry.Event -> checkId == entry.id || occurrenceId != null && occurrenceId == entry.occurrenceId && takenOn == entry.day
+    is Entry.Picked -> harvestId == entry.harvest.id
     is Entry.Planting -> ofPlant && eventId == null && takenOn == entry.day && speciesId == entry.species.id && (plantId == null || entry.plants.any { it.id == plantId })
     is Entry.Repeat, is Entry.Warranty -> false
 }
 
-/** Events, also those in the sky, plant health and plantings. */
+/** Events, also those in the sky, plant health, harvests and plantings. */
 fun Snapshot.past(from: LocalDate, to: LocalDate): List<Entry> = events.filter { it.day in from..to }.sortedBy { it.id }.map { Entry.Occasion(it) } +
     sky.filter { it.dueOn in from..to }.mapNotNull { task -> skyEvent(task)?.let { Entry.Sky(task, it) } } +
     healthEvents().filter { it.day in from..to } +
+    harvests.filter { it.harvestedOn in from..to }.mapNotNull { harvest -> species[harvest.speciesId]?.let { Entry.Picked(harvest, it) } } +
     plants.values.filter { it.plantedOn != null && it.plantedOn in from..to }
         .groupBy { it.plantedOn!! to it.speciesId }
         .mapNotNull { (key, plants) -> species[key.second]?.let { Entry.Planting(key.first, it, plants) } }
@@ -156,6 +162,7 @@ private val NOT_WORK = setOf("siatka", "siatkę", "siatki", "siatkami", "siano",
 /** The few words that fit in a day of the calendar, e.g. "💧 Pomidor". */
 fun Snapshot.brief(entry: Entry): String = when (entry) {
     is Entry.Planting -> "${entry.species.emoji} ${entry.species.name}"
+    is Entry.Picked -> "$HARVEST_ICON ${entry.species.name}"
     is Entry.Work -> brief(entry.task)
     is Entry.Repeat -> brief(entry.task)
     is Entry.Warranty -> "🛡️ ${entry.equipment.name}"
@@ -173,6 +180,7 @@ fun Snapshot.labels(entry: Entry): List<String> {
     val name = when (entry) {
         is Entry.Occasion -> entry.event.name
         is Entry.Planting -> entry.species.name
+        is Entry.Picked -> entry.species.name
         is Entry.Warranty -> "Gwarancja"
         is Entry.Event -> entry.problem
         else -> null

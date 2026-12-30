@@ -254,6 +254,14 @@ which are in its *Galeria*. The descriptions of photos of a label begin with *Pr
 app knows the front, shown on the list of products. Products good for no longer than 30 days are also on *Start*
 (`ui/Products.kt`). *Więcej* has the shopping list.
 
+*Bank nasion*, *Zbiory i smaki* and *Koszty ogrodu* in *Więcej* are only in this app. Seeds (`ui/Seeds.kt`) open a planned sowing or a
+shopping item, but saving them plants nothing. A harvest (`ui/Harvests.kt`) is also written down from a plant's card or from a photo,
+which is linked, not copied; without a connection it waits on the phone like a photo does. The costs (`data/Purchases.kt`) add up small
+purchases, the prices of tools, services and work, each once: a purchase linked with a tool on the day it was bought replaces its price.
+
+The timeline of beds (`data/CropTimeline.kt`, `ui/CropTimeline.kt`) works out whether a crop is planned, growing or finished, when a bed
+is free and which crops overlap. Its warnings explain and never stop saving.
+
 *Sprzęt i narzędzia* in *Więcej* is the list of tools and machines (`ui/Equipment.kt`). The history of one is what was written
 down in it and the done tasks it was chosen in. The end of a warranty is worked out for the calendar from its date, and is on
 *Start* for the last 30 days; a service is an ordinary task. A document is fetched to the cache when it is opened and handed to

@@ -38,7 +38,7 @@ data class Change(
     val gone: Boolean = false,
 ) {
     /** `list` is where the API keeps such records. */
-    enum class Kind(val list: String?) { Task("tasks"), Event("events"), Note("season-notes"), Occurrence("occurrences"), Done(null), MonthWork(null) }
+    enum class Kind(val list: String?) { Task("tasks"), Event("events"), Note("season-notes"), Occurrence("occurrences"), Harvest("harvests"), Done(null), MonthWork(null) }
 
     val key get() = "${kind.name}-$id"
     val new get() = kind.list != null
@@ -46,7 +46,7 @@ data class Change(
     operator fun get(field: String): String? = fields[field]?.jsonPrimitive?.contentOrNull
 
     /** It is about something in the garden that may have been deleted since, and makes sense without it. */
-    val canBeFree get() = kind != Kind.Occurrence && new && ABOUT.any { this[it] != null }
+    val canBeFree get() = kind != Kind.Occurrence && kind != Kind.Harvest && new && ABOUT.any { this[it] != null }
 
     fun free() = copy(fields = JsonObject(fields - ABOUT), problem = null)
 
@@ -75,6 +75,7 @@ fun Snapshot.with(change: Change): Snapshot {
         Change.Kind.Event -> change.record<GardenEvent>(species).let { new -> copy(events = events.filter { it.id != new.id } + new) }
         Change.Kind.Note -> change.record<SeasonNote>(species).let { new -> copy(seasonNotes = seasonNotes.filter { it.id != new.id } + new) }
         Change.Kind.Occurrence -> change.record<Occurrence>(species).let { new -> copy(health = health.copy(occurrences = health.occurrences.filter { it.id != new.id } + new)) }
+        Change.Kind.Harvest -> change.record<Harvest>(species).let { new -> copy(harvests = harvests.filter { it.id != new.id } + new) }
         Change.Kind.Done -> {
             val day = change["done_on"]?.let(LocalDate::parse)
             copy(tasks = tasks.map { if (it.id == change.id && it.doneOn == null) it.copy(doneOn = day) else it })

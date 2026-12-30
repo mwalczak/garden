@@ -18,6 +18,12 @@ sealed interface Expense {
         override val amount get() = entry.cost
         override val title get() = "${equipment.name}: ${entry.description}"
     }
+    /** Written down by itself. For the buying of a tool, `equipment` is that tool. */
+    data class Small(val purchase: Purchase, val equipment: Equipment?) : Expense {
+        override val day get() = purchase.spentOn
+        override val amount get() = purchase.amount
+        override val title get() = purchase.name
+    }
     data class Work(val task: Task, val equipment: Equipment?) : Expense {
         override val day get() = task.doneOn!!
         override val amount get() = task.cost
@@ -108,11 +114,11 @@ private fun Snapshot.countOf(species: Species, new: List<Plant>): Int? {
     }
 }
 
-/** A cost of a tool written down both in its history and as work of the same day counts once. */
-private fun Snapshot.allExpenses(): List<Expense> {
+/** A cost of a tool written down both in its history and as work of the same day counts once; so does its buying, written down also as a purchase. */
+fun Snapshot.allExpenses(): List<Expense> {
     val written = equipment.flatMap { one -> one.entries.filter { it.kind != EntryKind.Use || it.cost != null }.map { Expense.Written(one, it) } }
     val known = written.filter { it.amount != null }.mapTo(HashSet<Triple<String?, LocalDate?, Double?>>()) { Triple(it.equipment.id, it.day, it.amount) }
     val works = tasks.filter { it.doneOn != null && it.cost != null && Triple(it.equipmentId, it.doneOn, it.cost) !in known }.map { Expense.Work(it, equipmentOf(it)) }
-    val bought: List<Expense> = equipment.mapNotNull { one -> one.boughtOn?.let { Expense.Bought(one, it) } }
-    return bought + written + works
+    val bought: List<Expense> = equipment.mapNotNull { one -> one.boughtOn?.takeIf { purchases.none { it.isOf(one) } }?.let { Expense.Bought(one, it) } }
+    return bought + purchases.map { purchase -> Expense.Small(purchase, equipment.firstOrNull { it.id == purchase.equipmentId }) } + written + works
 }

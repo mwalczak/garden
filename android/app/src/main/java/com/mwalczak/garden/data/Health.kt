@@ -220,9 +220,9 @@ fun Snapshot.problemOf(task: Task) = health.problemName(task.problemId ?: health
 
 /** What else a photo is of, besides a plant: at most one of these. */
 @Serializable
-data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null, val eventId: String? = null, val equipmentId: String? = null) {
+data class About(val occurrenceId: String? = null, val checkId: String? = null, val productId: String? = null, val taskId: String? = null, val eventId: String? = null, val equipmentId: String? = null, val seedId: String? = null, val expenseId: String? = null, val harvestId: String? = null) {
     /** The photo shows nothing of the garden then. */
-    val ofThing get() = productId != null || equipmentId != null
+    val ofThing get() = productId != null || equipmentId != null || seedId != null || expenseId != null
 }
 
 /** Where a problem was: a plant, or a section. */
@@ -351,6 +351,9 @@ fun List<ShownPhoto>.of(subject: Subject, about: About?): List<ShownPhoto> = fil
         about.taskId != null -> photo.taskId == about.taskId
         about.eventId != null -> photo.eventId == about.eventId
         about.equipmentId != null -> photo.equipmentId == about.equipmentId
+        about.seedId != null -> photo.seedId == about.seedId
+        about.expenseId != null -> photo.expenseId == about.expenseId
+        about.harvestId != null -> photo.harvestId == about.harvestId
         else -> photo.productId == about.productId
     }
 }

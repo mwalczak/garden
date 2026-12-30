@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -67,7 +68,9 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Yard
@@ -225,6 +228,9 @@ private fun SignedIn() {
                         is Screen.ProductCard -> ProductScreen(snapshot, all, screen.id)
                         Screen.Journal -> JournalScreen(snapshot, all)
                         Screen.Shopping -> ShoppingScreen(snapshot)
+                        Screen.Costs -> CostsScreen(snapshot)
+                        Screen.Seeds -> SeedsScreen(snapshot, all)
+                        Screen.Harvests -> HarvestsScreen(snapshot, all)
                         Screen.Equipment -> EquipmentScreen(snapshot, all)
                         is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
                         Screen.Irrigation -> IrrigationScreen(snapshot)
@@ -440,6 +446,8 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
             part("Mój ogród", first = true)
             open(Icons.Rounded.Dashboard, "Strefy", "Co w nich rośnie i ich zdjęcia", Screen.Sections)
             open(Icons.Rounded.Grass, "Grządki i skrzynie", "Uprawy w kolejnych latach, czyli płodozmian", Screen.Seasons(SeasonsPart.Crops))
+            open(Icons.Rounded.Spa, "Bank nasion", "Jakie masz nasiona, ile i do kiedy", Screen.Seeds)
+            open(Icons.Rounded.ShoppingBasket, "Zbiory i smaki", "Co zebrano, jak smakowało i czy sadzić znowu", Screen.Harvests)
             open(Icons.Rounded.History, "Historia planu", "Porównaj ogród w dwóch latach", Screen.PlanHistory)
             open(Icons.AutoMirrored.Rounded.Help, "Do identyfikacji", "Rośliny, których jeszcze nie rozpoznano", Screen.ToIdentify)
             part("Pielęgnacja")
@@ -451,6 +459,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
             open(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu", Screen.Month(LocalDate.now().withDayOfMonth(1)))
             open(Icons.Rounded.Alarm, "Moje przypomnienia", "Własne, jednorazowe i powtarzane", Screen.Reminders)
             open(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia", Screen.Shopping)
+            open(Icons.Rounded.Payments, "Koszty ogrodu", "Drobne zakupy i sumy miesiąca i roku", Screen.Costs)
             open(Icons.Rounded.Handyman, "Sprzęt i narzędzia", "Gwarancje, serwis i naprawy", Screen.Equipment)
             open(Icons.Rounded.Description, "Dokumenty", "Paragony, gwarancje i instrukcje sprzętu", Screen.Papers)
             open(Icons.AutoMirrored.Rounded.Label, "Tagi", "Własne oznaczenia roślin, zdjęć i wpisów", Screen.Tags)

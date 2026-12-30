@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Entry
+import com.mwalczak.garden.data.HARVEST
+import com.mwalczak.garden.data.HARVEST_ICON
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
@@ -32,6 +34,7 @@ import com.mwalczak.garden.data.isOf
 import com.mwalczak.garden.data.manyMarks
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.placeOf
+import com.mwalczak.garden.data.said
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.weekInEarlierYears
 import com.mwalczak.garden.data.withYear
@@ -103,6 +106,7 @@ fun PastRow(snapshot: Snapshot, entry: Entry, photo: ShownPhoto? = null, date: S
         is Entry.Sky -> row(entry.event.icon, entry.event.name, listOfNotNull(entry.event.place, entry.event.hours).joinToString(" · ")) { onEdit(entry.task) }
         is Entry.Planting -> row(entry.species.emoji, "${entry.species.came}: ${entry.species.name}", manyMarks(entry.plants.size), species = entry.species) { ui.nav.open(entry.screen) }
         is Entry.Event -> row(entry.icon, "${entry.problem}: ${entry.what}", entry.place) { ui.nav.open(entry.screen) }
+        is Entry.Picked -> row(HARVEST_ICON, "$HARVEST: ${entry.species.name}", listOfNotNull(entry.harvest.variety, entry.harvest.said().ifEmpty { null }).joinToString(" · "), entry.harvest.notes) { ui.form = HealthForm.OfHarvest(entry.harvest) }
         is Entry.Occasion -> row(entry.event.icon, entry.event.name, snapshot.nameOf(entry.event.subject), entry.event.notes) { ui.event = entry.event }
         is Entry.Repeat, is Entry.Warranty -> {}
     }

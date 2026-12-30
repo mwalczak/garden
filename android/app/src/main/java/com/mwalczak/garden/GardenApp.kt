@@ -90,7 +90,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         // After every loading of the garden, so that what failed is tried again.
         scope.launch { gardens.state.map { Triple(it.id, it.at, it.snapshot?.icons) }.distinctUntilChanged().collectLatest { (id, _, all) -> if (id != null && all != null) icons.fetch(id, all) } }
         uploads = Uploads(File(filesDir, "uploads"), api::createPhoto, { waiting, photo -> gardens.photoSent(waiting.gardenId, photo, waiting.event) }) { photo ->
-            listOfNotNull(photo.taskId, photo.eventId, photo.occurrenceId).any { gardens.changes.new(it) != null }
+            listOfNotNull(photo.taskId, photo.eventId, photo.occurrenceId, photo.harvestId).any { gardens.changes.new(it) != null }
         }
         lookAlikes = LookAlikes(File(cacheDir, "looks"), { gardens.state.value.snapshot?.let { shownPhotos(it, uploads.pending.value) }.orEmpty() }, ::thumbnail)
         photoImport = PhotoImport(this, scope, lookAlikes, save = uploads::add, send = ::sendWaiting)

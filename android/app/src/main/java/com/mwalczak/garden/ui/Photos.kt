@@ -91,23 +91,30 @@ import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.HARVEST
+import com.mwalczak.garden.data.HARVEST_ICON
 import com.mwalczak.garden.data.MarkKind
 import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Pictures
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Sort
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.allTasks
 import com.mwalczak.garden.data.body
+import com.mwalczak.garden.data.harvestOf
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.plantName
+import com.mwalczak.garden.data.said
 import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.sort
 import com.mwalczak.garden.data.suggestedSection
+import com.mwalczak.garden.data.titleOf
 import kotlinx.coroutines.delay
 
 /** A plant's photos full screen, from the oldest to the newest; plays them one after another. */
@@ -193,6 +200,19 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                             Icon(Icons.Rounded.History, null, Modifier.width(24.dp).height(20.dp))
                             Text(age, textDecoration = TextDecoration.Underline)
                         }
+                    }
+                    val picked = snapshot.harvests.firstOrNull { it.id == shown.photo.harvestId }
+                    val sort = snapshot.species[shown.photo.speciesId]?.sort
+                    if (picked != null || shown.pending == null && shown.photo.harvestId == null && sort != Sort.Thing && shown.photo.run { !ofThing && occurrenceId == null && checkId == null }) Row(
+                        Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) {
+                            playing = false
+                            changed = changed + shown.photo.id
+                            ui.form = if (picked != null) HealthForm.OfHarvest(picked) else HealthForm.OfHarvest(snapshot.harvestOf(Subject(shown.photo.speciesId, shown.photo.plantId), shown.photo.takenOn, shown.photo.sectionId), listOf(shown.photo.id))
+                        }.heightIn(min = 48.dp),
+                        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                    ) {
+                        Text(HARVEST_ICON, Modifier.width(24.dp))
+                        Text(if (picked == null) "Zapisz zbiór" else listOf("$HARVEST z ${picked.harvestedOn.short()}", picked.said()).filter { it.isNotEmpty() }.joinToString(" · "), textDecoration = TextDecoration.Underline)
                     }
                     if (tool != null && shown.photo.id in tool.galleryPhotoIds) TextButton({
                         val before = tool.galleryPhotoIds
@@ -296,8 +316,8 @@ private fun OnePlantField(snapshot: Snapshot, subject: Subject, onChange: (Subje
 
 /** Shows which plant something is about; touching it chooses another. */
 @Composable
-fun SubjectField(snapshot: Snapshot, label: String, subject: Subject, onClick: () -> Unit) =
-    WithCorrection(snapshot.species[subject.speciesId].takeIf { snapshot.plants[subject.plantId]?.toIdentify != true }) { ChoiceField(label, snapshot.nameOf(subject) ?: WHOLE_GARDEN, Icons.Rounded.ArrowDropDown, Modifier.weight(1f), onClick) }
+fun SubjectField(snapshot: Snapshot, label: String, subject: Subject, /** Said when there is none. */ empty: String = WHOLE_GARDEN, onClick: () -> Unit) =
+    WithCorrection(snapshot.species[subject.speciesId].takeIf { snapshot.plants[subject.plantId]?.toIdentify != true }) { ChoiceField(label, snapshot.nameOf(subject) ?: empty, Icons.Rounded.ArrowDropDown, Modifier.weight(1f), onClick) }
 
 /** Photos turn with the phone, unless its owner locked that; the rest of the app is always upright. */
 @Composable
@@ -387,6 +407,9 @@ fun Snapshot.nameOf(about: About): String {
     allTasks.firstOrNull { it.id == about.taskId }?.let { return name(it, showPlace = false) }
     events.firstOrNull { it.id == about.eventId }?.let { return "${it.icon} ${it.name}" }
     equipment.firstOrNull { it.id == about.equipmentId }?.let { return it.title }
+    seeds.firstOrNull { it.id == about.seedId }?.let { return "Nasiona: ${titleOf(it)}" }
+    purchases.firstOrNull { it.id == about.expenseId }?.let { return "Paragon: ${it.name}" }
+    harvests.firstOrNull { it.id == about.harvestId }?.let { return "$HARVEST_ICON Zbiór, ${it.harvestedOn.short()}" }
     val product = health.product(about.productId)
     if (product != null) return if (product.homemade) product.name else "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId
@@ -398,7 +421,7 @@ fun Snapshot.nameOf(about: About): String {
 fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.Save) {
     val ui = LocalUi.current
     var subject by remember { mutableStateOf(screen.subject ?: Subject("")) }
-    var section by remember { mutableStateOf(snapshot.suggestedSection(snapshot.health.occurrence(screen.about?.occurrenceId)?.sectionId, null, screen.subject)) }
+    var section by remember { mutableStateOf(snapshot.suggestedSection(snapshot.health.occurrence(screen.about?.occurrenceId)?.sectionId ?: snapshot.harvests.firstOrNull { it.id == screen.about?.harvestId }?.sectionId, null, screen.subject)) }
     // A photo of work done long ago is most likely from that day.
     val done = remember { snapshot.tasks.firstOrNull { it.id == screen.about?.taskId }?.doneOn }
     fun dated(new: List<Draft>) = new.map { it.copy(takenOn = it.takenOn ?: done) }.sortedBy { it.takenOn }
@@ -436,7 +459,7 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
                 PendingPhoto(
                     it.id, garden, of.speciesId, of.plantId, it.takenOn!!, text,
                     occurrenceId = screen.about?.occurrenceId, checkId = screen.about?.checkId, productId = screen.about?.productId, taskId = screen.about?.taskId,
-                    eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section, equipmentId = screen.about?.equipmentId,
+                    eventId = event?.id ?: screen.about?.eventId, event = new, sectionId = section, equipmentId = screen.about?.equipmentId, seedId = screen.about?.seedId, expenseId = screen.about?.expenseId, harvestId = screen.about?.harvestId,
                 ) to it.file
             })
         }
@@ -524,8 +547,12 @@ fun SaveScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen.S
             onAdd = { copy, add -> added = if (add) added + copy.key else added - copy.key }, onDate = { _, _ -> },
         ) { skipAll ->
             val left = drafts.filter { it.id !in repeated || !skipAll && it.id in added }
+            // A photo that is in the garden already isn't added again, but it still shows this harvest.
+            val harvest = screen.about?.harvestId
+            val there = if (harvest == null) emptyList() else copies.filter { copy -> left.none { it.id == copy.key } }.mapNotNull { it.same }.filter { it.pending == null }.map { it.photo.id }.distinct()
             copies = emptyList()
             save(left, addedAndSkipped(left.size, drafts.size - left.size))
+            if (there.isNotEmpty()) ui.act({ ui.say("Zbiór pokaże zdjęcie, które jest już w galerii.") }) { for (id in there) ui.app.gardens.updatePhoto(id, body("harvest_id" to harvest)) }
         }
     }
 }

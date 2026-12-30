@@ -255,7 +255,7 @@ class GardenTest {
                     is Entry.Warranty -> "warranty ${it.equipment.id}"
                     is Entry.Planting -> "planted ${it.plants.size}"
                     is Entry.Event -> it.what
-                    is Entry.Sky -> error("none here")
+                    is Entry.Sky, is Entry.Picked -> error("none here")
                     is Entry.Occasion -> it.event.name
                 }
             },
@@ -285,7 +285,7 @@ class GardenTest {
                 is Entry.Planting -> it.species.id
                 is Entry.Repeat -> "repeat"
                 is Entry.Warranty -> "warranty ${it.equipment.id}"
-                is Entry.Sky -> error("none here")
+                is Entry.Sky, is Entry.Picked -> error("none here")
                 is Entry.Occasion -> it.event.id
             }
         })

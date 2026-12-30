@@ -40,8 +40,11 @@ data class PendingPhoto(
     val event: GardenEvent? = null,
     val sectionId: String? = null,
     val equipmentId: String? = null,
+    val seedId: String? = null,
+    val expenseId: String? = null,
+    val harvestId: String? = null,
 ) {
-    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId, sectionId = sectionId, equipmentId = equipmentId)
+    fun asPhoto() = Photo(id, speciesId, plantId, takenOn, notes, occurrenceId = occurrenceId, checkId = checkId, productId = productId, taskId = taskId, eventId = eventId, sectionId = sectionId, equipmentId = equipmentId, seedId = seedId, expenseId = expenseId, harvestId = harvestId)
 }
 
 /**
@@ -121,6 +124,8 @@ class Uploads(
                     e.status == 404 && photo.sectionId != null && "section" in e.detail -> replace(photo.copy(sectionId = null))
                     // The work was deleted in the meantime; the photo still shows the plant or the garden.
                     e.status == 404 && photo.taskId != null && "task" in e.detail -> replace(photo.copy(taskId = null))
+                    // So was the harvest.
+                    e.status == 404 && photo.harvestId != null && "harvest" in e.detail -> replace(photo.copy(harvestId = null))
                     // The plant was deleted in the meantime; a new event is then about its species.
                     e.status == 404 && photo.event?.plantId != null && "plant" in e.detail ->
                         replace(photo.copy(plantId = null, event = photo.event.copy(plantId = null)))

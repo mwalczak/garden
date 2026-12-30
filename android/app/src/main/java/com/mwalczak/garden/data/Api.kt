@@ -94,7 +94,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
             get("/v1/gardens/$garden/season-notes"), get("/v1/gardens/$garden/beds"), get("/v1/gardens/$garden/shopping-items"),
             get("/v1/gardens/$garden/equipment"), get("/v1/gardens/$garden/utilities"), get("/v1/gardens/$garden/favourites"), get("/v1/gardens/$garden/tags"),
-            get("/v1/gardens/$garden/icons"),
+            get("/v1/gardens/$garden/icons"), get("/v1/gardens/$garden/seeds"), get("/v1/gardens/$garden/harvests"), get("/v1/gardens/$garden/expenses"),
         )
 
     suspend fun putFavourite(garden: String, of: Marked, on: Boolean): Unit =
@@ -112,7 +112,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun saveUtilities(garden: String, changes: UtilityChanges): Utilities =
         send("PATCH", "/v1/gardens/$garden/utilities", json.encodeToJsonElement(changes) as JsonObject)
 
-    /** Adds a record of plant health: `list` is `products`, `product-batches`, `problems`, `occurrences`, `treatments` or `checks`; or of the equipment: `equipment`, `equipment-entries`. Gives its id. */
+    /** Adds a record of plant health: `list` is `products`, `product-batches`, `problems`, `occurrences`, `treatments` or `checks`; or of the equipment: `equipment`, `equipment-entries`; or `seeds`, `harvests`, `expenses`. Gives its id. */
     suspend fun createRecord(garden: String, list: String, record: JsonObject): String =
         send<Created>("POST", "/v1/gardens/$garden/$list", record).id
 
@@ -300,7 +300,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     suspend fun deleteBed(garden: String, id: String): Unit = send("DELETE", "/v1/gardens/$garden/beds/$id")
 
     private fun fields(crop: Crop) = arrayOf(
-        "species_id" to crop.speciesId, "year" to crop.year, "stage" to crop.stage.id, "grown_from" to crop.grownFrom, "grown_to" to crop.grownTo, "notes" to crop.notes,
+        "species_id" to crop.speciesId, "year" to crop.year, "stage" to crop.stage.id, "grown_from" to crop.grownFrom, "grown_to" to crop.grownTo, "notes" to crop.notes, "companion" to crop.companion,
         "task_ids" to json.encodeToJsonElement(crop.taskIds), "event_ids" to json.encodeToJsonElement(crop.eventIds),
     )
 
@@ -327,6 +327,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             photo.occurrenceId != null -> form.addFormDataPart("occurrence_id", photo.occurrenceId)
             photo.productId != null -> form.addFormDataPart("product_id", photo.productId)
             photo.equipmentId != null -> form.addFormDataPart("equipment_id", photo.equipmentId)
+            photo.seedId != null -> form.addFormDataPart("seed_id", photo.seedId)
+            photo.expenseId != null -> form.addFormDataPart("expense_id", photo.expenseId)
             else -> {
                 photo.plantId?.let { form.addFormDataPart("plant_id", it) }
                 if (photo.speciesId.isNotEmpty()) form.addFormDataPart("species_id", photo.speciesId)
@@ -334,6 +336,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         }
         photo.taskId?.let { form.addFormDataPart("task_id", it) }
         photo.eventId?.let { form.addFormDataPart("event_id", it) }
+        photo.harvestId?.let { form.addFormDataPart("harvest_id", it) }
         photo.sectionId?.let { form.addFormDataPart("section_id", it) }
         photo.notes?.let { form.addFormDataPart("notes", it) }
         form.addPhoto(file)
@@ -445,6 +448,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             "already exists" to "To już jest na liście.",
             "history of crops" to "Ta roślina jest w historii upraw, więc nie można jej usunąć.",
             "plants of this species" to "Ta roślina jest na planie lub w archiwum, więc nie można jej usunąć.",
+            "seeds of this species" to "Ta roślina jest w banku nasion, więc nie można jej usunąć.",
+            "species has harvests" to "Ta roślina ma zapisane zbiory, więc nie można jej usunąć.",
             "photos of this species" to "Ta roślina ma zdjęcia, więc nie można jej usunąć.",
             "history of pests" to "Ta roślina ma historię szkodników lub chorób, więc nie można jej usunąć.",
             "archive the plants" to "Ktoś posadził tę roślinę w międzyczasie. Spróbuj ponownie.",
@@ -453,7 +458,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             "already done" to "Ta praca jest już oznaczona jako zrobiona.",
             "another Google account" to "Ten adres e-mail należy już do innego konta Google.",
             "the area the plant stood on" to "Części ogrodu, na której stała ta roślina, już nie ma, więc nie można jej przywrócić.",
-            "the product or tool in the photo" to "Środka lub sprzętu z tego zdjęcia już nie ma, więc nie można go przywrócić.",
+            "in the photo was deleted" to "Tego, co jest na zdjęciu, już nie ma, więc nie można go przywrócić.",
             "another tag has this name" to "Taki tag już jest.",
             "at most" to "Osiągnięto limit. Usuń coś, żeby dodać następne.",
         )

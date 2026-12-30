@@ -100,6 +100,12 @@ sealed interface Screen {
     @Serializable data object NoticeSettings : Screen
     /** What they wrote down to be reminded of. */
     @Serializable data object Reminders : Screen
+    /** Packets of seeds, and seeds of the garden's own. */
+    @Serializable data object Seeds : Screen
+    /** What was picked, by variety. */
+    @Serializable data object Harvests : Screen
+    /** What was spent on it, month by month. */
+    @Serializable data object Costs : Screen
     /** What to buy for the garden. */
     @Serializable data object Shopping : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Year) : Screen

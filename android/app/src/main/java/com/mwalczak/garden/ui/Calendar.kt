@@ -89,6 +89,8 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.Entry
+import com.mwalczak.garden.data.HARVEST
+import com.mwalczak.garden.data.HARVEST_ICON
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.PictureLetter
 import com.mwalczak.garden.data.SkyEvent
@@ -114,6 +116,7 @@ import com.mwalczak.garden.data.overdue
 import com.mwalczak.garden.data.placeOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.repeatLabel
+import com.mwalczak.garden.data.said
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.yearsWritten
@@ -300,6 +303,7 @@ val Entry.key get() = when (this) {
     is Entry.Warranty -> "warranty ${equipment.id}"
     is Entry.Planting -> "planted $day ${species.id}"
     is Entry.Event -> "event $id"
+    is Entry.Picked -> "harvest ${harvest.id}"
     is Entry.Occasion -> "occasion ${event.id}"
 }
 
@@ -487,7 +491,7 @@ private val WarrantyColor = Color(0xFF4F7390)
 private val Entry.colour get() = when (this) {
     is Entry.Work, is Entry.Repeat -> null
     is Entry.Occasion -> Gold
-    is Entry.Planting -> PlantingColor
+    is Entry.Planting, is Entry.Picked -> PlantingColor
     is Entry.Event -> HealthColor
     is Entry.Warranty -> WarrantyColor
     is Entry.Sky -> SkyColor
@@ -522,6 +526,7 @@ private fun SignsMeaning(modifier: Modifier) {
         meaning("Wydarzenie", "Coś, co zapisano, by pamiętać.") { Marker("📌", Gold) }
         meaning("Wydarzenie astronomiczne", "Np. zaćmienie albo równonoc. To nie jest praca.") { Marker("🌕", SkyColor) }
         meaning("Nowa roślina", "Dzień, w którym pojawiła się na planie ogrodu.") { Marker("🌱", PlantingColor) }
+        meaning(HARVEST, "Co zebrano tego dnia i jak smakowało.") { Marker(HARVEST_ICON, PlantingColor) }
         meaning("Zdrowie roślin", "Zauważony problem, zabieg albo kontrola.") { Marker("🐛", HealthColor) }
         meaning("Koniec gwarancji", "Ostatni dzień gwarancji sprzętu.") { Marker("🛡️", WarrantyColor) }
         meaning("Informacja sezonowa", "Np. zimni ogrodnicy. Dotknij jej nazwy, aby przeczytać opis. To nie jest praca.") { Text("❄️", fontSize = 22.sp) }
@@ -564,6 +569,10 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
             { Marker(entry.species.emoji, PlantingColor) }, "${entry.species.came}: ${entry.species.name}",
             listOfNotNull(entry.day.relative(), manyMarks(entry.plants.size)).joinToString(" · "), modifier, end = { CorrectButton(entry.species) },
         ) { ui.nav.open(entry.screen) }
+        is Entry.Picked -> Fact(
+            { Marker(HARVEST_ICON, PlantingColor) }, "$HARVEST: ${listOfNotNull(entry.species.name, entry.harvest.variety).joinToString(", ")}",
+            listOf(entry.day.relative(), entry.harvest.said()).filter { it.isNotEmpty() }.joinToString(" · "), modifier, entry.harvest.notes, whole,
+        ) { ui.form = HealthForm.OfHarvest(entry.harvest) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(
             { Marker(entry.icon, HealthColor) }, "${entry.problem}: ${entry.what}", "${entry.day.relative()} · ${entry.place}", modifier,

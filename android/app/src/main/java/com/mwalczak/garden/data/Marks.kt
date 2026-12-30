@@ -39,7 +39,7 @@ val Entry.marked: Marked?
         is Entry.Sky -> Marked(MarkKind.Task, task.id)
         is Entry.Occasion -> Marked(MarkKind.Event, event.id)
         is Entry.Event -> Marked(if (id == occurrenceId) MarkKind.Occurrence else if (icon == CHECK_ICON) MarkKind.Check else MarkKind.Treatment, id)
-        is Entry.Repeat, is Entry.Warranty, is Entry.Planting -> null
+        is Entry.Repeat, is Entry.Warranty, is Entry.Planting, is Entry.Picked -> null
     }
 
 /** What a tag is on and can be seen: plants, photos and entries of the journal. */

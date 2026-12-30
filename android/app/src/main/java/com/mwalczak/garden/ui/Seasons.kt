@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,6 +69,8 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
     val years = remember(snapshot) { snapshot.yearsWritten() }
     val (now, before) = remember(snapshot, year) { snapshot.summaryOf(year) to snapshot.summaryOf(year - 1) }
     val found = remember(snapshot.events) { firstSigns(snapshot.events) }
+    val photos = allPhotos(snapshot)
+    val period = rememberPeriod()
     val others = remember(snapshot.events) { snapshot.events.filter { !it.firstSign } }
     Scaffold(
         containerColor = Paper,
@@ -98,7 +101,8 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
             if (part == SeasonsPart.Year) {
                 yearSummary(snapshot, years, now, before, shown, { year = it }, { shown = it }) { editing = TaskEdit(it, null) }
             } else if (part == SeasonsPart.Crops) {
-                items(snapshot.beds, { it.id }) { Box(Modifier.padding(vertical = 4.dp)) { BedCard(snapshot, it) } }
+                if (snapshot.beds.isNotEmpty()) item("period") { PeriodBar(period) }
+                items(snapshot.beds, { it.id }) { Box(Modifier.padding(vertical = 4.dp)) { BedCard(snapshot, it, period) } }
             } else if (part == SeasonsPart.Notes) {
                 for ((year, ofYear) in snapshot.seasonNotes.groupBy { it.year }.toSortedMap(reverseOrder())) {
                     item("year $year") { Section("Z sezonu $year", first = year == snapshot.seasonNotes.maxOf { it.year }) }
@@ -109,11 +113,16 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                     TextButton({ marking = true }, shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text("Oznacz wydarzenie z kalendarza") }
                 }
                 for (sign in found) {
-                    item("sign ${sign.name}") { Section(sign.name, first = sign == found.first()) }
+                    item("sign ${sign.name}") {
+                        val today = LocalDate.now()
+                        Section(sign.name, first = sign == found.first()) {
+                            if (sign.years.first().event.day.year < today.year) TextButton({ ui.event = newEvent(today, firstSign = true).copy(name = sign.name).about(sign.years.first().event.subject) }) { Text("Dodaj w ${today.year}") }
+                        }
+                    }
                     items(sign.years, { it.event.id }) { (event, shift) ->
                         val before = sign.years.getOrNull(sign.years.indexOfFirst { it.event.id == event.id } + 1)?.event
                         val details = listOfNotNull(if (shift != null && before != null) compared(shift, before.day.year) else null, snapshot.nameOf(event.subject))
-                        Fact({ Text("${event.day.year}", fontWeight = FontWeight.Bold) }, event.day.dayAndMonth(), details.joinToString(" · "), Modifier, event.notes) { ui.event = event }
+                        Fact({ Text("${event.day.year}", fontWeight = FontWeight.Bold) }, event.day.dayAndMonth(), details.joinToString(" · "), Modifier, event.notes, whole = true, { photos.firstOrNull { it.photo.eventId == event.id }?.let { Thumb(it, Modifier.size(48.dp)) } }) { ui.event = event }
                     }
                 }
             }

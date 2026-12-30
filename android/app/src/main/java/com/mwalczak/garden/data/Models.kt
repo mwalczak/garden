@@ -255,11 +255,17 @@ data class Photo(
     /** Where in the garden it was taken; null for the whole garden. */
     val sectionId: String? = null,
     val equipmentId: String? = null,
+    /** Of a packet of seeds, one of its sides. */
+    val seedId: String? = null,
+    /** Of a receipt. */
+    val expenseId: String? = null,
+    /** Of what was picked; it still shows the garden. */
+    val harvestId: String? = null,
     /** Someone left it without a section or a plant on purpose. */
     val general: Boolean = false,
 ) {
-    /** It shows a product's label or a tool, and so not the garden. */
-    val ofThing get() = productId != null || equipmentId != null
+    /** It shows a product's label, a tool, seeds or a receipt, and so not the garden. */
+    val ofThing get() = productId != null || equipmentId != null || seedId != null || expenseId != null
 }
 
 /** Something to remember on a day, with photos: those with its `eventId`. It is never something to do. */
@@ -337,6 +343,9 @@ data class Snapshot(
     val favourites: List<Marked> = emptyList(),
     val tags: List<Tag> = emptyList(),
     val icons: IconCatalogue = IconCatalogue(),
+    val seeds: List<SeedPacket> = emptyList(),
+    val harvests: List<Harvest> = emptyList(),
+    val purchases: List<Purchase> = emptyList(),
     /** Work that only says what the calendar reminds of by itself; see `withoutReminders`. */
     @kotlinx.serialization.Transient
     val reminders: List<Task> = emptyList(),

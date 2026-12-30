@@ -11,15 +11,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,19 +51,27 @@ import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.CropEntry
+import com.mwalczak.garden.data.Days
+import com.mwalczak.garden.data.SeedStock
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.TaskKind
+import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.cropEntries
+import com.mwalczak.garden.data.free
 import com.mwalczak.garden.data.line
 import com.mwalczak.garden.data.matches
+import com.mwalczak.garden.data.movedTo
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.offeredTo
+import com.mwalczak.garden.data.overlaps
 import com.mwalczak.garden.data.plantsWithoutCrop
 import com.mwalczak.garden.data.repeated
 import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.stateOf
+import com.mwalczak.garden.data.taken
 import java.time.LocalDate
 import java.util.UUID
 
@@ -71,15 +83,16 @@ fun newCrop(bed: Bed, year: Int) = Crop(UUID.randomUUID().toString(), bed.id, ""
 
 private fun List<Crop>.byYear() = groupBy { it.year }.toSortedMap(reverseOrder())
 
-/** One of the beds with what grew there in the latest years; touching it opens its whole history. */
+/** One of the beds with when it is taken, and what grew there in the latest years; touching it opens its whole history. */
 @Composable
-fun BedCard(snapshot: Snapshot, bed: Bed) {
+fun BedCard(snapshot: Snapshot, bed: Bed, period: Period) {
     val ui = LocalUi.current
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Card).clickable { ui.nav.open(Screen.BedHistory(bed.id)) }.padding(16.dp, 12.dp)) {
         Text("$BED_ICON ${bed.name}", style = MaterialTheme.typography.titleMedium)
         Text(snapshot.area(bed.areaId)?.name.orEmpty(), color = Muted, style = MaterialTheme.typography.bodyMedium)
-        for ((year, crops) in bed.crops.byYear().entries.take(YEARS_SHOWN)) Text("$year: ${snapshot.line(crops)}", style = MaterialTheme.typography.bodyMedium)
+        BedTimeline(snapshot, bed, period)
         if (bed.crops.isEmpty()) Text("Nic jeszcze nie zapisano.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        for ((year, crops) in bed.crops.byYear().entries.take(YEARS_SHOWN)) Text("$year: ${snapshot.line(crops)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -94,6 +107,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
     val today = LocalDate.now()
     val plants = remember(snapshot, bed) { snapshot.plantsWithoutCrop(bed) }
     val entries = remember(snapshot) { snapshot.cropEntries() }
+    val period = rememberPeriod()
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     Scaffold(
@@ -123,6 +137,13 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     }
                 }
             }
+            item("timeline") {
+                Column {
+                    Section("Oś czasu", info = "Pasek pokazuje, kiedy uprawa zajmuje miejsce. Dotknij go, żeby zmienić daty. Uprawa bez daty końca zajmuje miejsce do końca sezonu. Plan nie zmienia historii nasadzeń na planie ogrodu.")
+                    PeriodBar(period)
+                    BedTimeline(snapshot, bed, period) { ui.crop = newCrop(bed, it.from.year).copy(grownFrom = it.from) }
+                }
+            }
             if (plants.isNotEmpty()) item("plants") {
                 Column {
                     Section("Rosną tu na planie")
@@ -142,7 +163,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     Column {
                         Fact(
                             { Text(species?.emoji.orEmpty()) }, species?.name.orEmpty(),
-                            listOfNotNull(crop.stage.label, "planowane".takeIf { crop.isPlanned(today) }, crop.days, crop.seasons).joinToString(" · "), Modifier, crop.notes, whole = true, end = { CorrectButton(species) },
+                            listOfNotNull(crop.stage.label, snapshot.stateOf(crop, today).label, crop.days, crop.seasons, "współuprawa".takeIf { crop.companion }).joinToString(" · "), Modifier, crop.notes, whole = true, end = { CorrectButton(species) },
                         ) { ui.crop = crop }
                         for (entry in entries.of(crop)) TextButton(
                             { openEntry(ui, snapshot, entry) }, Modifier.padding(start = 52.dp), shape = RectangleShape, contentPadding = PaddingValues(0.dp),
@@ -212,10 +233,11 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         problem = null
         ui.act({ onClose(); ui.undoable("Usunięto uprawę.") { ui.app.gardens.saveCrop(crop) } }, { problem = it }) { ui.app.gardens.deleteCrop(crop) }
     } else null
-    val saving = Saving(crop.speciesId.isNotEmpty() && season != null && !wrong, problem = problem, deletion = deletion) {
+    val clashes = bed.overlaps(now)
+    fun save(then: () -> Unit) {
         problem = null
         val saved = now.copy(notes = now.notes?.trim()?.ifEmpty { null })
-        ui.act(onClose, { problem = it }) {
+        ui.act({ onClose(); then() }, { problem = it }) {
             ui.app.gardens.saveCrop(saved)
             val from = saved.grownFrom
             work?.takeIf { from != null }?.let { kind ->
@@ -227,6 +249,12 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
             }
         }
     }
+    // One crop after another: the next one begins when this one ends.
+    val withNext: @Composable ((() -> Unit) -> Unit) -> Unit = { submit ->
+        val end = now.grownTo
+        OutlinedButton({ submit { save { if (end != null) ui.crop = newCrop(bed, end.plusDays(1).year).copy(grownFrom = end.plusDays(1)) } } }, Modifier.fillMaxWidth(), enabled = !ui.busy) { Text("Zapisz i zaplanuj następną") }
+    }
+    val saving = Saving(crop.speciesId.isNotEmpty() && season != null && !wrong, problem = problem, other = withNext.takeIf { now.grownTo != null && !wrong }, deletion = deletion) { save {} }
     EditSheet("$BED_ICON ${bed.name}", listOf(crop, year, work), onClose, saving) {
         WithCorrection(snapshot.species[crop.speciesId]) { ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown, Modifier.weight(1f)) { choosing = true } }
         Lacking(crop.speciesId.isEmpty(), "Wybierz, co rośnie.")
@@ -235,22 +263,58 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         )
         val again = if (crop.speciesId.isEmpty()) emptyList() else bed.repeated(now, snapshot.garden.cropRestYears)
-        if (again.isNotEmpty()) Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.Bold)
+        if (again.isNotEmpty()) Column {
+            Text("Ta sama uprawa była tu w ${again.joinToString()}.", color = Clay, fontWeight = FontWeight.Bold)
+            val rest = snapshot.garden.cropRestYears
+            Text("W płodozmianie warto odczekać ${count(rest, "rok", "lata", "lat")}, więc najwcześniej w ${again.first() + rest + 1}. Możesz zmienić sezon albo zapisać mimo to.", style = MaterialTheme.typography.bodyMedium)
+        }
         Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(GreenSoft).padding(12.dp)) {
             Text("Co rosło tu wcześniej", fontWeight = FontWeight.Bold)
             val before = others.filter { it.year < now.year }.byYear().entries.take(YEARS_SHOWN)
             for ((past, crops) in before) Text("$past: ${snapshot.line(crops)}")
             if (before.isEmpty()) Text("Nie zapisano wcześniejszych upraw.")
             others.filter { it.year == now.year }.takeIf { it.isNotEmpty() }?.let { Text("W tym samym sezonie: ${snapshot.line(it)}") }
+            // Without this crop, so that its own time is free too.
+            val whole = Days(LocalDate.of(now.year, 1, 1), LocalDate.of(now.year, 12, 31))
+            val free = remember(bed, now.year) { bed.copy(crops = others).free(whole) }
+            if (others.any { it.taken != null }) Text(if (free.isEmpty()) "W ${now.year} nie ma wolnego czasu." else "Wolne w ${now.year}: ${free.joinToString { it.said(whole) }}")
+        }
+        snapshot.seeds.filter { it.speciesId == crop.speciesId && it.stock != SeedStock.UsedUp }.takeIf { it.isNotEmpty() }?.let { seeds ->
+            Text("W banku nasion: ${seeds.joinToString { listOf(it.variety ?: "bez odmiany", it.stock.label.lowercase()).joinToString(", ") }}", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (stage in Stage.entries) FilterChip(crop.stage == stage, { crop = crop.copy(stage = stage) }, { Text(stage.label) })
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DayButton(crop.grownFrom, "Od kiedy", clearable = true) { crop = crop.copy(grownFrom = it) }
+            DayButton(crop.grownFrom, "Od kiedy", clearable = true) {
+                crop = crop.copy(grownFrom = it)
+                // A new one is of the season it begins in.
+                if (!known && it != null) year = "${it.year}"
+            }
             DayButton(crop.grownTo, "Do kiedy", clearable = true) { crop = crop.copy(grownTo = it) }
         }
         if (wrong) Mistake("Koniec jest przed początkiem.")
+        for (clash in clashes) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(NEAR)) {
+            val end = clash.other.grownTo
+            Text("Miejsce jest wtedy zajęte: ${snapshot.line(listOf(clash.other))}, ${clash.other.days}.", color = Clay, fontWeight = FontWeight.Bold)
+            Text(
+                "Wspólne dni: ${clash.days.said()} (${clash.days.count})." + if (end == null) " Tamta uprawa nie ma daty końca, więc liczy się do końca sezonu." else " Zmień daty albo zaznacz współuprawę, jeśli mają rosnąć razem.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (end != null && now.grownFrom != null) OutlinedButton({
+                crop = crop.movedTo(end.plusDays(1))
+                if (!known) year = "${end.plusDays(1).year}"
+            }) { Text("Zacznij ${end.plusDays(1).short()}") }
+        }
+        if (clashes.isNotEmpty() || crop.companion) Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(crop.companion, role = Role.Checkbox) { crop = crop.copy(companion = it) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        ) {
+            Checkbox(crop.companion, null)
+            Column {
+                Text("Współuprawa")
+                Text("Celowo rośnie razem z inną, bez ostrzeżeń o wspólnych datach", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
         OutlinedTextField(
             crop.notes.orEmpty(), { crop = crop.copy(notes = it.take(4000).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

@@ -28,6 +28,7 @@ import com.mwalczak.garden.data.About
 import com.mwalczak.garden.data.CheckResult
 import com.mwalczak.garden.data.Diagnosis
 import com.mwalczak.garden.data.Equipment
+import com.mwalczak.garden.data.Harvest
 import com.mwalczak.garden.data.MONTHS
 import com.mwalczak.garden.data.Occurrence
 import com.mwalczak.garden.data.OccurrenceStatus
@@ -37,6 +38,8 @@ import com.mwalczak.garden.data.PlantCheck
 import com.mwalczak.garden.data.Problem
 import com.mwalczak.garden.data.ProblemKind
 import com.mwalczak.garden.data.Product
+import com.mwalczak.garden.data.Purchase
+import com.mwalczak.garden.data.SeedPacket
 import com.mwalczak.garden.data.Severity
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
@@ -72,6 +75,10 @@ sealed interface HealthForm {
     data class OfEquipment(val editing: Equipment? = null) : HealthForm
     data class OfEntry(val equipment: Equipment, val editing: Equipment.Entry? = null) : HealthForm
     data class OfDocument(val equipment: Equipment, val picked: PickedDocument) : HealthForm
+    /** With `photos`, those of the gallery that show it, chosen before. */
+    data class OfHarvest(val harvest: Harvest, val photos: List<String> = emptyList()) : HealthForm
+    data class OfSeeds(val editing: SeedPacket? = null) : HealthForm
+    data class OfPurchase(val editing: Purchase? = null) : HealthForm
 }
 
 /** The form with the result of a planned check; null for other work, and when its plant is gone. */
@@ -95,6 +102,9 @@ fun HealthSheet(snapshot: Snapshot, form: HealthForm) = when (form) {
     is HealthForm.OfEquipment -> EquipmentSheet(form.editing)
     is HealthForm.OfEntry -> EntrySheet(form)
     is HealthForm.OfDocument -> DocumentSheet(form)
+    is HealthForm.OfHarvest -> HarvestSheet(snapshot, form)
+    is HealthForm.OfSeeds -> SeedsSheet(snapshot, form.editing)
+    is HealthForm.OfPurchase -> PurchaseSheet(snapshot, form.editing)
 }
 
 class Deletion(val button: String, val question: String, val text: String, val list: String, val id: String)
@@ -132,7 +142,7 @@ fun FormSheet(
     EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, info, content = content)
     if (deleting && deletion != null) {
         Confirm(deletion.question, deletion.text, "Usuń", { deleting = false }) {
-            ui.act(close, { problem = it }) { ui.app.gardens.deleteRecord(deletion.list, deletion.id) }
+            ui.act(close, { problem = it }) { if (deletion.list == "harvests") ui.app.gardens.deleteHarvest(deletion.id) else ui.app.gardens.deleteRecord(deletion.list, deletion.id) }
         }
     }
 }

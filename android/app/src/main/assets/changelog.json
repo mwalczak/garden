@@ -955,7 +955,7 @@
   },
   {
     "id": 94,
-    "date": "2026-12-28",
+    "date": "2026-12-30",
     "title": "Powiadomienia i własne przypomnienia",
     "items": [
       "W „Więcej” jest nowa pozycja „Powiadomienia”. Na początku wszystko jest wyłączone. Każdy rodzaj włączasz osobno i wybierasz, czy ma przychodzić od razu, o wybranej godzinie, czy w porannym raporcie. W nocy telefon milczy, jeśli tego nie zmienisz.",
@@ -969,12 +969,60 @@
   },
   {
     "id": 95,
-    "date": "2026-12-28",
+    "date": "2026-12-30",
     "title": "Brama GARDENA zapisze się bez kosiarki",
     "items": [
       "Bramę połączysz i zapiszesz także wtedy, gdy kosiarka jest wyłączona na zimę. Pojawi się na tej samej karcie sama, gdy brama ją wykryje.",
       "Na karcie widać osobno stan bramy, jej adres, stan kosiarki i godzinę odczytu. Aplikacja odróżnia kosiarkę offline od takiej, której brama nie wykrywa, i pokazuje, kiedy była widziana ostatnio.",
       "Aplikacja rozpoznaje tymczasową sieć konfiguracyjną bramy. Gdy brama dostanie nowy adres w domowym Wi-Fi, aplikacja sama ją tam znajdzie."
+    ]
+  },
+  {
+    "id": 96,
+    "date": "2026-12-30",
+    "title": "Bank nasion",
+    "items": [
+      "W „Więcej” jest „Bank nasion”: lista Twoich nasion z wyszukiwaniem po gatunku i odmianie. Wystarczy gatunek, a odmianę, stan, termin ważności i zdjęcia obu stron opakowania dodasz, kiedy zechcesz.",
+      "Nasiona z własnych zbiorów oznaczysz jednym dotknięciem.",
+      "„Zaplanuj siew” otwiera wpis kalendarza z wybraną rośliną i odmianą, a „Dodaj do listy zakupów” przenosi odmianę bez przepisywania. Samo zapisanie nasion niczego nie sadzi."
+    ]
+  },
+  {
+    "id": 97,
+    "date": "2026-12-30",
+    "title": "Zbiory i smaki",
+    "items": [
+      "Zbiór zapiszesz z karty rośliny, ze zdjęcia w galerii albo w „Więcej”, w „Zbiory i smaki”. Wystarczą roślina i dzień, a odmiana i strefa wpiszą się same, jeśli są znane.",
+      "Możesz ocenić smak gwiazdkami, plon i to, czy posadzisz roślinę ponownie, oraz dodać notatkę. Wagę i liczbę sztuk można pominąć.",
+      "Kolejne zbiory tej samej odmiany widać obok siebie. Zdjęcie wybrane z galerii nie jest kopiowane."
+    ]
+  },
+  {
+    "id": 98,
+    "date": "2026-12-30",
+    "title": "Oś czasu grządek i skrzyń",
+    "items": [
+      "„Grządki i skrzynie” pokazują miesiąc albo cały rok: kiedy miejsce jest zajęte, a kiedy wolne. Uprawy planowane, posadzone i zakończone wyglądają inaczej.",
+      "Przy wolnym terminie dotknij „Zaplanuj”, a po zapisaniu uprawy możesz od razu zaplanować następną.",
+      "Gdy daty się nakładają albo przerwa w płodozmianie jest za krótka, aplikacja wyjaśni dlaczego i podpowie inny dzień. Celowe łączenie roślin zaznaczysz jako „Współuprawa”."
+    ]
+  },
+  {
+    "id": 99,
+    "date": "2026-12-30",
+    "title": "Szybsza notatka w Sezonach",
+    "items": [
+      "Dodając pierwszą oznakę, wybierzesz nazwę z poprzednich sezonów i od razu zobaczysz, kiedy była ostatnio i co wtedy zapisano. Wystarczą nazwa, data i krótka notatka.",
+      "Przy oznace z poprzednich lat jest przycisk „Dodaj” dla tego roku, a notatki i zdjęcia widać przy porównaniu lat."
+    ]
+  },
+  {
+    "id": 100,
+    "date": "2026-12-30",
+    "title": "Koszty ogrodu",
+    "items": [
+      "W „Więcej” są „Koszty ogrodu”. Drobny zakup, np. ziemię, zapiszesz bez zakładania karty sprzętu: wystarczą nazwa i kwota, a zdjęcie paragonu, roślinę lub sprzęt dodasz, jeśli chcesz.",
+      "U góry widać sumę wybranego miesiąca i całego roku. Liczą się też ceny sprzętu, serwis i prace z kosztem, a każdy wydatek tylko raz."
     ]
   }
 ]

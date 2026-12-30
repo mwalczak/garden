@@ -49,6 +49,8 @@ data class Crop(
     /** Entries of the calendar it is linked with. */
     val taskIds: List<String> = emptyList(),
     val eventIds: List<String> = emptyList(),
+    /** Grown on purpose together with another one, so sharing the place with it is no mistake. */
+    val companion: Boolean = false,
 ) {
     /** The seasons it was in the bed, e.g. "wiosna–lato"; null when no day is known. */
     val seasons: String?

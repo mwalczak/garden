@@ -275,7 +275,7 @@ private fun Tile(photo: Candidate, onChoose: (Boolean) -> Unit, onRemove: (() ->
             Modifier.align(Alignment.TopStart).padding(4.dp).size(26.dp).background(if (photo.chosen) Color.White else Ink.copy(alpha = 0.4f), CircleShape),
             tint = if (photo.chosen) Green else Color.White,
         )
-        if (onRemove != null) RemoveButton(onRemove)
+        if (onRemove != null) RemoveButton(onClick = onRemove)
         IconButton(onOpen, Modifier.align(Alignment.BottomEnd).size(40.dp)) {
             Icon(Icons.Rounded.ZoomIn, "Powiększ", Modifier.background(Ink.copy(alpha = 0.55f), CircleShape).padding(4.dp), tint = Color.White)
         }
