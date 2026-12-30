@@ -296,7 +296,8 @@ class GardenTest {
     @Test
     fun `the same week in earlier years`() {
         val snapshot = Snapshot(
-            SAMPLE.garden.copy(plants = listOf(Plant("a", "front", "lavender-s", 1.0, 1.0, 1.0, day("2025-01-01")))),
+            // The sample's own plants have days counted from today, which may be of this week.
+            SAMPLE.garden.copy(plants = listOf(Plant("a", "front", "lavender-s", 1.0, 1.0, 1.0, day("2025-01-01"))), archivedPlants = emptyList()),
             listOf(
                 Task("exact", TaskKind.Pruning, dueOn = day("2026-01-02"), doneOn = day("2026-01-02")),
                 Task("near", TaskKind.Pruning, dueOn = day("2025-12-01"), doneOn = day("2025-12-30")),
