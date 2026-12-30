@@ -318,7 +318,7 @@ class GardenTest {
         // What a year ago has already said isn't repeated, but for loose photos, which it doesn't have.
         assertEquals(listOf(Triple(1, listOf("near"), listOf("loose"))) + rest, told(true))
         assertEquals(listOf(Triple(1, listOf("exact", "near"), listOf("loose"))) + rest, told(false))
-        assertTrue(Snapshot(SAMPLE.garden.copy(plants = emptyList()), emptyList(), emptyList()).weekInEarlierYears(day("2027-01-02"), emptyList(), false).isEmpty())
+        assertTrue(Snapshot(SAMPLE.garden.copy(plants = emptyList(), archivedPlants = emptyList()), emptyList(), emptyList()).weekInEarlierYears(day("2027-01-02"), emptyList(), false).isEmpty())
     }
 
     @Test
