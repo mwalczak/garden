@@ -213,6 +213,7 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
                     }
                 }
             }
+            item("mower") { MowerPart(snapshot.garden.id, one) }
             if (one.notes != null) item("notes") {
                 Section("Notatki")
                 Text(one.notes)

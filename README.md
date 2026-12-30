@@ -197,6 +197,12 @@ Water and power are layers of the plan, switched on separately in *Warstwy* (`ui
 all in one request, or given up. New lines are touched point by point; in a chosen one points are dragged, also new ones between
 them.
 
+The app reads the Rain Bird controller (*Nawadnianie*) and the GARDENA mower (on its card in the equipment) straight from the
+phone in the home Wi-Fi, without the API (`data/HomeDevices.kt`, `RainBird.kt`, `Mower.kt`). It only asks questions: nothing
+is started, stopped or rescheduled, and nothing is read in the background. Only home addresses are accepted, a device's
+certificate is remembered at the first connection, and passwords are kept encrypted on the phone until signing out. Which
+circuits a section of the controller waters is chosen by the user and kept on the phone too.
+
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection. Photos picked from the phone are first
 compared with all of the garden's by what they look like (`data/LookAlikes.kt`), and the user decides about each copy.

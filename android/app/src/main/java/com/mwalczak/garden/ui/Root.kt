@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Yard
 import androidx.compose.material3.Button
@@ -224,6 +225,7 @@ private fun SignedIn() {
                         Screen.Shopping -> ShoppingScreen(snapshot)
                         Screen.Equipment -> EquipmentScreen(snapshot, all)
                         is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
+                        Screen.Irrigation -> IrrigationScreen(snapshot)
                         Screen.Search -> SearchScreen(snapshot, all)
                         is Screen.SectionCard -> SectionCardScreen(snapshot, all, screen.id)
                         Screen.Sections -> SectionsScreen(snapshot)
@@ -434,6 +436,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
             open(Icons.Rounded.HealthAndSafety, "Zdrowie", "Choroby, szkodniki i kontrole", Screen.Health())
             open(Icons.Rounded.Science, "Preparaty", "Środki i domowe przepisy: ile zostało i do kiedy są ważne", Screen.Health(PRODUCTS))
             open(Icons.Rounded.Healing, "Zabiegi", "Co i kiedy zastosowano", Screen.History(HistoryFilter(treated = true)))
+            open(Icons.Rounded.WaterDrop, "Nawadnianie", "Stan sterownika Rain Bird w domowym Wi-Fi", Screen.Irrigation)
             part("Organizacja")
             open(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu", Screen.Month(LocalDate.now().withDayOfMonth(1)))
             open(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia", Screen.Shopping)
@@ -476,6 +479,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
                 ui.app.gardens.changes.discardAll()
                 ui.app.gardens.forgetAll()
                 ui.app.icons.forgetAll()
+                ui.app.home.forgetAll()
                 ui.app.weather.forget()
                 ui.app.copy.stop()
                 Documents.forget(context)

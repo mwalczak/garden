@@ -17,6 +17,7 @@ import com.mwalczak.garden.data.Api
 import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.GardenCopy
 import com.mwalczak.garden.data.GardenStore
+import com.mwalczak.garden.data.HomeDevices
 import com.mwalczak.garden.data.IconStore
 import com.mwalczak.garden.data.LookAlikes
 import com.mwalczak.garden.data.PendingPhoto
@@ -28,6 +29,7 @@ import com.mwalczak.garden.data.UploadWorker
 import com.mwalczak.garden.data.Uploads
 import com.mwalczak.garden.data.WeatherStore
 import com.mwalczak.garden.data.shownPhotos
+import com.mwalczak.garden.data.wifiOf
 import com.mwalczak.garden.update.News
 import com.mwalczak.garden.update.Releases
 import com.mwalczak.garden.update.Updater
@@ -66,6 +68,9 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     lateinit var news: News private set
     lateinit var weather: WeatherStore private set
     lateinit var copy: GardenCopy private set
+    lateinit var home: HomeDevices private set
+
+    protected open fun homeDevices() = HomeDevices(this, { wifiOf(this) })
 
     override fun onCreate() {
         super.onCreate()
@@ -84,6 +89,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         news = News(this)
         weather = WeatherStore(filesDir, api)
         copy = GardenCopy(this, scope, api)
+        home = homeDevices()
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp); Documents.forget(this@GardenApp) }
         // What was fetched for a copy that the app was closed in the middle of.
         copy.stop()

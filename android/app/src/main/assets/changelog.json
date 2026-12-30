@@ -941,5 +941,16 @@
       "Na zdjęciu na całym ekranie dotknij nazwy rośliny, np. „Laurowiśnia ›”, żeby poprawić jej datę, odmianę, notatki i tagi. Potem wracasz do tego samego zdjęcia.",
       "Obieg podlewania pokazuje na liście „Podlewa” tylko to, co naprawdę obejmuje, a „Edytuj obszary podlewania” pozwala wybrać osobno całą strefę i każdą skrzynię lub grządkę."
     ]
+  },
+  {
+    "id": 93,
+    "date": "2026-12-30",
+    "title": "Sterownik Rain Bird i kosiarka GARDENA w aplikacji",
+    "items": [
+      "W „Więcej” jest nowa pozycja „Nawadnianie”. W domowym Wi-Fi połączysz tam aplikację ze sterownikiem Rain Bird i zobaczysz jego sekcje, to, która teraz podlewa, oraz pauzę deszczową.",
+      "Każdą sekcję sterownika możesz przypisać do obiegu kroplującego lub zraszaczy z warstwy „Woda i prąd”.",
+      "Na karcie kosiarki GARDENA jest „Stan kosiarki”: czy brama i kosiarka są dostępne, co kosiarka teraz robi, bateria i błędy. Wcześniej włącz „Local API” na stronie bramy.",
+      "Aplikacja tylko odczytuje stan. Niczego nie uruchamia i nie zmienia harmonogramów. Hasła zostają zaszyfrowane na tym telefonie, a poza domem widać ostatni odczyt z jego godziną."
+    ]
   }
 ]

@@ -91,6 +91,8 @@ sealed interface Screen {
     @Serializable data object Equipment : Screen
     /** One of them, with its papers and history. */
     @Serializable data class EquipmentCard(val id: String) : Screen
+    /** The controller of the watering. */
+    @Serializable data object Irrigation : Screen
     /** What to buy for the garden. */
     @Serializable data object Shopping : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Year) : Screen

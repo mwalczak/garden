@@ -66,6 +66,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -91,9 +92,11 @@ import com.mwalczak.garden.data.DocumentKind
 import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Equipment
+import com.mwalczak.garden.data.EquipmentCategory
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.GardenStore
 import com.mwalczak.garden.data.GardenSummary
+import com.mwalczak.garden.data.HomeDevices
 import com.mwalczak.garden.data.Icon
 import com.mwalczak.garden.data.IconCatalogue
 import com.mwalczak.garden.data.IconStore
@@ -170,6 +173,7 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.ZipFile
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.boolean
@@ -461,6 +465,10 @@ class TestApp : GardenApp(), Configuration.Provider {
     override val apiUrl get() = FakeServer.url
     override val build get() = 1
     override val latestReleaseUrl get() = "${FakeServer.url}/latest"
+
+    /** The phone's secure storage isn't there in tests. */
+    override fun homeDevices() = HomeDevices(this, { HOME_WIFI.takeIf { atHome } }) { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
+    var atHome = true
 
     /** Robolectric's ImageDecoder breaks when several threads use it, as they do for photos. */
     override fun newImageLoader(context: Context) = super.newImageLoader(context).newBuilder()
@@ -2118,6 +2126,133 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
     fun `the name of a plant is corrected where it is shown in large letters`() { namesCorrected("pencil-large") }
+
+    private fun typeInto(label: String, text: String) = screen.onNode(hasSetTextAction() and hasText(label, substring = true)).performScrollTo().performTextReplacement(text)
+
+    /** The controller of the watering, at home and away. */
+    private fun controllerRead(name: String) {
+        val app = screen.activity.application as TestApp
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        FakeServer.utilities = Utilities(circuits = listOf(WaterCircuit("k1", 1, "Szklarnia"), WaterCircuit("k2", 2)), points = listOf(UtilityPoint("s1", UtilityKind.Sprinkler, "Trawnik przed domem", areaId = "front", x = 3.0, y = 3.0)))
+        runBlocking { app.gardens.refresh() }
+        val fake = FakeRainBird()
+        openMore("Nawadnianie")
+        await("Połącz sterownik")
+        picture("$name-none")
+        tap("Połącz sterownik")
+        await("Hasło sterownika")
+        typeInto("Adres sterownika", fake.host)
+        typeInto("Hasło sterownika", "inne")
+        picture("$name-form", "Hasło sterownika")
+        tapLast("Połącz")
+        await("Sterownik odrzucił hasło")
+        // Nothing is kept until it answers.
+        assertFalse(app.home.rainBird("g1").state.value.connected)
+        typeInto("Hasło sterownika", "tajne")
+        screen.onAllNodesWithText("Połącz").onLast().performScrollTo().performClick()
+        await("ESP-TM2")
+        await("jeszcze 2 dni")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sekcja 3", substring = true))
+        // The third one waters the greenhouse and the lawn.
+        tap("Sekcja 3")
+        await("Co podlewa ta sekcja?")
+        tapLast("Obieg 1 · Szklarnia")
+        tapLast("Trawnik przed domem")
+        picture("$name-link", "Trawnik przed domem")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        await("Obieg 1 · Szklarnia, Trawnik przed domem")
+        assertEquals(1, screen.onAllNodesWithText("podlewa").fetchSemanticsNodes().size)
+        picture("$name-read")
+        assertEquals(mapOf(3 to listOf("k1", "s1")), app.home.store.links("g1"))
+        // The password isn't written down as it is.
+        val kept = app.getSharedPreferences("home", Context.MODE_PRIVATE).all.values.joinToString()
+        assertFalse("tajne" in kept || fake.host in kept)
+        assertEquals("tajne", app.home.store.access("rainbird g1")!!.password)
+        // Away from home the last reading stays, and is said to be old.
+        app.atHome = false
+        tapIcon("Odczytaj teraz")
+        screen.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        await("Telefon nie jest w Wi-Fi")
+        await("Ostatni udany odczyt: dzisiaj")
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sekcja 3", substring = true))
+        await("podlewała")
+        screen.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        picture("$name-away")
+        // Only questions were asked.
+        assertEquals(setOf("02", "0300", "0B", "3F00", "36", "3E"), fake.asked.toSet())
+        tapIcon("Zmień połączenie")
+        await("Zostaw puste")
+        screen.onNodeWithText("Rozłącz").performScrollTo().performClick()
+        await("Rozłączyć?")
+        tapLast("Rozłącz")
+        await("Połącz sterownik")
+        assertNull(app.home.store.access("rainbird g1"))
+        fake.stop()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `the controller of the watering is read at home`() { controllerRead("rainbird") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `the controller of the watering is read at home in large letters`() { controllerRead("rainbird-large") }
+
+    /** A mower on its card, one of two that the gateway knows. */
+    private fun mowerRead(name: String) {
+        val app = screen.activity.application as TestApp
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        FakeServer.equipment = SAMPLE.equipment + Equipment("q8", "Kosiarka automatyczna", EquipmentCategory.Machine, manufacturer = "GARDENA", model = "smart SILENO city 500")
+        runBlocking { app.gardens.refresh() }
+        val fake = FakeGateway().apply { mowers = listOf("m1", "m2") }
+        openMore("Sprzęt i narzędzia")
+        // One that burns petrol has no gateway.
+        await("RMA 339")
+        tap("RMA 339")
+        await("Zaplanuj serwis")
+        assertEquals(0, screen.onAllNodesWithText("bramę GARDENA", substring = true).fetchSemanticsNodes().size)
+        back()
+        await("SILENO")
+        tap("SILENO")
+        fun see(text: String) = screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasAnyDescendant(hasText(text, substring = true)) or hasText(text, substring = true))
+        see("Połącz przez bramę")
+        tap("Połącz przez bramę")
+        await("Hasło bramy")
+        typeInto("Adres bramy", fake.host)
+        typeInto("Hasło bramy", "1234abcd")
+        picture("$name-form", "Hasło bramy")
+        screen.onAllNodesWithText("Połącz").onLast().performScrollTo().performClick()
+        screen.waitUntil(10_000) { app.home.mower("g1", "q8").state.value.connected }
+        screen.waitForIdle()
+        see("Która to ta?")
+        // What was just said at the bottom may cover it.
+        screen.onNodeWithText("Nr seryjny 00m2").performSemanticsAction(SemanticsActions.OnClick)
+        see("Stan kosiarki")
+        await("stoi w stacji, czeka na godzinę z harmonogramu")
+        await("83%")
+        picture("$name-read")
+        fake.status = 12
+        fake.online = false
+        see("Odczyt:")
+        tapIcon("Odczytaj teraz")
+        await("zgłasza błąd")
+        await("poza zasięgiem bramy")
+        await("21 (znaczenie w instrukcji)")
+        assertTrue(fake.asked.all { it["op"]!!.jsonPrimitive.content == "read" })
+        fake.stop()
+        tapIcon("Odczytaj teraz")
+        await("niedostępna")
+        picture("$name-away")
+        assertEquals("m2", app.home.store.access("mower g1 q8")!!.chosen)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a mower is read through its gateway`() { mowerRead("mower") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `a mower is read through its gateway in large letters`() { mowerRead("mower-large") }
 
     @Test
     fun `sliding a photo's form down saves it`() {

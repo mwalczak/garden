@@ -101,6 +101,7 @@ dependencies {
     debugImplementation(libs.compose.test.manifest)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.okhttp.tls)
     testImplementation(libs.robolectric)
     testImplementation(libs.test.core)
     testImplementation(platform(libs.compose.bom))
