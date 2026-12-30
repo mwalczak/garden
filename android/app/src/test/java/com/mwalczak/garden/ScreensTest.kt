@@ -103,6 +103,7 @@ import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.PlanContent
 import com.mwalczak.garden.data.PlanVersion
+import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
 import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.PlantKind
@@ -142,10 +143,13 @@ import com.mwalczak.garden.data.withoutReminders
 import com.mwalczak.garden.data.withoutSky
 import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.CompareScreen
+import com.mwalczak.garden.ui.DayButton
 import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.GrowthScreen
 import com.mwalczak.garden.ui.LocalUi
 import com.mwalczak.garden.ui.Nav
+import com.mwalczak.garden.ui.PlanCamera
+import com.mwalczak.garden.ui.PlanCanvas
 import com.mwalczak.garden.ui.SaveScreen
 import com.mwalczak.garden.ui.Screen
 import com.mwalczak.garden.ui.Ui
@@ -333,6 +337,10 @@ object FakeServer : Dispatcher() {
             "/species/" in path && "plant_counts" in changes.lastOrNull().orEmpty() -> {
                 val counts = json.decodeFromJsonElement<List<PlantCount>>(json.parseToJsonElement(changes.last()).jsonObject["plant_counts"]!!)
                 answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = counts.map { it.sectionId }, plantCounts = counts)))
+            }
+            "/species/" in path && request.method == "PATCH" && "emoji" in changes.last() -> {
+                val sent = json.parseToJsonElement(changes.last()).jsonObject
+                answer(json.encodeToString(garden.species.first { it.id in path }.copy(name = sent["name"]!!.jsonPrimitive.content, emoji = sent["emoji"]!!.jsonPrimitive.content, kind = json.decodeFromJsonElement(sent["kind"]!!))))
             }
             path.endsWith("/species") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-s","""), 201)
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
@@ -3136,6 +3144,114 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
     fun `work and the sky are on two cards in large letters`() { monthInCards("month-cards-large") }
+
+    /** Nothing that can be touched is on anything else, and giving up changes nothing. */
+    private fun datePicked(name: String) {
+        var day by mutableStateOf<LocalDate?>(LocalDate.of(2026, 3, 12))
+        screen.runOnUiThread { screen.activity.setContent { GardenTheme { DayButton(day, "Ustaw datę", clearable = true) { day = it } } } }
+        tap("12 mar")
+        await("Usuń datę")
+        picture(name, "Usuń datę")
+        val places = listOf("Usuń datę", "Anuluj", "Ustaw").map { screen.onNode(hasText(it) and hasClickAction()).getUnclippedBoundsInRoot() }
+        for ((i, a) in places.withIndex()) for (b in places.drop(i + 1)) assertTrue(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)
+        tap("Anuluj")
+        screen.waitForIdle()
+        assertEquals(LocalDate.of(2026, 3, 12), day)
+        tap("12 mar")
+        await("Usuń datę")
+        tap("Usuń datę")
+        screen.waitForIdle()
+        assertNull(day)
+    }
+
+    @Test
+    fun `a date is removed apart from giving up`() { datePicked("date") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `a date is removed apart from giving up in large letters`() { datePicked("date-large") }
+
+    /** Chooses, adds and corrects in the list of what can be put on the plan. */
+    private fun speciesListed(name: String) {
+        screen.waitUntil(10_000) { (screen.activity.application as GardenApp).gardens.state.value.snapshot != null }
+        val app = screen.activity.application as GardenApp
+        val more = (1..30).map { Species("n$it", "Narcyz ${"%02d".format(it)}", "🌼", PlantKind.Flower) } + Species("house", "Szklarnia", "🪨", PlantKind.Structure)
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species + more)
+        runBlocking { app.gardens.refresh() }
+        tapLast("Plan")
+        await("Przed domem")
+        planTool("Dodaj na plan")
+        await("Ostatnio używane")
+        picture("$name-list", "Co dodajesz na plan?")
+        // What was planted last comes first, until something is chosen.
+        val list = screen.onAllNodes(hasScrollToNodeAction()).onLast()
+        list.performScrollToNode(hasText("Narcyz 20"))
+        screen.onNodeWithText("+ Nowa roślina").assertIsDisplayed()
+        // Corrected, and back to the same place of the list.
+        tapIcon("Zmień nazwę i ikonę: Narcyz 20")
+        await("To wspólna pozycja listy")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("pomidor")
+        await("Na liście jest już: 🍅 Pomidor.")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("Narcyz 20a")
+        screen.onNodeWithText("🥬 Warzywo").performScrollTo().performClick()
+        screen.onNodeWithText("🧄").performScrollTo().performClick()
+        picture("$name-edit", "Edytuj pozycję")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        await("Narcyz 20a")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj pozycję").fetchSemanticsNodes().isEmpty() }
+        assertEquals("""{"name":"Narcyz 20a","emoji":"🧄","kind":"vegetable"}""", FakeServer.changes.last())
+        assertTrue("PATCH /v1/gardens/g1/species/n20" in FakeServer.requests && FakeServer.requests.none { it.startsWith("POST") && it.endsWith("/species") })
+        screen.onNodeWithText("Narcyz 20a").assertIsDisplayed()
+        // Things are apart, but are found from here too.
+        val search = screen.onNode(hasSetTextAction() and hasText("Szukaj rośliny"))
+        search.performTextInput("szklar")
+        await("Nie ma tu „szklar”")
+        await("Szklarnia")
+        picture("$name-found", "Co dodajesz na plan?")
+        screen.onNode(hasSetTextAction()).performTextReplacement("")
+        tap("Obiekty")
+        await("+ Nowy obiekt")
+        await("Szklarnia")
+        tapLast("Rośliny")
+        await("+ Nowa roślina")
+        // What isn't there is added under the name that was typed.
+        screen.onNode(hasSetTextAction()).performTextInput("Czosnek")
+        await("Dodaj „Czosnek”")
+        tap("+ Nowa roślina")
+        await("Rodzaj")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).assertTextContains("Czosnek")
+        picture("$name-new", "Inna ikona z klawiatury")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        await("Posadź tutaj")
+        // The next time it is among those used last.
+        assertEquals("new-s", app.session.recentSpecies("g1").first())
+        tap("Anuluj")
+        planTool("Dodaj na plan")
+        await("Ostatnio używane")
+        awaitIcon("Zmień nazwę i ikonę: Czosnek")
+    }
+
+    @Test
+    fun `the list of what to put on the plan`() { speciesListed("species-pick") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `the list of what to put on the plan in large letters`() { speciesListed("species-pick-large") }
+
+    @Test
+    fun `the name of a greenhouse on the plan`() {
+        FakeServer.garden = SAMPLE.garden.copy(plants = SAMPLE.garden.plants + (1..4).map { Plant("g$it", "back", "tomato-s", 1.0 + it * 0.8, 5.0, 0.5) })
+        val beds = listOf(Bed("g", "back", "Szklarnia Ewy", Bed.Place(1.0, 3.6, 4.0, 2.8)), Bed("k", "back", "Skrzynia", Bed.Place(0.2, 0.2, 1.2, 0.8)), Bed("s", "back", "Długa skrzynia z ziołami", Bed.Place(3.0, 1.0, 2.8, 1.0)))
+        val area = SAMPLE.garden.areas.last()
+        val camera = PlanCamera(PlanView(area, false))
+        screen.runOnUiThread { screen.activity.setContent { GardenTheme { PlanCanvas(camera, FakeServer.garden.plants.filter { it.areaId == "back" }, FakeServer.garden.species.associateBy { it.id }, beds = beds) { _, _, _ -> } } } }
+        screen.waitForIdle()
+        picture("bed-names")
+        screen.runOnIdle { camera.zoom(Offset(500f, 900f), Offset.Zero, 2.2f) }
+        picture("bed-names-near")
+        screen.runOnIdle { camera.zoom(Offset(500f, 900f), Offset.Zero, 0.2f) }
+        picture("bed-names-far")
+    }
 
     /** A tap is on the plan already, as a mark. */
     private fun gardenWithWater(utilities: Utilities) {

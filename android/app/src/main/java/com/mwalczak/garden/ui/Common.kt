@@ -407,11 +407,14 @@ fun DayPicker(day: LocalDate?, clearable: Boolean, pastOnly: Boolean, onDismiss:
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            Button({ onPick(state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }) }) { Text("Ustaw") }
-        },
-        dismissButton = {
-            if (clearable && day != null) TextButton({ onPick(null) }) { Text("Usuń datę", color = MaterialTheme.colorScheme.error) }
-            TextButton(onDismiss) { Text("Anuluj") }
+            // Material puts several buttons of one slot on one another. Without room for all, the date is removed in a row of its own.
+            FlowRow(Modifier.fillMaxWidth().padding(start = BESIDE), Arrangement.SpaceBetween) {
+                if (clearable && day != null) TextButton({ onPick(null) }) { Text("Usuń datę", color = MaterialTheme.colorScheme.error) }
+                Row(Modifier.weight(1f), Arrangement.spacedBy(BESIDE, Alignment.End)) {
+                    TextButton(onDismiss) { Text("Anuluj") }
+                    Button({ onPick(state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }) }) { Text("Ustaw") }
+                }
+            }
         },
     ) { DatePicker(state) }
 }

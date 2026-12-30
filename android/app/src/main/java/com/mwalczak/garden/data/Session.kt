@@ -38,6 +38,10 @@ class Session(context: Context) {
         get() = store.getBoolean("sky_folded", false)
         set(value) = store.edit { putBoolean("sky_folded", value) }
 
+    /** The species chosen last on this phone in a garden, the newest first. */
+    fun recentSpecies(garden: String): List<String> = store.getString("recent_species_$garden", null).orEmpty().split(' ').filter { it.isNotEmpty() }
+    fun usedSpecies(garden: String, id: String) = store.edit { putString("recent_species_$garden", (listOf(id) + (recentSpecies(garden) - id)).take(10).joinToString(" ")) }
+
     /** The plan is shown without the garden's sections. */
     var sectionsHidden: Boolean
         get() = store.getBoolean("sections_hidden", false)

@@ -107,7 +107,6 @@ import com.mwalczak.garden.data.sectionOf
 import com.mwalczak.garden.data.since
 import com.mwalczak.garden.data.snap
 import com.mwalczak.garden.data.sort
-import com.mwalczak.garden.data.speciesRows
 import com.mwalczak.garden.data.spotsOf
 import java.time.LocalDate
 import java.util.UUID
@@ -879,25 +878,4 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
         IconButton({ ui.nav.open(Screen.Page(subject, gallery = true)) }) { Icon(Icons.Rounded.PhotoLibrary, "Galeria") }
         IconButton({ ui.nav.open(Screen.Camera(subject)) }) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie") }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SpeciesPicker(
-    snapshot: Snapshot, onClose: () -> Unit, /** Offers a plant nobody has recognised. */ onUnknown: (() -> Unit)? = null, title: String = "Co dodajesz na plan?", onPick: (Species) -> Unit,
-) {
-    var search by remember { mutableStateOf("") }
-    var adding by remember { mutableStateOf(false) }
-    val rows = remember(snapshot, search) { speciesRows(snapshot, emptyList(), null, search).filter { it.species.name != UNKNOWN_SPECIES } }
-    Sheet(title, onClose, tall = true) {
-        SearchField(search, { search = it })
-        if (onUnknown != null) OutlinedButton(onUnknown, Modifier.fillMaxWidth()) { Text("❓ Nie wiem, co to za roślina") }
-        LazyColumn(Modifier.weight(1f).imePadding()) {
-            items(rows, { it.species.id }) { row -> SpeciesItem(row) { onPick(row.species) } }
-            if (rows.none { it.species.name.equals(search.trim(), ignoreCase = true) }) {
-                item { OutlinedButton({ adding = true }) { Text(if (search.isBlank()) "Nowa pozycja na liście" else "Dodaj „${search.trim()}”") } }
-            }
-        }
-    }
-    if (adding) NewSpeciesSheet(snapshot, search.trim(), { adding = false }, onPick)
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.core.content.res.ResourcesCompat
+import com.mwalczak.garden.R
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
@@ -334,6 +337,8 @@ fun PlanCanvas(
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER } }
     val numbers = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = 0xFFFFFFFF.toInt() } }
     val counts = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER; color = Ink.toArgb() } }
+    val context = LocalContext.current
+    val names = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = ResourcesCompat.getFont(context, R.font.inter_bold); textAlign = Paint.Align.CENTER; strokeJoin = Paint.Join.ROUND } }
     /** The section whose number was touched, with the place of the number. */
     var named by remember(camera, sections) { mutableStateOf<Pair<GardenSection, Rect>?>(null) }
     Canvas(
@@ -503,9 +508,9 @@ fun PlanCanvas(
         for (bed in beds) {
             val place = bed.place ?: continue
             val (a, b) = corner(place.x, place.y) to corner(place.x + place.width, place.y + place.height)
-            paint.textSize = 11.sp.toPx()
-            paint.alpha = if (quiet) 120 else 255
-            drawContext.canvas.nativeCanvas.drawText(bed.name, (a.x + b.x) / 2, min(a.y, b.y) - 3.dp.toPx(), paint)
+            val box = Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+            val marks = if (quiet) emptyList() else ordered.mapNotNull { if (it.id in inGroups) null else corner(it.x, it.y) } + groups.map { corner(it.x, it.y) }
+            bedName(bed.name, box, marks.filter { box.inflate(radius).contains(it) }, radius, names, if (quiet) 120 else 255)
         }
         // Only numbers, so that nothing hides the plants; touching one shows the name.
         for ((section, box) in numberBoxes(marked, camera, numbers)) {
@@ -643,6 +648,47 @@ private fun DrawScope.bedEdge(from: Offset, size: Size, color: Color) {
     fun edge(inset: Float, width: Float, color: Color) = drawRect(color, from + Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset), style = Stroke(width))
     edge(light / 2, light, Color.White)
     edge(light + width / 2, width, color)
+}
+
+/**
+ * The name of a bed in the middle of its outline, in two lines rather than in small letters, and beside the marks (`around`,
+ * each of `radius`) if it can be. Where there is no room for it inside, it is above the outline.
+ */
+private fun DrawScope.bedName(name: String, box: Rect, around: List<Offset>, radius: Float, paint: Paint, alpha: Int) {
+    val words = name.trim().split(Regex("\\s+"))
+    val halves = (1 until words.size).map { listOf(words.take(it).joinToString(" "), words.drop(it).joinToString(" ")) }
+    val room = Size(box.width - 20.dp.toPx(), box.height - 14.dp.toPx())
+    fun width(lines: List<String>) = lines.maxOf(paint::measureText)
+    var lines: List<String>? = null
+    for (size in listOf(16.sp, 14.sp, 12.sp)) {
+        paint.textSize = size.toPx()
+        lines = (listOf(listOf(name.trim())) + listOfNotNull(halves.minByOrNull(::width))).firstOrNull { width(it) <= room.width && it.size * paint.fontSpacing <= room.height }
+        if (lines != null) break
+    }
+    val inside = lines != null
+    val shown = lines ?: listOf(name.trim())
+    val size = Size(width(shown), shown.size * paint.fontSpacing)
+    val middle = if (!inside) box.top - 2.dp.toPx() - size.height / 2 else {
+        val away = (room.height - size.height) / 2
+        // As near to the middle as it can be without covering marks.
+        (0..4).flatMap { listOf(-it, it) }.map { box.center.y + away * it / 4 }.minBy { y ->
+            val text = Rect(Offset(box.center.x - size.width / 2, y - size.height / 2), size).inflate(radius * 0.8f)
+            around.count(text::contains)
+        }
+    }
+    shown.forEachIndexed { i, line ->
+        val y = middle - size.height / 2 + i * paint.fontSpacing + (paint.fontSpacing - paint.ascent() - paint.descent()) / 2
+        // A light rim keeps the letters apart from the ground and from marks under them.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 4.dp.toPx()
+        paint.color = Card.toArgb()
+        paint.alpha = alpha
+        drawContext.canvas.nativeCanvas.drawText(line, box.center.x, y, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Ink.toArgb()
+        paint.alpha = alpha
+        drawContext.canvas.nativeCanvas.drawText(line, box.center.x, y, paint)
+    }
 }
 
 /** The outlines once more, over what was drawn on the plan since. */

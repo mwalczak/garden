@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -57,7 +58,6 @@ import com.mwalczak.garden.data.archiveRows
 import com.mwalczak.garden.data.fits
 import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.manyMarks
-import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.sameName
@@ -202,7 +202,7 @@ private fun Groups(chosen: Sort?, onChoose: (Sort?) -> Unit) {
 
 /** With `marks`, its star and tags are shown too. */
 @Composable
-fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) = Row(
+fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onEdit: (() -> Unit)? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
@@ -222,6 +222,7 @@ fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) =
         marks?.tagLine(Marked(MarkKind.Species, row.species.id))?.let { Text(it, color = Green, style = MaterialTheme.typography.bodyMedium) }
     }
     if (marks != null) StarButton(marks, Marked(MarkKind.Species, row.species.id))
+    if (onEdit != null) IconButton(onEdit) { Icon(Icons.Rounded.Edit, "Zmień nazwę i ikonę: ${row.species.name}", tint = Green) }
 }
 
 /**
@@ -311,28 +312,4 @@ val PlantKind.emoji get() = when (this) {
     PlantKind.Grass -> "🌾"
     PlantKind.Fungus -> "🍄"
     PlantKind.Structure -> "🪨"
-}
-
-/** Adds something to the garden's list of plants, without a place on the plan. One that is there already can be taken instead. */
-@Composable
-fun NewSpeciesSheet(snapshot: Snapshot, name: String, onClose: () -> Unit, onDone: (Species) -> Unit) {
-    val ui = LocalUi.current
-    var text by remember { mutableStateOf(name) }
-    // A mushroom is rarely known by more than that.
-    var kind by remember { mutableStateOf(if (matches(name, "grzyb")) PlantKind.Fungus else PlantKind.Flower) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    val same = snapshot.garden.species.firstOrNull { it.archivedAt == null && sameName(it.name, text) }
-    val saving = Saving(text.isNotBlank() && same == null, problem = problem) {
-        problem = null
-        var created: Species? = null
-        ui.act({ created?.let(onDone) }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), kind.emoji, kind) }
-    }
-    EditSheet("Nowa pozycja na liście", listOf(text, kind), onClose, saving, "Wystarczy ogólna nazwa. Miejsce na planie wskażesz, jeśli zechcesz.") {
-        TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
-        if (same != null) {
-            Mistake("Na liście jest już: ${same.emoji} ${same.name}.")
-            OutlinedButton({ onDone(same) }) { Text("Wybierz tę, która już jest") }
-        }
-        Chips("Rodzaj", PlantKind.entries.map { it to "${it.emoji} ${it.label}" }, kind) { if (it != null) kind = it }
-    }
 }

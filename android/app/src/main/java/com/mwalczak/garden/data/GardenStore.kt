@@ -486,6 +486,11 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
     }
 
     /** Puts a species in the archive with the plants it has on the plan, or brings back the species alone. */
+    suspend fun updateSpecies(id: String, name: String, emoji: String, kind: PlantKind) {
+        val saved = api.updateSpecies(gardenId(), id, name, emoji, kind)
+        edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species.map { if (it.id == id) saved else it })) }
+    }
+
     suspend fun archiveSpecies(id: String, archived: Boolean) {
         val garden = gardenId()
         if (archived) api.archivePlants(garden, _state.value.snapshot?.garden?.plants.orEmpty().filter { it.speciesId == id }.map { it.id }, true)

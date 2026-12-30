@@ -907,5 +907,16 @@
       "Pod kalendarzem są dwie karty, które zwijasz osobno: „Zaplanowane prace” z licznikiem i ołówkiem przy każdej pracy oraz „Wydarzenia astronomiczne”",
       "Zaćmienia, równonoce i przesilenia to teraz wydarzenia z godzinami, bez pola do odhaczenia, i nie liczą się jako prace"
     ]
+  },
+  {
+    "id": 90,
+    "date": "2026-12-30",
+    "title": "Szybsze dodawanie na plan",
+    "items": [
+      "Lista „Co dodajesz na plan?” ma zakładki Rośliny i Obiekty, przycisk „+ Nowa roślina” zawsze na górze i to, czego używasz ostatnio",
+      "Ołówek przy pozycji na tej liście zmienia jej nazwę, rodzaj i ikonę, np. na 🧅 albo 🧄, bez dodawania znacznika",
+      "Nazwa szklarni lub skrzyni na planie jest większa, wyraźniejsza i w środku obrysu, a dłuższa mieści się w dwóch wierszach",
+      "W oknie wyboru daty „Usuń datę” i „Anuluj” nie nachodzą już na siebie"
+    ]
   }
 ]

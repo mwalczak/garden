@@ -189,6 +189,9 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         }
     }
 
+    suspend fun updateSpecies(garden: String, id: String, name: String, emoji: String, kind: PlantKind): Species =
+        send("PATCH", "/v1/gardens/$garden/species/$id", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase()))
+
     suspend fun archiveSpecies(garden: String, id: String, archived: Boolean): Unit =
         send("PATCH", "/v1/gardens/$garden/species/$id", body("archived" to archived))
 

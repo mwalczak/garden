@@ -242,6 +242,11 @@ fun speciesRows(snapshot: Snapshot, photos: List<ShownPhoto>, areaId: String?, s
         .filter { row -> areaId == null || row.plants.any { it.areaId == areaId } || snapshot.garden.sections.any { it.id in row.species.sectionIds && it.cellsOn(areaId).isNotEmpty() } }
 }
 
+/** What was chosen last, completed with what was planted last. */
+fun Snapshot.recentSpecies(chosen: List<String>, today: LocalDate = LocalDate.now()): List<Species> =
+    (chosen + garden.plants.filter { it.plantedOn != null && it.plantedOn <= today }.sortedByDescending { it.plantedOn }.map { it.speciesId })
+        .distinct().mapNotNull { species[it] }.filter { it.archivedAt == null && it.name != UNKNOWN_SPECIES }
+
 /** What is in the archive of a species: the species itself or only some of its plants, with all photos of the species. */
 data class ArchiveRow(val species: Species, val plants: List<Plant>, val photos: List<ShownPhoto>)
 

@@ -552,7 +552,7 @@ fun EditPlant(snapshot: Snapshot, plant: Plant, species: Species, onClose: () ->
             Chips("Docelowa średnica rośliny", (SPREADS + spread).distinct().sorted().map { it to metres(it) }, spread) { if (it != null) spread = it }
         }
     }
-    if (choosing) SpeciesPicker(snapshot, { choosing = false }, title = if (species.sort == Sort.Thing) "Co to jest?" else "Jaki to gatunek?") { now = it; choosing = false }
+    if (choosing) SpeciesPicker(snapshot, { choosing = false }, title = if (species.sort == Sort.Thing) "Co to jest?" else "Jaki to gatunek?", things = species.sort == Sort.Thing) { now = it; choosing = false }
 }
 
 private val SPREADS = listOf(0.5, 1.0, 2.0, 3.0)
