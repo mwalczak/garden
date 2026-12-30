@@ -706,8 +706,9 @@ class ScreensTest {
         await("Mój ogród")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tryb ogrodowy: wyłączony"))
         tap("Tryb ogrodowy: wyłączony")
-        await("Tryb ogrodowy: włączony")
-        assertTrue(app.session.outdoor)
+        screen.waitUntil(10_000) { app.session.outdoor }
+        // Everything is larger now, so the switch may have moved below the screen.
+        screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Tryb ogrodowy: włączony"))
         tapLast("Start")
         await("Dodaj")
         assertTrue(screen.onNodeWithText("Start").fetchSemanticsNode().size.height > usual)
