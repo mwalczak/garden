@@ -2657,7 +2657,7 @@ async fn weather_now_and_in_the_coming_days(db: PgPool) {
                     "current": { "time": "2026-05-10T12:15", "temperature_2m": 14.2, "weather_code": 2 },
                     "daily": {
                         "time": ["2026-05-10", "2026-05-11"],
-                        "weather_code": [61, 7],
+                        "weather_code": [96, 7],
                         "temperature_2m_min": [-1.0, 4.0],
                         "temperature_2m_max": [16.5, null],
                         "precipitation_sum": [2.5, 0.0],
@@ -2686,7 +2686,7 @@ async fn weather_now_and_in_the_coming_days(db: PgPool) {
     assert_eq!(
         found["days"][0],
         json!({ "day": "2026-05-10", "temp_min": -1.0, "temp_max": 16.5, "precipitation": 2.5, "precipitation_chance": 80.0, "wind": 18.4, "gusts": 41.0,
-                "conditions": "rain" })
+                "conditions": "thunderstorm", "hail": true })
     );
     // A code nobody knows, and a value that is missing.
     assert_eq!((&found["days"][1]["conditions"], &found["days"][1]["temp_max"]), (&Value::Null, &Value::Null));

@@ -73,6 +73,8 @@ pub struct ForecastDay {
     /// The strongest gust, km/h.
     pub gusts: Option<f32>,
     pub conditions: Option<Conditions>,
+    /// Whether a thunderstorm of that day may bring hail. The service tells hail only in Central Europe.
+    pub hail: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
@@ -186,6 +188,7 @@ impl Forecasts {
             wind: daily.wind_speed_10m_max[i],
             gusts: daily.wind_gusts_10m_max[i],
             conditions: daily.weather_code[i].and_then(Conditions::of),
+            hail: daily.weather_code[i].map(|code| matches!(code, 96 | 99)),
         };
         Ok(Forecast {
             now: WeatherNow {
