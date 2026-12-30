@@ -328,6 +328,11 @@ class Notifier(private val app: GardenApp) {
     }
 
     private fun schedule(settings: NoticeSettings?) {
+        val online = settings?.wants { it != NoticeKind.Own && !it.atHome } == true
+        val home = settings != null && atHome(settings)
+        // Most of the time there is nothing to take back, and this runs after every change in the garden.
+        if (!online && !home && !phone.getBoolean(SCHEDULED, false)) return
+        phone.edit { putBoolean(SCHEDULED, online || home) }
         val work = WorkManager.getInstance(app)
         fun every(minutes: Long, name: String, network: NetworkType, wanted: Boolean) {
             if (!wanted) work.cancelUniqueWork(name) else work.enqueueUniquePeriodicWork(
@@ -335,9 +340,9 @@ class Notifier(private val app: GardenApp) {
                 PeriodicWorkRequestBuilder<NoticeWorker>(minutes, TimeUnit.MINUTES).setConstraints(Constraints.Builder().setRequiredNetworkType(network).build()).addTag(name).build(),
             )
         }
-        every(60, ONLINE, NetworkType.CONNECTED, settings?.wants { it != NoticeKind.Own && !it.atHome } == true)
+        every(60, ONLINE, NetworkType.CONNECTED, online)
         // As often as Android lets.
-        every(15, HOME, NetworkType.UNMETERED, settings != null && atHome(settings))
+        every(15, HOME, NetworkType.UNMETERED, home)
     }
 
     companion object {
@@ -349,6 +354,7 @@ class Notifier(private val app: GardenApp) {
         const val HOME = "notices at home"
         const val ONLINE = "notices"
         private const val VERSION = "version"
+        private const val SCHEDULED = "scheduled"
         /** They are told apart by their tags. */
         private const val ID = 1
         private const val GREEN = 0xFF24432F.toInt()

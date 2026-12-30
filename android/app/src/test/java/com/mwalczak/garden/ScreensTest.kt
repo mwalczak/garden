@@ -27,9 +27,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
@@ -523,8 +525,13 @@ class ScreensTest {
         runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
     }
     private fun awaitIcon(description: String) = screen.waitUntil(10_000) { screen.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty() }
-    private fun tap(text: String) = screen.onAllNodesWithText(text, substring = true).onFirst().performClick()
-    private fun tapLast(text: String) = screen.onAllNodesWithText(text, substring = true).onLast().performClick()
+    private fun tap(text: String) = ready(screen.onAllNodesWithText(text, substring = true)) { it.first() }.onFirst().performClick()
+    private fun tapLast(text: String) = ready(screen.onAllNodesWithText(text, substring = true)) { it.last() }.onLast().performClick()
+
+    /** Buttons can't be used for a moment while something is being saved, which a finger is too slow to notice. */
+    private fun ready(nodes: SemanticsNodeInteractionCollection, which: (List<SemanticsNode>) -> SemanticsNode) = nodes.also {
+        runCatching { screen.waitUntil(3_000) { nodes.fetchSemanticsNodes().let { it.isNotEmpty() && SemanticsProperties.Disabled !in which(it).config } } }
+    }
     private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
 
     private fun back() {
@@ -2271,8 +2278,9 @@ class ScreensTest {
         val app = screen.activity.application as TestApp
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
-        awaitIcon("Powiadomienia")
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
         runBlocking { app.gardens.refresh() }
+        awaitIcon("Powiadomienia")
         picture("$name-bell")
         openMore("Powiadomienia")
         await("Wszystkie wyłączone")
@@ -2367,8 +2375,7 @@ class ScreensTest {
     private fun reminded(name: String) {
         val app = screen.activity.application as TestApp
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        awaitIcon("Powiadomienia")
-        runBlocking { app.gardens.refresh() }
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
         openMore("Moje przypomnienia")
         await("Dodaj przypomnienie")
         tapLast("Dodaj przypomnienie")
@@ -2420,8 +2427,7 @@ class ScreensTest {
     fun `only the return of the mower is told, once, and its blades`() {
         val app = screen.activity.application as TestApp
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        awaitIcon("Powiadomienia")
-        runBlocking { app.gardens.refresh() }
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
         val fake = FakeGateway().apply { status = 1 }
         app.notifier.store!!.settle { old -> old.copy(on = true).choose("g1", NoticeKind.Docked, Choice(Mode.Now, loud = true)) }
         val mower = SAMPLE.equipment.first().id
@@ -4988,6 +4994,8 @@ class ScreensTest {
         assertEquals(0, screen.onAllNodesWithText("#obserwować").fetchSemanticsNodes().size)
         screen.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("")
         tapLast("#obserwować")
+        // The message about the plant would be undone instead.
+        screen.waitUntil(30_000) { screen.onAllNodesWithText("Zmieniono tagi.").fetchSemanticsNodes().isEmpty() }
         tapLast("Gotowe")
         await("#obserwować")
         await("Zmieniono tagi.")
