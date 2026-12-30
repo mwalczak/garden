@@ -409,7 +409,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
             item("about") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        if (o.plantId != null) Link(snapshot.placeOf(o)) { ui.nav.open(Screen.Page(o.subject)) }
+                        if (o.plantId != null) WithCorrection(snapshot.species[o.subject.speciesId].takeIf { snapshot.plants[o.plantId]?.toIdentify != true }) { Box(Modifier.weight(1f)) { Link(snapshot.placeOf(o)) { ui.nav.open(Screen.Page(o.subject)) } } }
                         else if (o.sectionId != null) Link(snapshot.placeOf(o)) { ui.nav.open(Screen.Photos(o.sectionId)) }
                         else Text(snapshot.placeOf(o))
                         if (o.problemId != null) Link("Ten sam problem gdzie indziej i dawniej") { ui.nav.open(Screen.History(HistoryFilter(problemId = o.problemId))) }

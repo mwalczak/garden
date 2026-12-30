@@ -229,6 +229,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var yearlyDate by mutableStateOf<YearlyDate?>(null)
     /** The conclusion for the next season that is open, over any screen. */
     var note by mutableStateOf<SeasonNote?>(null)
+    /** The id of the species whose name, kind or icon is being corrected, over any screen, which stays as it is. */
+    var correcting by mutableStateOf<String?>(null)
     /** The bed whose name is being given or changed, over any screen. */
     var bed by mutableStateOf<Bed?>(null)
     /** The crop that is open, over any screen. */

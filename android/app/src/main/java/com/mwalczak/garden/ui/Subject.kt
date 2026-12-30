@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.HistoryFilter
 import com.mwalczak.garden.data.MarkKind
@@ -144,8 +145,8 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
         topBar = {
             PageBar(if (plant != null) snapshot.labelOf(plant) else "${species.emoji} ${species.name}", ui.nav::back) {
                 StarButton(snapshot, Marked(MarkKind.Species, species.id))
-                if (plant != null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatki") }
-                SubjectMenu(snapshot, species, plant, plants.size, own.size, snapshot.garden.sectionOf(plant))
+                CorrectButton(species.takeIf { plant?.toIdentify != true })
+                SubjectMenu(species, plant, plants.size, own.size, snapshot.garden.sectionOf(plant))
             }
         },
     ) { inside ->
@@ -181,7 +182,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
                     if (plant == null) TagRow(snapshot, Marked(MarkKind.Species, species.id))
                 }
             }
-            if (plant != null) wide("chosen") { Chosen(snapshot, species, plant, single = plants.size < 2 && archived == null) { chosen = null } }
+            if (plant != null) wide("chosen") { Chosen(snapshot, species, plant, single = plants.size < 2 && archived == null, { editing = true }) { chosen = null } }
             wide("actions") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AddPhoto(about)
@@ -244,13 +245,17 @@ private const val DONE_SHOWN = 5
 
 /** The plant of the species that was touched on the plan or among its places. A `single` one is the species, so it isn't called one of many. */
 @Composable
-private fun Chosen(snapshot: Snapshot, species: Species, plant: Plant, single: Boolean, onWhole: () -> Unit) {
+private fun Chosen(snapshot: Snapshot, species: Species, plant: Plant, single: Boolean, onEdit: () -> Unit, onWhole: () -> Unit) {
     val section = snapshot.garden.sectionOf(plant)
     val facts = @Composable {
         species.since(plant.plantedOn)?.let { Text(it, color = Muted) }
         if (!plant.toIdentify) plant.temporaryName?.let { Text("Przed rozpoznaniem: $it", color = Muted) }
         plant.notes?.let { Text(it, Modifier.padding(top = 4.dp)) }
         TagRow(snapshot, Marked(MarkKind.Plant, plant.id))
+        TextButton(onEdit, contentPadding = PaddingValues(end = 12.dp), shape = MaterialTheme.shapes.small) {
+            Icon(Icons.Rounded.Edit, null, Modifier.size(20.dp))
+            Text(if (species.sort.plant) "Edytuj datę, odmianę i notatki" else "Edytuj datę i notatki", Modifier.padding(start = BESIDE))
+        }
     }
     if (single) return Column { facts() }
     Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.large, MaterialTheme.colorScheme.surfaceVariant) {
@@ -481,20 +486,18 @@ private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, spe
 }
 
 @Composable
-private fun SubjectMenu(snapshot: Snapshot, species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?) {
+private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?) {
     val ui = LocalUi.current
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var archiving by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
-    var correcting by rememberSaveable { mutableStateOf(false) }
     val archived = (if (plant != null) plant.archivedAt else species.archivedAt) != null
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             if (!archived) DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(Subject(species.id, plant?.id)) })
             if (plant != null && !archived) DropdownMenuItem({ Text(if (plant.toIdentify) "Zmień nazwę tymczasową" else "Oznacz do identyfikacji") }, { open = false; naming = true })
-            if (species.archivedAt == null && plant?.toIdentify != true) DropdownMenuItem({ Text("Zmień nazwę lub ikonę") }, { open = false; correcting = true })
             if (!archived) DropdownMenuItem({ Text("Przenieś do archiwum") }, { open = false; archiving = true })
             if (plant != null || archived) DropdownMenuItem({ Text(if (plant == null) "Usuń na zawsze" else if (archived) "Usuń" else "Usuń z planu", color = MaterialTheme.colorScheme.error) }, { open = false; deleting = true })
         }
@@ -508,7 +511,6 @@ private fun SubjectMenu(snapshot: Snapshot, species: Species, plant: Plant?, pla
     } else if (deleting) {
         Confirm(if (species.sort == Sort.Thing) "Usunąć z listy na zawsze?" else "Usunąć gatunek na zawsze?", "Tego nie da się cofnąć.", "Usuń", { deleting = false }) { ui.act { ui.app.gardens.deleteSpecies(species.id) } }
     }
-    if (correcting) EditSpeciesSheet(snapshot, species) { correcting = false }
     if (naming && plant != null) TemporaryNameSheet(plant.temporaryName.orEmpty(), "Zapisz", { naming = false }) { name ->
         ui.act({ naming = false }) { ui.app.gardens.updatePlant(plant.id, body("to_identify" to true, "temporary_name" to name)) }
     }
@@ -524,7 +526,7 @@ private fun SubjectMenu(snapshot: Snapshot, species: Species, plant: Plant?, pla
 
 /** What is known about one plant, whose species can be corrected without changing the others. */
 @Composable
-fun EditPlant(snapshot: Snapshot, plant: Plant, species: Species, onClose: () -> Unit) {
+fun EditPlant(snapshot: Snapshot, plant: Plant, species: Species, /** Over a photo of it, which stays the photo of this plant. */ fromPhoto: Boolean = false, onClose: () -> Unit) {
     val ui = LocalUi.current
     var now by remember { mutableStateOf(species) }
     var choosing by remember { mutableStateOf(false) }
@@ -543,8 +545,15 @@ fun EditPlant(snapshot: Snapshot, plant: Plant, species: Species, onClose: () ->
     }
     EditSheet(species.sort.label, listOf(now.id, plantedOn, variety, notes, count, spread), onClose, saving) {
         // One nobody has recognised gets its name in another way.
-        if (!plant.toIdentify) {
-            ChoiceField(if (species.sort == Sort.Thing) "Nazwa" else "Gatunek", "${now.emoji} ${now.name}", Icons.Rounded.ArrowDropDown) { choosing = true }
+        if (fromPhoto) WithCorrection(species.takeIf { !plant.toIdentify }) {
+            Column(Modifier.weight(1f)) {
+                Text(snapshot.labelOf(plant), style = MaterialTheme.typography.titleMedium)
+                Text(listOfNotNull(snapshot.garden.sectionOf(plant)?.title, snapshot.placeOf(plant)).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (!plant.toIdentify) {
+            // Its name may have just been corrected.
+            val named = snapshot.species[now.id] ?: now
+            WithCorrection(named) { ChoiceField(if (species.sort == Sort.Thing) "Nazwa" else "Gatunek", "${named.emoji} ${named.name}", Icons.Rounded.ArrowDropDown, Modifier.weight(1f)) { choosing = true } }
             if (now.id != species.id) Text("Zmieni się tylko ten znacznik, razem ze swoimi zdjęciami i historią.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         Labelled(species.came) { DayButton(plantedOn, "Ustaw datę", clearable = true) { plantedOn = it } }
@@ -553,6 +562,11 @@ fun EditPlant(snapshot: Snapshot, plant: Plant, species: Species, onClose: () ->
         TextField(notes, { notes = it }, "Notatki", 4000, lines = 3)
         if (species.sort.plant) Details("Więcej szczegółów", listOf("docelowa średnica: ${metres(spread)}")) {
             Chips("Docelowa średnica rośliny", (SPREADS + spread).distinct().sorted().map { it to metres(it) }, spread) { if (it != null) spread = it }
+        }
+        if (fromPhoto) {
+            Labelled("Tagi rośliny") { TagRow(snapshot, Marked(MarkKind.Plant, plant.id)) }
+            // Leaving would lose what is not saved yet.
+            if (listOf(plantedOn, variety, notes, count, spread) == listOf(plant.plantedOn, plant.variety.orEmpty(), plant.notes.orEmpty(), plant.plantCount?.toString().orEmpty(), plant.spread)) WholeCard(Subject(species.id, plant.id), onClose)
         }
     }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }, title = if (species.sort == Sort.Thing) "Co to jest?" else "Jaki to gatunek?", things = species.sort == Sort.Thing) { now = it; choosing = false }
@@ -581,3 +595,39 @@ fun GroupCountField(count: String, sort: Sort, onChange: (String) -> Unit) {
 
 /** What to say under a photo about the plant's age. */
 fun Snapshot.ageOf(shown: ShownPhoto): String? = plants[shown.photo.plantId]?.takeIf { species[it.speciesId]?.sort == Sort.Plant }?.let { ageAt(it.plantedOn, shown.photo.takenOn) }
+
+/** Opens the card of a plant over a photo, to which going back leads. */
+@Composable
+private fun WholeCard(subject: Subject, onClose: () -> Unit) {
+    val ui = LocalUi.current
+    TextButton({ onClose(); ui.nav.open(Screen.Page(subject)) }, contentPadding = PaddingValues(end = 12.dp), shape = MaterialTheme.shapes.small) { Text("Cała karta: zdjęcia, prace i historia") }
+}
+
+/**
+ * What can be corrected about the plant of a photo, without leaving the photo. A photo of a species with many plants says none of
+ * them, so one is chosen first; that changes nothing about the photo.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlantOfPhoto(snapshot: Snapshot, subject: Subject, onClose: () -> Unit) {
+    val species = snapshot.species[subject.speciesId]
+    LaunchedEffect(species == null) { if (species == null) onClose() }
+    if (species == null) return
+    val plants = remember(snapshot, species.id) { snapshot.garden.plants.filter { it.speciesId == species.id } }
+    var chosen by rememberSaveable { mutableStateOf(subject.plantId ?: plants.singleOrNull()?.id) }
+    val plant = snapshot.plants[chosen]
+    if (plant != null) return EditPlant(snapshot, plant, species, fromPhoto = true, onClose)
+    Sheet(species.sort.label, onClose) {
+        WithCorrection(species) { Text("${species.emoji} ${species.name}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium) }
+        if (plants.isEmpty()) Text("Nie ma znacznika na planie, więc nie ma też daty posadzenia.", color = Muted)
+        else {
+            Text("To zdjęcie pokazuje cały gatunek. Wybierz okaz, którego datę lub notatki chcesz zmienić:", color = Muted)
+            for (one in plants) Fact(
+                { Text(species.emoji, fontSize = 22.sp) }, listOfNotNull(snapshot.garden.sectionOf(one)?.title ?: snapshot.area(one.areaId)?.name, one.variety).joinToString(" · "),
+                listOfNotNull(species.since(one.plantedOn) ?: "bez daty", snapshot.placeOf(one)).joinToString(" · "), Modifier, one.notes,
+            ) { chosen = one.id }
+        }
+        Labelled("Tagi gatunku") { TagRow(snapshot, Marked(MarkKind.Species, species.id)) }
+        WholeCard(Subject(species.id), onClose)
+    }
+}

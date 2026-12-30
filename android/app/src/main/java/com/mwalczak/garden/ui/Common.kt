@@ -118,8 +118,13 @@ fun TabTitle(title: String, modifier: Modifier = Modifier, actions: @Composable 
 
 @Composable
 private fun ScreenTitle(title: String, modifier: Modifier) = BoxWithConstraints(modifier) {
-    // Smaller letters rather than a word broken in the middle.
-    Text(title, Modifier.semantics { heading() }, style = fitting(wordsOf(title), constraints.maxWidth, MaterialTheme.typography.headlineSmall))
+    // Smaller letters rather than a word broken in the middle or a third line.
+    val type = MaterialTheme.typography
+    val measurer = rememberTextMeasurer()
+    val style = remember(title, constraints.maxWidth, type) {
+        listOf(type.headlineSmall, type.titleLarge, type.titleMedium).let { all -> all.firstOrNull { measurer.measure(title, it, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount <= 2 } ?: all.last() }
+    }
+    Text(title, Modifier.semantics { heading() }, style = fitting(wordsOf(title), constraints.maxWidth, style))
 }
 
 /** What stays in one line however narrow the screen is. */

@@ -3,13 +3,19 @@ package com.mwalczak.garden.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,7 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.mwalczak.garden.data.PictureLetter
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.Snapshot
@@ -47,7 +55,6 @@ fun SpeciesPicker(
     var search by rememberSaveable { mutableStateOf("") }
     var thing by rememberSaveable { mutableStateOf(things) }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val all = remember(snapshot) { speciesRows(snapshot, emptyList(), null, "").filter { it.species.name != UNKNOWN_SPECIES } }
     val (rows, others) = remember(all, search, thing) { all.filter { matches(it.species.name, search) }.partition { it.species.thing == thing } }
     val recent = remember(all, thing) {
@@ -63,7 +70,7 @@ fun SpeciesPicker(
         // Each list begins at its top, and stays where it was while something in it is corrected.
         val places = listOf(rememberLazyListState(), rememberLazyListState())
         LazyColumn(Modifier.weight(1f).imePadding(), places[if (thing) 1 else 0], PaddingValues(bottom = GROUPS)) {
-            fun list(rows: List<SpeciesRow>, key: String) = items(rows, { key + it.species.id }) { row -> SpeciesItem(row, onEdit = { editing = row.species.id }) { pick(row.species) } }
+            fun list(rows: List<SpeciesRow>, key: String) = items(rows, { key + it.species.id }) { row -> SpeciesItem(row) { pick(row.species) } }
             if (typed.isEmpty()) {
                 if (onUnknown != null && !thing) item("unknown") { TextButton(onUnknown) { Text("❓ Nie wiem, co to za roślina") } }
                 if (recent.isNotEmpty()) {
@@ -87,7 +94,6 @@ fun SpeciesPicker(
         }
     }
     if (adding) NewSpeciesSheet(snapshot, typed, { adding = false }, thing, pick)
-    snapshot.species[editing]?.let { EditSpeciesSheet(snapshot, it) { editing = null } }
 }
 
 private const val RECENT = 4
@@ -116,6 +122,21 @@ fun NewSpeciesSheet(snapshot: Snapshot, name: String, onClose: () -> Unit, /** W
     }
 }
 
+/** Opens the form below from wherever a species is named. */
+@Composable
+fun CorrectButton(species: Species?, tint: Color = Green) {
+    val ui = LocalUi.current
+    // One that nobody has recognised gets its name in another way.
+    if (species != null && species.name != UNKNOWN_SPECIES) IconButton({ ui.correcting = species.id }) { Icon(Icons.Rounded.Edit, "Zmień nazwę i ikonę: ${species.name}", tint = tint) }
+}
+
+/** What chooses a plant, with a way to correct the one that is chosen. */
+@Composable
+fun WithCorrection(species: Species?, content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    content()
+    CorrectButton(species)
+}
+
 /** Corrects the name, kind or icon of something on the garden's list, wherever it is shown. */
 @Composable
 fun EditSpeciesSheet(snapshot: Snapshot, species: Species, onClose: () -> Unit) {
@@ -128,9 +149,9 @@ fun EditSpeciesSheet(snapshot: Snapshot, species: Species, onClose: () -> Unit) 
         problem = null
         ui.act(onClose, { problem = it }) { ui.app.gardens.updateSpecies(species.id, text.trim(), look.emoji, look.kind, look.icon) }
     }
-    EditSheet("Edytuj pozycję", listOf(text, look), onClose, saving) {
+    EditSheet("Edytuj ${species.sort.whom}", listOf(text, look), onClose, saving) {
         val marks = manyMarks(snapshot.garden.plants.count { it.speciesId == species.id })
-        Text("To wspólna pozycja listy: zmiana będzie widoczna wszędzie, gdzie jest używana" + (marks?.let { " (na planie: $it)" } ?: "") + ".", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        Text("To wspólna pozycja katalogu tego ogrodu. Zmiana obejmie wszystkie jej okazy" + (marks?.let { " (na planie: $it)" } ?: "") + ", zdjęcia i prace. Treść Twoich notatek zostanie bez zmian.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
         if (same != null) Mistake(if (same.archivedAt == null) "Na liście jest już: ${same.emoji} ${same.name}." else "Ta nazwa jest zajęta w archiwum: ${same.emoji} ${same.name}.")
         KindAndIcon(snapshot, text, look) { look = it }

@@ -75,7 +75,7 @@ fun GrowthScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, id: String) {
         ) {
             item("plant", { GridItemSpan(maxLineSpan) }) {
                 Column {
-                    Text(snapshot.nameOf(subject).orEmpty(), style = MaterialTheme.typography.titleLarge)
+                    WithCorrection(species.takeIf { !plant.toIdentify }) { Text(snapshot.nameOf(subject).orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge) }
                     Text(listOfNotNull(species.since(plant.plantedOn), photoCount(photos.size)).joinToString(" · "), color = Muted)
                 }
             }

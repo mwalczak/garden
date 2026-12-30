@@ -42,6 +42,7 @@ import com.mwalczak.garden.data.PlantCount
 import com.mwalczak.garden.data.PlantFilter
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.Season
+import com.mwalczak.garden.data.Share
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
@@ -59,6 +60,9 @@ import com.mwalczak.garden.data.UtilityPoint
 import com.mwalczak.garden.data.WaterCircuit
 import com.mwalczak.garden.data.WaterLine
 import com.mwalczak.garden.data.WaterLineKind
+import com.mwalczak.garden.data.WaterableGround
+import com.mwalczak.garden.data.WateredPlace
+import com.mwalczak.garden.data.Watering
 import com.mwalczak.garden.data.When
 import com.mwalczak.garden.data.Zone
 import com.mwalczak.garden.data.ageAt
@@ -110,6 +114,7 @@ import com.mwalczak.garden.data.picturesOf
 import com.mwalczak.garden.data.pieces
 import com.mwalczak.garden.data.placeAround
 import com.mwalczak.garden.data.placeOf
+import com.mwalczak.garden.data.placesOf
 import com.mwalczak.garden.data.plan
 import com.mwalczak.garden.data.planChanges
 import com.mwalczak.garden.data.plantName
@@ -144,6 +149,7 @@ import com.mwalczak.garden.data.toCompareWith
 import com.mwalczak.garden.data.toIdentify
 import com.mwalczak.garden.data.together
 import com.mwalczak.garden.data.utilitiesNow
+import com.mwalczak.garden.data.wateredMetres
 import com.mwalczak.garden.data.weekInEarlierYears
 import com.mwalczak.garden.data.withoutPlace
 import com.mwalczak.garden.data.withoutSky
@@ -852,6 +858,63 @@ class GardenTest {
         // An L: its empty corner isn't watered.
         val patch = line(WaterLineKind.Watered, 0.0 to 0.0, 4.0 to 0.0, 4.0 to 1.0, 1.0 to 1.0, 1.0 to 4.0, 0.0 to 4.0)
         assertTrue(patch.has(0.5, 3.0) && patch.has(3.0, 0.5) && !patch.has(3.0, 3.0))
+    }
+
+    @Test
+    fun `a circuit waters whole sections and beds, each on its own`() {
+        fun cells(rows: IntRange, columns: IntRange) = rows.flatMap { r -> columns.map { c -> CellPosition(r, c) } }
+        fun rectangle(id: String, x: Double, y: Double, width: Double, height: Double, circuit: String = "c") =
+            WaterLine(id, "front", circuit, WaterLineKind.Watered, listOf(LinePoint(x, y), LinePoint(x + width, y), LinePoint(x + width, y + height), LinePoint(x, y + height)))
+        val beds = listOf(Bed("b1", "front", "Pałac", Bed.Place(2.0, 5.0, 3.0, 4.0)), Bed("b2", "front", "☀️", Bed.Place(2.0, 1.5, 3.0, 1.0)), Bed("b3", "front", "Skrzynia", Bed.Place(2.0, 3.5, 3.0, 1.0)))
+        // The first section goes around the greenhouse; the second has a hole, in which the third is.
+        val sections = listOf(
+            GardenSection("s1", 1, "Pałac", listOf(GardenSection.Place("front", cells(0..9, 1..5) - cells(0..0, 1..2).toSet()))),
+            GardenSection("s2", 2, places = listOf(GardenSection.Place("front", cells(0..5, 10..15) - cells(2..3, 12..13).toSet()))),
+            GardenSection("s3", 3, places = listOf(GardenSection.Place("front", cells(2..3, 12..13)))),
+        )
+        val area = Area("front", "Przód", 24, 12, cells(5..8, 2..4).map { Cell(it.row, it.col, Zone.Greenhouse) })
+        val snapshot = SAMPLE.copy(garden = SAMPLE.garden.copy(areas = listOf(area), sections = sections), beds = beds)
+        val ground = WaterableGround(snapshot, area)
+        val other = rectangle("other", 1.0, 0.0, 5.0, 10.0, "c2")
+        val before = Utilities(listOf(WaterCircuit("c", 3), WaterCircuit("c2", 4)), lines = listOf(rectangle("w1", 2.0, 5.0, 3.0, 4.0), rectangle("w2", 2.0, 1.5, 3.0, 1.0), rectangle("w3", 2.0, 3.5, 3.0, 1.0), other))
+        fun Utilities.state() = Watering(ground, this, "c").let { w -> ground.sections.map { w.of(it) } + ground.beds.map { w.has(it) } }
+        fun Utilities.mine() = lines.filter { it.circuitId == "c" }
+        fun Utilities.section(i: Int, on: Boolean) = Watering(ground, this, "c").with(ground.sections[i], on)
+        fun Utilities.bed(i: Int, on: Boolean) = Watering(ground, this, "c").with(ground.beds[i], on)
+        val three = listOf(Share.None, Share.None, Share.None, true, true, true)
+        assertEquals(three, before.state())
+        assertEquals(18.0, before.mine().wateredMetres(), 1e-9)
+        assertEquals(
+            listOf(WateredPlace("Pałac (szklarnia, 12 m²)", "1. Pałac"), WateredPlace("☀️ (skrzynia lub grządka, 3 m²)", "1. Pałac"), WateredPlace("Skrzynia (skrzynia, 3 m²)", "1. Pałac")),
+            snapshot.placesOf(before.mine()),
+        )
+        // The whole section on and off again leaves the beds.
+        val whole = before.section(0, true)
+        assertEquals(listOf(Share.Whole, Share.None, Share.None, true, true, true), whole.state())
+        assertEquals(48.0, whole.mine().wateredMetres(), 1e-9)
+        assertEquals("1. Pałac (cała strefa, 48 m²)", snapshot.placesOf(whole.mine()).first().name)
+        assertEquals(before, whole.section(0, false))
+        // Beds are chosen on their own also inside a watered section.
+        assertEquals(listOf(Share.Whole, Share.None, Share.None, true, false, true), whole.bed(1, false).state())
+        assertEquals(listOf(Share.None, Share.None, Share.None, true, false, true), whole.bed(1, false).section(0, false).state())
+        assertEquals(three, before.bed(2, false).bed(2, true).state())
+        // A section with a hole takes more than one outline, and none of them covers what is inside.
+        val ring = before.section(1, true)
+        assertEquals(listOf(Share.None, Share.Whole, Share.None, true, true, true), ring.state())
+        assertEquals(18.0 + 32, ring.mine().wateredMetres(), 1e-9)
+        assertEquals(before, ring.section(1, false))
+        // One patch over everything is cut, and the beds under it stay.
+        val all = Utilities(before.circuits, lines = listOf(rectangle("big", 0.0, 0.0, 16.0, 10.0), other))
+        assertEquals(listOf(Share.Whole, Share.Whole, Share.Whole, false, false, false), all.state())
+        val left = all.section(1, false)
+        assertEquals(listOf(Share.Whole, Share.None, Share.Whole, false, false, false), left.state())
+        assertEquals(160.0 - 32, left.mine().wateredMetres(), 1e-9)
+        assertTrue(other in left.lines && left.lines.all { it.points.size in 3..500 })
+        // Part of a section, drawn by hand over two beds.
+        val part = Utilities(before.circuits, lines = listOf(rectangle("p", 2.0, 1.5, 3.0, 3.0)))
+        assertEquals(listOf(Share.Part, Share.None, Share.None, false, true, true), part.state())
+        assertEquals(listOf(Share.Part, Share.None, Share.None, false, false, true), part.bed(1, false).state())
+        assertEquals(listOf(Share.Whole, Share.None, Share.None, false, true, true), part.section(0, true).state())
     }
 
     @Test

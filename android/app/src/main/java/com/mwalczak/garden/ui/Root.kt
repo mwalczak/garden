@@ -250,6 +250,7 @@ private fun SignedIn() {
     if (snapshot != null) ui.event?.let { key(it.id) { EventSheet(snapshot, it) { ui.event = null } } }
     ui.shopping?.let { key(it.id) { ShoppingSheet(it) { ui.shopping = null } } }
     ui.yearlyDate?.let { key(it.id) { YearlyDateSheet(it) { ui.yearlyDate = null } } }
+    snapshot?.species?.get(ui.correcting)?.let { key(it.id) { EditSpeciesSheet(snapshot, it) { ui.correcting = null } } }
     if (snapshot != null) ui.bed?.let { key(it.id) { BedSheet(snapshot, it) { ui.bed = null } } }
     if (snapshot != null) ui.crop?.let { key(it.id) { CropSheet(snapshot, it) { ui.crop = null } } }
     if (snapshot != null) ui.note?.let { key(it.id) { NoteSheet(snapshot, it) { ui.note = null } } }

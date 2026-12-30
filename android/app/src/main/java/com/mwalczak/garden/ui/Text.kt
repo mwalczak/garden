@@ -38,8 +38,11 @@ import com.mwalczak.garden.data.PictureLetter
 
 private val LONELY = Regex("""(?<![\p{L}\p{N}])([aiouwzAIOUWZ]) (?=\S)""")
 
-/** Ties one-letter words to the next one with a no-break space, so that none is left at the end of a line. */
-fun tied(text: String): String = LONELY.replace(text, "$1\u00A0")
+/** Between a number and metres. */
+private val MEASURED = Regex("""(?<=\d) (?=m²)""")
+
+/** Ties one-letter words to the next one, and metres to their number, with a no-break space, so that none is left alone in a line. */
+fun tied(text: String): String = MEASURED.replace(LONELY.replace(text, "$1\u00A0"), "\u00A0")
 
 /** Only what is drawn is tied: the text itself, also as screen readers get it, stays as it was written. */
 @Composable

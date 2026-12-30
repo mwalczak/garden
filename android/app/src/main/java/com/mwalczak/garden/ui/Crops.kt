@@ -128,7 +128,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     Section("Rosną tu na planie")
                     for ((crop, count) in plants) {
                         val species = snapshot.species[crop.speciesId]
-                        Fact({ Text(species?.emoji.orEmpty()) }, species?.name.orEmpty() + if (count > 1) " × $count" else "", listOfNotNull(crop.days, "dodaj do historii").joinToString(" · "), Modifier) {
+                        Fact({ Text(species?.emoji.orEmpty()) }, species?.name.orEmpty() + if (count > 1) " × $count" else "", listOfNotNull(crop.days, "dodaj do historii").joinToString(" · "), Modifier, end = { CorrectButton(species) }) {
                             ui.crop = crop.copy(id = UUID.randomUUID().toString())
                         }
                     }
@@ -142,7 +142,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     Column {
                         Fact(
                             { Text(species?.emoji.orEmpty()) }, species?.name.orEmpty(),
-                            listOfNotNull(crop.stage.label, "planowane".takeIf { crop.isPlanned(today) }, crop.days, crop.seasons).joinToString(" · "), Modifier, crop.notes, whole = true,
+                            listOfNotNull(crop.stage.label, "planowane".takeIf { crop.isPlanned(today) }, crop.days, crop.seasons).joinToString(" · "), Modifier, crop.notes, whole = true, end = { CorrectButton(species) },
                         ) { ui.crop = crop }
                         for (entry in entries.of(crop)) TextButton(
                             { openEntry(ui, snapshot, entry) }, Modifier.padding(start = 52.dp), shape = RectangleShape, contentPadding = PaddingValues(0.dp),
@@ -228,7 +228,7 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         }
     }
     EditSheet("$BED_ICON ${bed.name}", listOf(crop, year, work), onClose, saving) {
-        ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown) { choosing = true }
+        WithCorrection(snapshot.species[crop.speciesId]) { ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown, Modifier.weight(1f)) { choosing = true } }
         Lacking(crop.speciesId.isEmpty(), "Wybierz, co rośnie.")
         OutlinedTextField(
             year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Sezon") }, singleLine = true, isError = season == null, supportingText = notYear(season),

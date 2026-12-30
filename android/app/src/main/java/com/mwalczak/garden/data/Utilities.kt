@@ -138,16 +138,8 @@ fun Garden.marksToLink(utilities: Utilities, areaId: String): List<Plant> {
     return plants.filter { it.areaId == areaId && it.speciesId in things && it.id !in linked }
 }
 
-/** What the lines of a circuit pass or water: names of beds, and of sections, on every area. */
-fun Snapshot.placesOf(lines: List<WaterLine>): List<String> {
-    val points = lines.flatMap { line -> line.samples().map { line.areaId to it } }
-    val inBeds = beds.filter { bed -> points.any { (area, p) -> area == bed.areaId && bed.place?.has(p.x, p.y) == true } }.map { it.name }
-    val inSections = garden.sections.filter { section -> points.any { (area, p) -> garden.sections.at(area, p.x, p.y)?.id == section.id } }.map { it.title }
-    return inSections + inBeds
-}
-
 /** Points every half a metre along a pipe, or inside an outline. */
-private fun WaterLine.samples(): List<LinePoint> = when (kind) {
+internal fun WaterLine.samples(): List<LinePoint> = when (kind) {
     WaterLineKind.Drip -> pieces.flatMap { (a, b) ->
         val steps = 1 + (hypot(a.x - b.x, a.y - b.y) * 2).toInt()
         (0..steps).map { LinePoint(a.x + (b.x - a.x) * it / steps, a.y + (b.y - a.y) * it / steps) }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -202,13 +201,13 @@ private fun Groups(chosen: Sort?, onChoose: (Sort?) -> Unit) {
 
 /** With `marks`, its star and tags are shown too. */
 @Composable
-fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onEdit: (() -> Unit)? = null, onClick: () -> Unit) = Row(
+fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
-    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    verticalAlignment = Alignment.CenterVertically,
 ) {
     val latest = row.photos.lastOrNull()
     SpeciesMark(row.species, latest, 60.dp)
-    Column(Modifier.weight(1f)) {
+    Column(Modifier.weight(1f).padding(start = 12.dp)) {
         Text((if (latest != null) "${row.species.emoji} " else "") + row.species.name, style = MaterialTheme.typography.titleMedium)
         val facts = listOfNotNull(
             row.species.kind.label.takeIf { row.plants.isEmpty() },
@@ -222,7 +221,7 @@ fun SpeciesItem(row: SpeciesRow, marks: Snapshot? = null, onEdit: (() -> Unit)? 
         marks?.tagLine(Marked(MarkKind.Species, row.species.id))?.let { Text(it, color = Green, style = MaterialTheme.typography.bodyMedium) }
     }
     if (marks != null) StarButton(marks, Marked(MarkKind.Species, row.species.id))
-    if (onEdit != null) IconButton(onEdit) { Icon(Icons.Rounded.Edit, "Zmień nazwę i ikonę: ${row.species.name}", tint = Green) }
+    CorrectButton(row.species)
 }
 
 /**

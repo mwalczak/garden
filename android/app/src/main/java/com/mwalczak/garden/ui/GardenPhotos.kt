@@ -76,6 +76,7 @@ import com.mwalczak.garden.data.PhotoFilter
 import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.byName
 import com.mwalczak.garden.data.isFavourite
@@ -384,15 +385,16 @@ private fun PlantFilterSheet(
                 PlantChoice("Dowolna roślina", said(total)) { onPick(null) }
                 if ("" in counts) PlantChoice("Bez rośliny", said(counts.getValue(""))) { onPick(NO_PLANT) }
             }
-            items(species, { it.id }) { PlantChoice("${it.emoji} ${it.name}", said(counts.getValue(it.id))) { onPick(it.id) } }
+            items(species, { it.id }) { PlantChoice("${it.emoji} ${it.name}", said(counts.getValue(it.id)), it) { onPick(it.id) } }
         }
     }
 }
 
 @Composable
-private fun PlantChoice(name: String, found: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically,
+private fun PlantChoice(name: String, found: String, species: Species? = null, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(name)
+    Text(name, Modifier.weight(1f))
     Text(found, color = Muted, style = MaterialTheme.typography.bodyMedium)
+    CorrectButton(species)
 }

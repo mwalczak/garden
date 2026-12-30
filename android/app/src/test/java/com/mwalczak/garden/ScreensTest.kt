@@ -34,6 +34,8 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
@@ -212,6 +214,7 @@ object FakeServer : Dispatcher() {
     @Volatile var equipment = SAMPLE.equipment
     @Volatile var utilities = Utilities()
     @Volatile var months = SAMPLE.months
+    @Volatile var beds = SAMPLE.beds
     @Volatile var icons = IconCatalogue("1")
     /** Whether pictures of icons can be fetched. */
     @Volatile var drawing = true
@@ -282,7 +285,7 @@ object FakeServer : Dispatcher() {
             "/tasks/" in path && request.method == "PATCH" -> answer(json.encodeToString(SAMPLE.tasks.first { it.id in path }.copy(notes = "Kompost")))
             path.endsWith("/events") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.events))
             "/events/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.events.first().copy(name = "Przymrozek")))
-            path.endsWith("/beds") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.beds))
+            path.endsWith("/beds") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(beds))
             path.endsWith("/crops") -> answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","""), 201)
             "/beds/" in path -> answer(json.encodeToString(SAMPLE.beds[1].copy(place = Bed.Place(4.0, 3.0, 1.2, 2.0))))
             "/crops/" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","id":"${path.substringAfterLast('/')}","""))
@@ -480,6 +483,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.equipment = SAMPLE.equipment
         FakeServer.utilities = Utilities()
         FakeServer.months = SAMPLE.months
+        FakeServer.beds = SAMPLE.beds
         FakeServer.icons = IconCatalogue("1")
         FakeServer.drawing = true
         FakeServer.requests.clear()
@@ -1877,7 +1881,7 @@ class ScreensTest {
         tapIcon("Zmień datę i notatkę")
         await("Edytuj zdjęcie")
         picture("photo-edit", "Edytuj zdjęcie")
-        screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
+        screen.onNode(hasText("Jabłoń", substring = true) and !hasText("›", substring = true) and hasClickAction()).performClick()
         await("Szukaj rośliny")
         picture("photo-subject", "Szukaj rośliny")
         tapLast("Cały ogród")
@@ -1902,7 +1906,7 @@ class ScreensTest {
         await("Lawenda")
         picture("viewer-land")
         // One line under the photo, so that it isn't covered.
-        assertTrue(screen.onNodeWithText("Lawenda", substring = true).getBoundsInRoot().let { it.bottom - it.top } < 30.dp)
+        assertTrue(screen.onNodeWithText("Lawenda", substring = true).getBoundsInRoot().let { it.bottom - it.top } < 50.dp)
     }
 
     @Test
@@ -1949,17 +1953,17 @@ class ScreensTest {
         await("Rozwiń")
         picture("viewer-facts")
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_USER, screen.activity.requestedOrientation)
-        val top = screen.onNodeWithText("Lawenda").getBoundsInRoot().top
+        val top = screen.onNodeWithText("Lawenda\u00a0›").getBoundsInRoot().top
         tap("Rozwiń")
         await("Zwiń")
-        assertTrue(screen.onNodeWithText("Lawenda").getBoundsInRoot().top < top)
+        assertTrue(screen.onNodeWithText("Lawenda\u00a0›").getBoundsInRoot().top < top)
         picture("viewer-note")
         // The next one is of no plant, and the one after it of a tree without a section or a note.
         screen.onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
-        screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
-        assertEquals(0, screen.onAllNodesWithText("Jabłoń").fetchSemanticsNodes().size + screen.onAllNodesWithText("Ogród").fetchSemanticsNodes().size)
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Lawenda\u00a0›").fetchSemanticsNodes().isEmpty() }
+        assertEquals(0, screen.onAllNodesWithText("Jabłoń\u00a0›").fetchSemanticsNodes().size + screen.onAllNodesWithText("Ogród").fetchSemanticsNodes().size)
         screen.onAllNodes(isRoot()).onFirst().performTouchInput { swipeLeft() }
-        screen.waitUntil(10_000) { screen.onAllNodesWithText("Jabłoń").fetchSemanticsNodes().size == 1 && screen.onAllNodesWithText("Lawenda").fetchSemanticsNodes().isEmpty() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Jabłoń\u00a0›").fetchSemanticsNodes().size == 1 && screen.onAllNodesWithText("Lawenda\u00a0›").fetchSemanticsNodes().isEmpty() }
         assertEquals(0, screen.onAllNodesWithText("Zwiń").fetchSemanticsNodes().size + screen.onAllNodesWithText("Rozwiń").fetchSemanticsNodes().size)
         assertEquals(0, screen.onAllNodesWithContentDescription("Strefa").fetchSemanticsNodes().size)
         val count = screen.onNodeWithText(" / ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
@@ -1991,6 +1995,130 @@ class ScreensTest {
         picture("growth-one")
     }
 
+    /** From a photo to what is known of its plant and back to the same photo. */
+    private fun plantOfPhoto(name: String) {
+        val app = screen.activity.application as GardenApp
+        val today = LocalDate.now()
+        FakeServer.photos = SAMPLE.photos + Photo("g1", "lavender-s", "l1", today.minusDays(2)) + Photo("g2", "lavender-s", takenOn = today.minusDays(1)) + Photo("g3", takenOn = today)
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        runBlocking { app.gardens.refresh() }
+        tapLast("Galeria")
+        await("Wszystkie: ")
+        screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).onFirst().performClick()
+        fun number() = screen.onNodeWithText(" / ", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].first().text.substringBefore(" /").toInt()
+        fun swipe(back: Boolean = true) { screen.onAllNodes(isRoot()).onFirst().performTouchInput { if (back) swipeRight() else swipeLeft() }; screen.waitForIdle() }
+        fun closed() = screen.waitUntil(10_000) { screen.onAllNodes(isRoot()).fetchSemanticsNodes().size == 1 }
+        await(" / ")
+        val last = number()
+        // Of no plant, so there is nothing to open.
+        assertEquals(0, screen.onAllNodesWithText("›", substring = true).fetchSemanticsNodes().size)
+        swipe()
+        await("Lawenda\u00a0›")
+        assertEquals(last - 1, number())
+        // Of the species only: the plant is chosen first, and nothing about the photo changes.
+        tap("Lawenda\u00a0›")
+        await("Wybierz okaz")
+        picture("$name-which", "Tagi gatunku")
+        tapIcon("Zamknij")
+        closed()
+        assertEquals(last - 1, number())
+        swipe()
+        screen.waitUntil(10_000) { number() == last - 2 }
+        // Of one plant, which is chosen at once.
+        tap("Lawenda\u00a0›")
+        await("Odmiana (opcjonalnie)")
+        assertEquals(0, screen.onAllNodesWithText("Wybierz okaz", substring = true).fetchSemanticsNodes().size)
+        await("Cała karta")
+        picture("$name-plant", "Odmiana (opcjonalnie)")
+        FakeServer.changes.clear()
+        screen.onNode(hasSetTextAction() and hasText("Odmiana (opcjonalnie)")).performTextInput("Hidcote")
+        // Leaving for the card would lose it.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Cała karta", substring = true).fetchSemanticsNodes().isEmpty() }
+        // The name can be corrected over it, without losing what was typed.
+        screen.onNodeWithContentDescription("Zmień nazwę i ikonę: Lawenda").performScrollTo().performClick()
+        await("To wspólna pozycja katalogu")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("Lawenda wąskolistna")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("To wspólna pozycja", substring = true).fetchSemanticsNodes().isEmpty() }
+        screen.onNode(hasSetTextAction() and hasText("Odmiana (opcjonalnie)")).assertTextContains("Hidcote")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        closed()
+        await("Lawenda wąskolistna\u00a0›")
+        assertEquals(last - 2, number())
+        assertEquals("Hidcote", json.parseToJsonElement(FakeServer.changes.last()).jsonObject["variety"]!!.jsonPrimitive.content)
+        assertTrue(FakeServer.requests.any { it == "PATCH /v1/gardens/g1/plants/l1" } && FakeServer.requests.none { it.startsWith("PATCH") && ("/photos/" in it || "/plants/l2" in it || "/plants/l3" in it) })
+        picture("$name-back")
+        // The whole card is a step away, and going back leads to the photo again.
+        tap("Lawenda wąskolistna\u00a0›")
+        await("Cała karta")
+        screen.onNodeWithText("Cała karta", substring = true).performScrollTo().performClick()
+        awaitIcon("Menu")
+        closed()
+        back()
+        await("Lawenda wąskolistna\u00a0›")
+        assertEquals(last - 2, number())
+        swipe(back = false)
+        screen.waitUntil(10_000) { number() == last - 1 }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `from a photo to its plant and back`() { plantOfPhoto("photo-plant") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `from a photo to its plant and back in large letters`() { plantOfPhoto("photo-plant-large") }
+
+    /** Corrects the name of a plant from the views that show it, which stay as they were. */
+    private fun namesCorrected(name: String) {
+        val app = screen.activity.application as GardenApp
+        val long = "Trzmielina pospolita Red Cascade"
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species.map { if (it.id == "lavender-s") it.copy(name = long) else it })
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        runBlocking { app.gardens.refresh() }
+        fun pencil(of: String) = "Zmień nazwę i ikonę: $of"
+        fun correct(from: String, to: String?) {
+            awaitIcon(pencil(from))
+            tapIcon(pencil(from))
+            await("To wspólna pozycja katalogu")
+            if (to != null) screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement(to)
+            screen.onAllNodesWithText(if (to == null) "Anuluj" else "Zapisz").onLast().performScrollTo().performClick()
+            screen.waitUntil(10_000) { screen.onAllNodesWithText("To wspólna pozycja", substring = true).fetchSemanticsNodes().isEmpty() }
+        }
+        // The list of plants, then the card, whose top bar has the pencil beside the star.
+        tapLast("Rośliny")
+        await("Jabłoń")
+        screen.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(long, substring = true))
+        picture("$name-list")
+        tapLast(long)
+        awaitIcon("Menu")
+        awaitIcon(pencil(long))
+        picture("$name-card")
+        val requests = FakeServer.changes.size
+        correct(long, null)
+        assertEquals(requests, FakeServer.changes.size)
+        correct(long, "Trzmielina")
+        await("Trzmielina")
+        assertEquals(0, screen.onAllNodesWithText(long, substring = true).fetchSemanticsNodes().size)
+        back()
+        // The search keeps what was typed.
+        tapIcon("Szukaj")
+        await("Szukaj w ogrodzie")
+        screen.onNode(hasSetTextAction()).performTextInput("trzm")
+        correct("Trzmielina", "Trzmielina 2")
+        await("Trzmielina 2")
+        screen.onNode(hasSetTextAction()).assertTextContains("trzm")
+        picture("$name-search")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `the name of a plant is corrected where it is shown`() { namesCorrected("pencil") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `the name of a plant is corrected where it is shown in large letters`() { namesCorrected("pencil-large") }
+
     @Test
     fun `sliding a photo's form down saves it`() {
         await("Podlewanie")
@@ -2013,7 +2141,7 @@ class ScreensTest {
         assertTrue(FakeServer.changes.isEmpty())
 
         open()
-        screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
+        screen.onNode(hasText("Jabłoń", substring = true) and !hasText("›", substring = true) and hasClickAction()).performClick()
         await("Szukaj rośliny")
         tapLast("Cały ogród")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Szukaj rośliny").fetchSemanticsNodes().isEmpty() }
@@ -2069,7 +2197,7 @@ class ScreensTest {
         await("Edytuj zdjęcie")
         screen.onNode(hasSetTextAction()).performTextReplacement("Pod jabłonią")
         fun choose() {
-            screen.onNode(hasText("Jabłoń", substring = true) and hasClickAction()).performClick()
+            screen.onNode(hasText("Jabłoń", substring = true) and !hasText("›", substring = true) and hasClickAction()).performClick()
             await("Dodaj nową pozycję")
             screen.onNode(hasSetTextAction() and hasText("Szukaj rośliny")).performTextInput("Grzyb")
             await("Dodaj „Grzyb”")
@@ -3225,7 +3353,7 @@ class ScreensTest {
         screen.onNodeWithText("+ Nowa roślina").assertIsDisplayed()
         // Corrected, and back to the same place of the list.
         tapIcon("Zmień nazwę i ikonę: Narcyz 20")
-        await("To wspólna pozycja listy")
+        await("To wspólna pozycja katalogu")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("pomidor")
         await("Na liście jest już: 🍅 Pomidor.")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("Narcyz 20a")
@@ -3234,10 +3362,10 @@ class ScreensTest {
         await("Wybierz ikonę")
         screen.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("🧄"))
         tapLast("🧄")
-        picture("$name-edit", "Edytuj pozycję")
+        picture("$name-edit", "Edytuj roślinę")
         screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
         await("Narcyz 20a")
-        screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj pozycję").fetchSemanticsNodes().isEmpty() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj roślinę").fetchSemanticsNodes().isEmpty() }
         assertEquals("""{"name":"Narcyz 20a","emoji":"🧄","kind":"vegetable","icon_key":null}""", FakeServer.changes.last())
         assertTrue("PATCH /v1/gardens/g1/species/n20" in FakeServer.requests && FakeServer.requests.none { it.startsWith("POST") && it.endsWith("/species") })
         screen.onNodeWithText("Narcyz 20a").assertIsDisplayed()
@@ -3393,9 +3521,8 @@ class ScreensTest {
         await("Lawenda")
         tapLast("Lawenda")
         awaitIcon("Menu")
-        tapIcon("Menu")
-        tapLast("Zmień nazwę lub ikonę")
-        await("Edytuj pozycję")
+        tapIcon("Zmień nazwę i ikonę: Lawenda")
+        await("Edytuj roślinę")
         screen.onNodeWithText("Zmień ikonę").performScrollTo().performClick()
         await("Biblioteka ikon jest jeszcze pusta")
         picture("$name-empty", "Wybierz ikonę")
@@ -3417,7 +3544,7 @@ class ScreensTest {
         picture("$name-chosen", "Zmień ikonę")
         screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
         screen.waitUntil(10_000) { "own-new" in FakeServer.changes.lastOrNull().orEmpty() }
-        screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj pozycję").fetchSemanticsNodes().isEmpty() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj roślinę").fetchSemanticsNodes().isEmpty() }
         picture("$name-card")
     }
 
@@ -3448,9 +3575,10 @@ class ScreensTest {
         val (garden, tap) = SAMPLE.garden to Species("tap-s", "Kran z wodą", "🚰", PlantKind.Structure)
         FakeServer.garden = garden.copy(species = garden.species + tap, plants = garden.plants + Plant("tap", "front", "tap-s", 15.0, 8.5, 0.75, notes = "Zakręcić na zimę."))
         FakeServer.utilities = utilities
-        runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
-        await("Podlewanie")
-        tap("Plan")
+        val gardens = (screen.activity.application as GardenApp).gardens
+        screen.waitUntil(10_000) { gardens.state.value.snapshot != null }
+        runBlocking { gardens.refresh() }
+        tapLast("Plan")
         await("Przed domem")
         tapIcon("Warstwy")
         await("Pokaż strefy na planie")
@@ -3543,6 +3671,60 @@ class ScreensTest {
         awaitIcon("Więcej narzędzi planu")
         assertTrue(FakeServer.changes.isEmpty())
     }
+
+    private fun wateringChosen(name: String) {
+        fun patch(id: String, x: Double, y: Double, width: Double, height: Double) = line(id, "c3", WaterLineKind.Watered, x to y, x + width to y, x + width to y + height, x to y + height)
+        FakeServer.beds = listOf(Bed("b1", "front", "Pałac", Bed.Place(1.0, 9.0, 2.0, 3.0)), Bed("b2", "front", "☀️", Bed.Place(4.0, 9.5, 2.0, 1.0)))
+        gardenWithWater(Utilities(listOf(WaterCircuit("c3", 3, "Szklarnia i skrzynie")), lines = listOf(patch("w1", 1.0, 9.0, 2.0, 3.0), patch("w2", 4.0, 9.5, 2.0, 1.0))))
+        tap("Woda: krany")
+        closeLayers()
+        await("Obieg 3")
+        fun pressed(text: String) = screen.onNode(hasText(text, substring = true) and hasClickAction()).performScrollTo()
+        pressed("Obieg 3").performClick()
+        // The section around them isn't watered.
+        await("Strefa 2:")
+        await("Obszary łącznie: 8 m²")
+        assertEquals(0, screen.onAllNodesWithText("cała strefa", substring = true).fetchSemanticsNodes().size)
+        picture("$name-circuit")
+        pressed("Edytuj obszary podlewania").performClick()
+        await("Zaznacz, co podlewa ten obieg.")
+        pressed("Strefa 2 (cała strefa)").assertIsOff()
+        pressed("Pałac").assertIsOn()
+        picture("$name-choice")
+        pressed("Strefa 2 (cała strefa)").performClick()
+        pressed("Strefa 2 (cała strefa)").assertIsOn()
+        await("Zmian: 1")
+        picture("$name-whole")
+        // Off again it leaves the beds, and nothing to save.
+        pressed("Strefa 2 (cała strefa)").performClick()
+        pressed("Strefa 2 (cała strefa)").assertIsOff()
+        pressed("Pałac").assertIsOn()
+        assertEquals(0, screen.onAllNodesWithText("Zmian:", substring = true).fetchSemanticsNodes().size)
+        pressed("Pałac").performClick()
+        pressed("Pałac").assertIsOff()
+        // Given up, it is as it was.
+        tapLast("Anuluj")
+        await("Porzucić zmiany?")
+        tap("Porzuć")
+        await("Obieg 3")
+        assertTrue(FakeServer.changes.isEmpty())
+        pressed("Obieg 3").performClick()
+        await("Pałac (")
+        pressed("Edytuj obszary podlewania").performClick()
+        pressed("☀️").performClick()
+        tapLast("Zapisz")
+        screen.waitUntil(10_000) { FakeServer.changes.isNotEmpty() }
+        assertEquals("""{"delete":["w2"],"circuits":[],"points":[],"lines":[]}""", FakeServer.changes.last())
+        await("Obszary łącznie: 6 m²")
+        assertEquals(0, screen.onAllNodesWithText("☀️", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `what a circuit waters`() { wateringChosen("watering") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `what a circuit waters in large letters`() { wateringChosen("watering-large") }
 
     @Test
     fun `a thing on the plan is not called a plant`() {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,14 +79,17 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Area
+import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.GardenSection
 import com.mwalczak.garden.data.LinePoint
 import com.mwalczak.garden.data.Plant
+import com.mwalczak.garden.data.Share
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Utilities
@@ -93,12 +98,17 @@ import com.mwalczak.garden.data.UtilityPoint
 import com.mwalczak.garden.data.WaterCircuit
 import com.mwalczak.garden.data.WaterLine
 import com.mwalczak.garden.data.WaterLineKind
+import com.mwalczak.garden.data.WaterableGround
+import com.mwalczak.garden.data.Watering
 import com.mwalczak.garden.data.at
 import com.mwalczak.garden.data.decimal
+import com.mwalczak.garden.data.kindOf
 import com.mwalczak.garden.data.marksToLink
 import com.mwalczak.garden.data.placesOf
 import com.mwalczak.garden.data.spots
+import com.mwalczak.garden.data.squareMetres
 import com.mwalczak.garden.data.utilitiesNow
+import com.mwalczak.garden.data.wateredMetres
 import java.util.UUID
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -247,6 +257,8 @@ fun ColumnScope.UtilitiesPlan(
     var vertex by remember { mutableStateOf<Int?>(null) }
     var adding by remember { mutableStateOf<Adding?>(null) }
     var leaving by remember { mutableStateOf(false) }
+    /** The places watered by the chosen circuit are being chosen. */
+    var watering by remember { mutableStateOf(false) }
     var describing by remember { mutableStateOf<UtilityPoint?>(null) }
     var numbering by remember { mutableStateOf<WaterCircuit?>(null) }
     /** The circuit new lines go to. */
@@ -298,6 +310,7 @@ fun ColumnScope.UtilitiesPlan(
         draft = null
         steps.clear()
         adding = null
+        watering = false
         vertex = null
         ui.nav.editingPlan = false
     }
@@ -317,6 +330,7 @@ fun ColumnScope.UtilitiesPlan(
     BackHandler(!editing && chosen != null) { choose(null) }
     BackHandler(editing) { if (changes?.size == 0) leave() else leaving = true }
     BackHandler(adding != null) { stopAdding() }
+    BackHandler(watering) { watering = false }
 
     /** The point there, or else a pipe, or else a watered patch. */
     fun at(x: Double, y: Double, slop: Double): String? =
@@ -326,6 +340,7 @@ fun ColumnScope.UtilitiesPlan(
     fun vertexAt(x: Double, y: Double, slop: Double): Int? =
         line?.points?.withIndex()?.map { (i, p) -> i to hypot(p.x - x, p.y - y) }?.filter { it.second <= slop }?.minByOrNull { it.second }?.first
     fun touch(x: Double, y: Double, slop: Double): Boolean {
+        if (watering) return true
         when (val what = adding) {
             is Adding.Point -> area.place(x, y).let { add(UtilityPoint(UUID.randomUUID().toString(), what.kind, areaId = area.id, x = it.x, y = it.y)) }
             is Adding.Line -> {
@@ -347,7 +362,7 @@ fun ColumnScope.UtilitiesPlan(
         return true
     }
     fun grab(x: Double, y: Double, slop: Double): ((Double, Double) -> Unit)? {
-        if (adding != null) return null
+        if (adding != null || watering) return null
         var first = true
         /** The whole gesture is one change. */
         fun drag(new: Utilities) {
@@ -428,10 +443,11 @@ fun ColumnScope.UtilitiesPlan(
                     what is Adding.Line -> if (what.kind == WaterLineKind.Drip) "Nowa linia kroplująca" else "Nowy obszar podlewania"
                     point != null -> point.title
                     line != null -> line.kind.label
+                    watering -> "Obszary podlewania: ${circuit!!.title}"
                     else -> circuit!!.title
                 },
                 { if (point != null && what == null) UtilityMark(icons, point.kind) else if (circuit != null && what == null) CircuitMark(icons, circuit) },
-            ) { if (what != null) stopAdding() else choose(null) }
+            ) { if (what != null) stopAdding() else if (watering) watering = false else choose(null) }
             when {
                 what is Adding.Point -> {
                     Text("Dotknij na planie miejsca, w którym jest. Potem możesz je nazwać i przesunąć.")
@@ -455,10 +471,16 @@ fun ColumnScope.UtilitiesPlan(
                     ) { Text("Gotowe") }
                 }
                 point != null -> PointDetails(snapshot, point)
-                line != null || circuit != null -> LineDetails(snapshot, all, line, circuit)
+                watering && circuit != null -> WateringChoice(snapshot, area, all, circuit) { change(it) }
+                line != null || circuit != null -> LineDetails(snapshot, all, line, circuit) {
+                    val id = circuit!!.id
+                    if (!editing) edit()
+                    choose(id)
+                    watering = true
+                }
                 !editing -> Overview(snapshot, all, icons, points, lines, all.circuits.takeIf { water }.orEmpty(), onOff) { choose(it) }
             }
-            if (editing && what == null) when {
+            if (editing && what == null && !watering) when {
                 point != null -> {
                     Text(if (point.plantId == null) "Przeciągnij, żeby przesunąć." else "Stoi tam, gdzie jego znacznik na planie. Usunięcie stąd nie usuwa znacznika.", color = Muted, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -595,7 +617,7 @@ private fun Circuits(snapshot: Snapshot, all: Utilities, icons: UtilityIcons, ci
         CircuitMark(icons, one)
         Column(Modifier.weight(1f)) {
             Text(one.title, style = MaterialTheme.typography.titleSmall)
-            for (place in places[one.id].orEmpty()) Text(place, color = Muted, style = MaterialTheme.typography.bodyMedium)
+            for (place in places[one.id].orEmpty()) Text(place.name, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -647,7 +669,7 @@ private fun PointDetails(snapshot: Snapshot, point: UtilityPoint) {
 
 /** Of a line and its circuit, or of a circuit alone, with everything it waters. */
 @Composable
-private fun LineDetails(snapshot: Snapshot, all: Utilities, line: WaterLine?, circuit: WaterCircuit?) {
+private fun LineDetails(snapshot: Snapshot, all: Utilities, line: WaterLine?, circuit: WaterCircuit?, onAreas: () -> Unit) {
     if (line != null) {
         Text(
             if (line.kind == WaterLineKind.Drip) "Rzeczywista trasa przewodu, ${decimal(line.length.toFloat())} m" else "Orientacyjnie, bez trasy przewodu",
@@ -664,11 +686,54 @@ private fun LineDetails(snapshot: Snapshot, all: Utilities, line: WaterLine?, ci
     if (lines.isEmpty()) Text("Nie ma jeszcze żadnej linii ani obszaru.", color = Muted)
     if (pipes.isNotEmpty()) Text("Cały obieg: ${decimal(pipes.sumOf { it.length }.toFloat())} m linii kroplującej", style = MaterialTheme.typography.bodyMedium)
     if (places.isNotEmpty()) Column {
-        Text("Podlewa:", style = MaterialTheme.typography.bodyMedium)
-        for (place in places) Text(place, style = MaterialTheme.typography.bodyMedium)
+        Text("Podlewa:", style = MaterialTheme.typography.titleSmall)
+        for ((within, some) in places.groupBy { it.within }) {
+            if (within != null) Text(if (within.first().isDigit()) "W strefie „$within”:" else "$within:", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            for (place in some) Text(place.name, Modifier.padding(start = if (within != null) 12.dp else 0.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+        val metres = remember(lines) { lines.wateredMetres() }
+        if (metres > 0) Text("Obszary łącznie: ${squareMetres(metres)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
     val areas = lines.map { it.areaId }.distinct()
     if (areas.size > 1) Text("Części ogrodu: ${areas.mapNotNull { snapshot.area(it)?.name }.joinToString()}", style = MaterialTheme.typography.bodyMedium)
+    OutlinedButton(onAreas) { Text("Edytuj obszary podlewania") }
+}
+
+/** What a circuit waters on this area: each section and each bed on its own. */
+@Composable
+private fun WateringChoice(snapshot: Snapshot, area: Area, all: Utilities, circuit: WaterCircuit, onChange: (Utilities) -> Unit) = Column {
+    val ground = remember(snapshot, area) { WaterableGround(snapshot, area) }
+    val watering = remember(ground, all, circuit.id) { Watering(ground, all, circuit.id) }
+    @Composable
+    fun Choice(name: String, about: String, state: ToggleableState, inside: Boolean = false, onClick: () -> Unit) = Row(
+        Modifier.fillMaxWidth().triStateToggleable(state, role = Role.Checkbox, onClick = onClick).heightIn(min = 48.dp).padding(start = if (inside) 24.dp else 0.dp, top = NEAR, bottom = NEAR),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        TriStateCheckbox(state, null)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(about, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    @Composable
+    fun Beds(beds: List<Bed>, inside: Boolean) {
+        for (bed in beds) {
+            val on = watering.has(bed)
+            Choice(bed.name, "${snapshot.kindOf(bed)}, ${squareMetres(ground.metres(bed))}", ToggleableState(on), inside) { onChange(watering.with(bed, !on)) }
+        }
+    }
+    Text("Zaznacz, co podlewa ten obieg. Zmieniasz tylko zasięg na planie, nie sterownik.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+    if (ground.sections.isEmpty() && ground.beds.isEmpty()) Text("Na tej części ogrodu nie ma jeszcze stref, szklarni ani skrzyń.", color = Muted)
+    val bySection = ground.beds.groupBy { ground.sectionOf(it)?.id }
+    for (section in ground.sections) {
+        val share = watering.of(section)
+        Choice(
+            "${section.title} (cała strefa)", squareMetres(ground.metres(section)) + if (share == Share.Part) ", teraz tylko część" else "",
+            when (share) { Share.Whole -> ToggleableState.On; Share.Part -> ToggleableState.Indeterminate; Share.None -> ToggleableState.Off },
+        ) { onChange(watering.with(section, share != Share.Whole)) }
+        Beds(bySection[section.id].orEmpty(), inside = true)
+    }
+    Beds(bySection[null].orEmpty(), inside = false)
 }
 
 @Composable

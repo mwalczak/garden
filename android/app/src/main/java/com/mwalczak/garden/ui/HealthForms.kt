@@ -39,6 +39,7 @@ import com.mwalczak.garden.data.ProblemKind
 import com.mwalczak.garden.data.Product
 import com.mwalczak.garden.data.Severity
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.Treatment
@@ -177,12 +178,12 @@ enum class Where(val label: String) { Plant("Roślina"), Section("Strefa"), Gard
 
 /** Chooses a plant or a section, and for a species or a plant whatever `button` opens. */
 @Composable
-fun WhereFields(snapshot: Snapshot, options: List<Where>, where: Where, onWhere: (Where) -> Unit, section: String?, onSection: (String?) -> Unit, plant: String, onPlant: () -> Unit) {
+fun WhereFields(snapshot: Snapshot, options: List<Where>, where: Where, onWhere: (Where) -> Unit, section: String?, onSection: (String?) -> Unit, plant: String, species: Species?, onPlant: () -> Unit) {
     val sections = snapshot.garden.sections
     val possible = options.filter { it != Where.Section || sections.isNotEmpty() }
     if (possible.size > 1) Chips("Gdzie", possible.map { it to it.label }, where) { if (it != null) onWhere(it) }
     when (where) {
-        Where.Plant -> OutlinedButton(onPlant, Modifier.fillMaxWidth()) { Text(plant) }
+        Where.Plant -> WithCorrection(species) { OutlinedButton(onPlant, Modifier.weight(1f)) { Text(plant) } }
         Where.Section -> Pick("Wybierz strefę", null, sections.map { it.id to it.title }, section, { id -> snapshot.section(id)?.let { SectionDot(it) } }, onSection)
         Where.Garden -> {}
     }
@@ -248,7 +249,7 @@ private fun NoticedSheet(snapshot: Snapshot, form: HealthForm.Noticed) {
         deletion = old?.let { Deletion("Usuń wpis", "Usunąć wpis?", "Razem z zabiegami i kontrolami. Zdjęcia zostaną w galerii. Tego nie da się cofnąć.", "occurrences", it.id) },
     ) {
         val plant = subject?.takeIf { it.plantId != null || old != null && it.speciesId.isNotEmpty() }?.let(snapshot::plantName) ?: "Wybierz roślinę z planu"
-        WhereFields(snapshot, listOf(Where.Plant, Where.Section), where, { where = it }, section, { section = it }, plant) { choosing = true }
+        WhereFields(snapshot, listOf(Where.Plant, Where.Section), where, { where = it }, section, { section = it }, plant, snapshot.species[subject?.speciesId].takeIf { snapshot.plants[subject?.plantId]?.toIdentify != true }) { choosing = true }
         Lacking(where != Where.Section && subject?.plantId == null && old?.speciesId?.isNotEmpty() != true, "Wskaż roślinę.")
         Lacking(where == Where.Section && section == null, "Wskaż strefę.")
         Column {

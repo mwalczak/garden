@@ -650,6 +650,7 @@ private fun FindingPanel(snapshot: Snapshot, speciesId: String, spots: List<Spot
             }
             Text(where, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
+        CorrectButton(species.takeIf { spot?.plant?.toIdentify != true })
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zakończ szukanie") }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -751,6 +752,7 @@ private fun MarkPanel(snapshot: Snapshot, plant: Plant, onClose: () -> Unit, onM
             Text("Edytuj znacznik", style = MaterialTheme.typography.titleMedium)
             Text(listOfNotNull(snapshot.labelOf(plant), snapshot.garden.sectionOf(plant)?.title).joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
+        CorrectButton(snapshot.species[plant.speciesId].takeIf { !plant.toIdentify })
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zakończ edycję znacznika") }
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
@@ -856,13 +858,14 @@ private fun PlantPanel(snapshot: Snapshot, plant: Plant, photos: List<ShownPhoto
     }
     val subject = Subject(plant.speciesId, plant.id)
     val species = snapshot.species[plant.speciesId]
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         SpeciesMark(species, photos.lastOrNull { it.photo.isOf(subject) }, 60.dp)
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(listOfNotNull(species?.name, plant.variety).joinToString(" "), style = MaterialTheme.typography.titleMedium)
             val facts = listOfNotNull(species?.since(plant.plantedOn), plant.plantCount?.let { "${species?.sort?.ofMany ?: "sztuk"} w tej grupie: $it" }, snapshot.garden.sectionOf(plant)?.title)
             if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
+        CorrectButton(species)
         IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
     }
     val section = snapshot.garden.sectionOf(plant)

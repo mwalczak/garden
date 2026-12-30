@@ -544,7 +544,7 @@ private fun PlannedRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boo
 @Composable
 fun SkyRow(day: LocalDate, event: SkyEvent, modifier: Modifier, photos: Int = 0, whole: Boolean = false, onClick: () -> Unit) = Fact(
     { Marker(event.icon, SkyColor) }, event.name, listOfNotNull(day.relative(), event.place, event.hours.takeIf { !whole || event.notes == null }, "📷 $photos".takeIf { photos > 0 }).joinToString(" · "), modifier,
-    event.notes.takeIf { whole || event.hours == null }, whole, onClick,
+    event.notes.takeIf { whole || event.hours == null }, whole, onClick = onClick,
 )
 
 @Composable
@@ -562,7 +562,7 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
         ) { ui.nav.open(Screen.EquipmentCard(entry.equipment.id)) }
         is Entry.Planting -> Fact(
             { Marker(entry.species.emoji, PlantingColor) }, "${entry.species.came}: ${entry.species.name}",
-            listOfNotNull(entry.day.relative(), manyMarks(entry.plants.size)).joinToString(" · "), modifier,
+            listOfNotNull(entry.day.relative(), manyMarks(entry.plants.size)).joinToString(" · "), modifier, end = { CorrectButton(entry.species) },
         ) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(
@@ -582,7 +582,7 @@ fun Snapshot.name(task: Task, showPlace: Boolean = true): String =
 /** Something in the calendar that can't be ticked off. */
 @Composable
 fun Fact(
-    icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, onClick: (() -> Unit)? = null,
+    icon: @Composable () -> Unit, title: String, details: String, modifier: Modifier, notes: String? = null, whole: Boolean = false, /** What else can be done with it. */ end: @Composable () -> Unit = {}, onClick: (() -> Unit)? = null,
 ) = Row(
     modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -593,4 +593,5 @@ fun Fact(
         if (details.isNotEmpty()) Text(details, color = Muted, style = MaterialTheme.typography.bodyMedium)
         if (notes != null) Text(notes, color = Muted, maxLines = if (whole) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
     }
+    end()
 }

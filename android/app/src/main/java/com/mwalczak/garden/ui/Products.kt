@@ -402,7 +402,7 @@ fun UsedSheet(snapshot: Snapshot, form: HealthForm.Used) {
         if (old != null) Text(snapshot.placeOf(old), color = Muted)
         Labelled("Kiedy") { DayButton(day, "Kiedy", pastOnly = true) { if (it != null) day = it } }
         if (old == null) {
-            WhereFields(snapshot, listOf(Where.Garden, Where.Section, Where.Plant), where, { where = it }, section, { section = it }, subject?.let(snapshot::nameOf) ?: "Wybierz roślinę") { choosing = true }
+            WhereFields(snapshot, listOf(Where.Garden, Where.Section, Where.Plant), where, { where = it }, section, { section = it }, subject?.let(snapshot::nameOf) ?: "Wybierz roślinę", snapshot.species[subject?.speciesId]) { choosing = true }
             Lacking(where == Where.Plant && subject == null, "Wskaż roślinę.")
             Lacking(where == Where.Section && section == null, "Wskaż strefę.")
         }

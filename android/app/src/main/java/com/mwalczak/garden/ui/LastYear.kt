@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.Task
 import com.mwalczak.garden.data.came
@@ -93,14 +94,14 @@ fun EarlierWeeks(snapshot: Snapshot, day: LocalDate, withoutDay: Boolean, modifi
 fun PastRow(snapshot: Snapshot, entry: Entry, photo: ShownPhoto? = null, date: String? = null, onEdit: (Task) -> Unit) {
     val ui = LocalUi.current
     @Composable
-    fun row(icon: String, title: String, details: String?, notes: String? = null, onClick: () -> Unit) = Fact(
+    fun row(icon: String, title: String, details: String?, notes: String? = null, species: Species? = null, onClick: () -> Unit) = Fact(
         { if (photo != null) Thumb(photo, Modifier.size(44.dp)) else Text(icon, fontSize = 22.sp) },
-        title, listOfNotNull(date, details).joinToString(" · "), Modifier, notes, onClick = onClick,
+        title, listOfNotNull(date, details).joinToString(" · "), Modifier, notes, end = { CorrectButton(species) }, onClick = onClick,
     )
     when (entry) {
         is Entry.Work -> entry.task.heading().let { (name, notes) -> row(entry.task.icon, name, snapshot.placeOf(entry.task), notes) { onEdit(entry.task) } }
         is Entry.Sky -> row(entry.event.icon, entry.event.name, listOfNotNull(entry.event.place, entry.event.hours).joinToString(" · ")) { onEdit(entry.task) }
-        is Entry.Planting -> row(entry.species.emoji, "${entry.species.came}: ${entry.species.name}", manyMarks(entry.plants.size)) { ui.nav.open(entry.screen) }
+        is Entry.Planting -> row(entry.species.emoji, "${entry.species.came}: ${entry.species.name}", manyMarks(entry.plants.size), species = entry.species) { ui.nav.open(entry.screen) }
         is Entry.Event -> row(entry.icon, "${entry.problem}: ${entry.what}", entry.place) { ui.nav.open(entry.screen) }
         is Entry.Occasion -> row(entry.event.icon, entry.event.name, snapshot.nameOf(entry.event.subject), entry.event.notes) { ui.event = entry.event }
         is Entry.Repeat, is Entry.Warranty -> {}

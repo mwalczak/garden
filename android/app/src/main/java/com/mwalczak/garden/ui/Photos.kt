@@ -81,6 +81,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -130,6 +131,8 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
     var bare by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    /** What is known of the plant of the photo is open over it. */
+    var plantOpen by rememberSaveable { mutableStateOf(false) }
     val shown = photos[pager.currentPage.coerceAtMost(photos.lastIndex)]
 
     LaunchedEffect(playing) {
@@ -174,12 +177,13 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                     val facts = listOfNotNull(shown.photo.takenOn.season.label, work?.let { snapshot.name(it, showPlace = false) }, event?.let { "${it.icon} ${it.name}" }, "czeka na wysłanie".takeIf { shown.pending != null }) +
                         snapshot.equipment.filter { it != tool && shown.photo.id in it.galleryPhotoIds }.map { it.title }
                     val section = snapshot.garden.sections.firstOrNull { it.id == shown.photo.sectionId }
+                    val opening = if (plant.isEmpty()) Modifier else Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = "Dane rośliny", role = Role.Button) { playing = false; changed = changed + shown.photo.id; plantOpen = true }.heightIn(min = 48.dp)
                     if (wide) {
-                        Text((listOf(shown.photo.takenOn.short(), plant, section?.title.orEmpty()).filter { it.isNotEmpty() } + facts).joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(opening, verticalAlignment = Alignment.CenterVertically) { Text((listOf(shown.photo.takenOn.short(), plant, section?.title.orEmpty()).filter { it.isNotEmpty() } + facts).joinToString(" · ") + if (plant.isEmpty()) "" else " ›", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         return@Column
                     }
                     if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Color.White.copy(alpha = 0.8f))
-                    if (plant.isNotEmpty()) Fact({ Text(snapshot.species[shown.photo.speciesId]?.emoji.orEmpty()) }, plant)
+                    if (plant.isNotEmpty()) Row(opening, verticalAlignment = Alignment.CenterVertically) { Fact({ Text(snapshot.species[shown.photo.speciesId]?.emoji.orEmpty()) }, "$plant\u00a0›") }
                     section?.let { Fact({ Icon(Icons.Rounded.LocationOn, "Strefa", Modifier.size(20.dp)) }, it.title) }
                     snapshot.ageOf(shown)?.let { age ->
                         Row(
@@ -212,6 +216,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
         }
     }
     if (editing) EditPhoto(snapshot, shown) { editing = false }
+    if (plantOpen) PlantOfPhoto(snapshot, Subject(shown.photo.speciesId, shown.photo.plantId)) { plantOpen = false }
     if (deleting) {
         Confirm("Usunąć zdjęcie?", "Z ${shown.photo.takenOn.short()}. " + if (shown.pending != null) "Nie zostało jeszcze wysłane, więc tego nie da się cofnąć." else (if (tool != null && shown.photo.id in tool.galleryPhotoIds) "Zniknie też z galerii ogrodu. " else "") + "Przez 30 dni można je przywrócić z kosza.", "Usuń", { deleting = false }) {
             if (shown.pending != null) ui.app.uploads.discard(shown.photo.id) else ui.act({ ui.say("Zdjęcie jest w koszu.") }) { ui.app.gardens.deletePhoto(shown.photo.id) }
@@ -292,7 +297,7 @@ private fun OnePlantField(snapshot: Snapshot, subject: Subject, onChange: (Subje
 /** Shows which plant something is about; touching it chooses another. */
 @Composable
 fun SubjectField(snapshot: Snapshot, label: String, subject: Subject, onClick: () -> Unit) =
-    ChoiceField(label, snapshot.nameOf(subject) ?: WHOLE_GARDEN, Icons.Rounded.ArrowDropDown, onClick = onClick)
+    WithCorrection(snapshot.species[subject.speciesId].takeIf { snapshot.plants[subject.plantId]?.toIdentify != true }) { ChoiceField(label, snapshot.nameOf(subject) ?: WHOLE_GARDEN, Icons.Rounded.ArrowDropDown, Modifier.weight(1f), onClick) }
 
 /** Photos turn with the phone, unless its owner locked that; the rest of the app is always upright. */
 @Composable

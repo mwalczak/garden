@@ -56,6 +56,7 @@ import com.mwalczak.garden.data.repeatLabel
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.subject
+import com.mwalczak.garden.data.subjectOf
 import com.mwalczak.garden.data.title
 import java.time.LocalDate
 import java.time.YearMonth
@@ -170,8 +171,8 @@ fun TaskSheet(snapshot: Snapshot, edit: TaskEdit, onClose: () -> Unit) {
         if (check == null && task?.isCheck != true) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(BESIDE)) {
             for (k in TaskKind.entries) if (k != TaskKind.Other) FilterChip(told == k, { kind = if (told == k) TaskKind.Other else k }, { Text("${k.icon} ${k.label}") })
         }
-        if (task == null) (snapshot.nameOf(subject, section) ?: snapshot.equipment.firstOrNull { it.id == edit.equipmentId }?.name)?.let { Text("Dotyczy: $it", color = Muted) }
-        else Text("Dotyczy: ${snapshot.placeOf(task) ?: "cały ogród"}", color = Muted)
+        if (task == null) (snapshot.nameOf(subject, section) ?: snapshot.equipment.firstOrNull { it.id == edit.equipmentId }?.name)?.let { WithCorrection(snapshot.species[subject?.speciesId].takeIf { snapshot.plants[subject?.plantId]?.toIdentify != true }) { Text("Dotyczy: $it", Modifier.weight(1f), color = Muted) } }
+        else WithCorrection(snapshot.subjectOf(task).takeIf { snapshot.plants[task.plantId]?.toIdentify != true }) { Text("Dotyczy: ${snapshot.placeOf(task) ?: "cały ogród"}", Modifier.weight(1f), color = Muted) }
         if (done != null) Text("Zrobione ${done.relative()}", color = Muted) else {
             Text("Kiedy?", style = MaterialTheme.typography.titleMedium)
             WhenChips(due, monthly, month.takeIf { task == null }, { due = it; monthly = false }) { monthly = true }

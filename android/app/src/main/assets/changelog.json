@@ -930,5 +930,16 @@
       "Nowe ikony pobierają się same, bez aktualizacji aplikacji.",
       "Nazwę i ikonę zmienisz też z menu na karcie rośliny."
     ]
+  },
+  {
+    "id": 92,
+    "date": "2026-12-30",
+    "title": "Ołówek przy każdej roślinie i podlewanie po kolei",
+    "items": [
+      "Ołówek przy nazwie rośliny poprawia jej nazwę, ikonę i rodzaj z każdego miejsca: z karty obok gwiazdki, z list, szukania, planu, kalendarza, płodozmianu i formularzy. Po zapisaniu zostajesz tam, gdzie byłaś lub byłeś.",
+      "Datę posadzenia, odmianę i notatki jednego okazu zmienisz na jego karcie przyciskiem „Edytuj datę, odmianę i notatki”.",
+      "Na zdjęciu na całym ekranie dotknij nazwy rośliny, np. „Laurowiśnia ›”, żeby poprawić jej datę, odmianę, notatki i tagi. Potem wracasz do tego samego zdjęcia.",
+      "Obieg podlewania pokazuje na liście „Podlewa” tylko to, co naprawdę obejmuje, a „Edytuj obszary podlewania” pozwala wybrać osobno całą strefę i każdą skrzynię lub grządkę."
+    ]
   }
 ]

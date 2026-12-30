@@ -112,7 +112,7 @@ private fun FoundRow(snapshot: Snapshot, photos: List<ShownPhoto>, found: Found,
             Fact(
                 { if (latest != null) Thumb(latest, Modifier.size(44.dp)) else Text(species.emoji, fontSize = 22.sp) },
                 if (plant != null) snapshot.nameOf(subject).orEmpty() else species.name,
-                listOfNotNull(species.kind.label, "w archiwum".takeIf { archived && plant == null }).joinToString(" · "), Modifier, plant?.notes ?: species.notes,
+                listOfNotNull(species.kind.label, "w archiwum".takeIf { archived && plant == null }).joinToString(" · "), Modifier, plant?.notes ?: species.notes, end = { CorrectButton(species.takeIf { plant?.toIdentify != true }) },
             ) { ui.nav.open(Screen.Page(subject)) }
         }
         is Found.OfSection -> Fact({ SectionDot(found.section) }, found.section.title, photoCount(photos.inSection(found.section.id).size), Modifier) { ui.nav.open(Screen.SectionCard(found.section.id)) }
