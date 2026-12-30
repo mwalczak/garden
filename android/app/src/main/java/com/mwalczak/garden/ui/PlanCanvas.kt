@@ -3,6 +3,7 @@ package com.mwalczak.garden.ui
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -67,6 +68,7 @@ import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Cell
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.PictureLetter
 import com.mwalczak.garden.data.PlanShown
 import com.mwalczak.garden.data.PlanView
 import com.mwalczak.garden.data.Plant
@@ -709,7 +711,14 @@ fun DrawScope.mark(at: Offset, size: Float, species: Species, paint: Paint, alph
     )
     paint.textSize = min(size * 0.55f, 40.dp.toPx())
     paint.alpha = (alpha * 255).toInt()
+    val picture = PictureLetter.of(species.emoji)?.picture
+    if (picture != null) {
+        val half = min(size * 0.32f, 24.dp.toPx())
+        paint.isFilterBitmap = true
+        drawContext.canvas.nativeCanvas.drawBitmap(picture, null, RectF(at.x - half, at.y - half, at.x + half, at.y + half), paint)
+        return
+    }
     // Centred on the letters' height rather than their baseline.
     val baseline = at.y - (paint.ascent() + paint.descent()) / 2
-    drawContext.canvas.nativeCanvas.drawText(species.emoji, at.x, baseline, paint)
+    drawContext.canvas.nativeCanvas.drawText(PictureLetter.spoken(species.emoji), at.x, baseline, paint)
 }

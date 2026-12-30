@@ -123,6 +123,7 @@ import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.withAll
+import com.mwalczak.garden.data.withIcons
 import com.mwalczak.garden.data.withoutReminders
 import com.mwalczak.garden.data.withoutSky
 import java.time.LocalDate
@@ -187,7 +188,8 @@ private fun SignedIn() {
     val kept = rememberSaveableStateHolder()
     val screen = nav.current
     val changes by app.gardens.changes.waiting.collectAsStateWithLifecycle()
-    val snapshot = remember(state.snapshot, pending, changes) { state.snapshot?.with(pending)?.withAll(changes)?.withoutReminders()?.withoutSky() }
+    val icons by app.icons.onPhone.collectAsStateWithLifecycle()
+    val snapshot = remember(state.snapshot, pending, changes, icons) { state.snapshot?.with(pending)?.withAll(changes)?.withoutReminders()?.withoutSky()?.withIcons(app.icons, icons) }
     Scaffold(
         containerColor = Paper,
         // The screens leave room for the system's bars themselves.
@@ -472,6 +474,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
                 ui.app.uploads.discardAll()
                 ui.app.gardens.changes.discardAll()
                 ui.app.gardens.forgetAll()
+                ui.app.icons.forgetAll()
                 ui.app.weather.forget()
                 ui.app.copy.stop()
                 Documents.forget(context)

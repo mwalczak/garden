@@ -145,7 +145,7 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             PageBar(if (plant != null) snapshot.labelOf(plant) else "${species.emoji} ${species.name}", ui.nav::back) {
                 StarButton(snapshot, Marked(MarkKind.Species, species.id))
                 if (plant != null) IconButton({ editing = true }) { Icon(Icons.Rounded.Edit, "Zmień datę i notatki") }
-                SubjectMenu(species, plant, plants.size, own.size, snapshot.garden.sectionOf(plant))
+                SubjectMenu(snapshot, species, plant, plants.size, own.size, snapshot.garden.sectionOf(plant))
             }
         },
     ) { inside ->
@@ -481,18 +481,20 @@ private fun LazyGridScope.gallery(snapshot: Snapshot, all: List<ShownPhoto>, spe
 }
 
 @Composable
-private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?) {
+private fun SubjectMenu(snapshot: Snapshot, species: Species, plant: Plant?, planted: Int, photos: Int, section: GardenSection?) {
     val ui = LocalUi.current
     var open by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var archiving by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var correcting by rememberSaveable { mutableStateOf(false) }
     val archived = (if (plant != null) plant.archivedAt else species.archivedAt) != null
     Box {
         IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
         DropdownMenu(open, { open = false }, containerColor = Card) {
             if (!archived) DropdownMenuItem({ Text("Pokaż na planie") }, { open = false; ui.nav.showOnPlan(Subject(species.id, plant?.id)) })
             if (plant != null && !archived) DropdownMenuItem({ Text(if (plant.toIdentify) "Zmień nazwę tymczasową" else "Oznacz do identyfikacji") }, { open = false; naming = true })
+            if (species.archivedAt == null && plant?.toIdentify != true) DropdownMenuItem({ Text("Zmień nazwę lub ikonę") }, { open = false; correcting = true })
             if (!archived) DropdownMenuItem({ Text("Przenieś do archiwum") }, { open = false; archiving = true })
             if (plant != null || archived) DropdownMenuItem({ Text(if (plant == null) "Usuń na zawsze" else if (archived) "Usuń" else "Usuń z planu", color = MaterialTheme.colorScheme.error) }, { open = false; deleting = true })
         }
@@ -506,6 +508,7 @@ private fun SubjectMenu(species: Species, plant: Plant?, planted: Int, photos: I
     } else if (deleting) {
         Confirm(if (species.sort == Sort.Thing) "Usunąć z listy na zawsze?" else "Usunąć gatunek na zawsze?", "Tego nie da się cofnąć.", "Usuń", { deleting = false }) { ui.act { ui.app.gardens.deleteSpecies(species.id) } }
     }
+    if (correcting) EditSpeciesSheet(snapshot, species) { correcting = false }
     if (naming && plant != null) TemporaryNameSheet(plant.temporaryName.orEmpty(), "Zapisz", { naming = false }) { name ->
         ui.act({ naming = false }) { ui.app.gardens.updatePlant(plant.id, body("to_identify" to true, "temporary_name" to name)) }
     }

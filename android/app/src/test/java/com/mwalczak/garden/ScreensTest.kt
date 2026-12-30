@@ -90,7 +90,11 @@ import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.Draft
 import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.GardenEvent
+import com.mwalczak.garden.data.GardenStore
 import com.mwalczak.garden.data.GardenSummary
+import com.mwalczak.garden.data.Icon
+import com.mwalczak.garden.data.IconCatalogue
+import com.mwalczak.garden.data.IconStore
 import com.mwalczak.garden.data.ImportState
 import com.mwalczak.garden.data.LinePoint
 import com.mwalczak.garden.data.Location
@@ -101,6 +105,7 @@ import com.mwalczak.garden.data.MoonPhase
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.Photo
 import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.PictureLetter
 import com.mwalczak.garden.data.PlanContent
 import com.mwalczak.garden.data.PlanVersion
 import com.mwalczak.garden.data.PlanView
@@ -182,6 +187,7 @@ import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -206,6 +212,9 @@ object FakeServer : Dispatcher() {
     @Volatile var equipment = SAMPLE.equipment
     @Volatile var utilities = Utilities()
     @Volatile var months = SAMPLE.months
+    @Volatile var icons = IconCatalogue("1")
+    /** Whether pictures of icons can be fetched. */
+    @Volatile var drawing = true
     private val TRASH get() = listOf(
         TrashItem("t-rose", TrashKind.Plant, "Róża", "🌹", "Przed domem", notes = "Od babci.", deletedAt = LocalDate.now(), goneAt = LocalDate.now().plusDays(30)),
         TrashItem("p2", TrashKind.Photo, "Jabłoń", "🍎", takenOn = LocalDate.of(2025, 6, 1), deletedAt = LocalDate.now().minusDays(3), goneAt = LocalDate.now().plusDays(27)),
@@ -217,6 +226,19 @@ object FakeServer : Dispatcher() {
         SAMPLE.garden.plants.filter { it.id != "l3" }.map { if (it.id == "apple") it.copy(x = 7.0) else it } + Plant("old", "front", "rose-s", 15.0, 3.0, 2.0), SAMPLE.garden.species,
     )
     val url: String by lazy { MockWebServer().also { it.dispatcher = this; it.start() }.url("/").toString().removeSuffix("/") }
+
+    /** A leaf with a flower, in colours that depend on the hash. */
+    private fun iconOf(hash: String): ByteArray {
+        val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2F7D43.toInt() }
+        canvas.drawOval(20f, 90f, 172f, 180f, paint)
+        paint.color = Color.HSVToColor(floatArrayOf(hash.hashCode().mod(360).toFloat(), 0.8f, 0.9f))
+        canvas.drawCircle(96f, 70f, 58f, paint)
+        return java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    val drawings by lazy { listOf("c1", "j1", "k1", "k2", "l1", "p1", "p2", "new").associateWith(::iconOf) }
 
     fun resetTrash() {
         trash = TRASH
@@ -332,6 +354,17 @@ object FakeServer : Dispatcher() {
                 answer(json.encodeToString(tags))
             }
             path.endsWith("/tags") -> answer(json.encodeToString(tags))
+            path.endsWith("/icons/preview") && "<script" in bodies.last() -> answer("""{"message":"<script> is not allowed"}""", 400)
+            path.endsWith("/icons/preview") || "/icons/" in path && drawing -> MockResponse.Builder().addHeader("Content-Type", "image/png")
+                .body(okio.Buffer().write(drawings.getValue(if (path.endsWith("/preview")) "new" else icons.icons.first { "/${it.key}/" in path }.hash))).build()
+            "/icons/" in path -> answer("", 503)
+            path.endsWith("/icons") && request.method == "POST" -> {
+                val sent = json.parseToJsonElement(bodies.last()).jsonObject
+                val icon = Icon("own-new", sent["name"]!!.jsonPrimitive.content, json.decodeFromJsonElement(sent["kind"]!!), hash = "new", own = true)
+                icons = IconCatalogue("${icons.version}n", icons.icons + icon)
+                answer(json.encodeToString(icon), 201)
+            }
+            path.endsWith("/icons") -> answer(json.encodeToString(icons))
             "/tags/" in path -> answer("", 204)
             "/species/" in path && "section_ids" in changes.lastOrNull().orEmpty() -> answer(json.encodeToString(SAMPLE.garden.species.first { it.id in path }.copy(sectionIds = json.parseToJsonElement(changes.last()).jsonObject["section_ids"]!!.jsonArray.map { it.jsonPrimitive.content })))
             "/species/" in path && "plant_counts" in changes.lastOrNull().orEmpty() -> {
@@ -340,7 +373,7 @@ object FakeServer : Dispatcher() {
             }
             "/species/" in path && request.method == "PATCH" && "emoji" in changes.last() -> {
                 val sent = json.parseToJsonElement(changes.last()).jsonObject
-                answer(json.encodeToString(garden.species.first { it.id in path }.copy(name = sent["name"]!!.jsonPrimitive.content, emoji = sent["emoji"]!!.jsonPrimitive.content, kind = json.decodeFromJsonElement(sent["kind"]!!))))
+                answer(json.encodeToString(garden.species.first { it.id in path }.copy(name = sent["name"]!!.jsonPrimitive.content, emoji = sent["emoji"]!!.jsonPrimitive.content, kind = json.decodeFromJsonElement(sent["kind"]!!), iconKey = sent["icon_key"]?.jsonPrimitive?.contentOrNull)))
             }
             path.endsWith("/species") -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-s","""), 201)
             path.endsWith("/plants/batch") || "/species/" in path -> answer("{}")
@@ -435,6 +468,7 @@ class TestApp : GardenApp(), Configuration.Provider {
 
     override fun onCreate() {
         FakeServer.pictures
+        FakeServer.drawings
         FakeServer.photos = SAMPLE.photos
         FakeServer.garden = SAMPLE.garden
         FakeServer.favourites = emptyList()
@@ -446,6 +480,8 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.equipment = SAMPLE.equipment
         FakeServer.utilities = Utilities()
         FakeServer.months = SAMPLE.months
+        FakeServer.icons = IconCatalogue("1")
+        FakeServer.drawing = true
         FakeServer.requests.clear()
         FakeServer.bodies.clear()
         FakeServer.changes.clear()
@@ -3194,12 +3230,15 @@ class ScreensTest {
         await("Na liście jest już: 🍅 Pomidor.")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextReplacement("Narcyz 20a")
         screen.onNodeWithText("🥬 Warzywo").performScrollTo().performClick()
-        screen.onNodeWithText("🧄").performScrollTo().performClick()
+        tap("Zmień ikonę")
+        await("Wybierz ikonę")
+        screen.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("🧄"))
+        tapLast("🧄")
         picture("$name-edit", "Edytuj pozycję")
         screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
         await("Narcyz 20a")
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj pozycję").fetchSemanticsNodes().isEmpty() }
-        assertEquals("""{"name":"Narcyz 20a","emoji":"🧄","kind":"vegetable"}""", FakeServer.changes.last())
+        assertEquals("""{"name":"Narcyz 20a","emoji":"🧄","kind":"vegetable","icon_key":null}""", FakeServer.changes.last())
         assertTrue("PATCH /v1/gardens/g1/species/n20" in FakeServer.requests && FakeServer.requests.none { it.startsWith("POST") && it.endsWith("/species") })
         screen.onNodeWithText("Narcyz 20a").assertIsDisplayed()
         // Things are apart, but are found from here too.
@@ -3220,7 +3259,7 @@ class ScreensTest {
         tap("+ Nowa roślina")
         await("Rodzaj")
         screen.onNode(hasSetTextAction() and hasText("Nazwa")).assertTextContains("Czosnek")
-        picture("$name-new", "Inna ikona z klawiatury")
+        picture("$name-new", "Zmień ikonę")
         screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
         await("Posadź tutaj")
         // The next time it is among those used last.
@@ -3237,6 +3276,157 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
     fun `the list of what to put on the plan in large letters`() { speciesListed("species-pick-large") }
+
+    private val LIBRARY = IconCatalogue(
+        "2",
+        listOf(
+            Icon("czosnek", "Czosnek", PlantKind.Vegetable, hash = "c1"), Icon("jablon", "Jabłoń", PlantKind.Tree, listOf("jabłko"), "j1"), Icon("own-karczoch", "Karczoch", PlantKind.Vegetable, listOf("artichoke"), "k1", own = true),
+            Icon("lawenda", "Lawenda", PlantKind.Flower, hash = "l1"), Icon("pomidor", "Pomidor", PlantKind.Vegetable, hash = "p1"), Icon("pomidor-koktajlowy", "Pomidor koktajlowy", PlantKind.Vegetable, hash = "p2"),
+        ),
+    )
+
+    private fun iconsShown(name: String) {
+        val app = screen.activity.application as GardenApp
+        fun shown(species: String) = app.gardens.state.value.snapshot?.let { s -> app.icons.shown(s, s.species.getValue(species)) }?.emoji?.let(PictureLetter::of)
+        val given = mapOf("apple-s" to "jablon", "tomato-s" to "pomidor", "lavender-s" to "lawenda")
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species.map { it.copy(iconKey = given[it.id]) })
+        FakeServer.icons = LIBRARY
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        runBlocking { app.gardens.refresh() }
+        screen.waitUntil(10_000) { app.icons.onPhone.value.size == 6 }
+        assertNotNull(shown("apple-s")?.picture)
+        picture("$name-start")
+        tapLast("Rośliny")
+        // Only its picture is new; the words, also those of a screen reader, are as before.
+        await("🍎 Jabłoń")
+        await("Lawenda")
+        picture("$name-list")
+        tapLast("Plan")
+        await("Przed domem")
+        picture("$name-plan")
+        planTool("Dodaj na plan")
+        await("Co dodajesz na plan?")
+        tap("+ Nowa roślina")
+        await("Rodzaj")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa")).performTextInput("Pomidor malinowy")
+        // It fits by its name, and a variety can have the icon of the species.
+        await("Pasują do nazwy")
+        picture("$name-form", "Zmień ikonę")
+        tap("Zmień ikonę")
+        await("Wybierz ikonę")
+        picture("$name-pick", "Wybierz ikonę")
+        screen.onNode(hasSetTextAction() and hasText("Szukaj ikony")).performTextInput("ARTICH")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Emotikony").fetchSemanticsNodes().isEmpty() }
+        await("Karczoch")
+        tapLast("Karczoch")
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Wybierz ikonę").fetchSemanticsNodes().isEmpty() }
+        await("Karczoch")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        await("Posadź tutaj")
+        assertTrue(FakeServer.bodies.any { """"icon_key":"own-karczoch"""" in it })
+        picture("$name-placing")
+    }
+
+    @Test
+    fun `icons in place of emoji`() { iconsShown("icons") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `icons in place of emoji in large letters`() { iconsShown("icons-large") }
+
+    @Test
+    fun `icons without a connection`() {
+        val app = screen.activity.application as GardenApp
+        val dir = File(app.filesDir, "icons")
+        fun files() = dir.list().orEmpty().toSet()
+        FakeServer.garden = SAMPLE.garden.copy(species = SAMPLE.garden.species.map { if (it.id == "apple-s") it.copy(iconKey = "own-karczoch") else it })
+        FakeServer.icons = LIBRARY.copy(icons = LIBRARY.icons.filter { it.own })
+        refresh()
+        screen.waitUntil(10_000) { files() == setOf("g1_own-karczoch_k1.png") }
+        // The app is started again without a connection.
+        FakeServer.offline = true
+        val store = GardenStore(app.filesDir, app.api)
+        runBlocking { store.open("g1") }
+        val saved = store.state.value.snapshot!!
+        fun iconOf(species: Species) = IconStore(dir, app.api).shown(saved, species)
+        assertEquals("own-karczoch", saved.species.getValue("apple-s").iconKey)
+        assertNotNull(PictureLetter.of(iconOf(saved.species.getValue("apple-s")).emoji)?.picture)
+        assertEquals("🍎", PictureLetter.spoken(iconOf(saved.species.getValue("apple-s")).emoji))
+        // Another name changes nothing about the icon, nor do others get it.
+        assertEquals(iconOf(saved.species.getValue("apple-s")).emoji, iconOf(saved.species.getValue("apple-s").copy(name = "Coś innego")).emoji)
+        assertEquals("🍅", iconOf(saved.species.getValue("tomato-s")).emoji)
+        FakeServer.offline = false
+        // A new picture that can't be fetched leaves the last one.
+        FakeServer.drawing = false
+        FakeServer.icons = IconCatalogue("3", listOf(LIBRARY.icons.first { it.own }.copy(hash = "k2"), LIBRARY.icons.first()))
+        runBlocking { app.gardens.refresh() }
+        screen.waitUntil(10_000) { FakeServer.requests.count { "/icons/own-karczoch/image" in it } >= 2 && FakeServer.requests.any { "/icons/czosnek/image" in it } }
+        screen.waitForIdle()
+        assertEquals(setOf("g1_own-karczoch_k1.png"), files())
+        // The next time only what is new is fetched.
+        FakeServer.drawing = true
+        FakeServer.requests.clear()
+        runBlocking { app.gardens.refresh() }
+        screen.waitUntil(10_000) { files() == setOf("g1_own-karczoch_k2.png", "all_czosnek_c1.png") }
+        FakeServer.requests.clear()
+        runBlocking { app.gardens.refresh() }
+        screen.waitForIdle()
+        Thread.sleep(200)
+        assertTrue(FakeServer.requests.none { "/image" in it && "/icons/" in it })
+        // One that was deleted goes from the phone too.
+        FakeServer.icons = IconCatalogue("4", listOf(LIBRARY.icons.first()))
+        runBlocking { app.gardens.refresh() }
+        screen.waitUntil(10_000) { files() == setOf("all_czosnek_c1.png") }
+    }
+
+    private fun iconImported(name: String) {
+        val app = screen.activity.application as GardenApp
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        fun choose(file: String, text: String) {
+            screen.onNode(hasClickAction() and (hasText("Wybierz plik SVG lub PNG") or hasText("Wybierz inny plik"))).performScrollTo().performClick()
+            screen.waitForIdle()
+            val uri = Uri.parse("content://files/$file")
+            shadowOf(app.contentResolver).registerInputStream(uri, text.byteInputStream())
+            screen.runOnUiThread { shadowOf(screen.activity).run { receiveResult(nextStartedActivityForResult.intent, android.app.Activity.RESULT_OK, Intent().setData(uri)) } }
+        }
+        tapLast("Rośliny")
+        await("Lawenda")
+        tapLast("Lawenda")
+        awaitIcon("Menu")
+        tapIcon("Menu")
+        tapLast("Zmień nazwę lub ikonę")
+        await("Edytuj pozycję")
+        screen.onNodeWithText("Zmień ikonę").performScrollTo().performClick()
+        await("Biblioteka ikon jest jeszcze pusta")
+        picture("$name-empty", "Wybierz ikonę")
+        tap("Importuj ikonę")
+        await("Wybierz plik SVG lub PNG")
+        choose("a.txt", "Dzień dobry")
+        await("To nie jest plik SVG ani PNG.")
+        choose("b.svg", "<svg><script/></svg>")
+        await("Z tego pliku nie da się zrobić ikony")
+        choose("c.svg", "<svg/>")
+        awaitIcon("Podgląd ikony")
+        screen.onNode(hasSetTextAction() and hasText("Nazwa ikony")).performTextReplacement("Lawenda wąskolistna")
+        picture("$name-import", "Nazwa ikony")
+        screen.onAllNodesWithText("Dodaj").onLast().performScrollTo().performClick()
+        // Added and chosen, though the plant isn't saved yet.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nazwa ikony").fetchSemanticsNodes().isEmpty() }
+        await("Lawenda wąskolistna")
+        assertEquals("""{"name":"Lawenda wąskolistna","kind":"flower","svg":"<svg/>"}""", FakeServer.bodies.last { "wąskolistna" in it })
+        picture("$name-chosen", "Zmień ikonę")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        screen.waitUntil(10_000) { "own-new" in FakeServer.changes.lastOrNull().orEmpty() }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Edytuj pozycję").fetchSemanticsNodes().isEmpty() }
+        picture("$name-card")
+    }
+
+    @Test
+    fun `an icon from a file`() { iconImported("icon-file") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `an icon from a file in large letters`() { iconImported("icon-file-large") }
 
     @Test
     fun `the name of a greenhouse on the plan`() {

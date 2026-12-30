@@ -1,6 +1,5 @@
 package com.mwalczak.garden.ui
 
-import android.graphics.Paint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.mwalczak.garden.data.PictureLetter
 import com.mwalczak.garden.data.PlantKind
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Sort
@@ -98,22 +98,21 @@ fun NewSpeciesSheet(snapshot: Snapshot, name: String, onClose: () -> Unit, /** W
     val ui = LocalUi.current
     var text by remember { mutableStateOf(name) }
     // A mushroom is rarely known by more than that.
-    var kind by remember { mutableStateOf(if (thing == true) PlantKind.Structure else if (matches(name, "grzyb")) PlantKind.Fungus else PlantKind.Flower) }
-    var emoji by remember { mutableStateOf(kind.emoji) }
+    var look by remember { mutableStateOf((if (thing == true) PlantKind.Structure else if (matches(name, "grzyb")) PlantKind.Fungus else PlantKind.Flower).let { Look(it, it.emoji) }) }
     var problem by remember { mutableStateOf<String?>(null) }
     val same = snapshot.garden.species.firstOrNull { it.archivedAt == null && sameName(it.name, text) }
-    val saving = Saving(text.isNotBlank() && emoji.isNotBlank() && same == null, problem = problem) {
+    val saving = Saving(text.isNotBlank() && same == null, problem = problem) {
         problem = null
         var created: Species? = null
-        ui.act({ created?.let(onDone) }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), emoji.trim(), kind) }
+        ui.act({ created?.let { onDone(ui.app.icons.shown(snapshot, it)) } }, { problem = it }) { created = ui.app.gardens.createSpecies(text.trim(), look.emoji, look.kind, look.icon) }
     }
-    EditSheet(if (thing == null) "Nowa pozycja na liście" else if (thing) "Nowy obiekt" else "Nowa roślina", listOf(text, kind, emoji), onClose, saving, "Wystarczy ogólna nazwa. Miejsce na planie wskażesz, jeśli zechcesz.") {
+    EditSheet(if (thing == null) "Nowa pozycja na liście" else if (thing) "Nowy obiekt" else "Nowa roślina", listOf(text, look), onClose, saving, "Wystarczy ogólna nazwa. Miejsce na planie wskażesz, jeśli zechcesz.") {
         TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
         if (same != null) {
             Mistake("Na liście jest już: ${same.emoji} ${same.name}.")
             OutlinedButton({ onDone(same) }) { Text("Wybierz tę, która już jest") }
         }
-        KindAndIcon(kind, emoji) { k, e -> kind = k; emoji = e }
+        KindAndIcon(snapshot, text, look) { look = it }
     }
 }
 
@@ -122,40 +121,18 @@ fun NewSpeciesSheet(snapshot: Snapshot, name: String, onClose: () -> Unit, /** W
 fun EditSpeciesSheet(snapshot: Snapshot, species: Species, onClose: () -> Unit) {
     val ui = LocalUi.current
     var text by remember { mutableStateOf(species.name) }
-    var kind by remember { mutableStateOf(species.kind) }
-    var emoji by remember { mutableStateOf(species.emoji) }
+    var look by remember { mutableStateOf(Look(species.kind, PictureLetter.spoken(species.emoji), species.iconKey)) }
     var problem by remember { mutableStateOf<String?>(null) }
     val same = snapshot.garden.species.firstOrNull { it.id != species.id && sameName(it.name, text) }
-    val saving = Saving(text.isNotBlank() && emoji.isNotBlank() && same == null, problem = problem) {
+    val saving = Saving(text.isNotBlank() && same == null, problem = problem) {
         problem = null
-        ui.act(onClose, { problem = it }) { ui.app.gardens.updateSpecies(species.id, text.trim(), emoji.trim(), kind) }
+        ui.act(onClose, { problem = it }) { ui.app.gardens.updateSpecies(species.id, text.trim(), look.emoji, look.kind, look.icon) }
     }
-    EditSheet("Edytuj pozycję", listOf(text, kind, emoji), onClose, saving) {
+    EditSheet("Edytuj pozycję", listOf(text, look), onClose, saving) {
         val marks = manyMarks(snapshot.garden.plants.count { it.speciesId == species.id })
         Text("To wspólna pozycja listy: zmiana będzie widoczna wszędzie, gdzie jest używana" + (marks?.let { " (na planie: $it)" } ?: "") + ".", color = Muted, style = MaterialTheme.typography.bodyMedium)
         TextField(text, { text = it }, "Nazwa", 100, needed = "Podaj nazwę.")
         if (same != null) Mistake(if (same.archivedAt == null) "Na liście jest już: ${same.emoji} ${same.name}." else "Ta nazwa jest zajęta w archiwum: ${same.emoji} ${same.name}.")
-        KindAndIcon(kind, emoji) { k, e -> kind = k; emoji = e }
+        KindAndIcon(snapshot, text, look) { look = it }
     }
 }
-
-/** With another kind an icon that only stood for the former one changes too. */
-@Composable
-private fun KindAndIcon(kind: PlantKind, emoji: String, onChange: (PlantKind, String) -> Unit) {
-    Chips("Rodzaj", PlantKind.entries.map { it to "${it.emoji} ${it.label}" }, kind) { if (it != null) onChange(it, if (emoji == kind.emoji) it.emoji else emoji) }
-    val offered = kind.icons
-    Chips("Ikona", (listOf(emoji).filter { it.isNotBlank() && it !in offered } + offered).map { it to it }, emoji) { if (it != null) onChange(kind, it) }
-    TextField(emoji, { onChange(kind, it) }, "Inna ikona z klawiatury", 16, needed = "Podaj ikonę.")
-}
-
-private val PlantKind.icons get() = when (this) {
-    PlantKind.Flower -> "🌸 🌷 🌹 🌺 🌻 🌼 🪻 🪷 💐"
-    PlantKind.Tree -> "🌳 🌲 🌴 🍎 🍐 🍒 🍑 🌰"
-    PlantKind.Shrub -> "🌿 🌳 🌹 🫐 🍇 🍃"
-    PlantKind.Vegetable -> "🥬 🧅 🧄 🥕 🍅 🥒 🫑 🌶️ 🥔 🌽 🥦 🍆 🎃 🫛 🫘 🍠"
-    PlantKind.Fruit -> "🍓 🫐 🍇 🍒 🍎 🍐 🍑 🍉 🍈 🥝"
-    PlantKind.Herb -> "🌱 🌿 🍃 ☘️ 🪴 🌼"
-    PlantKind.Grass -> "🌾 🌿 🎋 🍀"
-    PlantKind.Fungus -> "🍄 🪵 🍂"
-    PlantKind.Structure -> "🪨 🏡 🛖 🪵 🪑 ⛲ 🚿 💡 🪣 🗑️ 🐝 🐦"
-}.split(' ').filter(Paint()::hasGlyph) // An older phone lacks the newest ones.

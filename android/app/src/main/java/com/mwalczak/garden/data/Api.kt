@@ -94,6 +94,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
             get("/v1/gardens/$garden/sightings"), get("/v1/gardens/$garden/months"), get("/v1/gardens/$garden/events"),
             get("/v1/gardens/$garden/season-notes"), get("/v1/gardens/$garden/beds"), get("/v1/gardens/$garden/shopping-items"),
             get("/v1/gardens/$garden/equipment"), get("/v1/gardens/$garden/utilities"), get("/v1/gardens/$garden/favourites"), get("/v1/gardens/$garden/tags"),
+            get("/v1/gardens/$garden/icons"),
         )
 
     suspend fun putFavourite(garden: String, of: Marked, on: Boolean): Unit =
@@ -153,8 +154,18 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
 
     private fun Forecast.key() = arrayOf("plant_id" to plantId, "problem_id" to problemId, "season" to season)
 
-    suspend fun createSpecies(garden: String, name: String, emoji: String, kind: PlantKind): Species =
-        send("POST", "/v1/gardens/$garden/species", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase()))
+    suspend fun createSpecies(garden: String, name: String, emoji: String, kind: PlantKind, icon: String? = null): Species =
+        send("POST", "/v1/gardens/$garden/species", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase(), *listOfNotNull(icon?.let { "icon_key" to it }).toTypedArray()))
+
+    /** How a file looks as an icon: a PNG. */
+    suspend fun previewIcon(garden: String, file: IconFile): ByteArray =
+        call("POST", "/v1/gardens/$garden/icons/preview", body(*file.fields()).toString().toRequestBody("application/json".toMediaType())) { it.bytes() }
+
+    /** Adds an icon, or gives back the one that already has the same picture. */
+    suspend fun createIcon(garden: String, name: String, kind: PlantKind, file: IconFile): Icon =
+        send("POST", "/v1/gardens/$garden/icons", body("name" to name, "kind" to kind.name.lowercase(), *file.fields()))
+
+    suspend fun downloadIcon(garden: String, key: String, into: File) = download("/v1/gardens/$garden/icons/$key/image", into)
 
     suspend fun createPlant(garden: String, fields: JsonObject): Plant = send("POST", "/v1/gardens/$garden/plants", fields)
 
@@ -189,8 +200,8 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
         }
     }
 
-    suspend fun updateSpecies(garden: String, id: String, name: String, emoji: String, kind: PlantKind): Species =
-        send("PATCH", "/v1/gardens/$garden/species/$id", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase()))
+    suspend fun updateSpecies(garden: String, id: String, name: String, emoji: String, kind: PlantKind, icon: String?): Species =
+        send("PATCH", "/v1/gardens/$garden/species/$id", body("name" to name, "emoji" to emoji, "kind" to kind.name.lowercase(), "icon_key" to icon))
 
     suspend fun archiveSpecies(garden: String, id: String, archived: Boolean): Unit =
         send("PATCH", "/v1/gardens/$garden/species/$id", body("archived" to archived))

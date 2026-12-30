@@ -918,5 +918,17 @@
       "Nazwa szklarni lub skrzyni na planie jest większa, wyraźniejsza i w środku obrysu, a dłuższa mieści się w dwóch wierszach",
       "W oknie wyboru daty „Usuń datę” i „Anuluj” nie nachodzą już na siebie"
     ]
+  },
+  {
+    "id": 91,
+    "date": "2026-12-30",
+    "title": "Własne ikony roślin",
+    "items": [
+      "Roślina może mieć ikonę zamiast emotikonu. Widać ją na planie, na listach, na karcie rośliny i w pracach, także bez zasięgu.",
+      "Przy dodawaniu i zmianie rośliny jest pole „Ikona” z podglądem, wyszukiwarką, kategoriami i podpowiedzią dopasowaną do nazwy. Kilka odmian może mieć tę samą ikonę, a zmiana nazwy jej nie zmienia.",
+      "„Importuj ikonę” dodaje własny rysunek z pliku SVG lub PNG. Widać go tylko w Twoim ogrodzie.",
+      "Nowe ikony pobierają się same, bez aktualizacji aplikacji.",
+      "Nazwę i ikonę zmienisz też z menu na karcie rośliny."
+    ]
   }
 ]

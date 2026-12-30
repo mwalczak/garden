@@ -410,12 +410,12 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
 
     private suspend fun keep(saved: MonthWorks) = edit { s -> s.copy(months = s.months.filter { it.month != saved.month } + saved) }
 
-    suspend fun createSpecies(name: String, emoji: String, kind: PlantKind): Species {
+    suspend fun createSpecies(name: String, emoji: String, kind: PlantKind, icon: String? = null): Species {
         // Its name is taken, though it isn't on the list.
         if (_state.value.snapshot?.garden?.species.orEmpty().any { it.archivedAt != null && it.name.equals(name, ignoreCase = true) }) {
             throw ApiException(409, "Ta roślina jest w archiwum. Przywróć ją na liście roślin, w zakładce „Archiwum roślin”.")
         }
-        val species = api.createSpecies(gardenId(), name, emoji, kind)
+        val species = api.createSpecies(gardenId(), name, emoji, kind, icon)
         edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species + species)) }
         return species
     }
@@ -485,12 +485,18 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         refresh()
     }
 
-    /** Puts a species in the archive with the plants it has on the plan, or brings back the species alone. */
-    suspend fun updateSpecies(id: String, name: String, emoji: String, kind: PlantKind) {
-        val saved = api.updateSpecies(gardenId(), id, name, emoji, kind)
+    suspend fun updateSpecies(id: String, name: String, emoji: String, kind: PlantKind, icon: String?) {
+        val saved = api.updateSpecies(gardenId(), id, name, emoji, kind, icon)
         edit { s -> s.copy(garden = s.garden.copy(species = s.garden.species.map { if (it.id == id) saved else it })) }
     }
 
+    suspend fun addIcon(name: String, kind: PlantKind, file: IconFile): Icon {
+        val icon = api.createIcon(gardenId(), name, kind, file)
+        edit { s -> s.copy(icons = s.icons.copy(icons = (s.icons.icons.filter { it.key != icon.key } + icon).sortedWith { a, b -> collator.compare(a.name, b.name) })) }
+        return icon
+    }
+
+    /** Puts a species in the archive with the plants it has on the plan, or brings back the species alone. */
     suspend fun archiveSpecies(id: String, archived: Boolean) {
         val garden = gardenId()
         if (archived) api.archivePlants(garden, _state.value.snapshot?.garden?.plants.orEmpty().filter { it.speciesId == id }.map { it.id }, true)

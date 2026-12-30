@@ -110,6 +110,8 @@ data class Species(
     val emoji: String,
     val kind: PlantKind,
     val notes: String? = null,
+    /** The icon it has in place of the emoji, whatever it is called itself; see `withIcons`. */
+    val iconKey: String? = null,
     /** Since when it is in the archive; null for one in use. */
     @Serializable(MomentAsDay::class) val archivedAt: LocalDate? = null,
     /** The sections it was put in, besides those its plants stand in. */
@@ -334,6 +336,7 @@ data class Snapshot(
     /** Of the user, not of the garden. */
     val favourites: List<Marked> = emptyList(),
     val tags: List<Tag> = emptyList(),
+    val icons: IconCatalogue = IconCatalogue(),
     /** Work that only says what the calendar reminds of by itself; see `withoutReminders`. */
     @kotlinx.serialization.Transient
     val reminders: List<Task> = emptyList(),

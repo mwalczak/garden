@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.CALENDAR
 import com.mwalczak.garden.data.Entry
 import com.mwalczak.garden.data.HistoryFilter
+import com.mwalczak.garden.data.PictureLetter
 import com.mwalczak.garden.data.SkyEvent
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -414,12 +415,12 @@ private fun RowScope.DayCell(
 private fun TextMeasurer.fitting(names: List<String>, lines: Int, room: Int, /** What the mark takes of the first line. */ mark: Int, sizes: List<Float>, style: TextStyle): Triple<String, Float, Int> {
     for (size in sizes) {
         val sized = style.copy(fontSize = size.sp)
-        fun wide(text: String) = measure(text, sized, softWrap = false, maxLines = 1).size.width
+        fun wide(text: String) = measure(PictureLetter.spoken(text), sized, softWrap = false, maxLines = 1).size.width
         fun fits(text: String): Boolean {
             // The indent isn't in the measured width.
             if (wide(text) + mark <= room) return true
             // A word is never broken between lines.
-            return lines > 1 && wide(text.substringBefore(' ')) + mark <= room && text.split(' ').all { wide(it) <= room } && !measure(text, sized, maxLines = lines, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+            return lines > 1 && wide(text.substringBefore(' ')) + mark <= room && text.split(' ').all { wide(it) <= room } && !measure(PictureLetter.spoken(text), sized, maxLines = lines, constraints = Constraints(maxWidth = room)).hasVisualOverflow
         }
         for (name in names) {
             if (fits(name)) return Triple(name, size, if (wide(name) + mark <= room) 1 else lines)

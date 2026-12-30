@@ -1,6 +1,7 @@
 package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -230,7 +231,7 @@ fun Thumb(shown: ShownPhoto, modifier: Modifier = Modifier, small: Boolean = tru
     }
 }
 
-/** A species' latest photo, or its emoji. */
+/** A species' latest photo, or its icon. */
 @Composable
 fun SpeciesMark(species: Species?, photo: ShownPhoto?, size: Dp, modifier: Modifier = Modifier) {
     if (photo != null) {
@@ -240,7 +241,10 @@ fun SpeciesMark(species: Species?, photo: ShownPhoto?, size: Dp, modifier: Modif
         Box(
             modifier.size(size).background(Card, CircleShape).border(1.5.dp, color, CircleShape),
             contentAlignment = Alignment.Center,
-        ) { Text(species?.emoji ?: "🌱", fontSize = (size.value * 0.45f).sp) }
+        ) {
+            val picture = species?.emoji?.let { pictureOf(it) }
+            if (picture != null) Image(picture, null, Modifier.size(size * 0.64f)) else Text(species?.emoji ?: "🌱", fontSize = (size.value * 0.45f).sp)
+        }
     }
 }
 

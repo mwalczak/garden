@@ -17,6 +17,7 @@ import com.mwalczak.garden.data.Api
 import com.mwalczak.garden.data.Documents
 import com.mwalczak.garden.data.GardenCopy
 import com.mwalczak.garden.data.GardenStore
+import com.mwalczak.garden.data.IconStore
 import com.mwalczak.garden.data.LookAlikes
 import com.mwalczak.garden.data.PendingPhoto
 import com.mwalczak.garden.data.PhotoImport
@@ -36,6 +37,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -54,6 +58,7 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     lateinit var session: Session private set
     lateinit var api: Api private set
     lateinit var gardens: GardenStore private set
+    lateinit var icons: IconStore private set
     lateinit var uploads: Uploads private set
     lateinit var lookAlikes: LookAlikes private set
     lateinit var photoImport: PhotoImport private set
@@ -67,6 +72,9 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         session = Session(this)
         api = Api(apiUrl, http, session)
         gardens = GardenStore(filesDir, api, ::sendWaiting)
+        icons = IconStore(File(filesDir, "icons"), api)
+        // After every loading of the garden, so that what failed is tried again.
+        scope.launch { gardens.state.map { Triple(it.id, it.at, it.snapshot?.icons) }.distinctUntilChanged().collectLatest { (id, _, all) -> if (id != null && all != null) icons.fetch(id, all) } }
         uploads = Uploads(File(filesDir, "uploads"), api::createPhoto, { waiting, photo -> gardens.photoSent(waiting.gardenId, photo, waiting.event) }) { photo ->
             listOfNotNull(photo.taskId, photo.eventId, photo.occurrenceId).any { gardens.changes.new(it) != null }
         }
