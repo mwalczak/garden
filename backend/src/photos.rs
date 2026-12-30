@@ -66,6 +66,11 @@ impl PhotoStore {
         Ok((form, place))
     }
 
+    /// Room for drawing one icon, which waits for photos as they wait for it.
+    pub async fn drawing(&self) -> anyhow::Result<SemaphorePermit<'_>> {
+        self.decoding.acquire().await.context("the semaphore is never closed")
+    }
+
     fn path(&self, garden_id: Uuid, id: Uuid, version: Version) -> PathBuf {
         let suffix = if version == Version::Small { "-small" } else { "" };
         self.dir.join(garden_id.to_string()).join(format!("{id}{suffix}.jpg"))

@@ -9,6 +9,7 @@ mod export;
 mod forecasts;
 mod gardens;
 mod health;
+mod icons;
 mod marks;
 mod months;
 mod occurrences;
@@ -92,6 +93,7 @@ guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` opera
         (name = "plants", description = "Plants placed on the plan"),
         (name = "plan versions", description = "What the plan looked like, to compare years"),
         (name = "trash", description = "Plants and photos deleted in the last 30 days, to bring them back"),
+        (name = "icons", description = "Pictures that stand for species: shared ones, and those the garden adds"),
         (name = "utilities", description = "Water and power on the plan: taps, tanks, sprinklers, sockets, and drip circuits"),
         (name = "beds", description = "Places where crops change from year to year, and what grew there"),
         (name = "photos", description = "Photos of plants by the day they were taken, to see how they grow"),
@@ -143,6 +145,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(species::list, species::create))
         .routes(routes!(species::batch))
         .routes(routes!(species::update, species::delete))
+        .routes(routes!(icons::list, icons::create).layer(DefaultBodyLimit::max(icons::MAX_BODY)))
+        .routes(routes!(icons::update, icons::delete).layer(DefaultBodyLimit::max(icons::MAX_BODY)))
+        .routes(routes!(icons::image))
         .routes(routes!(plants::list, plants::create))
         .routes(routes!(plants::batch))
         .routes(routes!(plants::update, plants::delete))

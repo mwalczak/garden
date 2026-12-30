@@ -226,7 +226,7 @@ pub async fn public_garden(State(state): State<AppState>, Path(token): Path<Stri
     garden.plants.iter_mut().for_each(|p| {
         (p.notes, p.temporary_name, p.identify_number, p.variety, p.plant_count) = (None, None, None, None, None)
     });
-    garden.species.iter_mut().for_each(|s| s.notes = None);
+    garden.species.iter_mut().for_each(|s| (s.notes, s.icon_key) = (None, None));
     Ok(Json(garden))
 }
 

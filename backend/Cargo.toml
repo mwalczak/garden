@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", features = ["macros", "multipart"] }
+base64 = "0.23.1"
 # Encrypts agent keys.
 chacha20poly1305 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
@@ -21,6 +22,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["rust_cry
 rand = "0.10"
 # HTTP client for Google's signing keys and PMO, on the same rustls + ring stack as the database.
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "query", "rustls-no-provider", "stream"] }
+resvg = { version = "0.50.0", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

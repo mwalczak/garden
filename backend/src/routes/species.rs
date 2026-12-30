@@ -13,6 +13,7 @@ use crate::{
     error::{ApiError, ApiResult, ErrorBody},
     extract::{ItemId, Json},
     models::{PlantKind, check_batch, double_option, lock_for_batch, notes, text},
+    routes::icons,
 };
 
 const MAX_SPECIES: i64 = 1000;
@@ -27,6 +28,9 @@ pub struct Species {
     #[schema(example = "🪻")]
     pub emoji: String,
     pub kind: PlantKind,
+    /// The icon shown in place of the emoji; `null`, or one that is no longer there, for the emoji.
+    #[schema(example = "own-karczoch")]
+    pub icon_key: Option<String>,
     /// How to care for it.
     pub notes: Option<String>,
     /// When it was put in the archive; `null` for a species in use.
@@ -172,6 +176,8 @@ pub struct CreateSpecies {
     pub name: String,
     pub emoji: String,
     pub kind: PlantKind,
+    /// The `key` of an icon to show in place of the emoji, which is still needed where there are only letters.
+    pub icon_key: Option<String>,
     pub notes: Option<String>,
     /// The sections it grows in.
     #[serde(default)]
@@ -198,8 +204,11 @@ pub async fn create(
 }
 
 async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateSpecies) -> ApiResult<Species> {
+    if let Some(key) = &body.icon_key {
+        icons::check(db, garden_id, key).await?;
+    }
     let mut species: Species = sqlx::query_as(
-        "INSERT INTO species (id, garden_id, name, emoji, kind, notes) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+        "INSERT INTO species (id, garden_id, name, emoji, kind, notes, icon_key) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
     )
     .bind(Uuid::now_v7())
     .bind(garden_id)
@@ -207,6 +216,7 @@ async fn insert(db: &mut PgConnection, garden_id: Uuid, body: CreateSpecies) -> 
     .bind(text("emoji", &body.emoji, 16)?)
     .bind(body.kind)
     .bind(notes(body.notes)?)
+    .bind(body.icon_key)
     .fetch_one(&mut *db)
     .await?;
     set_sections(db, garden_id, species.id, &body.section_ids).await?;
@@ -219,6 +229,10 @@ pub struct UpdateSpecies {
     pub name: Option<String>,
     pub emoji: Option<String>,
     pub kind: Option<PlantKind>,
+    /// The `key` of an icon to show in place of the emoji; `null` for the emoji.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>)]
+    pub icon_key: Option<Option<String>>,
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
@@ -261,10 +275,14 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
             .execute(&mut *db)
             .await?;
     }
+    if let Some(Some(key)) = &body.icon_key {
+        icons::check(db, garden_id, key).await?;
+    }
     let mut species: Species = sqlx::query_as(
         "UPDATE species SET name = COALESCE($3, name), emoji = COALESCE($4, emoji), kind = COALESCE($5, kind),
            notes = CASE WHEN $6 THEN $7 ELSE notes END,
            archived_at = CASE WHEN $8 THEN COALESCE(archived_at, now()) WHEN NOT $8 THEN NULL ELSE archived_at END,
+           icon_key = CASE WHEN $9 THEN $10 ELSE icon_key END,
            updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING *",
     )
@@ -276,6 +294,8 @@ async fn change(db: &mut PgConnection, garden_id: Uuid, id: Uuid, body: UpdateSp
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
     .bind(archived)
+    .bind(body.icon_key.is_some())
+    .bind(body.icon_key.flatten())
     .fetch_optional(&mut *db)
     .await?
     .ok_or_else(|| ApiError::not_found("species"))?;

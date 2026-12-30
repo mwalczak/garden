@@ -7,6 +7,7 @@ use axum::{
     http::{Method, Request, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use base64::Engine;
 use chrono::NaiveDate;
 use garden_api::{AppState, auth, forecast::Forecasts, google::GoogleAuth, places::Places, pmo::Pmo, weather::Weather};
 use http_body_util::BodyExt;
@@ -84,6 +85,14 @@ impl TestApp {
         let (status, body) = self.call(Method::GET, path, token, Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{path}: {body}");
         body
+    }
+
+    /// What is there as it is, and not JSON.
+    async fn file(&self, path: &str, token: &str) -> Vec<u8> {
+        let request = Request::get(path).header(header::AUTHORIZATION, format!("Bearer {token}"));
+        let response = self.router.clone().oneshot(request.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        response.into_body().collect().await.unwrap().to_bytes().to_vec()
     }
 
     async fn post(&self, path: &str, token: &str, body: Value) -> Value {
@@ -2201,6 +2210,114 @@ async fn shopping_list(db: PgPool) {
     assert_eq!(app.call(Method::GET, &list, &jan, Value::Null).await.0, StatusCode::NOT_FOUND);
     assert_eq!(app.call(Method::DELETE, &item, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
     assert_eq!(names().await, ["Lawenda"]);
+}
+
+/// What the issue asked for: an agent adds an icon, gives it to a plant, and a new name of the plant leaves it as it is.
+#[sqlx::test]
+async fn icons(db: PgPool) {
+    let app = TestApp::new(db.clone());
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, _, species) = app.garden(&ola).await;
+    let (jans, _, jans_species) = app.garden(&jan).await;
+    let key = app.get("/v1/me/agent-key", &ola).await["key"].as_str().unwrap().to_owned();
+    let icons = format!("{garden}/icons");
+    let empty = app.get(&icons, &ola).await;
+    assert_eq!(empty["icons"], json!([]));
+
+    let svg = |color: &str| {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3" fill="{color}"/></svg>"#
+        )
+    };
+    let artichoke =
+        json!({ "name": "Karczoch żółty", "kind": "vegetable", "keywords": ["artichoke"], "svg": svg("green") });
+    let (status, icon) = app.call(Method::POST, &icons, &key, artichoke.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{icon}");
+    assert_eq!((&icon["key"], &icon["own"]), (&json!("own-karczoch-zolty"), &json!(true)));
+    // The same picture is not added twice, also as a PNG.
+    let (status, same) = app.call(Method::POST, &icons, &key, artichoke).await;
+    assert_eq!((status, &same), (StatusCode::OK, &icon));
+    let image = format!("{icons}/own-karczoch-zolty/image");
+    let png = app.file(&image, &ola).await;
+    let sent = json!({ "name": "Inna", "kind": "herb", "png": base64::engine::general_purpose::STANDARD.encode(&png) });
+    assert_eq!(app.call(Method::POST, &icons, &ola, sent).await, (StatusCode::OK, icon.clone()));
+    // Another picture under the same name has a key of its own.
+    let other = app.post(&icons, &ola, json!({ "name": "Karczoch żółty", "kind": "herb", "svg": svg("red") })).await;
+    assert_eq!(other["key"], "own-karczoch-zolty-2");
+
+    // Found by any of its names; the version is that of all icons.
+    let all = app.get(&icons, &ola).await;
+    assert_ne!(all["version"], empty["version"]);
+    for (query, count) in [("q=zolty%20KARCZ", 2), ("q=artich", 1), ("q=karczoch&kind=herb", 1), ("q=rose", 0)] {
+        let found = app.get(&format!("{icons}?{query}"), &ola).await;
+        assert_eq!((found["icons"].as_array().unwrap().len(), &found["version"]), (count, &all["version"]), "{query}");
+    }
+
+    let one = format!("{garden}/species/{species}");
+    let (status, given) = app.call(Method::PATCH, &one, &key, json!({ "icon_key": icon["key"] })).await;
+    assert_eq!((status, &given["icon_key"]), (StatusCode::OK, &icon["key"]));
+    let (_, renamed) = app.call(Method::PATCH, &one, &ola, json!({ "name": "Coś innego", "kind": "tree" })).await;
+    assert_eq!((&renamed["icon_key"], &renamed["emoji"]), (&icon["key"], &given["emoji"]));
+    let new = json!({ "name": "Karczoch", "emoji": "🥬", "kind": "vegetable", "icon_key": icon["key"] });
+    assert_eq!(app.post(&format!("{garden}/species"), &ola, new.clone()).await["icon_key"], icon["key"]);
+    // Another picture under the same key reaches all that have it.
+    let (_, changed) = app
+        .call(
+            Method::PATCH,
+            &format!("{icons}/own-karczoch-zolty"),
+            &key,
+            json!({ "name": "Karczoch", "svg": svg("blue") }),
+        )
+        .await;
+    assert_eq!(
+        (&changed["key"], &changed["name"], &changed["keywords"]),
+        (&icon["key"], &json!("Karczoch"), &icon["keywords"])
+    );
+    assert_ne!(changed["hash"], icon["hash"]);
+
+    // Of this garden only.
+    assert_eq!(app.get(&format!("{jans}/icons"), &jan).await["icons"], json!([]));
+    for (method, path, body) in [
+        (Method::GET, image.clone(), Value::Null),
+        (Method::GET, format!("{jans}/icons/own-karczoch-zolty/image"), Value::Null),
+        (Method::DELETE, format!("{jans}/icons/own-karczoch-zolty"), Value::Null),
+        (Method::PATCH, format!("{jans}/species/{jans_species}"), json!({ "icon_key": icon["key"] })),
+        (Method::POST, format!("{jans}/species"), new),
+    ] {
+        assert_eq!(app.call(method, &path, &jan, body).await.0, StatusCode::NOT_FOUND, "{path}");
+    }
+    // A shared one is seen by all and changed by none.
+    sqlx::query("INSERT INTO icons (id, key, name, kind, hash, picture) VALUES (gen_random_uuid(), 'mieta', 'Mięta', 'herb', 'x', '')")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(app.get(&format!("{jans}/icons"), &jan).await["icons"][0]["own"], false);
+    assert_eq!(
+        app.call(Method::DELETE, &format!("{jans}/icons/mieta"), &jan, Value::Null).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    for (body, message) in [
+        (json!({ "name": "x", "kind": "herb" }), "either svg or png"),
+        (json!({ "name": "x", "kind": "herb", "png": "?" }), "base64"),
+        (json!({ "name": " ", "kind": "herb", "svg": svg("red") }), "name must not"),
+        (
+            json!({ "name": "x", "kind": "herb", "svg": "<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>" }),
+            "<script>",
+        ),
+    ] {
+        let (status, error) = app.call(Method::POST, &icons, &ola, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(error["message"].as_str().unwrap().contains(message), "{error}");
+    }
+
+    // Without its icon a species has its emoji.
+    assert_eq!(
+        app.call(Method::DELETE, &format!("{icons}/own-karczoch-zolty"), &key, Value::Null).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let left = app.get(&format!("{garden}/species"), &ola).await;
+    assert!(left.as_array().unwrap().iter().all(|s| s["icon_key"].is_null()));
 }
 
 #[sqlx::test]

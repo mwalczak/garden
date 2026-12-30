@@ -34,6 +34,7 @@ another language.
 | **Area** | A rectangle in metres, e.g. the front yard. Its square metres can be painted with zones (lawn, flowerbed, path…). |
 | **Section** | A numbered part of the garden of any shape, such as "1. Warzywnik": `number`, `name` (may be `null`) and its square metres (`places`), whatever covers them. A plant is in the section of the square metre its centre is on: `row` = `y` and `col` = `x`, rounded down. A species can be put in sections too (`section_ids`), without any place on the plan, with the number of its plants there if the user gave it (`plant_counts`). |
 | **Species** | The garden's own list of plants to choose from: `name`, `emoji`, `kind`, `notes` (how to care for it). A name can be used once per garden, whatever the letter case. |
+| **Icon** | A picture shown for a species in place of its `emoji`: `key`, `name`, `kind`, `keywords`. A species has it by its `icon_key`, whatever it is called itself, and several species can have the same one. |
 | **Plant** | A mark on the plan, for one specimen, a clump or a part of a row: a species at (`x`, `y`) on an area, `spread` (diameter), `planted_on`, `notes`. |
 | **Archive** | Plants and species no longer in the garden, with `archived_at`. They keep their photos and history, and can be brought back. |
 | **Photo** | A plant on a given day (`taken_on`), to see it grow over the years. Without `plant_id` it shows the species in general; photos stay with the species when their plant is removed. |
@@ -56,6 +57,8 @@ With `G` = `/v1/gardens/{garden_id}`:
 
 - `GET G`: the whole plan: areas with zones, species, plants. It can be long; the lists below are shorter.
 - `GET G/species`
+- `GET G/icons?q=…&kind=…` (both optional): the icons species can have, found by any of their names; the picture at `GET
+  G/icons/{key}/image`.
 - `GET G/plants?species_id=…&area_id=…&archived=true` (all optional; without `archived` only those on the plan)
 - `GET G/tasks?open=true&from=…&to=…&kind=…&species_id=…&area_id=…&plant_id=…` (all optional)
 - `GET G/photos?plant_id=…&species_id=…&from=…&to=…` (all optional), and the picture at `GET G/photos/{id}/image`
@@ -109,6 +112,19 @@ Add the species first if it isn't on the list: `{"create": [{"name": "Malina", "
 plan, send to `G/plants/batch`:
 `{"create": [{"area_id": "…", "species_id": "…", "x": 2.5, "y": 1, "spread": 0.8, "planted_on": "2026-04-20"}]}`.
 Look at the area's zones and the plants already there, so that you don't plant on a path or on top of another plant.
+
+### Give plants their icons
+
+1. `GET G/icons?q=karczoch`. Look for a general name too ("pomidor" for "Pomidor Malinowy"): varieties share an icon.
+2. If there is none, add one: `POST G/icons {"name": "Karczoch", "kind": "vegetable", "keywords": ["artichoke"], "svg": "<svg …>"}`, or a
+   PNG in base64 as `png`. An SVG has only shapes: no scripts, `<text>`, `<image>`, filters or links to other files. It is shown as
+   small as 24 pixels, so keep it simple, with a transparent background. The answer has its `key`; the same picture sent again
+   gives the icon that is there already. Take only pictures the user may use.
+3. `PATCH G/species/{id} {"icon_key": "own-karczoch"}`, or many in `G/species/batch`. `null` brings the emoji back. Don't change icons
+   the user chose without being asked.
+
+`PATCH` and `DELETE G/icons/{key}` work for the garden's own icons (`"own": true`); a new picture there changes it for every
+species that has it. The app downloads new icons by itself.
 
 ### Plan the care
 
@@ -226,11 +242,11 @@ history of pests and diseases can't be deleted, nor can a problem or a product t
 - Animals seen in the garden: `GET G/sightings`; `POST G/sightings` as a form with a `name`, a photo as `file`, or both, and
   when it was: `seen_from` for a day, with `seen_to` for a period (summer 2026: `2026-06-01` to `2026-08-31`), or `seasons`
   for those of every year (`spring,summer`; all four: the whole year); none if the user doesn't know. Don't name an animal the user isn't sure of. `PATCH` and `DELETE G/sightings/{id}`, `PUT G/sightings/{id}/photo`.
-- Short hints for a month of every year, shown under its name in the calendar: `GET G/months`, `PUT G/months/1 {"works":
-  ["Usuń z drzew zaschnięte owoce (mumie)"]}`. It replaces the month's whole list, so read it first and send the old ones
-  too. Use them for what has no day, since the weather and the plants decide; use a task for what has one.
-  Each year they are ticked off anew: `PUT G/months/1/done {"year": 2027, "work": "Usuń z drzew zaschnięte owoce (mumie)", "done":
-  true}`; `done` in `GET G/months` has those ticked, with their years.
+- Works of a month that have no day, shown under its name in the calendar: `GET G/months`, `POST G/months/1/works {"work": "Usuń z
+  drzew zaschnięte owoce (mumie)", "year": 2027, "yearly": true}`; without `yearly` it is only for that January. `PATCH
+  G/months/1/works/{id} {"work": "…"}` changes its text in all its years, and `DELETE G/months/1/works/{id}?years=one&year=2027`
+  deletes it (`one`, `following` or `all`). Use them for what the weather and the plants decide; use a task for what has a day.
+  Each year they are ticked off anew: `PUT G/months/1/done {"year": 2027, "id": "…", "done": true}`.
 - Where the garden is: `GET /v1/places?q=Piase` finds a town or village; then `PATCH G {"location": {"place": "Piaseczno",
   "latitude": 52.08, "longitude": 21.02, "time_zone": "Europe/Warsaw"}}`. The app uses it for sunrise and moonrise. Days of
   the moon's phases in `"rest_phases"` (`new_moon`, `first_quarter`, `full_moon`, `last_quarter`) are for rest: the calendar
