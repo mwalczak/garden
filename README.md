@@ -202,7 +202,9 @@ phone in the home Wi-Fi, without the API (`data/HomeDevices.kt`, `RainBird.kt`, 
 is started, stopped or rescheduled. In the background they are read, about every 15 minutes, only when a notification about them
 is chosen. Only home addresses are accepted, a device's
 certificate is remembered at the first connection, and passwords are kept encrypted on the phone until signing out. Which
-circuits a section of the controller waters is chosen by the user and kept on the phone too.
+circuits a section of the controller waters is chosen by the user and kept on the phone too. A gateway is kept also without a
+mower, which may be off for the winter, and is looked for in the network when it no longer answers at its address; the password
+goes only to the one with the remembered certificate.
 
 Notifications (`notices/`) are worked out by the phone itself, without a push service. Everything is off until chosen under
 *Więcej → Powiadomienia*, per user and garden. `Planner.kt` says what to tell and when, from the garden, the forecast, the

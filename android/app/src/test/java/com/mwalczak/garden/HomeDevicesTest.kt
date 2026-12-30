@@ -4,6 +4,7 @@ import com.mwalczak.garden.data.HomeAccess
 import com.mwalczak.garden.data.HomeAddress
 import com.mwalczak.garden.data.HomeException
 import com.mwalczak.garden.data.MowerGateway
+import com.mwalczak.garden.data.MowerReading
 import com.mwalczak.garden.data.MowerState
 import com.mwalczak.garden.data.RainBird
 import com.mwalczak.garden.data.Wifi
@@ -15,6 +16,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import javax.net.SocketFactory
+import javax.net.ssl.SSLSocketFactory
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -77,17 +79,20 @@ class FakeRainBird(private val password: String = "tajne", secure: Boolean = tru
 }
 
 /** A gateway with a sensor and a mower. */
-class FakeGateway(private val password: String = "1234abcd") : Dispatcher() {
+class FakeGateway(private val password: String = "1234abcd", val certificate: SSLSocketFactory = selfSigned()) : Dispatcher() {
     /** Everything it was sent. */
     val asked = CopyOnWriteArrayList<JsonObject>()
     @Volatile var status = 7
     @Volatile var online = true
     @Volatile var hours = 412
+    @Volatile var silent = false
     @Volatile var mowers = listOf("m1")
-    private val server = MockWebServer().also { it.useHttps(selfSigned()); it.dispatcher = this; it.start() }
+    private val server = MockWebServer().also { it.useHttps(certificate); it.dispatcher = this; it.start() }
     val host = "127.0.0.1:${server.port}"
 
-    private fun mower(id: String) = """"$id":{"device":{"0":{"model_number":{"vs":"53988"},"serial_number":{"vs":"00$id"}}},"connection_status":{"0":{"online":{"vb":$online,"ts":1766000000}}},
+    private fun mower(id: String) = """"$id":{"device":{"0":{"model_number":{"vs":"53988"},"serial_number":{"vs":"00$id"}}},"connection_status":{"0":{"online":{"vb":$online,"ts":1766000000}}}${if (silent) "}" else state()}"""
+
+    private fun state() = """,
         "lemonbeat":{"0":{"status":{"vi":$status,"ts":1766000000},"battery_level":{"vi":83},"last_error_code":{"vi":21},"cutting_time":{"vi":$hours},"charging_cycles":{"vi":530},"position":{"vo":"AAA="}}}}"""
 
     override fun dispatch(request: RecordedRequest): MockResponse {
@@ -192,8 +197,13 @@ class HomeDevicesTest {
         assertEquals("""{"path":"devices","service":"lemonbeatd"}""", request["entity"].toString())
         assertNull(request["payload"])
         assertTrue(failure { gateway(fake.host, "zle").read() }.password)
+        // Off for the winter; the gateway itself still works.
         fake.mowers = emptyList()
-        assertTrue("nie ma w niej kosiarki" in failure { gateway(fake.host).read() }.message!!)
+        assertEquals(emptyList<MowerReading>(), runBlocking { gateway(fake.host).read() })
+        // It is on the list, but hasn't told anything since the gateway was started.
+        fake.silent = true
+        fake.mowers = listOf("m1")
+        assertEquals(listOf(MowerState.Unknown, null), runBlocking { gateway(fake.host).read() }.single().run { listOf(state, battery) })
         fake.stop()
         assertTrue("Local API" in failure { gateway(fake.host).read() }.message!!)
     }

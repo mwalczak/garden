@@ -44,7 +44,7 @@ data class HomeState<R>(val host: String? = null, val reading: R? = null, val pr
 }
 
 /** A device at home, that is only read. One question is asked at a time, as Rain Bird answers one client. */
-class HomeDevice<R : HomeReading>(private val store: HomeStore, private val id: String, private val shape: KSerializer<R>, private val wifi: () -> Wifi?, private val ask: suspend (Wifi, HomeAccess) -> Pair<R, String?>) {
+class HomeDevice<R : HomeReading>(private val store: HomeStore, private val id: String, private val shape: KSerializer<R>, private val wifi: () -> Wifi?, /** Addresses where it may be when it doesn't answer at the known one. */ private val seek: suspend () -> List<String> = { emptyList() }, private val ask: suspend (Wifi, HomeAccess) -> Pair<R, String?>) {
     private val one = Mutex()
     private val _state = MutableStateFlow(HomeState(store.access(id)?.host, store.reading(id, shape)))
     val state: StateFlow<HomeState<R>> = _state
@@ -61,9 +61,11 @@ class HomeDevice<R : HomeReading>(private val store: HomeStore, private val id: 
         val access = store.access(id) ?: return@withLock
         _state.update { it.copy(asking = true) }
         try {
-            val (reading, certificate) = read(access)
-            if (certificate != access.certificate) store.keep(id, access.copy(certificate = certificate))
-            told(access.host, reading)
+            val (at, answer) = readAnywhere(access)
+            val (reading, certificate) = answer
+            val new = access.copy(host = at, certificate = certificate)
+            if (new != access) store.keep(id, new)
+            told(at, reading)
         } catch (e: CancellationException) {
             _state.update { it.copy(asking = false) }
             throw e
@@ -76,6 +78,26 @@ class HomeDevice<R : HomeReading>(private val store: HomeStore, private val id: 
     suspend fun choose(chosen: String) {
         store.access(id)?.let { store.keep(id, it.copy(chosen = chosen)) }
         read()
+    }
+
+    /** With the address, which may have changed, e.g. since it was in its own network for setting it up. */
+    private suspend fun readAnywhere(access: HomeAccess): Pair<String, Pair<R, String?>> = try {
+        access.host to read(access)
+    } catch (e: IOException) {
+        // Elsewhere the password goes only to the device with the same certificate.
+        if (access.certificate == null || (e as? HomeException)?.password == true) throw e
+        val others = try {
+            seek()
+        } catch (_: IOException) {
+            emptyList()
+        }
+        others.filter { it != access.host }.firstNotNullOfOrNull { host ->
+            try {
+                host to read(access.copy(host = host))
+            } catch (_: IOException) {
+                null
+            }
+        } ?: throw e
     }
 
     private suspend fun read(access: HomeAccess): Pair<R, String?> = withContext(Dispatchers.IO) {
@@ -129,7 +151,7 @@ class HomeStore(context: Context, private val key: () -> SecretKey) {
 }
 
 /** Devices the app reads straight from the phone, while it is in the home network. */
-class HomeDevices(private val context: Context, private val wifi: () -> Wifi?, key: () -> SecretKey = ::phoneKey) {
+open class HomeDevices(private val context: Context, private val wifi: () -> Wifi?, key: () -> SecretKey = ::phoneKey) {
     val store = HomeStore(context, key)
     private val controllers = ConcurrentHashMap<String, HomeDevice<RainBirdReading>>()
     private val mowers = ConcurrentHashMap<String, HomeDevice<Mowers>>()
@@ -139,7 +161,14 @@ class HomeDevices(private val context: Context, private val wifi: () -> Wifi?, k
     }
 
     fun mower(garden: String, equipment: String) = mowers.getOrPut("$garden $equipment") {
-        HomeDevice(store, "mower $garden $equipment", Mowers.serializer(), wifi) { wifi, access -> MowerGateway(wifi, access).run { Mowers(read(), access.chosen) to trust.seen } }
+        val id = "mower $garden $equipment"
+        HomeDevice(store, id, Mowers.serializer(), wifi, ::findGateways) { wifi, access ->
+            MowerGateway(wifi, access).run {
+                val new = Mowers(read(), access.chosen, System.currentTimeMillis())
+                val before = store.reading(id, Mowers.serializer())?.known?.takeIf { access.chosen == null || it.id == access.chosen }
+                new.copy(last = if (new.one == null) before else null) to trust.seen
+            }
+        }
     }
 
     /** Nothing of them stays for the next user of the phone. */
@@ -175,7 +204,7 @@ class HomeDevices(private val context: Context, private val wifi: () -> Wifi?, k
     }
 
     /** Addresses of GARDENA gateways that announce themselves in this Wi-Fi. */
-    suspend fun findGateways(): List<String> {
+    open suspend fun findGateways(): List<String> {
         if (wifi() == null) throw HomeException("Telefon nie jest w Wi-Fi.")
         val services = context.getSystemService(NsdManager::class.java) ?: return emptyList()
         val found = ConcurrentHashMap.newKeySet<String>()
@@ -204,13 +233,17 @@ class HomeDevices(private val context: Context, private val wifi: () -> Wifi?, k
     }
 }
 
-/** The mowers of a gateway, of which one belongs to the card. */
+/** What a gateway knows, of whose mowers one belongs to the card. There may be none, e.g. when it is switched off for the winter. */
 @Serializable
-data class Mowers(val all: List<MowerReading>, val chosen: String? = null) : HomeReading {
-    override val at get() = all.first().at
-    /** Null: there are more, and none was chosen. */
-    val one get() = all.firstOrNull { it.id == chosen } ?: all.singleOrNull()
+data class Mowers(val all: List<MowerReading>, val chosen: String? = null, private val readAt: Long? = null, /** The mower as it was when the gateway last knew it, once it no longer does. */ val last: MowerReading? = null) : HomeReading {
+    override val at get() = readAt ?: all.firstOrNull()?.at ?: 0
+    /** Null: the gateway doesn't know it now, or there are more and none was chosen. */
+    val one get() = if (chosen != null) all.firstOrNull { it.id == chosen } else all.singleOrNull()
+    val known get() = one ?: last
 }
+
+/** The gateway's own network, which it opens only to be set up, has this address for it. */
+fun isSetupAddress(host: String?) = host?.substringBefore(':') == "10.0.0.1"
 
 /** What stations can water, by the names it has on the plan; what left the plan is skipped. */
 fun Snapshot.namesOf(ids: List<String>): List<String> = waterings().filter { it.first in ids }.map { it.second }

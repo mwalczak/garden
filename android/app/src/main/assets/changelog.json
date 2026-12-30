@@ -966,5 +966,15 @@
       "Rain Bird i GARDENA: początek i koniec podlewania, pauza deszczowa, koniec koszenia, powrót do stacji, utknięcie i awaria. Telefon sprawdza to co około 15 minut, tylko w domowym Wi-Fi, więc wiadomość może przyjść z opóźnieniem.",
       "Dzwonek u góry pokazuje liczbę nieprzeczytanych i historię. Dotknięcie powiadomienia otwiera właściwe miejsce w aplikacji. Możesz też dostać wiadomość o nowej wersji aplikacji z listą zmian."
     ]
+  },
+  {
+    "id": 95,
+    "date": "2026-12-28",
+    "title": "Brama GARDENA zapisze się bez kosiarki",
+    "items": [
+      "Bramę połączysz i zapiszesz także wtedy, gdy kosiarka jest wyłączona na zimę. Pojawi się na tej samej karcie sama, gdy brama ją wykryje.",
+      "Na karcie widać osobno stan bramy, jej adres, stan kosiarki i godzinę odczytu. Aplikacja odróżnia kosiarkę offline od takiej, której brama nie wykrywa, i pokazuje, kiedy była widziana ostatnio.",
+      "Aplikacja rozpoznaje tymczasową sieć konfiguracyjną bramy. Gdy brama dostanie nowy adres w domowym Wi-Fi, aplikacja sama ją tam znajdzie."
+    ]
   }
 ]

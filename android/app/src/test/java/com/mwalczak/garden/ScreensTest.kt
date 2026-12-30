@@ -477,7 +477,10 @@ class TestApp : GardenApp(), Configuration.Provider {
     override fun newsUrl(build: Int) = "${FakeServer.url}/news/$build"
 
     /** The phone's secure storage isn't there in tests. */
-    override fun homeDevices() = HomeDevices(this, { HOME_WIFI.takeIf { atHome } }) { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
+    override fun homeDevices() = object : HomeDevices(this, { HOME_WIFI.takeIf { atHome } }, { SecretKeySpec(ByteArray(32) { 7 }, "AES") }) {
+        override suspend fun findGateways() = gateways
+    }
+    @Volatile var gateways = emptyList<String>()
     var atHome = true
 
     /** Robolectric's ImageDecoder breaks when several threads use it, as they do for photos. */
@@ -2212,6 +2215,67 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
     fun `the controller of the watering is read at home in large letters`() { controllerRead("rainbird-large") }
+
+    /** The mower is off for the winter, so the gateway doesn't know it, and later both come back. */
+    private fun gatewayAlone(name: String) {
+        val app = screen.activity.application as TestApp
+        screen.waitUntil(10_000) { app.gardens.state.value.snapshot != null }
+        FakeServer.equipment = SAMPLE.equipment + Equipment("q8", "Kosiarka automatyczna", EquipmentCategory.Machine, manufacturer = "GARDENA", model = "smart SILENO city 500")
+        runBlocking { app.gardens.refresh() }
+        val fake = FakeGateway().apply { mowers = emptyList() }
+        openMore("Sprzęt i narzędzia")
+        await("SILENO")
+        tap("SILENO")
+        fun see(text: String) = screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasAnyDescendant(hasText(text, substring = true)) or hasText(text, substring = true))
+        see("Połącz przez bramę")
+        tap("Połącz przez bramę")
+        await("Hasło bramy")
+        typeInto("Adres bramy", fake.host)
+        typeInto("Hasło bramy", "1234abcd")
+        screen.onAllNodesWithText("Połącz").onLast().performScrollTo().performClick()
+        await("Brama jest zapisana.")
+        see("Brama jest zapisana.")
+        await("brama jej teraz nie wykrywa")
+        picture("$name-alone")
+        val device = app.home.mower("g1", "q8")
+        // Switched on: it comes by itself, on the same card.
+        fake.mowers = listOf("m1")
+        screen.mainClock.advanceTimeBy(31_000)
+        screen.waitUntil(10_000) { device.state.value.reading?.one != null }
+        see("Czas koszenia")
+        await("412 godz.")
+        // Out of reach, which the gateway says itself.
+        fake.online = false
+        runBlocking { device.read() }
+        await("offline")
+        // Forgotten by the gateway: what was known stays, with its time.
+        fake.mowers = emptyList()
+        runBlocking { device.read() }
+        await("Ostatnio wykryta")
+        see("Stan kosiarki")
+        picture("$name-last")
+        assertEquals(412, device.state.value.reading!!.known!!.cuttingHours)
+        // The gateway got another address; a stranger that announces itself too isn't told the password.
+        val stranger = FakeGateway()
+        val moved = FakeGateway(certificate = fake.certificate)
+        fake.stop()
+        app.gateways = listOf(stranger.host, moved.host)
+        runBlocking { device.read() }
+        assertEquals(moved.host, device.state.value.host)
+        assertEquals(0, stranger.asked.size)
+        assertEquals("m1", device.state.value.reading!!.one!!.id)
+        assertTrue((fake.asked + moved.asked).all { it["op"]!!.jsonPrimitive.content == "read" })
+        moved.stop()
+        stranger.stop()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a gateway is kept without its mower`() { gatewayAlone("gateway") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `a gateway is kept without its mower in large letters`() { gatewayAlone("gateway-large") }
 
     /** A mower on its card, one of two that the gateway knows. */
     private fun mowerRead(name: String) {

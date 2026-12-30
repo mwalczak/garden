@@ -108,7 +108,7 @@ class Notifier(private val app: GardenApp) {
     private suspend fun knownOf(garden: String): Known {
         val snapshot = app.gardens.known(garden)?.withAll(app.gardens.changes.waiting.value)?.withoutReminders()?.withoutSky()
         val weather = snapshot?.garden?.location?.let { app.weather.known(garden, it) }
-        val hours = snapshot?.equipment.orEmpty().mapNotNull { one -> app.home.mower(garden, one.id).state.value.reading?.one?.cuttingHours?.let { one.id to it } }.toMap()
+        val hours = snapshot?.equipment.orEmpty().mapNotNull { one -> app.home.mower(garden, one.id).state.value.reading?.known?.cuttingHours?.let { one.id to it } }.toMap()
         return Known(garden, snapshot, weather, hours)
     }
 

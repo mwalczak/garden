@@ -43,6 +43,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.data.Equipment
 import com.mwalczak.garden.data.EquipmentCategory
 import com.mwalczak.garden.data.HomeDevice
@@ -50,6 +53,7 @@ import com.mwalczak.garden.data.HomeReading
 import com.mwalczak.garden.data.HomeState
 import com.mwalczak.garden.data.MowerState
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.isSetupAddress
 import com.mwalczak.garden.data.namesOf
 import com.mwalczak.garden.data.relative
 import com.mwalczak.garden.data.waterings
@@ -58,6 +62,7 @@ import com.mwalczak.garden.notices.NoticeKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The words that differ between devices when one is connected. */
@@ -71,7 +76,7 @@ private val RAIN_BIRD = HomeWords(
 private val GATEWAY = HomeWords(
     "Brama GARDENA", "Adres bramy", "Hasło bramy",
     "Najpierw włącz „Local API”: otwórz w przeglądarce adres bramy, zaloguj się i wejdź w ustawienia zaawansowane. Hasło to pierwsze 8 znaków identyfikatora z naklejki na bramie. Zostaje zaszyfrowane na tym telefonie i nie trafia na serwer ogrodu.",
-    "Nie znaleziono bramy. Wpisz jej adres IP, widoczny w aplikacji GARDENA smart system albo w routerze.",
+    "Nie znaleziono bramy. Wpisz jej adres IP, widoczny w aplikacji GARDENA smart system albo w routerze. W tymczasowej sieci konfiguracyjnej bramy jest to 10.0.0.1.",
 )
 
 private const val ONLY_READ = "Aplikacja tylko odczytuje stan. Niczego nie uruchamia, nie zatrzymuje i nie zmienia harmonogramów. Odczyt działa tylko w domowym Wi-Fi."
@@ -220,6 +225,9 @@ private fun ConnectSheet(words: HomeWords, state: HomeState<*>, onFind: suspend 
     if (forgetting) Confirm("Rozłączyć?", "Adres, hasło i ostatni odczyt znikną z tego telefonu. Samo urządzenie działa dalej.", "Rozłącz", { forgetting = false }, lost = false) { onForget(); onClose() }
 }
 
+/** How often a mower or its gateway that is away is looked for, in milliseconds. */
+private const val AGAIN = 30_000L
+
 /** Whether a gateway can know this machine, so that others aren't offered a connection. */
 private val Equipment.mayBeSmartMower get() = category == EquipmentCategory.Machine && listOf("gardena", "sileno", "robot").any { it in words.lowercase() }
 
@@ -230,6 +238,17 @@ fun MowerPart(garden: String, equipment: Equipment) {
     val ui = LocalUi.current
     val device = ui.app.home.mower(garden, equipment.id)
     val state = readOnce(device)
+    // Until all of it is there, it is looked for again as long as the card is seen.
+    val missing = state.connected && !state.refused && (state.problem != null || state.reading?.one?.online != true)
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(device, missing) {
+        if (missing) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(AGAIN)
+                device.read()
+            }
+        }
+    }
     if (!state.connected && !equipment.mayBeSmartMower) return
     val scope = rememberCoroutineScope()
     var connecting by rememberSaveable { mutableStateOf(false) }
@@ -243,19 +262,35 @@ fun MowerPart(garden: String, equipment: Equipment) {
         ReadingLine(state)
         val reading = state.reading
         val mower = reading?.one
+        val known = reading?.known
         Column(Modifier.padding(top = BESIDE), Arrangement.spacedBy(NEAR)) {
             Fact("Brama", if (state.problem == null) "dostępna" else "niedostępna")
-            if (mower != null) {
-                Fact("Kosiarka", when (mower.online) { true -> "w zasięgu bramy"; false -> "poza zasięgiem bramy"; null -> "nie wiadomo, czy w zasięgu" })
-                Fact("Stan", mower.state.label)
-                Fact("Bateria", mower.battery?.let { "$it%" })
-                if (mower.state == MowerState.Failed) Fact("Kod błędu", mower.lastError?.let { "$it (znaczenie w instrukcji)" })
-                Fact("Stan zgłoszony", mower.toldAt?.let { moment(it * 1000) })
-                Fact("Czas koszenia", mower.cuttingHours?.let { "$it godz." })
-                Fact("Ładowania", mower.charges?.toString())
-                mower.cuttingHours?.let { BladesPart(garden, equipment.id, it) }
-            } else if (reading != null) {
-                Text("Brama zna kilka kosiarek. Która to ta?")
+            Fact("Adres bramy", state.host + if (isSetupAddress(state.host)) " (sieć konfiguracyjna)" else "")
+            Fact(
+                "Kosiarka",
+                when {
+                    reading == null -> null
+                    mower == null && reading.all.size > 1 -> "nie wybrano"
+                    mower == null -> "brama jej teraz nie wykrywa"
+                    mower.online == true -> "w zasięgu bramy"
+                    mower.online == false -> "offline, czyli wyłączona lub poza zasięgiem bramy"
+                    else -> "nie wiadomo, czy w zasięgu"
+                },
+            )
+            if (known != null) {
+                if (mower == null) Fact("Ostatnio wykryta", moment(known.at))
+                Fact(if (mower == null) "Ostatni stan" else "Stan", known.state.label)
+                Fact("Bateria", known.battery?.let { "$it%" })
+                if (known.state == MowerState.Failed) Fact("Kod błędu", known.lastError?.let { "$it (znaczenie w instrukcji)" })
+                Fact("Stan zgłoszony", known.toldAt?.let { moment(it * 1000) })
+                Fact("Czas koszenia", known.cuttingHours?.let { "$it godz." })
+                Fact("Ładowania", known.charges?.toString())
+                known.cuttingHours?.let { BladesPart(garden, equipment.id, it) }
+            }
+            if (reading != null && mower == null && reading.all.isEmpty()) Text("Brama jest zapisana. Kosiarka pojawi się tu sama, gdy brama ją wykryje, na przykład po włączeniu na wiosnę.", color = Muted)
+            if (isSetupAddress(state.host)) Text("To tymczasowa sieć, którą brama otwiera tylko na czas konfiguracji. Połącz bramę z domowym Wi-Fi na jej stronie. Aplikacja sama znajdzie ją tam przy następnym odczycie.", color = Muted)
+            if (reading != null && mower == null && reading.all.isNotEmpty()) {
+                Text(if (reading.all.size > 1) "Brama zna kilka kosiarek. Która to ta?" else "Brama zna inną kosiarkę. Czy to ta?")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
                     for (one in reading.all) FilterChip(false, { scope.launch { device.choose(one.id) } }, { Text("Nr seryjny ${one.serial ?: one.id}") })
                 }

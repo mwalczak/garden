@@ -60,7 +60,10 @@ enum class MowerState(val label: String, vararg val codes: Int) {
 class MowerGateway(private val wifi: Wifi, private val access: HomeAccess) {
     val trust = HomeTrust(access.certificate)
 
-    /** Asks only what the gateway already knows, which neither wakes a mower nor tells it anything. */
+    /**
+     * Asks only what the gateway already knows, which neither wakes a mower nor tells it anything. Without any mower the gateway
+     * still works: one that is switched off for the winter may be missing.
+     */
     suspend fun read(): List<MowerReading> {
         val address = HomeAddress.of(access.host)
         val found = address.find(wifi)
@@ -118,17 +121,21 @@ class MowerGateway(private val wifi: Wifi, private val access: HomeAccess) {
         val payload = reply["payload"] as? JsonObject
         if ((reply["success"] as? JsonPrimitive)?.booleanOrNull != true || payload == null) throw HomeException("Brama nie podała swoich urządzeń.")
         val now = System.currentTimeMillis()
-        return payload.mapNotNull { (id, device) -> (device as? JsonObject)?.let { mowerOf(id, it, now) } }.ifEmpty { throw HomeException("Brama działa, ale nie ma w niej kosiarki, którą aplikacja potrafi odczytać.") }
+        return payload.mapNotNull { (id, device) -> (device as? JsonObject)?.let { mowerOf(id, it, now) } }
     }
 
     companion object {
         private const val SILENT = "Brama przyjęła połączenie, ale nie odpowiedziała na pytanie. Spróbuj za chwilę."
 
+        /** Numbers of models that are mowers, from GARDENA's library; one that hasn't told anything yet is known only by it. */
+        private val MODELS = setOf("6146", "29694", "53988")
+
         /** Null for something else than a mower: only mowers tell how long they have cut. */
         private fun mowerOf(id: String, device: JsonObject, now: Long): MowerReading? {
             fun field(group: String, name: String) = ((device[group] as? JsonObject)?.get("0") as? JsonObject)?.get(name) as? JsonObject
             fun number(name: String) = (field("lemonbeat", name)?.get("vi") as? JsonPrimitive)?.intOrNull
-            if (field("lemonbeat", "cutting_time") == null && field("lemonbeat", "running_time") == null) return null
+            val model = (field("device", "model_number")?.get("vs") as? JsonPrimitive)?.contentOrNull
+            if (model !in MODELS && field("lemonbeat", "cutting_time") == null && field("lemonbeat", "running_time") == null) return null
             return MowerReading(
                 now, id, (field("device", "serial_number")?.get("vs") as? JsonPrimitive)?.contentOrNull, (field("connection_status", "online")?.get("vb") as? JsonPrimitive)?.booleanOrNull,
                 number("status"), number("battery_level"), number("last_error_code"), number("cutting_time"), number("charging_cycles"), (field("lemonbeat", "status")?.get("ts") as? JsonPrimitive)?.longOrNull,
