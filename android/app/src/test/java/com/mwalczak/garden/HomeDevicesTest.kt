@@ -82,12 +82,13 @@ class FakeGateway(private val password: String = "1234abcd") : Dispatcher() {
     val asked = CopyOnWriteArrayList<JsonObject>()
     @Volatile var status = 7
     @Volatile var online = true
+    @Volatile var hours = 412
     @Volatile var mowers = listOf("m1")
     private val server = MockWebServer().also { it.useHttps(selfSigned()); it.dispatcher = this; it.start() }
     val host = "127.0.0.1:${server.port}"
 
     private fun mower(id: String) = """"$id":{"device":{"0":{"model_number":{"vs":"53988"},"serial_number":{"vs":"00$id"}}},"connection_status":{"0":{"online":{"vb":$online,"ts":1766000000}}},
-        "lemonbeat":{"0":{"status":{"vi":$status,"ts":1766000000},"battery_level":{"vi":83},"last_error_code":{"vi":21},"cutting_time":{"vi":412},"charging_cycles":{"vi":530},"position":{"vo":"AAA="}}}}"""
+        "lemonbeat":{"0":{"status":{"vi":$status,"ts":1766000000},"battery_level":{"vi":83},"last_error_code":{"vi":21},"cutting_time":{"vi":$hours},"charging_cycles":{"vi":530},"position":{"vo":"AAA="}}}}"""
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (request.headers["Authorization"] != Credentials.basic("_", password)) return MockResponse.Builder().code(401).build()

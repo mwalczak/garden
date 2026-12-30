@@ -23,6 +23,9 @@ object Releases {
     const val LATEST = "https://api.github.com/repos/mwalczak/garden/releases/latest"
     const val APK = "garden.apk"
 
+    /** The log of changes as it was in a build. */
+    fun newsOf(build: Int) = "https://raw.githubusercontent.com/mwalczak/garden/build-$build/android/app/src/main/assets/changelog.json"
+
     @Serializable
     private data class Asset(val name: String, val browserDownloadUrl: String, val size: Long = -1)
 

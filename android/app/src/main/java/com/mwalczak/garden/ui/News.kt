@@ -26,22 +26,24 @@ fun NewsDialog(entries: List<NewsEntry>, onDismiss: () -> Unit) = AlertDialog(
     title = { Text("Co nowego") },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp)) {
-            for (entry in entries) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(entry.title, color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Text(entry.date.short(), color = Muted, style = MaterialTheme.typography.bodySmall)
-                    for (item in entry.items) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("•", color = Ink)
-                            Text(item, color = Ink)
-                        }
-                    }
-                }
-            }
+            for (entry in entries) NewsText(entry)
         }
     },
     confirmButton = { TextButton(onDismiss) { Text("OK") } },
 )
+
+/** What one update changed. */
+@Composable
+fun NewsText(entry: NewsEntry) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(entry.title, color = Ink, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    Text(entry.date.short(), color = Muted, style = MaterialTheme.typography.bodySmall)
+    for (item in entry.items) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("•", color = Ink)
+            Text(item, color = Ink)
+        }
+    }
+}
 
 /** After an update, says what it changed, until the user closes it. */
 @Composable

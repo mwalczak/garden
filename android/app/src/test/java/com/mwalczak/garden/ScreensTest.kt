@@ -1,5 +1,6 @@
 package com.mwalczak.garden
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -151,6 +152,10 @@ import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.withYear
 import com.mwalczak.garden.data.withoutReminders
 import com.mwalczak.garden.data.withoutSky
+import com.mwalczak.garden.notices.Choice
+import com.mwalczak.garden.notices.Mode
+import com.mwalczak.garden.notices.NoticeKind
+import com.mwalczak.garden.notices.Repeat
 import com.mwalczak.garden.ui.CalendarView
 import com.mwalczak.garden.ui.CompareScreen
 import com.mwalczak.garden.ui.DayButton
@@ -170,6 +175,7 @@ import java.io.File
 import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.ZipFile
@@ -262,6 +268,7 @@ object FakeServer : Dispatcher() {
     override fun dispatch(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath
         // As on GitHub, which gets no token of ours.
+        if (path.startsWith("/news/")) return answer("""[{"id":1,"date":"2026-01-01","title":"Dawno","items":["a"]},{"id":9001,"date":"${LocalDate.now()}","title":"Widok z lotu ptaka","items":["Plan można obejrzeć z góry.","Ikony są większe."]}]""")
         if (path == "/latest") {
             assertNull(request.headers["Authorization"])
             return answer("""{"tag_name":"build-$latestBuild","assets":[{"name":"garden.apk","browser_download_url":"$url/garden.apk","size":9}]}""")
@@ -465,6 +472,7 @@ class TestApp : GardenApp(), Configuration.Provider {
     override val apiUrl get() = FakeServer.url
     override val build get() = 1
     override val latestReleaseUrl get() = "${FakeServer.url}/latest"
+    override fun newsUrl(build: Int) = "${FakeServer.url}/news/$build"
 
     /** The phone's secure storage isn't there in tests. */
     override fun homeDevices() = HomeDevices(this, { HOME_WIFI.takeIf { atHome } }) { SecretKeySpec(ByteArray(32) { 7 }, "AES") }
@@ -2253,6 +2261,221 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
     fun `a mower is read through its gateway in large letters`() { mowerRead("mower-large") }
+
+    private val notifications get() = shadowOf(screen.activity.getSystemService(NotificationManager::class.java))
+    private fun titles() = notifications.allNotifications.map { it.extras.getCharSequence("android.title").toString() }.sorted()
+    private fun morning(hour: Int = 9) = LocalDate.now().atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /** What to be told about is chosen, told and seen. */
+    private fun noticesChosen(name: String) {
+        val app = screen.activity.application as TestApp
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        FakeServer.garden = SAMPLE.garden.copy(location = Location("Piaseczno", 52.08, 21.02, "Europe/Warsaw"))
+        awaitIcon("Powiadomienia")
+        runBlocking { app.gardens.refresh() }
+        picture("$name-bell")
+        openMore("Powiadomienia")
+        await("Wszystkie wyłączone")
+        assertEquals(0, screen.onAllNodesWithText("Cisza nocna").fetchSemanticsNodes().size)
+        tap("Wszystkie wyłączone")
+        await("Cisza nocna")
+        picture("$name-settings")
+        fun see(text: String) = screen.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
+        see("Zimna noc, przymrozek")
+        tap("Zimna noc, przymrozek")
+        await("O wybranej godzinie")
+        tapLast("O wybranej godzinie")
+        await("Minimum poniżej")
+        tapIcon("Mniej")
+        await("2 °C")
+        picture("$name-kind", "Minimum poniżej")
+        tapIcon("Zamknij")
+        await("Minimum poniżej 2 °C · dzień wcześniej o 18:00")
+        see("Pozostałe prace")
+        picture("$name-kinds")
+        tap("Pozostałe prace")
+        await("Nawożenie, przycinanie")
+        tapLast("O wybranej godzinie")
+        await("tego dnia")
+        tapIcon("Zamknij")
+        await("Tego dnia o 8:00")
+        // As if it had been chosen yesterday.
+        app.notifier.store!!.settle { old -> old.change("g1") { g -> g.copy(choices = g.choices + (NoticeKind.Works to g.choices.getValue(NoticeKind.Works).copy(since = 0))) } }
+        runBlocking { app.notifier.run(morning()) }
+        assertEquals(listOf("Kontrola (Mszyce)", "Przycinanie"), titles().map { it.substringAfter(' ') }.sorted())
+        val pruning = notifications.allNotifications.first { "Przycinanie" in it.extras.getCharSequence("android.title")!! }
+        assertEquals(listOf("Wykonano", "Przypomnij za godzinę"), pruning.actions.map { it.title.toString() })
+        runBlocking { app.notifier.run(morning(10)) }
+        assertEquals(2, app.notifier.store!!.history.value.size)
+        // Put off, it comes back after an hour; done, it goes away.
+        val check = app.notifier.store!!.history.value.first { "Mszyce" in it.title }
+        runBlocking { app.notifier.later(check.id, morning(10)) }
+        val done = app.notifier.store!!.history.value.first { "Przycinanie" in it.title }
+        runBlocking { app.notifier.done(done.id) }
+        assertTrue("POST /v1/gardens/g1/tasks/t2/complete" in FakeServer.requests)
+        runBlocking { app.notifier.run(morning(11) + 60_000) }
+        assertEquals(listOf("Kontrola (Mszyce)"), titles().map { it.substringAfter(' ') }.sorted())
+        tapLast("Start")
+        awaitIcon("Powiadomienia, nieprzeczytane: 1")
+        picture("$name-unread")
+        tapIcon("Powiadomienia, nieprzeczytane: 1")
+        await("Oznacz wszystkie jako przeczytane")
+        picture("$name-history")
+        tap("Kontrola (Mszyce)")
+        screen.waitForIdle()
+        picture("$name-opened")
+        await("Do zrobienia")
+        awaitIcon("Powiadomienia")
+        assertEquals(emptyList<String>(), titles())
+        // Nothing of it stays for the next user.
+        runBlocking { app.notifier.signedOut() }
+        assertEquals(0, app.notifier.store!!.history.value.size)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `notices are chosen, told and seen`() { noticesChosen("notices") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `notices are chosen, told and seen in large letters`() { noticesChosen("notices-large") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `a new version is told once and opens what it changes`() {
+        val app = screen.activity.application as TestApp
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        await("Podlewanie")
+        app.notifier.store!!.settle { it.copy(on = true, phone = mapOf(NoticeKind.Version to Choice(Mode.Now, loud = true))) }
+        // The same as the one that is installed.
+        runBlocking { app.notifier.refresh() }
+        assertEquals(emptyList<String>(), titles())
+        FakeServer.latestBuild = 7
+        runBlocking { app.notifier.refresh(); app.notifier.refresh() }
+        assertEquals(listOf("📦 Nowa wersja aplikacji: 1.7"), titles())
+        assertEquals("• Widok z lotu ptaka", notifications.allNotifications.single().extras.getCharSequence("android.text").toString())
+        screen.activity.getSystemService(NotificationManager::class.java).cancelAll()
+        runBlocking { app.notifier.refresh(); app.notifier.run() }
+        assertEquals(emptyList<String>(), titles())
+        app.touched.value = app.notifier.store!!.history.value.single().id
+        await("Plan można obejrzeć z góry.")
+        assertEquals(0, screen.onAllNodesWithText("Dawno").fetchSemanticsNodes().size)
+        picture("notices-version", "Plan można obejrzeć z góry.")
+    }
+
+    /** A reminder of one's own is written, told, put off and paused. */
+    private fun reminded(name: String) {
+        val app = screen.activity.application as TestApp
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        awaitIcon("Powiadomienia")
+        runBlocking { app.gardens.refresh() }
+        openMore("Moje przypomnienia")
+        await("Dodaj przypomnienie")
+        tapLast("Dodaj przypomnienie")
+        await("O czym przypomnieć?")
+        typeInto("O czym przypomnieć?", "Sprawdź wilgotność w skrzyniach")
+        tapLast("co kilka dni")
+        await("Co ile dni")
+        picture("$name-form", "Co ile dni")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        await("co 3 dni")
+        picture("$name-list")
+        val store = app.notifier.store!!
+        assertTrue(store.settings.value.run { on && choice("g1", NoticeKind.Own).mode == Mode.Now })
+        val one = store.reminders.value.single()
+        assertEquals(listOf(Repeat.Days, 3, 8 * 60), listOf(one.repeat, one.every, one.at))
+        store.save(one.copy(since = 0))
+        runBlocking { app.notifier.run(morning(8)) }
+        assertEquals(listOf("Sprawdź wilgotność w skrzyniach"), titles())
+        runBlocking { app.notifier.later(store.history.value.single().id, morning(8)) }
+        assertEquals(mapOf(LocalDate.now() to morning(9)), store.reminders.value.single().moved)
+        runBlocking { app.notifier.run(morning(9)) }
+        val told = store.history.value.first()
+        runBlocking { app.notifier.done(told.id) }
+        assertEquals(emptyList<String>(), titles())
+        assertEquals(setOf(LocalDate.now()), store.reminders.value.single().done)
+        screen.waitForIdle()
+        tapIcon("Działania: Sprawdź")
+        await("Wstrzymaj")
+        tapLast("Wstrzymaj")
+        await("Wstrzymane i zakończone")
+        tapIcon("Działania: Sprawdź")
+        await("Wznów")
+        tapLast("Usuń")
+        await("Usunięto przypomnienie.")
+        tap("Cofnij")
+        await("Sprawdź wilgotność")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi")
+    fun `own reminders`() { reminded("reminders") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `own reminders in large letters`() { reminded("reminders-large") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.5f)
+    fun `only the return of the mower is told, once, and its blades`() {
+        val app = screen.activity.application as TestApp
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        awaitIcon("Powiadomienia")
+        runBlocking { app.gardens.refresh() }
+        val fake = FakeGateway().apply { status = 1 }
+        app.notifier.store!!.settle { old -> old.copy(on = true).choose("g1", NoticeKind.Docked, Choice(Mode.Now, loud = true)) }
+        val mower = SAMPLE.equipment.first().id
+        runBlocking {
+            app.home.mower("g1", mower).connect(fake.host, "1234abcd")
+            app.notifier.lookHome()
+            assertEquals(emptyList<String>(), titles())
+            fake.status = 7
+            app.notifier.lookHome()
+            app.notifier.lookHome()
+        }
+        assertEquals(1, titles().size)
+        assertTrue(titles().single(), "Powrót do stacji" in titles().single())
+        app.touched.value = app.notifier.store!!.history.value.single().id
+        await("Przypominaj o wymianie ostrzy")
+        screen.onAllNodesWithText("Przypominaj o wymianie ostrzy").onLast().performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        await("Co ile godzin koszenia")
+        picture("notices-blades", "Co ile godzin koszenia")
+        screen.onAllNodesWithText("Zapisz").onLast().performScrollTo().performClick()
+        await("za 100 godz. koszenia")
+        assertEquals(412, app.notifier.store!!.settings.value.of("g1").blades.getValue(mower).from)
+        // Its hours are looked at though nothing else about it is chosen.
+        app.notifier.store!!.settle { it.choose("g1", NoticeKind.Docked, Choice()) }
+        fake.hours = 515
+        runBlocking { app.notifier.lookHome() }
+        await("pora wymienić")
+        fake.stop()
+    }
+
+    @Test
+    fun `the end of watering is told once`() {
+        val app = screen.activity.application as TestApp
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        await("Podlewanie")
+        val fake = FakeRainBird()
+        app.notifier.store!!.settle { old -> old.copy(on = true).choose("g1", NoticeKind.WateringEnded, Choice(Mode.Now, loud = true)) }
+        runBlocking {
+            app.home.rainBird("g1").connect(fake.host, "tajne")
+            app.notifier.lookHome()
+            assertEquals(emptyList<String>(), titles())
+            // Out of home nothing is known, so nothing has ended.
+            app.atHome = false
+            app.notifier.lookHome()
+            app.atHome = true
+            assertEquals(emptyList<String>(), titles())
+            fake.answers = fake.answers + ("3F00" to "BF0000000000")
+            app.notifier.lookHome()
+            app.notifier.lookHome()
+        }
+        assertEquals(listOf("💧 Zakończenie podlewania"), titles())
+        assertTrue("sekcja 3 · odczyt" in notifications.allNotifications.single().extras.getCharSequence("android.text")!!)
+        assertEquals(setOf("02", "0300", "0B", "3F00", "36", "3E"), fake.asked.toSet())
+        fake.stop()
+    }
 
     @Test
     fun `sliding a photo's form down saves it`() {

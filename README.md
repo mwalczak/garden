@@ -199,9 +199,18 @@ them.
 
 The app reads the Rain Bird controller (*Nawadnianie*) and the GARDENA mower (on its card in the equipment) straight from the
 phone in the home Wi-Fi, without the API (`data/HomeDevices.kt`, `RainBird.kt`, `Mower.kt`). It only asks questions: nothing
-is started, stopped or rescheduled, and nothing is read in the background. Only home addresses are accepted, a device's
+is started, stopped or rescheduled. In the background they are read, about every 15 minutes, only when a notification about them
+is chosen. Only home addresses are accepted, a device's
 certificate is remembered at the first connection, and passwords are kept encrypted on the phone until signing out. Which
 circuits a section of the controller waters is chosen by the user and kept on the phone too.
+
+Notifications (`notices/`) are worked out by the phone itself, without a push service. Everything is off until chosen under
+*Więcej → Powiadomienia*, per user and garden. `Planner.kt` says what to tell and when, from the garden, the forecast, the
+choices and the user's own reminders, and every notice has an id by which it is told only once. `Notifier.kt` shows it, sets an
+alarm for the next one, and has Android wake it every hour to refresh the garden, the forecast and the newest version. What
+happened to a device is known only from its own two readings (`AtHome.kt`); silence never means that something has ended. The
+choices, reminders and history stay on the phone in `files/notices`. Signing out clears the history and the readings, but not the
+reminders.
 
 Photos can be taken with the last one shown through, to get the same frame, or imported from the gallery with the date
 stored in the file. They are saved on the phone first and sent when there is a connection. Photos picked from the phone are first

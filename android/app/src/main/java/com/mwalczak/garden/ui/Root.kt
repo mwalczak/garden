@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.LocalFlorist
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -226,6 +228,9 @@ private fun SignedIn() {
                         Screen.Equipment -> EquipmentScreen(snapshot, all)
                         is Screen.EquipmentCard -> EquipmentCardScreen(snapshot, all, screen.id)
                         Screen.Irrigation -> IrrigationScreen(snapshot)
+                        Screen.Notices -> NoticesScreen()
+                        Screen.NoticeSettings -> NoticeSettingsScreen(snapshot)
+                        Screen.Reminders -> RemindersScreen(snapshot)
                         Screen.Search -> SearchScreen(snapshot, all)
                         is Screen.SectionCard -> SectionCardScreen(snapshot, all, screen.id)
                         Screen.Sections -> SectionsScreen(snapshot)
@@ -248,6 +253,8 @@ private fun SignedIn() {
             }
         }
     }
+    OpenTouched()
+    if (ui.updating) UpdateSheet { ui.updating = false }
     if (snapshot != null) ui.form?.let { key(it) { HealthSheet(snapshot, it) } }
     if (snapshot != null) ui.event?.let { key(it.id) { EventSheet(snapshot, it) { ui.event = null } } }
     ui.shopping?.let { key(it.id) { ShoppingSheet(it) { ui.shopping = null } } }
@@ -273,11 +280,11 @@ private fun HomeBar(snapshot: Snapshot?) {
     BoxWithConstraints(Modifier.fillMaxWidth().background(Paper).windowInsetsPadding(TopAppBarDefaults.windowInsets)) {
         val forBoth = maxWidth - 16.dp - ARROW - 8.dp
         val line = remember(name, style, density) { with(density) { measurer.measure(name, style, maxLines = 1, softWrap = false).size.width.toDp() } }
-        val button = ((forBoth - line) / 3).coerceIn(42.dp, wide)
+        val button = ((forBoth - line) / BUTTONS).coerceIn(40.dp, wide)
         // As wide as its longer line, so that the arrow is next to it.
         val width = remember(name, style, density, forBoth, button) {
             with(density) {
-                val lines = measurer.measure(name, style, overflow = TextOverflow.Ellipsis, maxLines = 2, constraints = Constraints(maxWidth = (forBoth - button * 3).roundToPx()))
+                val lines = measurer.measure(name, style, overflow = TextOverflow.Ellipsis, maxLines = 2, constraints = Constraints(maxWidth = (forBoth - button * BUTTONS).roundToPx()))
                 (0 until lines.lineCount).maxOf { lines.getLineRight(it) }.toDp() + 1.dp
             }
         }
@@ -300,6 +307,7 @@ private fun HomeBar(snapshot: Snapshot?) {
                 // The plan has its own, which leads here too.
                 if (!plan) OutlinedIconButton({ if (snapshot != null) nav.open(Screen.Search) }, circle, colors = beside) { Icon(Icons.Rounded.Search, "Szukaj w ogrodzie") }
                 OutlinedIconButton({ if (snapshot != null) nav.open(Screen.Journal) }, circle, colors = beside) { Icon(Icons.Rounded.AutoStories, "Dziennik ogrodu") }
+                Bell(circle, beside)
                 // Here it covers nothing.
                 FilledIconButton({ if (snapshot != null) nav.open(Screen.Camera(null)) }, circle) { Icon(Icons.Rounded.PhotoCamera, "Zrób zdjęcie rośliny") }
             }
@@ -308,6 +316,8 @@ private fun HomeBar(snapshot: Snapshot?) {
 }
 
 private val ARROW = 20.dp
+/** So many stand beside the name. */
+private const val BUTTONS = 4
 
 /** Bars at the top and bottom can't grow, so their labels grow only a little with the letters of the phone. */
 @Composable
@@ -439,6 +449,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
             open(Icons.Rounded.WaterDrop, "Nawadnianie", "Stan sterownika Rain Bird w domowym Wi-Fi", Screen.Irrigation)
             part("Organizacja")
             open(Icons.Rounded.CalendarMonth, "Kalendarz", "Prace, zdarzenia i zdjęcia miesiąc po miesiącu", Screen.Month(LocalDate.now().withDayOfMonth(1)))
+            open(Icons.Rounded.Alarm, "Moje przypomnienia", "Własne, jednorazowe i powtarzane", Screen.Reminders)
             open(Icons.Rounded.ShoppingCart, "Lista zakupów", "Rośliny, środki i akcesoria do kupienia", Screen.Shopping)
             open(Icons.Rounded.Handyman, "Sprzęt i narzędzia", "Gwarancje, serwis i naprawy", Screen.Equipment)
             open(Icons.Rounded.Description, "Dokumenty", "Paragony, gwarancje i instrukcje sprzętu", Screen.Papers)
@@ -450,6 +461,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
             open(Icons.Rounded.AddPhotoAlternate, "Importuj zdjęcia z telefonu", "Dawne zdjęcia trafią do swoich dni", Screen.Import(null))
         }
         part("Ustawienia")
+        if (garden != null) open(Icons.Rounded.Notifications, "Powiadomienia", "Co, kiedy i o której godzinie", Screen.NoticeSettings)
         if (garden != null) item { MoreItem(Icons.Rounded.DashboardCustomize, "Widok Start", "Sekcje pierwszego ekranu i ich kolejność") { arranging = true } }
         item {
             MoreItem(Icons.Rounded.WbSunny, "Tryb ogrodowy: ${if (outdoor) "włączony" else "wyłączony"}", "Większy kontrast i większe przyciski w pełnym słońcu") { turnOutdoor(ui, activity) }
@@ -480,6 +492,7 @@ private fun MoreTab(garden: Garden?, modifier: Modifier) {
                 ui.app.gardens.forgetAll()
                 ui.app.icons.forgetAll()
                 ui.app.home.forgetAll()
+                ui.app.notifier.signedOut()
                 ui.app.weather.forget()
                 ui.app.copy.stop()
                 Documents.forget(context)

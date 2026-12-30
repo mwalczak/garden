@@ -1,6 +1,7 @@
 package com.mwalczak.garden.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +78,11 @@ fun TodayTab(snapshot: Snapshot, photos: List<ShownPhoto>, today: LocalDate = Lo
     fun choose(next: LocalDate) {
         chosen = next.takeIf { it != today }
         whole = null
+    }
+
+    LaunchedEffect(ui.nav.dayToShow) {
+        ui.nav.dayToShow?.let(::choose)
+        ui.nav.dayToShow = null
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -142,6 +149,15 @@ private fun AgendaList(snapshot: Snapshot, photos: List<ShownPhoto>, today: Loca
     val list = rememberLazyListState()
 
     val layout by ui.app.session.start.collectAsStateWithLifecycle()
+    LaunchedEffect(ui.nav.workToShow, day) {
+        if (!ui.nav.workToShow || ui.nav.dayToShow != null) return@LaunchedEffect
+        // On other days the work is near the top anyway.
+        if (day == today && layout.shows(StartPart.Today)) do {
+            val works = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "works" }
+            if (works != null) list.scrollToItem(works.index) else list.scrollBy(list.layoutInfo.viewportSize.height * 0.8f)
+        } while (works == null && list.canScrollForward)
+        ui.nav.workToShow = false
+    }
     var arranging by remember { mutableStateOf(false) }
     if (arranging) StartSheet { arranging = false }
 

@@ -212,6 +212,12 @@ data class Mowers(val all: List<MowerReading>, val chosen: String? = null) : Hom
     val one get() = all.firstOrNull { it.id == chosen } ?: all.singleOrNull()
 }
 
+/** What stations can water, by the names it has on the plan; what left the plan is skipped. */
+fun Snapshot.namesOf(ids: List<String>): List<String> = waterings().filter { it.first in ids }.map { it.second }
+
+fun Snapshot.waterings(): List<Pair<String, String>> =
+    utilities.circuits.map { it.id to it.title } + utilities.points.filter { it.kind == UtilityKind.Sprinkler }.map { it.id to it.title }
+
 /** The key that encrypts passwords; it never leaves the phone's secure storage. */
 private fun phoneKey(): SecretKey {
     val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

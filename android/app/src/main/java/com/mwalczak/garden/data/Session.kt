@@ -20,6 +20,9 @@ class Session(context: Context) {
         get() = store.getString("garden", null)
         set(value) = store.edit { putString("garden", value) }
 
+    /** Whose notices are told: the user's, also when they have to sign in again, but not after they signed out. */
+    val owner: String? get() = _user.value?.id ?: store.getString("last_user", null)?.takeIf { gardenId != null }
+
     /** Work is shown as a calendar rather than a list. */
     var calendar: Boolean
         get() = store.getBoolean("calendar", false)

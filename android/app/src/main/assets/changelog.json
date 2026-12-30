@@ -952,5 +952,19 @@
       "Na karcie kosiarki GARDENA jest „Stan kosiarki”: czy brama i kosiarka są dostępne, co kosiarka teraz robi, bateria i błędy. Wcześniej włącz „Local API” na stronie bramy.",
       "Aplikacja tylko odczytuje stan. Niczego nie uruchamia i nie zmienia harmonogramów. Hasła zostają zaszyfrowane na tym telefonie, a poza domem widać ostatni odczyt z jego godziną."
     ]
+  },
+  {
+    "id": 94,
+    "date": "2026-12-28",
+    "title": "Powiadomienia i własne przypomnienia",
+    "items": [
+      "W „Więcej” jest nowa pozycja „Powiadomienia”. Na początku wszystko jest wyłączone. Każdy rodzaj włączasz osobno i wybierasz, czy ma przychodzić od razu, o wybranej godzinie, czy w porannym raporcie. W nocy telefon milczy, jeśli tego nie zmienisz.",
+      "Pogoda: zimna noc i przymrozek, upał, burza, grad, silny wiatr, ulewa i dni bez deszczu, z progami, które ustawisz.",
+      "Poranny raport zbiera siew, sadzenie, prace, zaległości, pogodę, Księżyc i zdjęcia sprzed lat w jednym powiadomieniu.",
+      "„Moje przypomnienia” w „Więcej”: własny tekst, dzień i godzina, raz albo co kilka dni, co tydzień, miesiąc lub rok. Działają bez internetu. Pojedyncze przypomnienie możesz odłożyć, pominąć albo oznaczyć jako wykonane.",
+      "Sprzęt: przeglądy, konserwacja i wymiana ostrzy, także według godzin koszenia kosiarki GARDENA.",
+      "Rain Bird i GARDENA: początek i koniec podlewania, pauza deszczowa, koniec koszenia, powrót do stacji, utknięcie i awaria. Telefon sprawdza to co około 15 minut, tylko w domowym Wi-Fi, więc wiadomość może przyjść z opóźnieniem.",
+      "Dzwonek u góry pokazuje liczbę nieprzeczytanych i historię. Dotknięcie powiadomienia otwiera właściwe miejsce w aplikacji. Możesz też dostać wiadomość o nowej wersji aplikacji z listą zmian."
+    ]
   }
 ]

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo's leaves in one colour, as Android draws it among the icons of notifications. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group android:translateX="-4" android:translateY="-5">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.4" android:strokeLineCap="round" android:pathData="M16,26V14" />
+    <path android:fillColor="#FFFFFF" android:pathData="M16,16C16,10 11,7 6,7c0,6 4,9 10,9Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M16,19c0,-5 4,-8 10,-8 0,5 -4,8 -10,8Z" />
+    </group>
+</vector>

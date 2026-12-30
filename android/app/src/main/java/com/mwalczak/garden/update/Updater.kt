@@ -13,6 +13,8 @@ import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
+import com.mwalczak.garden.data.json
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,9 +22,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.IOException
 
 /**
  * Keeps the app up to date from GitHub Releases, like the player app: it looks for a newer build while it is on the
@@ -35,6 +37,7 @@ class Updater(
     private val scope: CoroutineScope,
     build: Int,
     private val latestUrl: String,
+    private val newsUrl: (build: Int) -> String = Releases::newsOf,
 ) {
     private val _state = MutableStateFlow(UpdateState(build))
     val state: StateFlow<UpdateState> = _state
@@ -65,16 +68,30 @@ class Updater(
         checkedAt = now
         scope.launch(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(latestUrl).header("Accept", "application/vnd.github+json").build()
-                val latest = http.newCall(request).execute().use { if (it.isSuccessful) Releases.parse(it.body.string()) else null }
-                    ?: throw IOException("no release")
-                release = latest
-                _state.update { it.copy(latestBuild = latest.build) }
+                look()
             } catch (_: IOException) {
                 // The next check need not wait.
                 checkedAt = null
             }
         }
+    }
+
+    /** The newest build that can be downloaded, when it is newer than this app. */
+    suspend fun look(): Release? = withContext(Dispatchers.IO) {
+        if (_state.value.currentBuild == 0) return@withContext null
+        val request = Request.Builder().url(latestUrl).header("Accept", "application/vnd.github+json").build()
+        val latest = http.newCall(request).execute().use { if (it.isSuccessful) Releases.parse(it.body.string()) else null }
+            ?: throw IOException("no release")
+        release = latest
+        _state.update { it.copy(latestBuild = latest.build) }
+        latest.takeIf { it.build > _state.value.currentBuild }
+    }
+
+    /** What a newer build changes since the entry `known`, the latest first; empty when it can't be read. */
+    suspend fun newsOf(build: Int, known: Int): List<NewsEntry> = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(Request.Builder().url(newsUrl(build)).build()).execute().use { json.decodeFromString<List<NewsEntry>>(it.body.string()) }.filter { it.id > known }.sortedByDescending { it.id }
+        }.getOrDefault(emptyList())
     }
 
     fun install(activity: Activity) {

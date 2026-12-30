@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.mwalczak.garden.data.sharedPhotos
+import com.mwalczak.garden.notices.Notifier
 import com.mwalczak.garden.ui.GardenTheme
 import com.mwalczak.garden.ui.OUTDOOR_SCALE
 import com.mwalczak.garden.ui.Root
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun take(intent: Intent) {
+        intent.getStringExtra(Notifier.NOTICE)?.let { app.touched.value = it }
         val photos = sharedPhotos(intent, packageName)
         if (photos.isNotEmpty()) app.shared.value = photos
     }

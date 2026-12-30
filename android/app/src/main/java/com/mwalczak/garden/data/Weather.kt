@@ -77,6 +77,8 @@ data class WeatherForecast(val now: Now, val days: List<Day> = emptyList()) {
         /** The strongest wind and gust, in km/h. */
         val wind: Float? = null,
         val gusts: Float? = null,
+        /** A thunderstorm may bring hail. */
+        val hail: Boolean? = null,
     ) {
         val frost get() = tempMin != null && tempMin < 0
 
@@ -211,10 +213,29 @@ class WeatherStore(private val dir: File, private val api: Api) {
         }
     }
 
-    /** Gets a new forecast now. What is known stays if that fails. */
-    suspend fun refresh() = _coming.refresh({ api.weatherForecast(it.garden) }) { new ->
-        withContext(Dispatchers.IO) { runCatching { file(new.garden).writeText(json.encodeToString(Coming.serializer(), new)) } }
+    /** The forecast of a garden, also of one that isn't on screen; got anew when it is older than `age` and there is a connection. */
+    suspend fun known(garden: String, place: Location, age: Duration? = null): Coming? {
+        val shown = _coming.value?.takeIf { it.isOf(garden, place) }
+        val kept = shown?.takeIf { it.at != null } ?: withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Coming>(file(garden).readText()) }.getOrNull() }?.takeIf { it.isOf(garden, place) }
+        if (age == null || kept?.olderThan(age) == false) return kept
+        if (shown != null) {
+            refresh()
+            return _coming.value?.takeIf { it.isOf(garden, place) }
+        }
+        val new = try {
+            Coming(garden, place, forecast = api.weatherForecast(garden).forecast, at = System.currentTimeMillis())
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return kept
+        }
+        keep(new)
+        return new
     }
+
+    private suspend fun keep(new: Coming) = withContext(Dispatchers.IO) { runCatching { file(new.garden).writeText(json.encodeToString(Coming.serializer(), new)) } }
+
+    /** Gets a new forecast now. What is known stays if that fails. */
+    suspend fun refresh() = _coming.refresh({ api.weatherForecast(it.garden) }) { keep(it) }
 
     suspend fun refreshElsewhere() = _elsewhere.refresh({ api.weatherForecast(it.place) })
 

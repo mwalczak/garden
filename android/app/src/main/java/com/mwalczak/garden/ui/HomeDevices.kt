@@ -50,8 +50,11 @@ import com.mwalczak.garden.data.HomeReading
 import com.mwalczak.garden.data.HomeState
 import com.mwalczak.garden.data.MowerState
 import com.mwalczak.garden.data.Snapshot
-import com.mwalczak.garden.data.UtilityKind
+import com.mwalczak.garden.data.namesOf
 import com.mwalczak.garden.data.relative
+import com.mwalczak.garden.data.waterings
+import com.mwalczak.garden.notices.Blades
+import com.mwalczak.garden.notices.NoticeKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -157,12 +160,6 @@ fun IrrigationScreen(snapshot: Snapshot) {
     }
 }
 
-/** What stations can water, by the names it has on the plan; what left the plan is skipped. */
-private fun Snapshot.namesOf(ids: List<String>): List<String> = waterings().filter { it.first in ids }.map { it.second }
-
-private fun Snapshot.waterings(): List<Pair<String, String>> =
-    utilities.circuits.map { it.id to it.title } + utilities.points.filter { it.kind == UtilityKind.Sprinkler }.map { it.id to it.title }
-
 @Composable
 private fun LinkSheet(snapshot: Snapshot, station: Int, old: List<String>, onClose: () -> Unit, onSave: (List<String>) -> Unit) {
     val all = remember(snapshot) { snapshot.waterings() }
@@ -256,6 +253,7 @@ fun MowerPart(garden: String, equipment: Equipment) {
                 Fact("Stan zgłoszony", mower.toldAt?.let { moment(it * 1000) })
                 Fact("Czas koszenia", mower.cuttingHours?.let { "$it godz." })
                 Fact("Ładowania", mower.charges?.toString())
+                mower.cuttingHours?.let { BladesPart(garden, equipment.id, it) }
             } else if (reading != null) {
                 Text("Brama zna kilka kosiarek. Która to ta?")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(BESIDE)) {
@@ -265,4 +263,36 @@ fun MowerPart(garden: String, equipment: Equipment) {
         }
     } else TextButton({ connecting = true }, contentPadding = PaddingValues(end = 12.dp), shape = MaterialTheme.shapes.small) { Text("Połącz przez bramę GARDENA") }
     if (connecting) ConnectSheet(GATEWAY, state, { ui.app.home.findGateways() }, { host, password -> device.connect(host, password) }, device::forget) { connecting = false }
+}
+
+/** When the blades of a mower are to be changed, counted by its own clock. */
+@Composable
+private fun BladesPart(garden: String, id: String, hours: Int) {
+    val ui = LocalUi.current
+    val rule = ui.notices.settings.collectAsState().value.of(garden).blades[id]
+    val permission = rememberPermission()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val left = rule?.let { it.every - (hours - it.from) }
+    Fact("Wymiana ostrzy", left?.let { if (it > 0) "za $it godz. koszenia" else "pora wymienić" })
+    TextButton({ editing = true }, contentPadding = PaddingValues(end = 12.dp), shape = MaterialTheme.shapes.small) { Text(if (rule == null) "Przypominaj o wymianie ostrzy" else "Zmień przypomnienie o ostrzach") }
+    if (!editing) return
+    var every by remember { mutableStateOf("${rule?.every ?: 100}") }
+    /** They were changed now, so it is counted from now on. */
+    var changed by remember { mutableStateOf(rule == null) }
+    val number = every.toIntOrNull()?.takeIf { it in 1..2000 }
+    fun keep(new: Blades?) = ui.notices.settle { old -> old.change(garden) { g -> g.copy(blades = if (new == null) g.blades - id else g.blades + (id to new)) } }
+    val saving = Saving(number != null, deletion = if (rule != null) "Nie przypominaj" to { keep(null); editing = false } else null) {
+        keep(Blades(number!!, if (changed) hours else rule?.from ?: hours))
+        ui.wants(garden, NoticeKind.Blades)
+        permission.ask()
+        editing = false
+    }
+    EditSheet("Wymiana ostrzy", listOf(every, changed), { editing = false }, saving) {
+        Text("Kosiarka kosiła dotąd $hours godz. Po ilu godzinach koszenia przypomnieć o nowych ostrzach?", color = Muted)
+        OutlinedTextField(
+            every, { every = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Co ile godzin koszenia") }, singleLine = true, isError = number == null && LocalTried.current,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        if (rule != null) SwitchRow("Ostrza właśnie wymieniono", "Licznik zacznie od nowa", changed) { changed = it }
+    }
 }

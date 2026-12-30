@@ -30,6 +30,7 @@ import com.mwalczak.garden.data.Uploads
 import com.mwalczak.garden.data.WeatherStore
 import com.mwalczak.garden.data.shownPhotos
 import com.mwalczak.garden.data.wifiOf
+import com.mwalczak.garden.notices.Notifier
 import com.mwalczak.garden.update.News
 import com.mwalczak.garden.update.Releases
 import com.mwalczak.garden.update.Updater
@@ -38,8 +39,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -51,7 +54,10 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     protected open val apiUrl: String = BuildConfig.API_URL
     protected open val build: Int = BuildConfig.BUILD
     protected open val latestReleaseUrl: String = Releases.LATEST
+    protected open fun newsUrl(build: Int): String = Releases.newsOf(build)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** For what isn't tied to a screen. */
+    val background: CoroutineScope get() = scope
     private val http = OkHttpClient.Builder().writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
     /** Photos shared from another app, until the import takes them. */
@@ -69,6 +75,9 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
     lateinit var weather: WeatherStore private set
     lateinit var copy: GardenCopy private set
     lateinit var home: HomeDevices private set
+    lateinit var notifier: Notifier private set
+    /** The id of the notification that was touched, until its screen opens. */
+    val touched = MutableStateFlow<String?>(null)
 
     protected open fun homeDevices() = HomeDevices(this, { wifiOf(this) })
 
@@ -85,11 +94,14 @@ open class GardenApp : Application(), SingletonImageLoader.Factory {
         }
         lookAlikes = LookAlikes(File(cacheDir, "looks"), { gardens.state.value.snapshot?.let { shownPhotos(it, uploads.pending.value) }.orEmpty() }, ::thumbnail)
         photoImport = PhotoImport(this, scope, lookAlikes, save = uploads::add, send = ::sendWaiting)
-        updater = Updater(this, http, scope, build, latestReleaseUrl)
+        updater = Updater(this, http, scope, build, latestReleaseUrl, ::newsUrl)
         news = News(this)
         weather = WeatherStore(filesDir, api)
         copy = GardenCopy(this, scope, api)
         home = homeDevices()
+        notifier = Notifier(this)
+        // Work may have been done or moved, here or by others; a moment later, as changes come together.
+        scope.launch { combine(gardens.state.map { it.snapshot }, gardens.changes.waiting, session.user) { a, b, c -> Triple(a, b, c) }.distinctUntilChanged().collectLatest { delay(2_000); notifier.run() } }
         scope.launch(Dispatchers.IO) { Pictures.clearOld(this@GardenApp); Documents.forget(this@GardenApp) }
         // What was fetched for a copy that the app was closed in the middle of.
         copy.stop()

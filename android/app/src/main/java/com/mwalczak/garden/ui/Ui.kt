@@ -26,6 +26,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.YearlyDate
 import com.mwalczak.garden.data.json
 import java.io.IOException
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,12 @@ sealed interface Screen {
     @Serializable data class EquipmentCard(val id: String) : Screen
     /** The controller of the watering. */
     @Serializable data object Irrigation : Screen
+    /** What the user was told. */
+    @Serializable data object Notices : Screen
+    /** What they want to be told about. */
+    @Serializable data object NoticeSettings : Screen
+    /** What they wrote down to be reminded of. */
+    @Serializable data object Reminders : Screen
     /** What to buy for the garden. */
     @Serializable data object Shopping : Screen
     @Serializable data class Seasons(val part: SeasonsPart = SeasonsPart.Year) : Screen
@@ -133,6 +140,10 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start, befor
     var plantToAdd by mutableStateOf(false)
     /** The same with a plant nobody has recognised. */
     var unknownToAdd by mutableStateOf(false)
+    /** The day to show when Start opens. */
+    var dayToShow by mutableStateOf<LocalDate?>(null)
+    /** Its work is what Start is opened for, so it is brought into view. */
+    var workToShow by mutableStateOf(false)
     /** The bed that is to get its place when the plan opens. */
     var bedToPlace by mutableStateOf<String?>(null)
     /** The species whose places are to be pointed out when the plan opens, and the section to point them out in. */
@@ -241,6 +252,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     var shopping by mutableStateOf<ShoppingItem?>(null)
     /** The photo just taken for the form of an animal or of a document, until the form takes it. */
     var taken by mutableStateOf<Draft?>(null)
+    /** What a newer version changes is shown, over any screen. */
+    var updating by mutableStateOf(false)
     /** A change is being saved. */
     val busy get() = running > 0
 

@@ -51,6 +51,8 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         _state.update { it.copy(loading = true) }
         try {
             val fresh = api.snapshot(id)
+            // The user may have signed out or gone to another garden in the meantime.
+            if (_state.value.id != id) return
             change(id) { fresh }
             val now = System.currentTimeMillis()
             withContext(Dispatchers.IO) { runCatching { moment(id).writeText("$now") } }
@@ -71,9 +73,26 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         withContext(Dispatchers.IO) { dir.listFiles { f -> f.name.startsWith("garden-") }.orEmpty().forEach { it.delete() } }
     }
 
+    /** What the phone knows of a garden, also of one that isn't on screen. */
+    suspend fun known(id: String): Snapshot? = _state.value.takeIf { it.id == id }?.snapshot ?: withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Snapshot>(file(id).readText()) }.getOrNull() }
+
+    /** Gets a garden from the server when what is known of it is older than `age`, in milliseconds; what is known stays if that fails. */
+    suspend fun freshen(id: String, age: Long) {
+        if (_state.value.id == id) {
+            if (System.currentTimeMillis() - (_state.value.at ?: 0) > age) refresh()
+            return
+        }
+        val at = withContext(Dispatchers.IO) { runCatching { moment(id).readText().toLong() }.getOrNull() } ?: 0
+        if (System.currentTimeMillis() - at <= age) return
+        val fresh = api.snapshot(id)
+        change(id) { fresh }
+        withContext(Dispatchers.IO) { runCatching { moment(id).writeText("${System.currentTimeMillis()}") } }
+    }
+
     private suspend fun change(id: String, update: (Snapshot?) -> Snapshot?) {
         _state.update { if (it.id == id) it.copy(snapshot = update(it.snapshot)) else it }
-        val snapshot = _state.value.takeIf { it.id == id }?.snapshot ?: return
+        // One that isn't on screen, e.g. when its work was done from a notification.
+        val snapshot = if (_state.value.id == id) _state.value.snapshot ?: return else update(known(id)) ?: return
         withContext(Dispatchers.IO) {
             val new = File(dir, "garden-$id.json.new")
             runCatching {
@@ -205,6 +224,15 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
             val done = api.completeTask(gardenId(), task.id, day)
             edit { s -> s.copy(tasks = s.tasks.map { if (it.id == task.id) done.task else it } + listOfNotNull(done.next)) }
         }
+    }
+
+    /** The same from outside the app, where the garden may not be open. */
+    suspend fun completeIn(garden: String, id: String, day: LocalDate = LocalDate.now()) {
+        val task = known(garden)?.withAll(changes.waiting.value)?.tasks?.firstOrNull { it.id == id && it.doneOn == null } ?: return
+        if (_state.value.id == garden) return complete(task, day)
+        if (editWaiting(id, body("done_on" to day))) return
+        changes.add(Change(id, garden, Change.Kind.Done, body("done_on" to day), System.currentTimeMillis(), task))
+        sendWaiting()
     }
 
     /** Takes back completing; the next task planned from it goes too. */
