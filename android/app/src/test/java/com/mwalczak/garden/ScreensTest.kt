@@ -604,7 +604,7 @@ class ScreensTest {
     private fun ready(nodes: SemanticsNodeInteractionCollection, which: (List<SemanticsNode>) -> SemanticsNode) = nodes.also {
         runCatching { screen.waitUntil(3_000) { nodes.fetchSemanticsNodes().let { it.isNotEmpty() && SemanticsProperties.Disabled !in which(it).config } } }
     }
-    private fun tapIcon(description: String) = screen.onAllNodesWithContentDescription(description, substring = true).onFirst().performClick()
+    private fun tapIcon(description: String) = ready(screen.onAllNodesWithContentDescription(description, substring = true)) { it.first() }.onFirst().performClick()
 
     private fun back() {
         screen.waitForIdle()
@@ -1848,12 +1848,15 @@ class ScreensTest {
         picture("sign", "Wydarzenie")
         screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/events/e1" in FakeServer.requests }
+        // The form closes only after the answer.
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zapisz").fetchSemanticsNodes().isEmpty() }
 
         tapIcon("Dodaj oznakę")
         await("Nazwa wydarzenia")
         screen.onNodeWithText("Nazwa wydarzenia").performTextInput("Pierwsza pszczoła")
         save()
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/events" in FakeServer.requests }
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Nazwa wydarzenia").fetchSemanticsNodes().isEmpty() }
 
         tap("Wnioski")
         await("Z sezonu 2025")
