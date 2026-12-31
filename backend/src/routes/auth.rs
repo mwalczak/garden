@@ -81,7 +81,7 @@ pub async fn google(State(state): State<AppState>, Json(body): Json<GoogleSignIn
 }
 
 /// The user of a Google account: by its stable id, or else by e-mail for a user who has never signed in.
-async fn find_or_register(db: &mut sqlx::PgConnection, account: GoogleUser) -> ApiResult<User> {
+pub async fn find_or_register(db: &mut sqlx::PgConnection, account: GoogleUser) -> ApiResult<User> {
     let name = non_blank(account.name);
     let known = sqlx::query_as("SELECT id, email, name FROM users WHERE google_sub = $1")
         .bind(&account.sub)

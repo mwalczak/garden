@@ -9,7 +9,9 @@ use axum::{
 };
 use base64::Engine;
 use chrono::NaiveDate;
-use garden_api::{AppState, auth, forecast::Forecasts, google::GoogleAuth, places::Places, pmo::Pmo, weather::Weather};
+use garden_api::{
+    AppState, auth, forecast::Forecasts, google::GoogleAuth, oauth::Clients, places::Places, pmo::Pmo, weather::Weather,
+};
 use http_body_util::BodyExt;
 use jsonwebtoken::{
     Algorithm, EncodingKey, Header, encode,
@@ -20,6 +22,11 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 const CLIENT_ID: &str = "test-client.apps.googleusercontent.com";
+const CHAT: &str = "https://chatgpt.com/oauth/client.json";
+const CHAT_BACK: &str = "https://chatgpt.com/connector_platform_oauth_redirect";
+/// The PKCE pair of RFC 7636.
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 /// Stands in for Google's signing key.
 const TEST_KEY: &[u8] = include_bytes!("fixtures/test-google-key.pem");
 
@@ -46,7 +53,7 @@ impl TestApp {
         let photos = tempfile::tempdir().unwrap();
         let router = garden_api::app(AppState {
             db: db.clone(),
-            public_url: None,
+            public_url: Some("https://garden.test".to_owned()),
             web_origins: vec!["https://garden.test".to_owned()],
             rate_limiter: Arc::new(garden_api::ratelimit::RateLimiter::new(0)),
             google: Some(Arc::new(google)),
@@ -56,6 +63,12 @@ impl TestApp {
             weather: Arc::new(Weather::new(places_url).unwrap()),
             forecasts: Arc::new(Forecasts::new(places_url).unwrap()),
             photos: Arc::new(garden_api::photos::PhotoStore::new(photos.path()).unwrap()),
+            clients: Arc::new(Clients::Fixed(vec![
+                serde_json::from_value(json!({
+                    "client_id": CHAT, "client_name": "Chat <Test>", "redirect_uris": [CHAT_BACK],
+                }))
+                .unwrap(),
+            ])),
         });
         Self { router, db, photos }
     }
@@ -3477,4 +3490,368 @@ async fn work_in_a_section_with_a_product(db: PgPool) {
     let left = app.get(&at("tasks"), &ola).await;
     assert_eq!(left.as_array().unwrap().len(), 2);
     assert!(left.as_array().unwrap().iter().all(|t| t["section_id"].is_null() && t["product_id"].is_null()));
+}
+
+/// What a browser and a chat do in the sign-in of a chat.
+impl TestApp {
+    async fn send(&self, method: Method, path: &str, cookie: &str, form: &[(&str, &str)]) -> (Response, String) {
+        let body = reqwest::Url::parse_with_params("http://x", form).unwrap().query().unwrap_or_default().to_owned();
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(body))
+            .unwrap();
+        let (parts, body) = self.router.clone().oneshot(request).await.unwrap().into_parts();
+        let text = String::from_utf8(body.collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        (Response::from_parts(parts, Body::empty()), text)
+    }
+
+    async fn ask(&self, changes: &[(&str, &str)]) -> (Response, String) {
+        let mut asked = vec![
+            ("client_id", CHAT),
+            ("redirect_uri", CHAT_BACK),
+            ("response_type", "code"),
+            ("code_challenge", CHALLENGE),
+            ("code_challenge_method", "S256"),
+            ("state", "chat's state"),
+            ("scope", "garden"),
+            ("resource", "https://garden.test/mcp"),
+        ];
+        for (field, value) in changes {
+            asked.retain(|(f, _)| f != field);
+            asked.push((field, value));
+        }
+        let url = reqwest::Url::parse_with_params("https://garden.test/oauth/authorize", asked).unwrap();
+        self.send(Method::GET, &format!("/oauth/authorize?{}", url.query().unwrap()), "", &[]).await
+    }
+
+    /// Asks and agrees: the browser's cookie, and the state and nonce that Google gets.
+    async fn agree(&self) -> (String, String, String) {
+        let (response, page) = self.ask(&[]).await;
+        assert_eq!(response.status(), StatusCode::OK, "{page}");
+        let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+        let request = page.split("name=\"request\" value=\"").nth(1).unwrap().split('"').next().unwrap();
+        let (other_browser, _) = self.send(Method::POST, "/oauth/consent", "", &[("request", request)]).await;
+        assert_eq!(other_browser.status(), StatusCode::BAD_REQUEST);
+        // Agreeing can't be left out.
+        let skipped = [("state", request), ("id_token", "x")];
+        assert_eq!(
+            self.send(Method::POST, "/oauth/google", &cookie, &skipped).await.0.status(),
+            StatusCode::BAD_REQUEST
+        );
+        let (response, _) = self.send(Method::POST, "/oauth/consent", &cookie, &[("request", request)]).await;
+        let google = answer(response.headers()[header::LOCATION].to_str().unwrap());
+        assert_eq!(google["client_id"], CLIENT_ID);
+        assert_eq!(google["redirect_uri"], "https://garden.test/oauth/google");
+        (cookie, google["state"].clone(), google["nonce"].clone())
+    }
+
+    async fn google_says(&self, cookie: &str, state: &str, id_token: &str) -> (StatusCode, String) {
+        let form = [("state", state), ("id_token", id_token)];
+        let (response, page) = self.send(Method::POST, "/oauth/google", cookie, &form).await;
+        (response.status(), page)
+    }
+
+    async fn code(&self, email: &str) -> String {
+        let (cookie, state, nonce) = self.agree().await;
+        let (status, page) = self.google_says(&cookie, &state, &id_token(email, json!({ "nonce": nonce }))).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let url = page.split("content=\"0;url=").nth(1).unwrap().split('"').next().unwrap().replace("&amp;", "&");
+        assert!(url.starts_with(CHAT_BACK), "{url}");
+        let answer = answer(&url.replace("&#39;", "'"));
+        assert_eq!((&*answer["state"], &*answer["iss"]), ("chat's state", "https://garden.test"));
+        answer["code"].clone()
+    }
+
+    async fn token(&self, form: &[(&str, &str)]) -> (StatusCode, Value) {
+        let (response, body) = self.send(Method::POST, "/oauth/token", "", form).await;
+        (response.status(), serde_json::from_str(&body).unwrap())
+    }
+
+    async fn redeem(&self, code: &str) -> (StatusCode, Value) {
+        self.token(&[
+            ("grant_type", "authorization_code"),
+            ("client_id", CHAT),
+            ("code", code),
+            ("redirect_uri", CHAT_BACK),
+            ("code_verifier", VERIFIER),
+            ("resource", "https://garden.test/mcp"),
+        ])
+        .await
+    }
+
+    async fn renew(&self, refresh: &str) -> (StatusCode, Value) {
+        self.token(&[("grant_type", "refresh_token"), ("client_id", CHAT), ("refresh_token", refresh)]).await
+    }
+
+    /// Connects a chat and gives its access and refresh tokens.
+    async fn connect(&self, email: &str) -> (String, String) {
+        let (status, tokens) = self.redeem(&self.code(email).await).await;
+        assert_eq!(status, StatusCode::OK, "{tokens}");
+        (tokens["access_token"].as_str().unwrap().to_owned(), tokens["refresh_token"].as_str().unwrap().to_owned())
+    }
+
+    async fn mcp(&self, token: &str, method: &str, params: Value) -> (StatusCode, Value) {
+        let request = Request::post("/mcp")
+            .header(header::HOST, "garden.test")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, "application/json, text/event-stream")
+            .body(Body::from(json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }).to_string()))
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    /// The answer of a tool, or its error.
+    async fn tool(&self, token: &str, name: &str, arguments: Value) -> Result<Value, String> {
+        let (status, answer) = self.mcp(token, "tools/call", json!({ "name": name, "arguments": arguments })).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        if answer["result"]["content"][0]["type"] == "image" {
+            return Ok(answer["result"]["content"][0].clone());
+        }
+        let text = answer["result"]["content"][0]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
+        if answer["result"]["isError"] == true {
+            Err(text.to_owned())
+        } else {
+            Ok(serde_json::from_str(text).unwrap_or_else(|_| json!(text)))
+        }
+    }
+}
+
+fn answer(url: &str) -> std::collections::HashMap<String, String> {
+    reqwest::Url::parse(url).unwrap().query_pairs().into_owned().collect()
+}
+
+#[sqlx::test]
+async fn a_chat_finds_out_how_to_get_access(db: PgPool) {
+    let app = TestApp::new(db);
+    let response = app.router.clone().oneshot(Request::post("/mcp").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let told = response.headers()[header::WWW_AUTHENTICATE].to_str().unwrap();
+    assert!(told.contains("resource_metadata=\"https://garden.test/.well-known/oauth-protected-resource/mcp\""));
+    let resource = app.get("/.well-known/oauth-protected-resource/mcp", "").await;
+    assert_eq!(resource["resource"], "https://garden.test/mcp");
+    assert_eq!(resource["authorization_servers"], json!(["https://garden.test"]));
+    let server = app.get("/.well-known/oauth-authorization-server", "").await;
+    assert_eq!(server["issuer"], "https://garden.test");
+    assert_eq!(server["code_challenge_methods_supported"], json!(["S256"]));
+    assert_eq!(server["client_id_metadata_document_supported"], true);
+}
+
+#[sqlx::test]
+async fn only_a_known_chat_may_ask(db: PgPool) {
+    let app = TestApp::new(db);
+    let (response, page) = app.ask(&[]).await;
+    assert!(page.contains("Chat &lt;Test&gt;") && page.contains("chatgpt.com"), "{page}");
+    assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "DENY");
+    // Nobody is sent to an address that isn't known.
+    for unknown in [("client_id", "https://evil.example/oauth/client.json"), ("redirect_uri", "https://evil.example/")]
+    {
+        let (response, _) = app.ask(&[unknown]).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(!response.headers().contains_key(header::LOCATION));
+    }
+    for (change, error) in [
+        (("code_challenge_method", "plain"), "invalid_request"),
+        (("response_type", "token"), "unsupported_response_type"),
+        (("resource", "https://other.test/mcp"), "invalid_target"),
+    ] {
+        let (response, _) = app.ask(&[change]).await;
+        let back = answer(response.headers()[header::LOCATION].to_str().unwrap());
+        assert_eq!((&*back["error"], &*back["iss"]), (error, "https://garden.test"));
+    }
+}
+
+#[sqlx::test]
+async fn a_chat_gets_in_only_through_the_users_sign_in(db: PgPool) {
+    let app = TestApp::new(db.clone());
+    let (cookie, state, nonce) = app.agree().await;
+    let right = json!({ "nonce": nonce });
+    let token = id_token("ola@example.com", right);
+    assert_eq!(app.google_says("", &state, &token).await.0, StatusCode::BAD_REQUEST, "another browser");
+    let old = id_token("ola@example.com", json!({}));
+    assert_eq!(app.google_says(&cookie, &state, &old).await.0, StatusCode::BAD_REQUEST, "a token for the app");
+    assert_eq!(app.google_says(&cookie, &format!("{state}A"), &token).await.0, StatusCode::BAD_REQUEST);
+    let grants: i64 = sqlx::query_scalar("SELECT count(*) FROM oauth_grants").fetch_one(&db).await.unwrap();
+    assert_eq!(grants, 0);
+
+    let code = app.code("ola@example.com").await;
+    let form =
+        [("grant_type", "authorization_code"), ("client_id", CHAT), ("code", &*code), ("redirect_uri", CHAT_BACK)];
+    let wrong = [form.as_slice(), &[("code_verifier", "wrong")]].concat();
+    assert_eq!(app.token(&wrong).await.1["error"], "invalid_grant");
+    let (status, tokens) = app.redeem(&code).await;
+    assert_eq!((status, &tokens["token_type"]), (StatusCode::OK, &json!("Bearer")));
+    let access = tokens["access_token"].as_str().unwrap();
+    app.tool(access, "read_garden", json!({ "path": "/v1/gardens" })).await.unwrap();
+    // A code that comes twice was stolen, so what it gave ends.
+    assert_eq!(app.redeem(&code).await.1["error"], "invalid_grant");
+    assert_eq!(app.mcp(access, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+async fn a_chats_access_is_renewed_and_ended(db: PgPool) {
+    let app = TestApp::new(db.clone());
+    let ola = app.user("ola@example.com").await;
+    let (access, refresh) = app.connect("ola@example.com").await;
+
+    // It opens only /mcp, and nothing else opens /mcp.
+    for path in ["/v1/gardens", "/v1/me", "/v1/me/connections"] {
+        assert_eq!(app.call(Method::GET, path, &access, Value::Null).await.0, StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let key = app.post("/v1/me/agent-key", &ola, Value::Null).await["key"].as_str().unwrap().to_owned();
+    for other in [&ola, &key, &refresh] {
+        assert_eq!(app.mcp(other, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    }
+
+    // Twice at once is fine; much later the same token means that someone else has it.
+    let renewed = app.renew(&refresh).await.1["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(app.renew(&refresh).await.0, StatusCode::OK);
+    app.tool(&renewed, "read_garden", json!({ "path": "/v1/gardens" })).await.unwrap();
+    sqlx::query("UPDATE oauth_tokens SET used_at = used_at - interval '2 minutes'").execute(&db).await.unwrap();
+    assert_eq!(app.renew(&refresh).await.1["error"], "invalid_grant");
+    assert_eq!(app.mcp(&renewed, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+
+    let (access, refresh) = app.connect("ola@example.com").await;
+    let chats = app.get("/v1/me/connections", &ola).await;
+    assert_eq!((chats.as_array().unwrap().len(), &chats[0]["name"]), (1, &json!("Chat <Test>")));
+    // Nobody else can end it, and the user can, at once.
+    let jan = app.user("jan@example.com").await;
+    let path = format!("/v1/me/connections/{}", chats[0]["id"].as_str().unwrap());
+    app.call(Method::DELETE, &path, &jan, Value::Null).await;
+    app.tool(&access, "read_garden", json!({ "path": "/v1/gardens" })).await.unwrap();
+    assert_eq!(app.call(Method::DELETE, &path, &ola, Value::Null).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(app.mcp(&access, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(app.renew(&refresh).await.1["error"], "invalid_grant");
+
+    // So does the chat itself, and time.
+    let (access, refresh) = app.connect("ola@example.com").await;
+    app.send(Method::POST, "/oauth/revoke", "", &[("token", &refresh)]).await;
+    assert_eq!(app.mcp(&access, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    let (access, _) = app.connect("ola@example.com").await;
+    sqlx::query("UPDATE oauth_tokens SET expires_at = now()").execute(&db).await.unwrap();
+    assert_eq!(app.mcp(&access, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(app.get("/v1/me/connections", &ola).await, json!([]));
+}
+
+#[sqlx::test]
+async fn a_chat_sees_the_tools(db: PgPool) {
+    let app = TestApp::new(db);
+    let (access, _) = app.connect("ola@example.com").await;
+    let hello =
+        json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } });
+    let (_, answer) = app.mcp(&access, "initialize", hello).await;
+    assert_eq!(answer["result"]["protocolVersion"], "2025-06-18");
+    assert!(answer["result"]["instructions"].as_str().unwrap().contains("garden_guide"));
+    let (_, answer) = app.mcp(&access, "tools/list", json!({})).await;
+    let tools = answer["result"]["tools"].as_array().unwrap();
+    let writing: Vec<_> =
+        tools.iter().filter(|t| t["annotations"]["readOnlyHint"] != true).map(|t| &t["name"]).collect();
+    assert_eq!(writing, ["change_garden", "delete_from_garden", "file_upload_address"]);
+    let guide = app.tool(&access, "garden_guide", json!({})).await.unwrap();
+    assert!(guide.as_str().unwrap().contains("read_garden"));
+    let list = app.tool(&access, "describe_api", json!({})).await.unwrap();
+    assert!(list.as_str().unwrap().contains("POST /v1/gardens/{garden_id}/plants/batch"));
+    let (_, answer) = app.mcp(&access, "tools/call", json!({ "name": "nothing", "arguments": {} })).await;
+    assert!(answer["error"].is_object(), "{answer}");
+}
+
+#[sqlx::test]
+async fn a_chat_works_on_the_users_gardens(db: PgPool) {
+    let app = TestApp::new(db);
+    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
+    let (garden, area, species) = app.garden(&ola).await;
+    let (jans, ..) = app.garden(&jan).await;
+    let (chat, _) = app.connect("ola@example.com").await;
+    let read = |path: String| app.tool(&chat, "read_garden", json!({ "path": path }));
+    let change = |method: &str, path: String, body: Value| {
+        app.tool(&chat, "change_garden", json!({ "method": method, "path": path, "body": body }))
+    };
+    let delete = |arguments: Value| app.tool(&chat, "delete_from_garden", arguments);
+
+    // Only her own.
+    let gardens = read("/v1/gardens".to_owned()).await.unwrap();
+    assert_eq!((gardens.as_array().unwrap().len(), &gardens[0]["name"]), (1, &json!("Mój ogród")));
+    assert!(read(jans.clone()).await.unwrap_err().starts_with("404"));
+    assert!(change("PATCH", jans.clone(), json!({ "name": "x" })).await.unwrap_err().starts_with("404"));
+    assert!(delete(json!({ "path": jans })).await.unwrap_err().starts_with("404"));
+    app.get(&jans, &jan).await;
+    // Her access itself isn't the chat's.
+    for path in ["/v1/me/agent-key", "/v1/me/connections", "/healthz", "/openapi.json"] {
+        assert!(read(path.to_owned()).await.is_err(), "{path}");
+    }
+
+    // Reading a part of a list.
+    let list = json!({ "path": format!("{garden}/species"), "fields": ["name"], "limit": 2, "offset": 1 });
+    let some = app.tool(&chat, "read_garden", list).await.unwrap();
+    let all = app.get(&format!("{garden}/species"), &ola).await;
+    assert_eq!(some["total"], all.as_array().unwrap().len());
+    assert_eq!(some["items"], json!([{ "name": all[1]["name"] }, { "name": all[2]["name"] }]));
+
+    // Many at once, and what is wrong with them.
+    let batch = format!("{garden}/plants/batch");
+    let plant = json!({ "area_id": area, "species_id": species, "x": 1, "y": 1 });
+    let made = change("POST", batch.clone(), json!({ "create": [plant, plant, plant] })).await.unwrap();
+    let ids: Vec<_> = made["created"].as_array().unwrap().iter().map(|p| p["id"].clone()).collect();
+    let wrong = change("POST", batch.clone(), json!({ "create": [{ "area_id": area }] })).await.unwrap_err();
+    assert!(wrong.starts_with("400") && wrong.contains("create[0]: missing field"), "{wrong}");
+    assert!(change("GET", garden.clone(), Value::Null).await.is_err());
+    assert!(change("PUT", batch.clone(), json!({})).await.unwrap_err().contains("only POST"));
+
+    // Deleting has its own tool.
+    let hidden = json!({ "delete": ids });
+    assert!(change("POST", batch.clone(), hidden).await.unwrap_err().contains("delete_from_garden"));
+    assert_eq!(app.get(&format!("{garden}/plants"), &ola).await.as_array().unwrap().len(), 3);
+    delete(json!({ "path": batch, "ids": ids[..2] })).await.unwrap();
+    let one = format!("{garden}/plants/{}", ids[2].as_str().unwrap());
+    assert_eq!(delete(json!({ "path": one })).await.unwrap(), "done");
+    assert_eq!(app.get(&format!("{garden}/plants"), &ola).await, json!([]));
+    assert!(delete(json!({ "path": garden, "ids": ids })).await.is_err());
+    app.get(&garden, &ola).await;
+
+    // An answer that is too long says how to ask for less.
+    let notes = "Podlewaj. ".repeat(150);
+    let many: Vec<_> = (0..100)
+        .map(|n| json!({ "name": format!("Roślina {n}"), "emoji": "🌱", "kind": "herb", "notes": notes }))
+        .collect();
+    let made = change("POST", format!("{garden}/species/batch"), json!({ "create": many })).await.unwrap();
+    assert!(made.as_str().unwrap().starts_with("done; the answer is too long"), "{made}");
+    let long = read(format!("{garden}/species")).await.unwrap_err();
+    assert!(long.contains("too long") && long.contains("emoji"), "{long}");
+}
+
+#[sqlx::test]
+async fn a_chat_sends_and_sees_photos(db: PgPool) {
+    let app = TestApp::new(db);
+    let ola = app.user("ola@example.com").await;
+    let (garden, _, species) = app.garden(&ola).await;
+    let (chat, _) = app.connect("ola@example.com").await;
+    let photos = format!("{garden}/photos");
+    let given = app.tool(&chat, "file_upload_address", json!({ "path": photos })).await.unwrap();
+    let path = given["url"].as_str().unwrap().strip_prefix("https://garden.test").unwrap().to_owned();
+    let texts = [("species_id", &*species), ("taken_on", "2026-05-01")];
+    let file = turned_jpeg(40, 30);
+    let (test, texts, file) = (&app, &texts, &file);
+    let send = |path: String| async move { test.send_form(Method::POST, &path, "", texts, Some(file)).await.0 };
+    assert_eq!(send(path.clone()).await, StatusCode::CREATED);
+    let all = app.get(&photos, &ola).await;
+    let image = format!("{photos}/{}/image?size=small", all[0]["id"].as_str().unwrap());
+    let seen = app.tool(&chat, "read_garden", json!({ "path": image })).await.unwrap();
+    assert_eq!(seen["mimeType"], "image/jpeg");
+
+    // A form without a file goes through the usual tool.
+    let sighting = json!({ "method": "POST", "path": format!("{garden}/sightings"), "body": { "name": "Jeż" } });
+    app.tool(&chat, "change_garden", sighting).await.unwrap();
+    assert_eq!(app.get(&format!("{garden}/sightings"), &ola).await[0]["name"], "Jeż");
+
+    // Only where files go, and only as long as the chat has access.
+    assert!(app.tool(&chat, "file_upload_address", json!({ "path": garden })).await.is_err());
+    assert_eq!(send("/uploads/wrong".to_owned()).await, StatusCode::FORBIDDEN);
+    sqlx::query("DELETE FROM oauth_grants").execute(&app.db).await.unwrap();
+    assert_eq!(send(path).await, StatusCode::FORBIDDEN);
 }

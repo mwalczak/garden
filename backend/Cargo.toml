@@ -22,6 +22,8 @@ jsonwebtoken = { version = "12", default-features = false, features = ["rust_cry
 rand = "0.10"
 # HTTP client for Google's signing keys and PMO, on the same rustls + ring stack as the database.
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "query", "rustls-no-provider", "stream"] }
+# MCP for chats: the protocol only, signing in is in `oauth.rs`.
+rmcp = { version = "3.17.1", default-features = false, features = ["server", "transport-streamable-http-server"] }
 resvg = { version = "0.50.0", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
@@ -29,6 +31,7 @@ serde_json = "1"
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "derive", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-webpki", "uuid"] }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5", default-features = false, features = ["util"] }
 tower-http = { version = "0.7", features = ["cors", "set-header", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -41,7 +44,6 @@ http-body-util = "0.1"
 # Signing test ID tokens.
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto", "use_pem"] }
 tempfile = "3.27.0"
-tower = { version = "0.5", features = ["util"] }
 tokio = { version = "1", features = ["test-util"] }
 
 [profile.release]

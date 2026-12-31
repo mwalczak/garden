@@ -287,6 +287,12 @@ fieldset.delete legend { padding: 0.75rem 0 0; font-weight: 600; }
 
 .prompt { width: 100%; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font: 0.875rem/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .examples { display: grid; gap: 0.35rem; padding-left: 1.1rem; list-style: disc; }
+.examples code { overflow-wrap: anywhere; }
+.connection { display: flex; gap: 1rem; align-items: center; justify-content: space-between; width: 100%; }
+.connection .hint { margin: 0; }
+.old-key { width: 100%; }
+.old-key > :not(summary) { margin-top: 0.75rem; }
+.old-key summary { cursor: pointer; padding: 0.4rem 0; }
 
 dialog { border: 0; border-radius: 14px; padding: 0; width: min(32rem, calc(100vw - 2rem)); background: var(--card); color: inherit; box-shadow: 0 20px 60px #0004; }
 dialog::backdrop { background: #1a2a1c88; }

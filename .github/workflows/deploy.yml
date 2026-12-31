@@ -186,6 +186,25 @@ jobs:
               }
           done
 
+      - name: Check that chats can connect
+        if: steps.newest.outputs.deploy == 'true'
+        run: |
+          api=https://garden-api.walczaki.com
+          # A chat gets no further without a token, and learns where to sign in.
+          curl -s --retry 5 -D - -o /dev/null -X POST "$api/mcp" | tr -d '\r' | tee /tmp/mcp
+          grep -q '^HTTP.* 401' /tmp/mcp && grep -qi '^www-authenticate: .*resource_metadata=' /tmp/mcp ||
+            { echo "::error::/mcp does not ask to sign in"; exit 1; }
+          # The page that asks the user, which needs the chat's own description from chatgpt.com and claude.ai.
+          for chat in "https://chatgpt.com/oauth/client.json https://chatgpt.com/connector_platform_oauth_redirect" \
+                      "https://claude.ai/oauth/mcp-oauth-client-metadata https://claude.ai/api/mcp/auth_callback"; do
+            read -r client back <<< "$chat"
+            code=$(curl -s --retry 3 -o /dev/null -w '%{http_code}' -G "$api/oauth/authorize" -d response_type=code \
+              --data-urlencode "client_id=$client" --data-urlencode "redirect_uri=$back" -d code_challenge_method=S256 \
+              -d code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM)
+            echo "asking for access as $client: $code"
+            [ "$code" = 200 ] || echo "::warning::$client can't ask for access"
+          done
+
       # The API asks PMO for the project when it starts, and logs whether that worked.
       - name: Check the connection to PMO
         if: steps.newest.outputs.deploy == 'true'

@@ -61,9 +61,10 @@ impl ApiError {
     }
 }
 
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        let (status, error, message) = match self {
+impl ApiError {
+    /// Its status, name and message; what went wrong inside goes to the log only.
+    fn told(self) -> (StatusCode, &'static str, String) {
+        match self {
             Self::BadRequest(m) => (StatusCode::BAD_REQUEST, "bad_request", m),
             Self::Unauthorized => (
                 StatusCode::UNAUTHORIZED,
@@ -75,10 +76,7 @@ impl IntoResponse for ApiError {
             Self::NotFound(m) => (StatusCode::NOT_FOUND, "not_found", m),
             Self::Conflict(m) => (StatusCode::CONFLICT, "conflict", m),
             Self::TooManyRequests(secs) => {
-                let body =
-                    ErrorBody { error: "rate_limited", message: format!("too many requests; retry in {secs} s") };
-                return (StatusCode::TOO_MANY_REQUESTS, [(header::RETRY_AFTER, secs.to_string())], Json(body))
-                    .into_response();
+                (StatusCode::TOO_MANY_REQUESTS, "rate_limited", format!("too many requests; retry in {secs} s"))
             }
             Self::Unavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable", m),
             Self::ReportRejected(m) => (StatusCode::UNPROCESSABLE_ENTITY, "report_rejected", m),
@@ -91,8 +89,24 @@ impl IntoResponse for ApiError {
                 tracing::error!(error = ?e, "internal error");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal", "internal error".to_owned())
             }
-        };
-        (status, Json(ErrorBody { error, message })).into_response()
+        }
+    }
+
+    /// What to tell a chat, which gets no status.
+    pub fn message(self) -> String {
+        self.told().2
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let wait = if let Self::TooManyRequests(secs) = self { Some(secs) } else { None };
+        let (status, error, message) = self.told();
+        let mut response = (status, Json(ErrorBody { error, message })).into_response();
+        if let Some(secs) = wait {
+            response.headers_mut().insert(header::RETRY_AFTER, secs.into());
+        }
+        response
     }
 }
 

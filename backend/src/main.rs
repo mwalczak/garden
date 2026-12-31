@@ -36,7 +36,10 @@ async fn connect(config: &Config) -> Result<sqlx::PgPool> {
 }
 
 async fn serve() -> Result<()> {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,tower_http=info"))
+        // Its messages can quote what a chat sent, which is from people's gardens.
+        .add_directive("rmcp=off".parse()?);
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
     let config = Config::from_env()?;
@@ -76,6 +79,7 @@ async fn serve() -> Result<()> {
         weather: Arc::new(garden_api::weather::Weather::new(garden_api::weather::OPEN_METEO)?),
         forecasts: Arc::new(garden_api::forecast::Forecasts::new(garden_api::forecast::OPEN_METEO)?),
         photos: Arc::new(garden_api::photos::PhotoStore::new(&config.photos_dir)?),
+        clients: Arc::new(garden_api::oauth::Clients::new()?),
     };
     if state.google.is_none() {
         tracing::warn!("GOOGLE_CLIENT_ID is not set; nobody can sign in");

@@ -9,6 +9,7 @@ mod http;
 pub mod icons;
 pub mod models;
 pub mod moon;
+pub mod oauth;
 pub mod photos;
 pub mod places;
 pub mod pmo;
@@ -52,6 +53,8 @@ pub struct AppState {
     pub forecasts: Arc<forecast::Forecasts>,
     /// The files of plants' photos (`PHOTOS_DIR`).
     pub photos: Arc<photos::PhotoStore>,
+    /// The chats that may ask a user for access to their gardens.
+    pub clients: Arc<oauth::Clients>,
 }
 
 /// Empties the trash of what has been there long enough and keeps the history of plans, as long as the server runs.

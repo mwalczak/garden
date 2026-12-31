@@ -137,9 +137,16 @@ to scale and keep track of what was planted and what needs doing.
 - **Sighting**: an animal seen in the garden ("Mieszkańcy i goście"), with a name, a photo or both, and when: a day, a period of
   whole months (a season of some year, say), seasons of any year (all four are "cały rok") or not known. Its photo is not among
   those of plants. The public link doesn't show it.
-- **Agent key**: each user has one key for their AI agents, shown in the web app inside a prompt to paste, and can reset
-  it. An agent can do everything its user can, except see or reset the key. It follows the
-  [guide](backend/skills/garden/SKILL.md), served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`
+- **Chats (MCP)**: Claude, ChatGPT and Claude Code connect to `https://garden-api.walczaki.com/mcp`, and the user agrees and signs in
+  with Google (OAuth 2.1 with PKCE, `oauth.rs` and `routes/oauth.rs`). A chat can do everything its user can, except see or give
+  access. Its few tools (`routes/mcp.rs`) take the path of an operation and pass it on to the same router, so a new operation works
+  there at once; describe it in the [guide](backend/skills/garden/SKILL.md), which chats read too. The rules for chats are in
+  [MCP.md](backend/skills/garden/MCP.md). Only descriptions of chats from `chatgpt.com`, `claude.ai` and `claude.com` are read. An
+  access token lasts an hour and works only at `/mcp`; a refresh token works once, and one that comes back later ends the
+  connection. Only their hashes are stored. Files are sent to a sealed address that works for 15 minutes. The web app shows
+  the connected chats at `/agent` and ends their access.
+- **Agent key**: the older way: each user has one key for their AI agents, shown at `/agent` inside a prompt to paste, and can
+  reset it. It allows the same as a chat. The guide is served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`
   operations for many changes at once, done all together or not at all. Only the key's hash and a copy encrypted with
   the server's `KEY_SECRET` are stored.
 - **Report**: an idea or a bug concerning the app itself, sent from `/zglos`. Reports live in
@@ -320,12 +327,12 @@ Repository settings → Secrets and variables → Actions:
 | Secret | |
 |---|---|
 | `VPS_HOST`, `VPS_SSH_KEY` | As for the other projects |
-| `GOOGLE_CLIENT_ID` | OAuth client of type *Web application*, with `https://garden.walczaki.com` (and `http://localhost:5173`) as authorized JavaScript origins |
+| `GOOGLE_CLIENT_ID` | OAuth client of type *Web application*, with `https://garden.walczaki.com` (and `http://localhost:5173`) as authorized JavaScript origins, and `https://garden-api.walczaki.com/oauth/google` as an authorized redirect URI, for chats |
 | `SEED_OWNER_EMAIL` | Optional. Whose account gets the "Veggie Palace" garden, converted from [ewelinqa/veggie-palace](https://github.com/ewelinqa/veggie-palace) (`backend/seed/veggie-palace.json`). Loaded once, on the first start with this set |
 | `PMO_API_URL`, `PMO_API_KEY` | Where reports go: `https://pmo.walczaki.com` and the app key (`pmo_a_…`) from PMO. Without them, reporting is unavailable |
 
-The web app gets an ID token from Google's button and exchanges it for a session at `POST /v1/auth/google`, so no client
-secret or redirect URI is used.
+The web app gets an ID token from Google's button and exchanges it for a session at `POST /v1/auth/google`. Chats get
+an ID token too, sent by Google to the redirect URI, so no client secret is used.
 
 ## Backups
 
