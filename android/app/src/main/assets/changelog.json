@@ -1073,5 +1073,14 @@
     "items": [
       "Komunikat z przyciskiem „Cofnij” znika po 3 sekundach, a po przejściu na inny ekran od razu. Widać zawsze tylko ostatni, więc „Cofnij” dotyczy tego, o czym czytasz."
     ]
+  },
+  {
+    "id": 106,
+    "date": "2026-12-31",
+    "title": "Równe przyciski na Start",
+    "items": [
+      "Na Start → Lista „Zdjęcie”, „Roślina” i „Problem” są obok siebie w jednym rzędzie, a podpisy „Prace na dziś” i „Aktywne problemy” mieszczą się w jednej linii.",
+      "„Zapisz zbiór” w podglądzie zdjęcia widać tylko wtedy, gdy zdjęcie ma oznaczoną roślinę."
+    ]
   }
 ]

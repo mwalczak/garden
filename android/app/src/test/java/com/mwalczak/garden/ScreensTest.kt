@@ -68,6 +68,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -76,7 +77,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -680,6 +680,10 @@ class ScreensTest {
         await("−1 °C śnieg")
         await("Dziś od −5 do 1 °C · śnieg 3,4 mm, szansa 80% · możliwy przymrozek")
         picture("start")
+        // In one row, of one size.
+        val (photo, plant, problem) = listOf("📷 Zdjęcie", "🌱 Roślina", "🐛 Problem").map { screen.onNodeWithText(it).getBoundsInRoot() }
+        assertEquals(listOf(photo.top, photo.top, photo.bottom, photo.bottom), listOf(plant.top, problem.top, plant.bottom, problem.bottom))
+        assertTrue(photo.right < plant.left && plant.right < problem.left && photo.bottom - photo.top >= 48.dp)
         val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
         list.performScrollToNode(hasText("Ostatnie zdjęcia"))
         picture("start-photos")
@@ -2020,6 +2024,37 @@ class ScreensTest {
         openMore("Zbiory i smaki")
         await("Pomidor")
         picture("harvests")
+    }
+
+    @Test
+    fun `only a photo of a plant can become a harvest`() {
+        val day = LocalDate.now().minusDays(1)
+        val bird = Photo("b1", "", null, day, notes = "Szczygieł", sectionId = SAMPLE.garden.sections[0].id)
+        fun show(vararg photos: Photo) {
+            FakeServer.photos = photos.toList()
+            runBlocking { (screen.activity.application as GardenApp).gardens.refresh() }
+        }
+        await("Podlewanie")
+        show(bird, Photo("b2", "tomato-s", null, day.minusDays(1), notes = "Krzak"))
+        tapLast("Galeria")
+        awaitIcon("Importuj zdjęcia z telefonu")
+        screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).onFirst().performClick()
+        fun offered() = screen.onAllNodesWithText("Zapisz zbiór").fetchSemanticsNodes().isNotEmpty()
+        await("Szczygieł")
+        assertFalse(offered())
+        picture("viewer-bird")
+        screen.onRoot().performTouchInput { swipeRight() }
+        await("Krzak")
+        await("Zapisz zbiór")
+        screen.onRoot().performTouchInput { swipeLeft() }
+        await("Szczygieł")
+        screen.waitUntil(10_000) { !offered() }
+        // It is of the plant it sits on, and then it isn't any more.
+        show(bird.copy(speciesId = "tomato-s"), Photo("b2", "tomato-s", null, day.minusDays(1), notes = "Krzak"))
+        await("Zapisz zbiór")
+        show(bird, Photo("b2", "tomato-s", null, day.minusDays(1), notes = "Krzak"))
+        screen.waitUntil(10_000) { !offered() }
+        await("Szczygieł")
     }
 
     @Test

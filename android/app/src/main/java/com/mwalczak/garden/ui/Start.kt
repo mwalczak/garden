@@ -4,9 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,17 +16,14 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mwalczak.garden.data.Agenda
@@ -54,7 +51,7 @@ import com.mwalczak.garden.data.photosOf
 @Composable
 fun StartCounters(snapshot: Snapshot, plan: Agenda, parts: List<StartPart>, onWorks: () -> Unit) {
     val ui = LocalUi.current
-    Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(BESIDE)) {
         for (part in parts) if (part == StartPart.Today) {
             val late = plan.overdue.count { it.doneOn == null }
             val todo = late + plan.today.count { it.doneOn == null }
@@ -67,19 +64,15 @@ fun StartCounters(snapshot: Snapshot, plan: Agenda, parts: List<StartPart>, onWo
 }
 
 /** What can be added at once. New work has its button above. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StartAdding() {
     val ui = LocalUi.current
     Column(Modifier.padding(top = 10.dp)) {
         Text("Dodaj", color = Muted, style = MaterialTheme.typography.bodyMedium)
-        // A chip is 32 dp tall in room for a finger, so with this the gaps are the same between chips and between rows.
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip({ ui.nav.open(Screen.Camera(null)) }, { Text("📷 Zdjęcie") })
-                AssistChip(ui.nav::addPlant, { Text("🌱 Roślina") })
-                AssistChip({ ui.form = HealthForm.Noticed() }, { Text("🐛 Problem") })
-            }
+        Row(Modifier.fillMaxWidth().padding(top = NEAR).height(IntrinsicSize.Min), Arrangement.spacedBy(BESIDE)) {
+            for ((label, open) in listOf<Pair<String, () -> Unit>>("📷 Zdjęcie" to { ui.nav.open(Screen.Camera(null)) }, "🌱 Roślina" to ui.nav::addPlant, "🐛 Problem" to { ui.form = HealthForm.Noticed() })) OutlinedButton(
+                open, Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp), shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(NEAR),
+            ) { Text(label, textAlign = TextAlign.Center) }
         }
     }
 }
@@ -88,7 +81,7 @@ fun StartAdding() {
 @Composable
 private fun Counter(n: Int, name: String, more: String?, modifier: Modifier, onClick: () -> Unit, bad: Boolean = false) = Column(
     modifier.fillMaxHeight().clip(MaterialTheme.shapes.large).background(if (bad) MaterialTheme.colorScheme.errorContainer else GreenSoft)
-        .clickable(role = Role.Button, onClick = onClick).padding(14.dp, 10.dp)
+        .clickable(role = Role.Button, onClick = onClick).padding(10.dp)
         .clearAndSetSemantics { contentDescription = listOfNotNull("$name: $n", more).joinToString() },
 ) {
     val color = if (bad) MaterialTheme.colorScheme.onErrorContainer else Ink

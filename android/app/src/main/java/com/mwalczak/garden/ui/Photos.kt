@@ -203,8 +203,9 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                         }
                     }
                     val picked = snapshot.harvests.firstOrNull { it.id == shown.photo.harvestId }
+                    // Without a plant there is nothing to pick, whatever else is known about the photo.
                     val sort = snapshot.species[shown.photo.speciesId]?.sort
-                    if (picked != null || shown.pending == null && shown.photo.harvestId == null && sort != Sort.Thing && shown.photo.run { !ofThing && occurrenceId == null && checkId == null }) Row(
+                    if (picked != null || shown.pending == null && shown.photo.harvestId == null && sort != null && sort != Sort.Thing && shown.photo.run { !ofThing && occurrenceId == null && checkId == null }) Row(
                         Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button) {
                             playing = false
                             changed = changed + shown.photo.id
