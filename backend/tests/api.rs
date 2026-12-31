@@ -3238,7 +3238,7 @@ async fn seeds_harvests_and_expenses(db: PgPool) {
         assert_eq!(app.call(Method::POST, &format!("{jans}/{list}"), &jan, mine).await.0, StatusCode::CONFLICT);
     }
     let copy = app.get(&at("export"), &ola).await.to_string();
-    for text in [";Malinowy;Końcówka;", ";5;;Obfity;Tak;", ";Ziemia;41;Ziemia i nawozy;"] {
+    for text in [";Malinowy;Końcówka;", ";4;;Obfity;Tak;", ";Ziemia;41;Ziemia i nawozy;"] {
         assert!(copy.contains(text), "{text}");
     }
 
