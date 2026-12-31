@@ -17,6 +17,7 @@ use crate::{
     auth::{EditableGarden, GardenAccess, GardenRole, OwnedGarden, Principal, email_key},
     error::{ApiError, ApiResult, ErrorBody},
     extract::Json,
+    hints::{GrowingHints, HINTS},
     models::{MoonPhase, PlantKind, double_option, text},
     moon::{self, MoonAdvice},
 };
@@ -132,6 +133,8 @@ pub struct Garden {
     pub rest_phases: Vec<MoonPhase>,
     /// The same for all gardens.
     pub moon_advice: MoonAdvice,
+    /// The same for all gardens.
+    pub growing_hints: GrowingHints,
     /// What the calendar reminds of every year, from January. Empty through the public link.
     pub yearly_dates: Vec<YearlyDate>,
     /// Crop rotation: the same species is pointed out when it grew in the bed in so many years before; 0 for never.
@@ -268,6 +271,7 @@ pub async fn load(db: &mut PgConnection, id: Uuid, role: GardenRole) -> ApiResul
         location,
         rest_phases: row.rest_phases,
         moon_advice: moon::ADVICE,
+        growing_hints: HINTS,
         yearly_dates,
         crop_rest_years: row.crop_rest_years,
         areas,

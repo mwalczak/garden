@@ -4,6 +4,7 @@ pub mod error;
 pub mod extract;
 pub mod forecast;
 pub mod google;
+pub mod hints;
 mod http;
 pub mod icons;
 pub mod models;

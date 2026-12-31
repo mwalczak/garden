@@ -30,9 +30,11 @@ pub struct SeasonNote {
     pub plant_id: Option<Uuid>,
     /// The event it is about, instead of a plant or a species.
     pub event_id: Option<Uuid>,
+    /// An important one, to show before the others.
+    pub pinned: bool,
 }
 
-const COLUMNS: &str = "id, year, text, species_id, plant_id, event_id";
+const COLUMNS: &str = "id, year, text, species_id, plant_id, event_id, pinned";
 
 /// List the conclusions for next seasons, those of the latest year first.
 #[utoipa::path(
@@ -77,6 +79,8 @@ pub struct CreateSeasonNote {
     pub species_id: Option<Uuid>,
     /// The event it is about, instead of a plant or a species.
     pub event_id: Option<Uuid>,
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 /// Note down a conclusion for the next season.
@@ -107,8 +111,8 @@ pub async fn create(
     }
     let (plant_id, species_id) = subject(&mut db, garden_id, body.plant_id, body.species_id).await?;
     let created = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO season_notes (id, garden_id, year, text, species_id, plant_id, event_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING RETURNING {COLUMNS}",
+        "INSERT INTO season_notes (id, garden_id, year, text, species_id, plant_id, event_id, pinned)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING RETURNING {COLUMNS}",
     )))
     .bind(id)
     .bind(garden_id)
@@ -117,6 +121,7 @@ pub async fn create(
     .bind(species_id)
     .bind(plant_id)
     .bind(body.event_id)
+    .bind(body.pinned)
     .fetch_optional(&mut *db)
     .await?;
     match created {
@@ -133,6 +138,7 @@ pub async fn create(
 pub struct UpdateSeasonNote {
     pub year: Option<i32>,
     pub text: Option<String>,
+    pub pinned: Option<bool>,
     /// Another plant, with its species. `null`: the species in general.
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<Uuid>)]
@@ -167,7 +173,7 @@ pub async fn update(
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE season_notes SET year = COALESCE($3, year), text = COALESCE($4, text), plant_id = $5, species_id = $6,
-           event_id = CASE WHEN $6::uuid IS NULL THEN event_id END, updated_at = now()
+           event_id = CASE WHEN $6::uuid IS NULL THEN event_id END, pinned = COALESCE($7, pinned), updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING {COLUMNS}",
     )))
     .bind(garden_id)
@@ -176,6 +182,7 @@ pub async fn update(
     .bind(text)
     .bind(plant_id)
     .bind(species_id)
+    .bind(body.pinned)
     .fetch_optional(&mut *db)
     .await?
     .map(Json)

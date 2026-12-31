@@ -67,7 +67,9 @@ to scale and keep track of what was planted and what needs doing.
   addresses of people go there. A test fails when a new table of a garden is neither in the copy nor left out on purpose.
 - **Season notes**: conclusions for the next season about a plant, a species, an event or the whole garden, each with the year it
   was drawn from. They are read together when the next season is planned, have no date, make no tasks, and stay when what they
-  are about is deleted. The public link doesn't show them.
+  are about is deleted. Important ones can be pinned. The public link doesn't show them.
+- **Growing hints**: short examples for the stages of a bed's season, and words for tastes by plant, the same for all gardens
+  (`backend/src/hints.rs`). They come with the garden, so that no advice is written in the apps.
 - **Bed**: a named place where crops change, such as a raised bed or a part of the greenhouse, with its rectangle once it is
   marked on the plan. Its **crops** say what grew there in which season, as the main crop, before or after it, many at once,
   with days when they are known; those of a later day or year are plans. They can be linked with tasks and events of the
@@ -121,7 +123,8 @@ to scale and keep track of what was planted and what needs doing.
   papers at once. The public link shows none of it. Only the Android app shows it.
 - **Seeds**: packets the user has, with a species, a variety, how much is left and the date they are good until, or seeds of their
   own harvest, with photos of both sides of the packet that are only there. Having them plants nothing. Table `seed_packets`.
-- **Harvest**: what was picked from a plant or a species on a day, with its taste, how much there was and whether to grow it again;
+- **Harvest**: what was picked from a plant or a species on a day, or from one day to another (`last_on`, often added later), with its
+  taste in stars and words, how much there was and whether to grow it again;
   weight and pieces only if someone counted. Those of one species and variety are read together. Its photos have its `harvest_id`
   and stay in the gallery as they were.
 - **Expense**: a small purchase with its day, amount and category. What the garden cost adds these to the `price` of tools and the

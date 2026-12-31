@@ -161,8 +161,8 @@ const SHEETS: [Sheet; 20] = [
     },
     Sheet {
         name: "wnioski.csv",
-        columns: &["Z sezonu", "Wniosek", "Czego dotyczy"],
-        rows: "SELECT ARRAY[n.year::text, n.text, COALESCE(p.title, s.name, e.name)]
+        columns: &["Z sezonu", "Wniosek", "Czego dotyczy", "Przypięty"],
+        rows: "SELECT ARRAY[n.year::text, n.text, COALESCE(p.title, s.name, e.name), CASE WHEN n.pinned THEN 'tak' END]
                FROM season_notes n LEFT JOIN plant p ON p.id = n.plant_id LEFT JOIN species s ON s.id = n.species_id
                  LEFT JOIN events e ON e.id = n.event_id WHERE n.garden_id = $1 ORDER BY n.year, n.id",
     },
@@ -174,9 +174,22 @@ const SHEETS: [Sheet; 20] = [
     },
     Sheet {
         name: "zbiory.csv",
-        columns: &["Data", "Gatunek", "Odmiana", "Strefa", "Smak (1-5)", "~Plon", "~Czy posadzę ponownie", "#Waga (kg)", "Sztuk", "Opis"],
-        rows: "SELECT ARRAY[h.harvested_on::text, s.name, h.variety, COALESCE(x.title, p.section), h.taste::text, h.crop_size, h.grow_again,
-                 h.weight_kg::text, h.pieces::text, h.notes]
+        columns: &[
+            "Data",
+            "Ostatni zbiór",
+            "Gatunek",
+            "Odmiana",
+            "Strefa",
+            "Smak (1-5)",
+            "Cechy smaku",
+            "~Plon",
+            "~Czy posadzę ponownie",
+            "#Waga (kg)",
+            "Sztuk",
+            "Opis",
+        ],
+        rows: "SELECT ARRAY[h.harvested_on::text, h.last_on::text, s.name, h.variety, COALESCE(x.title, p.section), h.taste::text,
+                 array_to_string(h.traits, ', '), h.crop_size, h.grow_again, h.weight_kg::text, h.pieces::text, h.notes]
                FROM harvests h JOIN species s ON s.id = h.species_id LEFT JOIN plant p ON p.id = h.plant_id
                  LEFT JOIN section x ON x.id = h.section_id WHERE h.garden_id = $1 ORDER BY h.harvested_on, h.id",
     },

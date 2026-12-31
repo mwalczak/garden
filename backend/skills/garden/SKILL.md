@@ -73,7 +73,7 @@ With `G` = `/v1/gardens/{garden_id}`:
 - `GET G/favourites`: the species and photos with the user's own star; `PUT` the same with `kind`, `id` and `favourite`.
 - `GET G/shopping-items`: what to buy, then what was bought (with `bought_on`).
 - `GET G/seeds`: the packets of seeds the user has, with their `stock` (`full`, `opened`, `low`, `used_up`), `expires_on` and photos.
-- `GET G/harvests`: what was picked, with `taste` (1 to 5), `crop_size` (`small`, `medium`, `abundant`) and `grow_again` (`yes`,
+- `GET G/harvests`: what was picked on `harvested_on`, or from it to `last_on`, with `taste` (1 to 5), `traits` of the taste, `crop_size` (`small`, `medium`, `abundant`) and `grow_again` (`yes`,
   `maybe`, `no`). Look at them when the user asks what to grow again.
 - `GET G/expenses`: small purchases. What the garden cost in a year is these, the `price` of the tools bought then, and the `cost`
   of their entries and of done tasks.
@@ -227,13 +227,15 @@ harvests or a history of pests and diseases can't be deleted, nor can a problem 
   exactly as in other years, see `GET G/events`, because those of the same name are compared.
 - Conclusions for the next season: `GET G/season-notes`, `POST G/season-notes {"year": 2026, "text": "Posadzić pomidory w większych
   odstępach", "plant_id": …}` (or `species_id`, `event_id`, or none), `PATCH` and `DELETE G/season-notes/{id}`. `year` is the season
-  it was learnt in. Read them before planning a season; they are not tasks.
+  it was learnt in; `"pinned": true` keeps an important one at the top. Read them before planning a season; they are not tasks.
 - Seeds: `POST G/seeds {"species_id": …, "variety": "Malinowy", "expires_on": "2027-12-31"}`, or `"own": true` for those gathered in
   the garden; `PATCH` and `DELETE G/seeds/{id}`. Having seeds plants nothing: a sowing is a task. Photos of the packet have its
   `seed_id`.
 - A harvest: `POST G/harvests {"plant_id": …, "variety": …, "harvested_on": "2026-08-01", "taste": 5, "crop_size": "abundant",
   "grow_again": "yes", "notes": …}` (or `species_id`; also `section_id`, `weight_kg` and `pieces`), `PATCH` and `DELETE
-  G/harvests/{id}`. Give only what the user said. Its photos have its `harvest_id`: `PATCH G/photos/{id}` puts one of the gallery there.
+  G/harvests/{id}`. When it was picked for longer, `last_on` is the last day; add it to the same harvest later. `traits` are words
+  such as `["słodki", "soczysty"]`; the garden's `growing_hints.tastes` has some to offer. `cover_photo_id` is the photo shown first.
+  Give only what the user said. Its photos have its `harvest_id`: `PATCH G/photos/{id}` puts one of the gallery there.
 - A purchase: `POST G/expenses {"name": "Ziemia", "spent_on": "2026-05-01", "amount": 39.9, "category": "soil"}`; `category` is
   `plants_and_seeds`, `soil`, `protection`, `tools`, `service` or `other`, and it can have a `plant_id` or `species_id`, and an
   `equipment_id`. `PATCH` and `DELETE G/expenses/{id}`. A receipt is a photo with its `expense_id`. When a tool was bought, write its

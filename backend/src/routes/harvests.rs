@@ -16,8 +16,10 @@ use crate::{
 };
 
 const MAX_VARIETY: usize = 200;
+const MAX_TRAIT: usize = 40;
+const MAX_TRAITS: usize = 20;
 
-/// What was picked from a plant or a species on a day. Its photos are those with its `harvest_id`; they stay among the photos of
+/// What was picked from a plant or a species on a day, or from one day to another. Its photos are those with its `harvest_id`; they stay among the photos of
 /// the garden.
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct Harvest {
@@ -30,19 +32,27 @@ pub struct Harvest {
     pub variety: Option<String>,
     /// Where it grew.
     pub section_id: Option<Uuid>,
+    /// The only day, or the first one.
     pub harvested_on: NaiveDate,
+    /// The last day. `null` when it was picked on one day, or the last one isn't known yet.
+    pub last_on: Option<NaiveDate>,
     /// From 1 to 5 stars.
     pub taste: Option<i32>,
+    /// What the taste was like, in any words.
+    #[schema(example = json!(["słodki", "soczysty"]))]
+    pub traits: Vec<String>,
     pub crop_size: Option<CropSize>,
     pub grow_again: Option<GrowAgain>,
     pub weight_kg: Option<f64>,
     pub pieces: Option<i32>,
     pub notes: Option<String>,
+    /// The photo to show first. Ignore one that isn't among the photos of this harvest.
+    pub cover_photo_id: Option<Uuid>,
 }
 
 const COLUMNS: &str =
     "id, species_id, plant_id, variety, section_id, harvested_on, taste, crop_size, grow_again, weight_kg,
-    pieces, notes";
+    pieces, notes, last_on, traits, cover_photo_id";
 
 /// List the harvests, the latest first.
 #[utoipa::path(
@@ -70,6 +80,30 @@ async fn find(db: &mut PgConnection, garden_id: Uuid, id: Uuid) -> sqlx::Result<
         .await
 }
 
+/// The same day twice is one day.
+fn last_day(first: NaiveDate, last: Option<NaiveDate>) -> ApiResult<Option<NaiveDate>> {
+    if last.is_some_and(|last| last < first) {
+        return Err(ApiError::bad_request("last_on must not be before harvested_on"));
+    }
+    Ok(last.filter(|last| *last > first))
+}
+
+/// Each once, without empty ones.
+fn traits(given: Vec<String>) -> ApiResult<Vec<String>> {
+    let mut traits = Vec::new();
+    for one in given {
+        if let Some(one) = optional("traits", Some(one), MAX_TRAIT)?
+            && !traits.contains(&one)
+        {
+            traits.push(one);
+        }
+    }
+    if traits.len() > MAX_TRAITS {
+        return Err(ApiError::bad_request(format!("a harvest has at most {MAX_TRAITS} traits")));
+    }
+    Ok(traits)
+}
+
 fn check_numbers(taste: Option<i32>, weight: Option<f64>, pieces: Option<i32>) -> ApiResult<()> {
     if taste.is_some_and(|t| !(1..=5).contains(&t)) {
         return Err(ApiError::bad_request("taste must be from 1 to 5"));
@@ -94,13 +128,21 @@ pub struct CreateHarvest {
     /// Give that of the plant if it is known: it isn't copied from it.
     pub variety: Option<String>,
     pub section_id: Option<Uuid>,
+    /// The only day, or the first one.
     pub harvested_on: NaiveDate,
+    /// The last day, if it was picked for longer. It can be added later.
+    pub last_on: Option<NaiveDate>,
     pub taste: Option<i32>,
+    /// What the taste was like: see `growing_hints` of the garden for words to offer.
+    #[serde(default)]
+    pub traits: Vec<String>,
     pub crop_size: Option<CropSize>,
     pub grow_again: Option<GrowAgain>,
     pub weight_kg: Option<f64>,
     pub pieces: Option<i32>,
     pub notes: Option<String>,
+    /// The photo to show first; it may be sent after the harvest.
+    pub cover_photo_id: Option<Uuid>,
 }
 
 /// Write down a harvest.
@@ -121,6 +163,8 @@ pub async fn create(
     let variety = optional("variety", body.variety, MAX_VARIETY)?;
     let notes = notes(body.notes)?;
     check_numbers(body.taste, body.weight_kg, body.pieces)?;
+    let last_on = last_day(body.harvested_on, body.last_on)?;
+    let traits = traits(body.traits)?;
     let id = body.id.unwrap_or_else(Uuid::now_v7);
     let mut db = state.db.acquire().await?;
     if let Some(harvest) = find(&mut db, garden_id, id).await? {
@@ -134,7 +178,7 @@ pub async fn create(
     }
     let created = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO harvests (garden_id, {COLUMNS})
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (id) DO NOTHING RETURNING {COLUMNS}",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT (id) DO NOTHING RETURNING {COLUMNS}",
     )))
     .bind(garden_id)
     .bind(id)
@@ -149,6 +193,9 @@ pub async fn create(
     .bind(body.weight_kg)
     .bind(body.pieces)
     .bind(notes)
+    .bind(last_on)
+    .bind(traits)
+    .bind(body.cover_photo_id)
     .fetch_optional(&mut *db)
     .await?;
     match created {
@@ -177,6 +224,11 @@ pub struct UpdateHarvest {
     pub section_id: Option<Option<Uuid>>,
     pub harvested_on: Option<NaiveDate>,
     #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<NaiveDate>)]
+    pub last_on: Option<Option<NaiveDate>>,
+    /// All of them: those left out are taken away.
+    pub traits: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<i32>)]
     pub taste: Option<Option<i32>>,
     #[serde(default, deserialize_with = "double_option")]
@@ -194,6 +246,9 @@ pub struct UpdateHarvest {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>)]
     pub notes: Option<Option<String>>,
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<Uuid>)]
+    pub cover_photo_id: Option<Option<Uuid>>,
 }
 
 /// Change a harvest. Its photos keep what they show.
@@ -217,15 +272,18 @@ pub async fn update(
         (Some(None), None) => (None, Some(old.species_id)),
         (None, None) => (old.plant_id, Some(old.species_id)),
     };
+    let harvested_on = body.harvested_on.unwrap_or(old.harvested_on);
+    let last_on = last_day(harvested_on, body.last_on.unwrap_or(old.last_on))?;
     if let Some(section) = body.section_id.flatten() {
         sections::check(&mut db, garden_id, section).await?;
     }
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE harvests SET species_id = $3, plant_id = $4, variety = CASE WHEN $5 THEN $6 ELSE variety END,
-           section_id = CASE WHEN $7 THEN $8 ELSE section_id END, harvested_on = COALESCE($9, harvested_on),
+           section_id = CASE WHEN $7 THEN $8 ELSE section_id END, harvested_on = $9,
            taste = CASE WHEN $10 THEN $11 ELSE taste END, crop_size = CASE WHEN $12 THEN $13 ELSE crop_size END,
            grow_again = CASE WHEN $14 THEN $15 ELSE grow_again END, weight_kg = CASE WHEN $16 THEN $17 ELSE weight_kg END,
-           pieces = CASE WHEN $18 THEN $19 ELSE pieces END, notes = CASE WHEN $20 THEN $21 ELSE notes END, updated_at = now()
+           pieces = CASE WHEN $18 THEN $19 ELSE pieces END, notes = CASE WHEN $20 THEN $21 ELSE notes END,
+           last_on = $22, traits = COALESCE($23, traits), cover_photo_id = CASE WHEN $24 THEN $25 ELSE cover_photo_id END, updated_at = now()
          WHERE garden_id = $1 AND id = $2 RETURNING {COLUMNS}",
     )))
     .bind(garden_id)
@@ -236,7 +294,7 @@ pub async fn update(
     .bind(optional("variety", body.variety.flatten(), MAX_VARIETY)?)
     .bind(body.section_id.is_some())
     .bind(body.section_id.flatten())
-    .bind(body.harvested_on)
+    .bind(harvested_on)
     .bind(body.taste.is_some())
     .bind(body.taste.flatten())
     .bind(body.crop_size.is_some())
@@ -249,6 +307,10 @@ pub async fn update(
     .bind(body.pieces.flatten())
     .bind(body.notes.is_some())
     .bind(notes(body.notes.flatten())?)
+    .bind(last_on)
+    .bind(body.traits.map(traits).transpose()?)
+    .bind(body.cover_photo_id.is_some())
+    .bind(body.cover_photo_id.flatten())
     .fetch_optional(&mut *db)
     .await?
     .map(Json)

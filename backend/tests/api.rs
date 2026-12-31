@@ -1735,7 +1735,7 @@ async fn conclusions_for_the_next_season(db: PgPool) {
     let id = "0197f3a4-0000-7000-8000-000000000002";
     let sent = json!({ "id": id, "year": 2025, "text": " Większe odstępy ", "species_id": species });
     let note = app.post(&path, &ola, sent.clone()).await;
-    let kept = json!({ "id": id, "year": 2025, "text": "Większe odstępy", "species_id": species, "plant_id": null, "event_id": null });
+    let kept = json!({ "id": id, "year": 2025, "text": "Większe odstępy", "species_id": species, "plant_id": null, "event_id": null, "pinned": false });
     assert_eq!(note, kept);
     assert_eq!(app.call(Method::POST, &path, &ola, sent).await, (StatusCode::OK, note.clone()));
     let later = app.post(&path, &ola, json!({ "year": 2026, "text": "Siać wcześniej", "event_id": event })).await;
@@ -1747,6 +1747,15 @@ async fn conclusions_for_the_next_season(db: PgPool) {
     let both = json!({ "year": 2026, "text": "x", "event_id": event, "species_id": species });
     assert_eq!(status(both).await, StatusCode::BAD_REQUEST);
     assert_eq!(status(json!({ "year": 2026, "text": "x", "event_id": species })).await, StatusCode::NOT_FOUND);
+
+    // Pinning changes nothing else.
+    let first = format!("{path}/{id}");
+    let (_, pinned) = app.call(Method::PATCH, &first, &ola, json!({ "pinned": true })).await;
+    assert_eq!(
+        (&pinned["pinned"], &pinned["species_id"], &pinned["text"]),
+        (&json!(true), &note["species_id"], &note["text"])
+    );
+    assert_eq!(app.call(Method::PATCH, &first, &ola, json!({ "pinned": false })).await.1, note);
 
     // It outlives its event.
     let one = format!("{path}/{}", later["id"].as_str().unwrap());
@@ -3179,6 +3188,23 @@ async fn seeds_harvests_and_expenses(db: PgPool) {
     let more = json!({ "crop_size": "abundant", "grow_again": "yes", "section_id": section, "pieces": 12 });
     let more = call(Method::PATCH, &of_harvest, more).await.1;
     assert_eq!((&more["taste"], &more["crop_size"], &more["pieces"]), (&json!(5), &json!("abundant"), &json!(12)));
+    // It lasted until autumn. The same day twice is one day, and the last day is never before the first one.
+    let longer = json!({ "last_on": "2026-09-30", "traits": [" słodki ", "soczysty", "słodki", ""], "cover_photo_id": ripe["id"] });
+    let longer = call(Method::PATCH, &of_harvest, longer).await.1;
+    assert_eq!((&longer["last_on"], &longer["traits"]), (&json!("2026-09-30"), &json!(["słodki", "soczysty"])));
+    assert_eq!((&longer["cover_photo_id"], &longer["taste"]), (&ripe["id"], &json!(5)));
+    let wrong = call(Method::PATCH, &of_harvest, json!({ "harvested_on": "2026-10-01" })).await;
+    assert_eq!(wrong.0, StatusCode::BAD_REQUEST);
+    let kept = call(Method::PATCH, &of_harvest, json!({ "taste": 4 })).await.1;
+    assert_eq!((&kept["last_on"], &kept["traits"]), (&longer["last_on"], &longer["traits"]));
+    let one_day =
+        call(Method::PATCH, &of_harvest, json!({ "last_on": "2026-08-01", "traits": [], "cover_photo_id": null }))
+            .await
+            .1;
+    assert_eq!(
+        (&one_day["last_on"], &one_day["traits"], &one_day["cover_photo_id"]),
+        (&Value::Null, &json!([]), &Value::Null)
+    );
     let of_ripe = at(&format!("photos/{}", id(&ripe)));
     let linked = call(Method::PATCH, &of_ripe, json!({ "harvest_id": harvest["id"] })).await.1;
     assert_eq!(
@@ -3212,7 +3238,7 @@ async fn seeds_harvests_and_expenses(db: PgPool) {
         assert_eq!(app.call(Method::POST, &format!("{jans}/{list}"), &jan, mine).await.0, StatusCode::CONFLICT);
     }
     let copy = app.get(&at("export"), &ola).await.to_string();
-    for text in [";Malinowy;Końcówka;", ";5;Obfity;Tak;", ";Ziemia;41;Ziemia i nawozy;"] {
+    for text in [";Malinowy;Końcówka;", ";5;;Obfity;Tak;", ";Ziemia;41;Ziemia i nawozy;"] {
         assert!(copy.contains(text), "{text}");
     }
 
