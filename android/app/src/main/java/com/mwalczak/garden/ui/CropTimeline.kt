@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -60,40 +61,54 @@ import com.mwalczak.garden.data.POLISH
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.free
+import com.mwalczak.garden.data.full
+import com.mwalczak.garden.data.isOne
 import com.mwalczak.garden.data.monthName
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.stateOf
 import com.mwalczak.garden.data.taken
+import com.mwalczak.garden.data.takenUntil
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.undated
+import com.mwalczak.garden.data.withYear
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-/** What time the beds are shown in: a month, or its whole year. */
-class Period(month: YearMonth, whole: Boolean) {
-    var month by mutableStateOf(month)
-    var whole by mutableStateOf(whole)
+/** How much time is shown at once. */
+enum class Span(val label: String, /** What the arrows move by. */ val months: Long) { Ahead("12 miesięcy od dziś", 0), Year("Cały rok", 12), Month("Miesiąc", 1) }
 
-    val days get() = if (whole) Days(LocalDate.of(month.year, 1, 1), LocalDate.of(month.year, 12, 31)) else Days(month.atDay(1), month.atEndOfMonth())
+/** What time the beds are shown in: from today on, a whole year, or a month. */
+class Period(month: YearMonth, span: Span) {
+    var month by mutableStateOf(month)
+    var span by mutableStateOf(span)
+    val whole get() = span != Span.Month
+
+    fun days(today: LocalDate) = when (span) {
+        Span.Ahead -> Days(today, today.plusYears(1).minusDays(1))
+        Span.Year -> Days(LocalDate.of(month.year, 1, 1), LocalDate.of(month.year, 12, 31))
+        Span.Month -> Days(month.atDay(1), month.atEndOfMonth())
+    }
 
     companion object {
-        val Saver = listSaver<Period, Any>({ listOf(it.month.toString(), it.whole) }, { Period(YearMonth.parse(it[0] as String), it[1] as Boolean) })
+        val Saver = listSaver<Period, Any>({ listOf(it.month.toString(), it.span.name) }, { Period(YearMonth.parse(it[0] as String), Span.valueOf(it[1] as String)) })
     }
 }
 
 @Composable
-fun rememberPeriod(): Period = rememberSaveable(saver = Period.Saver) { Period(YearMonth.now(), true) }
+fun rememberPeriod(): Period = rememberSaveable(saver = Period.Saver) { Period(YearMonth.now(), Span.Ahead) }
 
 /** Chooses the time shown, and tells what the bars mean. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeriodBar(period: Period) = Column {
-    ViewSwitch(listOf("Cały rok", "Miesiąc"), if (period.whole) 0 else 1, Modifier.fillMaxWidth()) { period.whole = it == 0 }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val step = if (period.whole) 12L else 1L
-        IconButton({ period.month = period.month.minusMonths(step) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, if (period.whole) "Poprzedni rok" else "Poprzedni miesiąc") }
-        Text(if (period.whole) "${period.month.year}" else period.month.title(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        IconButton({ period.month = period.month.plusMonths(step) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, if (period.whole) "Następny rok" else "Następny miesiąc") }
+    ViewSwitch(Span.entries.map { it.label }, period.span.ordinal, Modifier.fillMaxWidth()) { period.span = Span.entries[it] }
+    if (period.span == Span.Ahead) Text(
+        fullTimeOf(period.days(LocalDate.now())), Modifier.fillMaxWidth().padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+    ) else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val year = period.span == Span.Year
+        IconButton({ period.month = period.month.minusMonths(period.span.months) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, if (year) "Poprzedni rok" else "Poprzedni miesiąc") }
+        Text(if (year) "${period.month.year}" else period.month.title(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        IconButton({ period.month = period.month.plusMonths(period.span.months) }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, if (year) "Następny rok" else "Następny miesiąc") }
     }
     FlowRow(Modifier.padding(bottom = BESIDE), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(NEAR)) {
         for (state in CropState.entries) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,7 +140,7 @@ private val NARROWEST = 30.dp
 @Composable
 fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate = LocalDate.now(), onFree: ((Days) -> Unit)? = null) {
     val ui = LocalUi.current
-    val time = period.days
+    val time = period.days(today)
     val shown = remember(bed, time) { bed.crops.mapNotNull { crop -> crop.taken?.shared(time)?.let { crop to it } }.sortedBy { it.second.from } }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = BESIDE)) {
         val width = maxWidth
@@ -141,13 +156,23 @@ fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate =
         }
         Column {
             // Letters of the months, or every fifth day.
+            val parts = if (period.whole) generateSequence(time.from.withDayOfMonth(1)) { it.plusMonths(1) }.takeWhile { it <= time.to }.map { maxOf(it, time.from) }.toList()
+            else listOf(1, 5, 10, 15, 20, 25).map { time.from.withDayOfMonth(it) }
+            val newYear = LocalDate.of(time.to.year, 1, 1).takeIf { it > time.from }
+            // Which year begins where, when there are two; the first one only when its part is long enough.
+            if (newYear != null) Box(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+                if (at(newYear) > 40.dp) Text("${time.from.year}", color = Ink, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                Text("${newYear.year}", Modifier.offset(minOf(at(newYear), width - 40.dp)), color = Ink, softWrap = false, style = MaterialTheme.typography.labelMedium)
+            }
             Box(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-                val marks = if (period.whole) (1..12).map { LocalDate.of(time.from.year, it, 1) to monthName(it).take(1).uppercase(POLISH) } else listOf(1, 5, 10, 15, 20, 25).map { time.from.withDayOfMonth(it) to "$it" }
-                for ((day, text) in marks) Text(text, Modifier.offset(at(day)), color = Muted, softWrap = false, style = MaterialTheme.typography.labelSmall)
+                for ((i, day) in parts.withIndex()) {
+                    // The rest of a month may be too short for its letter.
+                    val room = (parts.getOrNull(i + 1)?.let(::at) ?: width) - at(day)
+                    if (room >= 14.dp) Text(if (period.whole) monthName(day.monthValue).take(1).uppercase(POLISH) else "${day.dayOfMonth}", Modifier.offset(at(day)), color = Muted, softWrap = false, style = MaterialTheme.typography.labelSmall)
+                }
             }
             Box(Modifier.fillMaxWidth().height(ROW * maxOf(rows.size, 1)).clip(MaterialTheme.shapes.small).background(Paper).drawBehind {
-                val parts = if (period.whole) (2..12).map { LocalDate.of(time.from.year, it, 1) } else listOf(5, 10, 15, 20, 25).map { time.from.withDayOfMonth(it) }
-                for (day in parts) at(day).toPx().let { drawLine(Line, Offset(it, 0f), Offset(it, size.height), 1.dp.toPx()) }
+                for (day in parts.drop(1)) at(day).toPx().let { if (day == newYear) drawLine(Ink, Offset(it, 0f), Offset(it, size.height), 2.dp.toPx()) else drawLine(Line, Offset(it, 0f), Offset(it, size.height), 1.dp.toPx()) }
             }) {
                 for (bar in bars) CropBar(snapshot, bar, today) { ui.crop = bar.crop }
                 if (today in time.from..time.to) Box(Modifier.offset(at(today)).width(2.dp).height(ROW * maxOf(rows.size, 1)).background(Clay))
@@ -157,10 +182,12 @@ fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate =
     val free = remember(bed, time) { bed.free(time) }
     // What is over can't be used.
     val ahead = free.filter { it.to >= today }.map { Days(maxOf(it.from, today), it.to) }
+    val until = remember(bed, time) { if (time.to < today) null else bed.takenUntil(maxOf(time.from, today)) }
     Column(Modifier.padding(top = NEAR)) {
-        val undated = if (period.whole) bed.undated(time.from.year) else emptyList()
-        if (undated.isNotEmpty()) Text("Bez dat: ${undated.joinToString { snapshot.species[it.speciesId]?.name ?: "Roślina" }}. Dopisz je, żeby zobaczyć wolny czas.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-        if (onFree == null) Text(if (ahead.isEmpty()) if (time.to < today) "" else "Brak wolnego czasu" else "Wolne: ${ahead.joinToString { it.said(time) }}", style = MaterialTheme.typography.bodyMedium)
+        val undated = if (period.whole) (time.from.year..time.to.year).flatMap { bed.undated(it) } else emptyList()
+        if (undated.isNotEmpty()) Text("Bez dat: ${undated.map { snapshot.species[it.speciesId]?.name ?: "Roślina" }.distinct().joinToString()}. Dopisz je, żeby zobaczyć wolny czas.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (until != null) Text("Grządka zajęta do ${until.full()}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        if (onFree == null) { if (ahead.isNotEmpty()) Text("Wolne: ${ahead.joinToString { it.said(time) }}", style = MaterialTheme.typography.bodyMedium) }
         else for (days in ahead) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
             Text("Wolne: ${days.said(time)}", Modifier.weight(1f))
             TextButton({ onFree(days) }) { Text("Zaplanuj") }
@@ -168,9 +195,18 @@ fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate =
     }
 }
 
-/** E.g. "21 czerwca – 31 grudnia", or "cały rok". */
-fun Days.said(within: Days? = null): String =
-    if (this == within) if (count > 31) "cały rok" else "cały miesiąc" else "${if (from.year == to.year) from.dayAndMonth() else from.short()} – ${if (within != null) to.dayAndMonth() else to.short()}"
+private fun fullTimeOf(days: Days) = "${days.from.withYear()} – ${days.to.withYear()}"
+
+/** E.g. "21 cze – 31 gru", or "cały rok"; with years when it goes over the winter, or when the time shown does. */
+fun Days.said(within: Days? = null): String {
+    val years = from.year != to.year || within != null && within.from.year != within.to.year
+    fun LocalDate.text() = if (years) withYear() else if (within != null) dayAndMonth() else short()
+    return when {
+        this == within -> if (count > 31) if (from.dayOfYear == 1) "cały rok" else "całe 12 miesięcy" else "cały miesiąc"
+        isOne -> from.text()
+        else -> "${if (!years) from.dayAndMonth() else from.withYear()} – ${to.text()}"
+    }
+}
 
 private val ROW = 48.dp
 

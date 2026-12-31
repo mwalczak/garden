@@ -1,6 +1,7 @@
 package com.mwalczak.garden
 
 import com.mwalczak.garden.data.*
+import com.mwalczak.garden.ui.said
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -56,12 +57,9 @@ class KeepingTest {
     }
 
     @Test
-    fun `harvests of a variety stand together, however it is written`() {
+    fun `harvests of a plant and of its variety`() {
         fun harvest(id: String, on: String, variety: String?, taste: Int? = null, plant: String? = null) = Harvest(id, "tomato-s", plant, variety, harvestedOn = day(on), taste = taste)
         val all = listOf(harvest("1", "2025-08-01", "Koralik", 3, "tomato"), harvest("2", "2026-07-01", "koralik", 5), harvest("3", "2026-06-20", null))
-        assertEquals(listOf(listOf("2", "1"), listOf("3")), all.byVariety().map { group -> group.harvests.map { it.id } })
-        assertEquals(4.0, all.byVariety()[0].taste!!, 0.001)
-        assertNull(all.byVariety()[1].taste)
         val garden = empty.copy(harvests = all, garden = empty.garden.copy(plants = empty.garden.plants.map { if (it.id == "tomato") it.copy(variety = "Koralik") else it }))
         assertEquals(listOf("2", "1"), garden.harvestsOf(Subject("tomato-s", "tomato")).map { it.id })
         assertEquals(listOf("2", "3", "1"), garden.harvestsOf(Subject("tomato-s")).map { it.id })
@@ -70,6 +68,80 @@ class KeepingTest {
         assertEquals("smak 5/5 · plon obfity · posadzić znowu: tak · 1,5 kg · 12 szt.", harvest("", "2026-07-01", null, 5).copy(cropSize = CropSize.Abundant, growAgain = GrowAgain.Yes, weightKg = 1.5, pieces = 12).said())
         // They are in the calendar and the journal too.
         assertEquals(listOf("2"), garden.past(day("2026-07-01"), day("2026-07-01")).filterIsInstance<Entry.Picked>().map { it.harvest.id })
+    }
+
+    @Test
+    fun `an album of harvests by season, taste and name`() {
+        fun harvest(id: String, species: String, on: String, taste: Int?, again: GrowAgain? = null, variety: String? = null, last: String? = null) =
+            Harvest(id, species, null, variety, harvestedOn = day(on), lastOn = last?.let(::day), taste = taste, growAgain = again)
+        val garden = empty.copy(harvests = listOf(
+            harvest("1", "tomato-s", "2026-07-12", 4, GrowAgain.Yes, "Malinowy", "2026-09-30"), harvest("2", "tomato-s", "2026-08-01", 5, GrowAgain.No), harvest("3", "apple-s", "2025-09-10", null, GrowAgain.Yes), harvest("4", "apple-s", "2026-09-10", 5, GrowAgain.Yes),
+        ))
+        fun ids(filter: HarvestFilter) = garden.album(filter).map { group -> group.harvests.map { it.id } }
+        assertEquals(listOf(listOf("4", "3"), listOf("2", "1")), ids(HarvestFilter()))
+        assertEquals(listOf(listOf("4"), listOf("2", "1")), ids(HarvestFilter(2026)))
+        assertEquals(listOf(listOf("4", "1")), ids(HarvestFilter(2026, again = true, HarvestOrder.Taste)))
+        assertEquals(listOf(listOf("4", "2", "1", "3")), ids(HarvestFilter(order = HarvestOrder.Taste)))
+        assertEquals(listOf("Jabłoń", "Pomidor"), garden.album(HarvestFilter(order = HarvestOrder.Name)).map { garden.species[it.speciesId]!!.name })
+        assertEquals(listOf(listOf("1")), ids(HarvestFilter(search = "malinowy")))
+        assertEquals(4.5, garden.album(HarvestFilter(search = "pomidor")).single().taste!!, 0.001)
+        // From the first tomato to the last one, both counted.
+        garden.harvests[0].let { assertEquals("81 12 lipca – 30 września 2026", "${it.days.count} ${fullTime(it.days.from, it.days.to)}") }
+        garden.harvests[1].copy(lastOn = day("2026-08-01")).let { assertEquals("1 1 sierpnia 2026", "${it.days.count} ${fullTime(it.days.from, it.days.to)}") }
+        // The cover is first, and one that is gone changes nothing.
+        val photos = listOf("a", "b", "c").map { ShownPhoto(Photo(it, "tomato-s", takenOn = today, harvestId = if (it == "a") "2" else "1")) }
+        assertEquals(listOf("c", "b"), garden.harvests[0].copy(coverPhotoId = "c").photosIn(photos).map { it.photo.id })
+        assertEquals(listOf("b", "c"), garden.harvests[0].copy(coverPhotoId = "a").photosIn(photos).map { it.photo.id })
+    }
+
+    @Test
+    fun `words for tastes and hints come with the garden`() {
+        val hints = GrowingHints(GrowingHints.Stages("rzodkiewka"), listOf(
+            GrowingHints.Tastes(listOf("pomidor"), words = listOf("soczysty")), GrowingHints.Tastes(kinds = listOf(PlantKind.Herb), words = listOf("cytrusowy")), GrowingHints.Tastes(words = listOf("słodki")),
+        ))
+        assertEquals(listOf("soczysty"), hints.tastesOf(SAMPLE.species["tomato-s"]))
+        assertEquals(listOf("słodki"), hints.tastesOf(SAMPLE.species["apple-s"]))
+        assertEquals(listOf("rzodkiewka", null), listOf(hints.of(Stage.Before), hints.of(Stage.Main)))
+        assertTrue(GrowingHints().tastesOf(null).isEmpty())
+    }
+
+    @Test
+    fun `what was learnt about a plant is read in later seasons`() {
+        val notes = listOf(SeasonNote("1", 2026, "Większe odstępy", "tomato-s"), SeasonNote("2", 2025, "Mniej wody", "tomato-s"), SeasonNote("3", 2024, "Osłona", "tomato-s", pinned = true), SeasonNote("4", 2026, "Przyciąć", "apple-s"))
+        val garden = empty.copy(seasonNotes = notes)
+        assertEquals(listOf("3", "1"), garden.learntAbout("tomato-s", 2027).map { it.id })
+        assertEquals(listOf("3", "2"), garden.learntAbout("tomato-s", 2026).map { it.id })
+        assertTrue(garden.learntAbout("lavender-s", 2027).isEmpty() && garden.learntAbout("", 2027).isEmpty())
+    }
+
+    @Test
+    fun `a bed taken over the winter`() {
+        val phacelia = Crop("1", "b", "lavender-s", 2026, Stage.After, day("2026-10-21"), day("2027-03-31"))
+        val bed = Bed("b", "front", "Skrzynia", crops = listOf(phacelia))
+        val last = day("2026-12-31")
+        assertEquals(day("2027-03-31"), bed.takenUntil(last))
+        val ahead = Days(last, day("2027-12-30"))
+        assertEquals(listOf(Days(day("2027-04-01"), day("2027-12-30"))), bed.free(ahead))
+        assertEquals("1 kwi 2027 – 30 gru 2027", bed.free(ahead).single().said(ahead))
+        assertNull(bed.takenUntil(day("2027-04-01")))
+        assertNull(bed.takenUntil(day("2026-10-01")))
+        // The next crop begins before a week passes.
+        val next = Crop("2", "b", "tomato-s", 2027, grownFrom = day("2027-04-04"), grownTo = day("2027-09-30"))
+        assertEquals(day("2027-09-30"), bed.copy(crops = listOf(phacelia, next)).takenUntil(last))
+        assertEquals(day("2027-03-31"), bed.copy(crops = listOf(phacelia, next.copy(grownFrom = day("2027-05-01")))).takenUntil(last))
+        assertEquals("1 maj 2020", phacelia.copy(grownFrom = day("2020-05-01"), grownTo = day("2020-05-01")).days)
+    }
+
+    @Test
+    fun `a bed named only with a picture gets a name and keeps it`() {
+        val sun = Bed("b", "front", "☀️")
+        assertEquals(listOf("☀️", "", "☀️ Miejsce bez nazwy"), listOf(sun.icon, sun.words, sun.title))
+        assertEquals("☀️ Słoneczna", sun.named(" Słoneczna ").name)
+        assertEquals("☀️ Słoneczna", sun.named("Słoneczna").title)
+        assertEquals("☀️", sun.named(" ").name)
+        assertEquals("🌙 Nocna", sun.named("🌙 Nocna").name)
+        assertEquals(listOf(BED_ICON, "Skrzynia 1", "🪴 Skrzynia 1"), Bed("b", "front", "Skrzynia 1").let { listOf(it.icon, it.words, it.title) })
+        assertEquals("Mała", Bed("b", "front", "Skrzynia 1").named("Mała").name)
     }
 
     @Test

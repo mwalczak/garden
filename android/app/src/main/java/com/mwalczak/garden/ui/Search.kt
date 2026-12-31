@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Found
 import com.mwalczak.garden.data.Index
 import com.mwalczak.garden.data.Module
@@ -116,7 +115,7 @@ private fun FoundRow(snapshot: Snapshot, photos: List<ShownPhoto>, found: Found,
             ) { ui.nav.open(Screen.Page(subject)) }
         }
         is Found.OfSection -> Fact({ SectionDot(found.section) }, found.section.title, photoCount(photos.inSection(found.section.id).size), Modifier) { ui.nav.open(Screen.SectionCard(found.section.id)) }
-        is Found.OfBed -> Fact({ Text(BED_ICON, fontSize = 22.sp) }, found.bed.name, "Płodozmian", Modifier) { ui.nav.open(Screen.BedHistory(found.bed.id)) }
+        is Found.OfBed -> Fact({ Text(found.bed.icon, fontSize = 22.sp) }, found.bed.words.ifEmpty { "Miejsce bez nazwy" }, "Płodozmian", Modifier) { ui.nav.open(Screen.BedHistory(found.bed.id)) }
         is Found.OfPhoto -> {}
         is Found.OfTask -> snapshot.skyEvent(found.task).let { sky -> if (sky != null) SkyRow(found.task.dueOn, sky, Modifier) { onEdit(found.task) } else TaskRow(snapshot, found.task) { onEdit(found.task) } }
         is Found.OfMonth -> Fact({ Text("🗓️", fontSize = 22.sp) }, found.work.work, "Prace miesiąca: ${monthName(found.month)}${if (found.work.once) " ${found.work.fromYear}" else ""}", Modifier) {
@@ -126,7 +125,7 @@ private fun FoundRow(snapshot: Snapshot, photos: List<ShownPhoto>, found: Found,
         }
         is Found.OfEvent -> EventRow(snapshot, found.event, Modifier)
         is Found.OfSighting -> Fact({ Text("🐾", fontSize = 22.sp) }, "Widziano: ${found.sighting.title}", found.sighting.period(), Modifier) { ui.nav.open(Screen.SightingForm(found.sighting.id)) }
-        is Found.OfNote -> NoteRow(snapshot, found.note, linked = true)
+        is Found.OfNote -> NoteRow(found.note, aboutOf(snapshot, found.note))
         is Found.OfRecord -> RecordRow(snapshot, found.record, photos = photos)
         is Found.OfProblem -> ProblemRow(snapshot, found.problem)
         is Found.OfProduct -> ProductRow(snapshot, photos, found.product, LocalDate.now())

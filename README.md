@@ -259,11 +259,14 @@ app knows the front, shown on the list of products. Products good for no longer 
 
 *Bank nasion*, *Zbiory i smaki* and *Koszty ogrodu* in *Więcej* are only in this app. Seeds (`ui/Seeds.kt`) open a planned sowing or a
 shopping item, but saving them plants nothing. A harvest (`ui/Harvests.kt`) is also written down from a plant's card or from a photo,
-which is linked, not copied; without a connection it waits on the phone like a photo does. The costs (`data/Purchases.kt`) add up small
+which is linked, not copied; without a connection it waits on the phone like a photo does. Harvests are read as an album, and one that
+lasted belongs to the year of its first day. The costs (`data/Purchases.kt`) add up small
 purchases, the prices of tools, services and work, each once: a purchase linked with a tool on the day it was bought replaces its price.
 
 The timeline of beds (`data/CropTimeline.kt`, `ui/CropTimeline.kt`) works out whether a crop is planned, growing or finished, when a bed
-is free and which crops overlap. Its warnings explain and never stop saving.
+is free and which crops overlap. Its warnings explain and never stop saving. The hints in its form and
+the words for tastes come from the garden's `growing_hints`; the conclusions shown there are those of the plant's last earlier season
+and the pinned ones.
 
 *Sprzęt i narzędzia* in *Więcej* is the list of tools and machines (`ui/Equipment.kt`). The history of one is what was written
 down in it and the done tasks it was chosen in. The end of a warranty is worked out for the calendar from its date, and is on

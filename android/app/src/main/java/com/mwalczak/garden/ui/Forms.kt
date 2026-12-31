@@ -44,7 +44,7 @@ class Saving(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, /** How it works, for those who ask. */ info: String? = null, slideSaves: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, /** How it works, for those who ask. */ info: String? = null, slideSaves: Boolean = false, menu: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val leaving = rememberLeaving(typed, onClose)
     val latest by rememberUpdatedState(leaving)
     // The state is made anew with another function, so it must stay the same one.
@@ -63,7 +63,7 @@ fun EditSheet(title: String, typed: Any?, onClose: () -> Unit, saving: Saving, /
         }
     }
     LaunchedEffect(slides, saving.problem, saving.ready) { if (slides > 0 && (saving.problem != null || !saving.ready)) state.show() }
-    Sheet(title, leaving::ask, info, 12.dp, state = state, onSlid = if (slideSaves) ({ slid() }) else leaving::ask) { FormContent(saving, leaving::ask, tried) { content() } }
+    Sheet(title, leaving::ask, info, 12.dp, menu = menu, state = state, onSlid = if (slideSaves) ({ slid() }) else leaving::ask) { FormContent(saving, leaving::ask, tried) { content() } }
     leaving.Question()
 }
 

@@ -104,6 +104,7 @@ import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.allTasks
 import com.mwalczak.garden.data.body
 import com.mwalczak.garden.data.harvestOf
+import com.mwalczak.garden.data.isOne
 import com.mwalczak.garden.data.nameOf
 import com.mwalczak.garden.data.of
 import com.mwalczak.garden.data.ofPlant
@@ -212,7 +213,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
                         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
                     ) {
                         Text(HARVEST_ICON, Modifier.width(24.dp))
-                        Text(if (picked == null) "Zapisz zbiór" else listOf("$HARVEST z ${picked.harvestedOn.short()}", picked.said()).filter { it.isNotEmpty() }.joinToString(" · "), textDecoration = TextDecoration.Underline)
+                        Text(if (picked == null) "Zapisz zbiór" else listOf(if (picked.days.isOne) "$HARVEST z ${picked.time}" else "$HARVEST, ${picked.time}", picked.said()).filter { it.isNotEmpty() }.joinToString(" · "), textDecoration = TextDecoration.Underline)
                     }
                     if (tool != null && shown.photo.id in tool.galleryPhotoIds) TextButton({
                         val before = tool.galleryPhotoIds
@@ -409,7 +410,7 @@ fun Snapshot.nameOf(about: About): String {
     equipment.firstOrNull { it.id == about.equipmentId }?.let { return it.title }
     seeds.firstOrNull { it.id == about.seedId }?.let { return "Nasiona: ${titleOf(it)}" }
     purchases.firstOrNull { it.id == about.expenseId }?.let { return "Paragon: ${it.name}" }
-    harvests.firstOrNull { it.id == about.harvestId }?.let { return "$HARVEST_ICON Zbiór, ${it.harvestedOn.short()}" }
+    harvests.firstOrNull { it.id == about.harvestId }?.let { return "$HARVEST_ICON Zbiór, ${it.time}" }
     val product = health.product(about.productId)
     if (product != null) return if (product.homemade) product.name else "Etykieta: ${product.name}"
     val problem = health.occurrence(about.occurrenceId)?.problemId ?: health.preventiveChecks.firstOrNull { it.id == about.checkId }?.problemId

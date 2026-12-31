@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -107,7 +108,7 @@ fun HealthSheet(snapshot: Snapshot, form: HealthForm) = when (form) {
     is HealthForm.OfPurchase -> PurchaseSheet(snapshot, form.editing)
 }
 
-class Deletion(val button: String, val question: String, val text: String, val list: String, val id: String)
+class Deletion(val button: String, val question: String, val text: String, val list: String, val id: String, /** In the menu at the top, away from the other buttons. */ val inMenu: Boolean = false)
 
 /**
  * A form at the bottom of the screen. `save` saves it and tells what to do next. With `photo`, a second button saves
@@ -139,7 +140,9 @@ fun FormSheet(
             Text(photo, Modifier.padding(start = 8.dp))
         }
     }
-    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.let { it.button to { deleting = true } }) { submit(false) }, info, content = content)
+    EditSheet(title, typed, close, Saving(ready, button, problem, withPhoto, deletion?.takeIf { !it.inMenu }?.let { it.button to { deleting = true } }) { submit(false) }, info, menu = {
+        if (deletion?.inMenu == true) Menu { close -> DropdownMenuItem({ Text(deletion.button, color = MaterialTheme.colorScheme.error) }, { close(); deleting = true }, enabled = !ui.busy) }
+    }, content = content)
     if (deleting && deletion != null) {
         Confirm(deletion.question, deletion.text, "Usuń", { deleting = false }) {
             ui.act(close, { problem = it }) { if (deletion.list == "harvests") ui.app.gardens.deleteHarvest(deletion.id) else ui.app.gardens.deleteRecord(deletion.list, deletion.id) }

@@ -1024,5 +1024,35 @@
       "W „Więcej” są „Koszty ogrodu”. Drobny zakup, np. ziemię, zapiszesz bez zakładania karty sprzętu: wystarczą nazwa i kwota, a zdjęcie paragonu, roślinę lub sprzęt dodasz, jeśli chcesz.",
       "U góry widać sumę wybranego miesiąca i całego roku. Liczą się też ceny sprzętu, serwis i prace z kosztem, a każdy wydatek tylko raz."
     ]
+  },
+  {
+    "id": 101,
+    "date": "2026-12-31",
+    "title": "Grządki także przez zimę",
+    "items": [
+      "W „Płodozmianie” zobaczysz „12 miesięcy od dziś” z zaznaczoną zmianą roku. „Cały rok” i „Miesiąc” zostały obok.",
+      "Zamiast „Brak wolnego czasu” jest „Grządka zajęta do…” z pełną datą, także gdy uprawa kończy się dopiero w następnym roku.",
+      "Skrzynia zapisana samą ikoną ma przycisk „Dodaj nazwę”. Ikona zostaje przed nazwą.",
+      "Przy uprawie są „Początek uprawy” i „Planowany koniec uprawy”, krótka podpowiedź, czym jest przedplon, plon główny i poplon, a połączony siew widać od razu i nie dopiszesz go drugi raz."
+    ]
+  },
+  {
+    "id": 102,
+    "date": "2026-12-31",
+    "title": "Zbiory jak album",
+    "items": [
+      "Zbiór może trwać od pierwszego do ostatniego dnia, np. 12 lipca – 30 września (81 dni). Ostatni dzień dopiszesz później, a starsze zapisy zostają bez zmian.",
+      "„Zbiory i smaki” to teraz duże karty ze zdjęciami do przesuwania. Wybierzesz sezon, tylko to, co chcesz posadzić ponownie, oraz kolejność: data, smak albo nazwa.",
+      "W formularzu wybierzesz okładkę i cechy smaku, np. słodki lub soczysty. Miejsce i ilość są zwinięte, a „Usuń zbiór” jest w menu ⋮."
+    ]
+  },
+  {
+    "id": 103,
+    "date": "2026-12-31",
+    "title": "Wnioski pod ręką",
+    "items": [
+      "Wnioski są na czytelnych kartach, a najważniejsze przypniesz na górze listy z menu ⋮.",
+      "Gdy planujesz uprawę, przy wybranej roślinie zobaczysz wniosek z wcześniejszego sezonu."
+    ]
   }
 ]

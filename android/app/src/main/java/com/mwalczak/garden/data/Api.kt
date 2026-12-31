@@ -283,7 +283,7 @@ class Api(private val url: String, private val http: OkHttpClient, private val s
     /** Sending the same note again gives back the one already there, thanks to its `id`. */
     suspend fun createNote(garden: String, note: SeasonNote): SeasonNote = send(
         "POST", "/v1/gardens/$garden/season-notes",
-        body("id" to note.id, "year" to note.year, "text" to note.text, "species_id" to note.speciesId, "plant_id" to note.plantId, "event_id" to note.eventId),
+        body("id" to note.id, "year" to note.year, "text" to note.text, "species_id" to note.speciesId, "plant_id" to note.plantId, "event_id" to note.eventId, "pinned" to note.pinned),
     )
 
     suspend fun updateNote(garden: String, id: String, change: JsonObject): SeasonNote = send("PATCH", "/v1/gardens/$garden/season-notes/$id", change)

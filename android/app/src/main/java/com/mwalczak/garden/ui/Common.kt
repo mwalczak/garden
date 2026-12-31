@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
@@ -41,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -91,6 +93,7 @@ import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.short
+import com.mwalczak.garden.data.withYear
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -262,7 +265,7 @@ fun ViewSwitch(labels: List<String>, chosen: Int, modifier: Modifier = Modifier,
     val beside = if (labels.size > 2) 4.dp else 6.dp
     val measurer = rememberTextMeasurer()
     val room = constraints.maxWidth / labels.size - with(LocalDensity.current) { (beside * 2 + 4.dp).roundToPx() }
-    val style = remember(labels, room, styles, measurer) { styles.firstOrNull { style -> labels.flatMap(::wordsOf).all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room } } }
+    val style = remember(labels, room, styles, measurer) { styles.firstOrNull { style -> labels.flatMap(::wordsOf).all { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room } && labels.all { measurer.measure(it, style, constraints = Constraints(maxWidth = room.coerceAtLeast(0))).lineCount <= 2 } } }
     if (style != null) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         for ((i, label) in labels.withIndex()) SegmentedButton(
             i == chosen, { onChoose(i) }, SegmentedButtonDefaults.itemShape(i, labels.size), Modifier.fillMaxHeight(),
@@ -382,6 +385,14 @@ fun DayField(label: String, day: LocalDate?, modifier: Modifier = Modifier, past
     if (picking) DayPicker(day, false, pastOnly, { picking = false }) { picking = false; if (it != null) onPick(it) }
 }
 
+/** One that may stay `empty`. */
+@Composable
+fun ClearableDayField(label: String, day: LocalDate?, empty: String, modifier: Modifier = Modifier, pastOnly: Boolean = false, withYear: Boolean = false, onPick: (LocalDate?) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    ChoiceField(label, day?.let { if (withYear) it.withYear() else it.short() } ?: empty, Icons.Rounded.Event, modifier) { picking = true }
+    if (picking) DayPicker(day, true, pastOnly, { picking = false }) { picking = false; onPick(it) }
+}
+
 /** A button with a day that opens a calendar. */
 @Composable
 fun DayButton(
@@ -444,4 +455,21 @@ fun <K, V> ask(question: K, answer: suspend () -> V): Asked<K, V> {
         }
     }
     return if (asked.question == question) asked else Asked()
+}
+
+/** What else can be done, behind three dots. The items get what closes it. */
+@Composable
+fun Menu(what: String = "Menu", items: @Composable (close: () -> Unit) -> Unit) = Box {
+    var open by remember { mutableStateOf(false) }
+    IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, what) }
+    DropdownMenu(open, { open = false }, containerColor = Card) { items { open = false } }
+}
+
+/** A longer text opens where it is. */
+@Composable
+fun LongText(text: String, modifier: Modifier = Modifier, lines: Int = 4) = Column(modifier) {
+    var whole by rememberSaveable(text) { mutableStateOf(false) }
+    var long by remember(text) { mutableStateOf(false) }
+    Text(text, maxLines = if (whole) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis, onTextLayout = { if (!whole) long = it.hasVisualOverflow })
+    if (long || whole) TextButton({ whole = !whole }, contentPadding = PaddingValues(0.dp)) { Text(if (whole) "Zwiń" else "Czytaj więcej") }
 }

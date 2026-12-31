@@ -72,7 +72,6 @@ import com.mwalczak.garden.data.Species
 import com.mwalczak.garden.data.Subject
 import com.mwalczak.garden.data.ageAt
 import com.mwalczak.garden.data.body
-import com.mwalczak.garden.data.byVariety
 import com.mwalczak.garden.data.byYear
 import com.mwalczak.garden.data.came
 import com.mwalczak.garden.data.count
@@ -234,8 +233,8 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
             }
             val harvests = snapshot.harvestsOf(about)
             if (harvests.isNotEmpty() || archived == null && species.sort != Sort.Thing) wide("harvests") {
-                Folding("Zbiory", harvests.firstOrNull()?.let { listOf(it.harvestedOn.short(), it.said()).filter { fact -> fact.isNotEmpty() }.joinToString(" · ") } ?: "Bez zapisanych zbiorów", picked, { picked = it }, line = true) {
-                    for (one in harvests.byVariety()) VarietyHistory(snapshot, allPhotos, one, named = false)
+                Folding("Zbiory", harvests.firstOrNull()?.let { listOf(it.time, it.said()).filter { fact -> fact.isNotEmpty() }.joinToString(" · ") } ?: "Bez zapisanych zbiorów", picked, { picked = it }, line = true) {
+                    for (one in harvests) HarvestCard(snapshot, one, allPhotos, Modifier.padding(bottom = 12.dp), named = false)
                     if (archived == null) OutlinedButton({ ui.form = HealthForm.OfHarvest(snapshot.harvestOf(about, LocalDate.now())) }) { Text(if (harvests.isEmpty()) "Zapisz zbiór" else "Zapisz kolejny zbiór") }
                 }
             }

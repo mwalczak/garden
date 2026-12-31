@@ -16,6 +16,7 @@ import com.mwalczak.garden.data.Forecast
 import com.mwalczak.garden.data.Garden
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.GrowingHints
 import com.mwalczak.garden.data.Health
 import com.mwalczak.garden.data.MonthWork
 import com.mwalczak.garden.data.MonthWorks
@@ -75,6 +76,10 @@ val SAMPLE = Snapshot(
         ),
         archivedPlants = listOf(
             Plant("rose", "front", "rose-s", 4.0, 9.0, 1.0, today.minusYears(2), "Przemarzła.", archivedAt = today.minusDays(60)),
+        ),
+        growingHints = GrowingHints(
+            GrowingHints.Stages("Coś szybkiego przed główną uprawą, np. rzodkiewka przed pomidorami.", "Najważniejsza uprawa sezonu, np. pomidory.", "Po zbiorach, np. facelia na poprawę gleby."),
+            listOf(GrowingHints.Tastes(listOf("pomidor"), words = listOf("słodki", "kwaśny", "soczysty", "aromatyczny", "mączysty", "wodnisty", "wyrazisty")), GrowingHints.Tastes(words = listOf("słodki", "kwaśny"))),
         ),
         moonAdvice = MoonAdvice(
             listOf(

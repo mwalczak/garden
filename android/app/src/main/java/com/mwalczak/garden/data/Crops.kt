@@ -20,6 +20,17 @@ data class Bed(
     /** The latest year first, in a year in the order of the stages. */
     val crops: List<Crop> = emptyList(),
 ) {
+    /** The picture its name begins with, or the usual one. */
+    val icon get() = picture.ifEmpty { BED_ICON }
+    private val picture get() = name.codePoints().toArray().takeWhile { Character.getType(it).toByte() in PICTURES }.joinToString("") { String(Character.toChars(it)) }
+    /** Its name without the picture; empty when it is only a picture. */
+    val words get() = name.removePrefix(picture).trim()
+    /** E.g. "🪴 Skrzynia przy tarasie". */
+    val title get() = "$icon ${words.ifEmpty { "Miejsce bez nazwy" }}"
+
+    /** With another name and the same picture. A new picture in the name takes its place. */
+    fun named(words: String) = copy(name = if (copy(name = words.trim()).picture.isNotEmpty()) words.trim() else "$picture ${words.trim()}".trim())
+
     /** On its area, in metres from the top left corner. */
     @Serializable
     data class Place(val x: Double, val y: Double, val width: Double, val height: Double) {
@@ -27,6 +38,9 @@ data class Bed(
         val size get() = "${decimal(width.toFloat())} × ${decimal(height.toFloat())} m"
     }
 }
+
+/** What emoji are made of: signs, their variants and joiners. */
+private val PICTURES = setOf(Character.OTHER_SYMBOL, Character.MODIFIER_SYMBOL, Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.FORMAT)
 
 @Serializable
 enum class Stage(val id: String, val label: String) {
@@ -62,6 +76,7 @@ data class Crop(
     /** E.g. "10 marca – 5 maja 2026", or what is known of it. */
     val days: String?
         get() = when {
+            grownFrom != null && grownFrom == grownTo -> grownFrom.short()
             grownFrom != null && grownTo != null -> "${if (grownFrom.year == grownTo.year) grownFrom.dayAndMonth() else grownFrom.short()} – ${grownTo.short()}"
             grownFrom != null -> "od ${grownFrom.short()}"
             grownTo != null -> "do ${grownTo.short()}"
@@ -114,7 +129,7 @@ fun List<CropEntry>.offeredTo(crop: Crop): List<CropEntry> {
 
 /** Which crops a task or an event is linked with, e.g. "🪴 Skrzynia: 🍅 Pomidor, 2026". */
 fun Snapshot.cropsOf(entry: String): List<String> = beds.flatMap { bed ->
-    bed.crops.filter { entry in it.taskIds || entry in it.eventIds }.map { "$BED_ICON ${bed.name}: ${line(listOf(it))}, ${it.year}" }
+    bed.crops.filter { entry in it.taskIds || entry in it.eventIds }.map { "${bed.title}: ${line(listOf(it))}, ${it.year}" }
 }
 
 /** Where a bed of this size lands when its middle is put at a point: by tenths of a metre, within the area. */

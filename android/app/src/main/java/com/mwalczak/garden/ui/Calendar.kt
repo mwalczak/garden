@@ -105,6 +105,7 @@ import com.mwalczak.garden.data.grid
 import com.mwalczak.garden.data.heading
 import com.mwalczak.garden.data.icon
 import com.mwalczak.garden.data.inOrder
+import com.mwalczak.garden.data.isOne
 import com.mwalczak.garden.data.isSky
 import com.mwalczak.garden.data.isWork
 import com.mwalczak.garden.data.labels
@@ -571,7 +572,7 @@ fun EntryRow(snapshot: Snapshot, entry: Entry, photos: Int, whole: Boolean, modi
         ) { ui.nav.open(entry.screen) }
         is Entry.Picked -> Fact(
             { Marker(HARVEST_ICON, PlantingColor) }, "$HARVEST: ${listOfNotNull(entry.species.name, entry.harvest.variety).joinToString(", ")}",
-            listOf(entry.day.relative(), entry.harvest.said()).filter { it.isNotEmpty() }.joinToString(" · "), modifier, entry.harvest.notes, whole,
+            listOf(if (entry.harvest.days.isOne) entry.day.relative() else entry.harvest.time, entry.harvest.said()).filter { it.isNotEmpty() }.joinToString(" · "), modifier, entry.harvest.notes, whole,
         ) { ui.form = HealthForm.OfHarvest(entry.harvest) }
         is Entry.Occasion -> EventRow(snapshot, entry.event, modifier)
         is Entry.Event -> Fact(

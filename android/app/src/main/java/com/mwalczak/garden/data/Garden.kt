@@ -19,6 +19,7 @@ val collator: Collator = Collator.getInstance(POLISH)
 val byName: Comparator<Species> = Comparator { a, b -> collator.compare(a.name, b.name) }
 
 private val fullDay = DateTimeFormatter.ofPattern("d MMMM yyyy", POLISH)
+private val wholeMonth = DateTimeFormatter.ofPattern("d MMMM", POLISH)
 private val dayAndMonth = DateTimeFormatter.ofPattern("d MMM", POLISH)
 private val withYear = DateTimeFormatter.ofPattern("d MMM yyyy", POLISH)
 private val withWeekday = DateTimeFormatter.ofPattern("EEE, d MMM", POLISH)
@@ -26,6 +27,8 @@ private val longDay = DateTimeFormatter.ofPattern("EEEE, d MMMM", POLISH)
 
 /** With nothing left out, for screen readers and the like. */
 fun LocalDate.full(): String = format(fullDay)
+/** With whole names of the months: "12 lipca – 30 września 2026", and one date for one day. */
+fun fullTime(from: LocalDate, to: LocalDate): String = if (from == to) from.full() else "${if (from.year == to.year) from.format(wholeMonth) else from.full()} – ${to.full()}"
 /** Where the year is written elsewhere, or doesn't matter: "12 paź". */
 fun LocalDate.dayAndMonth(): String = format(dayAndMonth)
 /** How the app writes dates: "12 paź" this year and "12 paź 2025" in others. */

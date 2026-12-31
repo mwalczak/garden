@@ -11,6 +11,9 @@ data class Days(val from: LocalDate, val to: LocalDate) {
     fun shared(other: Days): Days? = Days(maxOf(from, other.from), minOf(to, other.to)).takeIf { it.from <= it.to }
 }
 
+/** One day is one date. */
+val Days.isOne get() = from == to
+
 /** Fewer days than these aren't worth telling as free time. */
 private const val WORTH = 7
 
@@ -42,6 +45,16 @@ fun Bed.free(within: Days): List<Days> {
     }
     if (from <= within.to) free += Days(from, within.to)
     return free.filter { it.from <= it.to && it.count >= WORTH }
+}
+
+/**
+ * The day until which the bed is taken without a break worth telling, counted from `day` on, also in later years; null when it is
+ * free on that day. What isn't planned yet can't be known, so it is never later than the last crop.
+ */
+fun Bed.takenUntil(day: LocalDate): LocalDate? {
+    val last = crops.mapNotNull { it.taken?.to }.maxOrNull()?.takeIf { it >= day } ?: return null
+    val next = free(Days(day, last.plusDays(WORTH.toLong()))).first().from
+    return next.minusDays(1).takeIf { next > day }
 }
 
 /** Crops of the season of `year` without any day, which can't be put on the timeline. */

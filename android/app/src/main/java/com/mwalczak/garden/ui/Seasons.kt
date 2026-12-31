@@ -1,19 +1,27 @@
 package com.mwalczak.garden.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,11 +30,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.GardenEvent
 import com.mwalczak.garden.data.NOTE_ICON
@@ -41,12 +52,12 @@ import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.summaryOf
 import com.mwalczak.garden.data.yearsWritten
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
 private const val SIGNS_HINT = "Zapisuj, kiedy coś zdarzyło się po raz pierwszy w roku: zakwitł krokus, przyleciała pszczoła, dojrzał pomidor, przyszedł przymrozek. " +
     "Wpisy o tej samej nazwie porównają się między latami."
-private const val NOTES_HINT = "Uwagi, do których warto zajrzeć, planując kolejny sezon. Dodasz je tutaj, przy roślinie albo w wydarzeniu kalendarza. " +
-    "Nie mają terminu, więc nigdy nie są zaległe."
+private const val NOTES_HINT = "Zapisz, co warto powtórzyć lub zmienić w kolejnym sezonie."
 
 private const val CROPS_HINT = "Nazwij skrzynię, grządkę albo część szklarni i zapisuj, co w niej rosło. Przy planowaniu kolejnych nasadzeń zobaczysz wcześniejsze uprawy."
 private val SeasonsPart.hint get() = when (this) {
@@ -104,9 +115,17 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
                 if (snapshot.beds.isNotEmpty()) item("period") { PeriodBar(period) }
                 items(snapshot.beds, { it.id }) { Box(Modifier.padding(vertical = 4.dp)) { BedCard(snapshot, it, period) } }
             } else if (part == SeasonsPart.Notes) {
-                for ((year, ofYear) in snapshot.seasonNotes.groupBy { it.year }.toSortedMap(reverseOrder())) {
-                    item("year $year") { Section("Z sezonu $year", first = year == snapshot.seasonNotes.maxOf { it.year }) }
-                    items(ofYear, { it.id }) { NoteRow(snapshot, it, linked = true) }
+                val (pinned, rest) = snapshot.seasonNotes.sortedByDescending { it.year }.partition { it.pinned }
+                val groups = listOfNotNull(("Przypięte" to pinned).takeIf { pinned.isNotEmpty() }) + rest.groupBy { it.year }.map { (year, notes) -> "Z sezonu $year" to notes }
+                for (group in groups) {
+                    item(group.first) { Section(group.first, first = group == groups.first()) }
+                    items(group.second, { it.id }) {
+                        NoteCard(snapshot, it) {
+                            period.span = Span.Year
+                            period.month = YearMonth.of(it.year + 1, 1)
+                            part = SeasonsPart.Crops
+                        }
+                    }
                 }
             } else {
                 if (others.isNotEmpty()) item("mark") {
@@ -135,22 +154,46 @@ fun SeasonsScreen(snapshot: Snapshot, screen: Screen.Seasons) {
 fun newNote(subject: Subject = Subject(""), event: GardenEvent? = null) =
     SeasonNote(UUID.randomUUID().toString(), LocalDate.now().year, "", subject.speciesId.ifEmpty { null }, subject.plantId, event?.id)
 
-/** Touching it opens it to change. `linked`: with what it is about, and a way there. */
+/** A conclusion with what it is about, and a way there. `onPlan` leads to the beds in the season after it. */
 @Composable
-fun NoteRow(snapshot: Snapshot, note: SeasonNote, linked: Boolean) {
+private fun NoteCard(snapshot: Snapshot, note: SeasonNote, onPlan: () -> Unit) {
     val ui = LocalUi.current
     val event = snapshot.events.firstOrNull { it.id == note.eventId }
-    Column {
-        Fact({ Text(NOTE_ICON) }, note.text, if (linked) "" else "z sezonu ${note.year}", Modifier) { ui.note = note }
-        if (linked) {
-            val about = event?.let { "${it.icon} ${it.name}, ${it.day.short()}" } ?: snapshot.nameOf(note.subject)
-            if (about == null) {
-                Text(WHOLE_GARDEN, Modifier.padding(start = 52.dp), color = Muted, style = MaterialTheme.typography.bodyMedium)
-            } else {
-                TextButton({ if (event != null) ui.event = event else ui.nav.open(Screen.Page(note.subject)) }, Modifier.padding(start = 52.dp), shape = RectangleShape, contentPadding = PaddingValues(0.dp)) { Text(about) }
+    val species = snapshot.species[note.speciesId ?: snapshot.plants[note.plantId]?.speciesId]
+    val name = aboutOf(snapshot, note)
+    val about: (() -> Unit)? = if (event != null) ({ ui.event = event }) else if (species != null) ({ ui.nav.open(Screen.Page(note.subject)) }) else null
+    Surface(Modifier.fillMaxWidth().padding(bottom = 12.dp), MaterialTheme.shapes.large, Card, border = if (note.pinned) BorderStroke(1.5.dp, Green) else null) {
+        Column(Modifier.padding(start = 16.dp, top = NEAR, bottom = NEAR)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Text(species?.emoji ?: event?.icon ?: NOTE_ICON, fontSize = 28.sp)
+                Text(
+                    if (about == null) name else "$name ›", Modifier.weight(1f).heightIn(min = 48.dp).then(if (about == null) Modifier else Modifier.clickable(role = Role.Button, onClick = about)).wrapContentHeight(),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Menu("Menu wniosku") { close ->
+                    DropdownMenuItem({ Text(if (note.pinned) "Odepnij" else "Przypnij") }, { close(); ui.act { ui.app.gardens.saveNote(note.copy(pinned = !note.pinned), new = false) } })
+                    DropdownMenuItem({ Text("Edytuj") }, { close(); ui.note = note })
+                }
+            }
+            Column(Modifier.padding(end = 16.dp)) {
+                LongText(note.text, Modifier.padding(vertical = NEAR), lines = 6)
+                TextButton(onPlan, contentPadding = PaddingValues(0.dp)) { Text("Sezon ${note.year} → Plan na ${note.year + 1}") }
             }
         }
     }
+}
+
+/** The name of what a conclusion is about. */
+fun aboutOf(snapshot: Snapshot, note: SeasonNote): String {
+    val species = snapshot.species[note.speciesId ?: snapshot.plants[note.plantId]?.speciesId]
+    return snapshot.events.firstOrNull { it.id == note.eventId }?.let { "${it.name}, ${it.day.short()}" } ?: snapshot.nameOf(note.subject)?.removePrefix(species?.emoji.orEmpty())?.trim() ?: WHOLE_GARDEN
+}
+
+/** On the page of what it is about, or with its name; touching it opens it to change. */
+@Composable
+fun NoteRow(note: SeasonNote, about: String? = null) {
+    val ui = LocalUi.current
+    Fact({ Text(NOTE_ICON) }, note.text, listOfNotNull(about, "z sezonu ${note.year}").joinToString(" · "), Modifier) { ui.note = note }
 }
 
 /** The conclusions about a plant, a species or an event, and a place for another one. */
@@ -159,7 +202,7 @@ fun SeasonNotes(snapshot: Snapshot, notes: List<SeasonNote>, new: () -> SeasonNo
     val ui = LocalUi.current
     Column {
         Section("Wnioski na przyszły sezon", info = "Co zrobić inaczej za rok? Uwagi zbiorą się w menu „Sezony”.") { TextButton({ ui.note = new() }) { Text("Dodaj") } }
-        for (note in notes) NoteRow(snapshot, note, linked = false)
+        for (note in notes) NoteRow(note)
     }
 }
 

@@ -399,16 +399,18 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
         editCrops(crop.bedId) { crops -> crops.filter { it.id != crop.id } }
     }
 
-    /** Sowing or planting a crop on its first day; done, unless that is still to come. */
+    /** Sowing or planting a crop on its first day; done, unless that is still to come. The same work written down before isn't added again. */
     suspend fun workOfCrop(bed: Bed, crop: Crop, kind: TaskKind): Task {
         val from = checkNotNull(crop.grownFrom)
+        val there = _state.value.snapshot?.tasks?.firstOrNull { it.kind == kind && it.speciesId == crop.speciesId && it.notes == bed.name && (it.doneOn == from || it.doneOn == null && it.dueOn == from) }
+        if (there != null) return there
         val fields = body("kind" to kind.name.lowercase(), "notes" to bed.name, "species_id" to crop.speciesId, "due_on" to from, "done_on" to from.takeIf { it <= LocalDate.now() })
         return saveTask(null, fields)
     }
 
     suspend fun saveNote(note: SeasonNote, new: Boolean) {
         val about = if (note.eventId != null) emptyArray() else arrayOf(if (note.plantId != null) "plant_id" to note.plantId else "species_id" to note.speciesId)
-        val fields = body("year" to note.year, "text" to note.text, *about)
+        val fields = body("year" to note.year, "text" to note.text, "pinned" to note.pinned, *about)
         if (editWaiting(note.id, fields.only("plant_id", "species_id"))) return
         suspend fun save() {
             val saved = if (new) api.createNote(gardenId(), note) else api.updateNote(gardenId(), note.id, fields)

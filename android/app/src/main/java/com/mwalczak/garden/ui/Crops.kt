@@ -52,6 +52,7 @@ import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.CropEntry
 import com.mwalczak.garden.data.Days
+import com.mwalczak.garden.data.NOTE_ICON
 import com.mwalczak.garden.data.SeedStock
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Stage
@@ -60,6 +61,7 @@ import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.cropEntries
 import com.mwalczak.garden.data.free
+import com.mwalczak.garden.data.learntAbout
 import com.mwalczak.garden.data.line
 import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.movedTo
@@ -88,8 +90,9 @@ private fun List<Crop>.byYear() = groupBy { it.year }.toSortedMap(reverseOrder()
 fun BedCard(snapshot: Snapshot, bed: Bed, period: Period) {
     val ui = LocalUi.current
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Card).clickable { ui.nav.open(Screen.BedHistory(bed.id)) }.padding(16.dp, 12.dp)) {
-        Text("$BED_ICON ${bed.name}", style = MaterialTheme.typography.titleMedium)
+        Text(bed.title, style = MaterialTheme.typography.titleMedium)
         Text(snapshot.area(bed.areaId)?.name.orEmpty(), color = Muted, style = MaterialTheme.typography.bodyMedium)
+        if (bed.words.isEmpty()) TextButton({ ui.bed = bed }, contentPadding = PaddingValues(0.dp)) { Text("Dodaj nazwę") }
         BedTimeline(snapshot, bed, period)
         if (bed.crops.isEmpty()) Text("Nic jeszcze nie zapisano.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         for ((year, crops) in bed.crops.byYear().entries.take(YEARS_SHOWN)) Text("$year: ${snapshot.line(crops)}", color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -114,7 +117,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
         containerColor = Paper,
         snackbarHost = { SnackbarHost(ui.snackbar) },
         topBar = {
-            PageBar("$BED_ICON ${bed.name}", ui.nav::back) {
+            PageBar(bed.title, ui.nav::back) {
                 IconButton({ ui.bed = bed }) { Icon(Icons.Rounded.Edit, "Zmień nazwę") }
                 Box {
                     IconButton({ open = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
@@ -133,6 +136,7 @@ fun BedScreen(snapshot: Snapshot, id: String) {
                     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AddAction("Dodaj uprawę", label = "Dodaj uprawę") { ui.crop = newCrop(bed, today.year) }
                         OutlinedButton({ ui.crop = newCrop(bed, today.year + 1) }) { Text("Zaplanuj na ${today.year + 1}") }
+                        if (bed.words.isEmpty()) OutlinedButton({ ui.bed = bed }) { Text("Dodaj nazwę") }
                         if (bed.place == null) OutlinedButton({ ui.nav.placeBed(bed.id) }) { Text("Zaznacz na planie") }
                     }
                 }
@@ -190,17 +194,20 @@ private fun openEntry(ui: Ui, snapshot: Snapshot, entry: CropEntry) {
 fun BedSheet(snapshot: Snapshot, bed: Bed, onClose: () -> Unit) {
     val ui = LocalUi.current
     val known = snapshot.beds.any { it.id == bed.id }
-    var name by remember { mutableStateOf(bed.name) }
+    var name by remember { mutableStateOf(bed.words) }
     var area by remember { mutableStateOf(bed.areaId) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val saving = Saving(name.isNotBlank(), problem = problem) {
+    // A place may keep only its picture, as it did before.
+    val pictured = bed.name.isNotEmpty() && bed.icon != BED_ICON
+    val saving = Saving(name.isNotBlank() || pictured, problem = problem) {
         problem = null
         ui.act({ onClose(); if (!known) ui.nav.open(Screen.BedHistory(bed.id)) }, { problem = it }) {
-            ui.app.gardens.saveBed(bed.copy(name = name.trim(), areaId = area, place = bed.place.takeIf { area == bed.areaId }), new = !known)
+            ui.app.gardens.saveBed(bed.named(name).copy(areaId = area, place = bed.place.takeIf { area == bed.areaId }), new = !known)
         }
     }
     EditSheet(if (known) "Zmień miejsce" else "Nowe miejsce na uprawy", listOf(name, area), onClose, saving) {
-        TextField(name, { name = it }, "Nazwa skrzyni lub grządki", 100, "Np. Skrzynia przy tarasie", needed = "Podaj nazwę.")
+        TextField(name, { name = it }, "Nazwa skrzyni lub grządki", 100, "Np. Skrzynia przy tarasie", needed = "Podaj nazwę.".takeUnless { pictured })
+        if (pictured) Text("Ikona ${bed.icon} zostanie przed nazwą.", color = Muted, style = MaterialTheme.typography.bodyMedium)
         if (snapshot.garden.areas.size > 1) {
             Text("Część ogrodu", color = Muted, style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -255,9 +262,10 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         OutlinedButton({ submit { save { if (end != null) ui.crop = newCrop(bed, end.plusDays(1).year).copy(grownFrom = end.plusDays(1)) } } }, Modifier.fillMaxWidth(), enabled = !ui.busy) { Text("Zapisz i zaplanuj następną") }
     }
     val saving = Saving(crop.speciesId.isNotEmpty() && season != null && !wrong, problem = problem, other = withNext.takeIf { now.grownTo != null && !wrong }, deletion = deletion) { save {} }
-    EditSheet("$BED_ICON ${bed.name}", listOf(crop, year, work), onClose, saving) {
+    EditSheet(bed.title, listOf(crop, year, work), onClose, saving) {
         WithCorrection(snapshot.species[crop.speciesId]) { ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown, Modifier.weight(1f)) { choosing = true } }
         Lacking(crop.speciesId.isEmpty(), "Wybierz, co rośnie.")
+        Learnt(snapshot, crop.speciesId, now.year)
         OutlinedTextField(
             year, { year = it.filter(Char::isDigit).take(4) }, Modifier.fillMaxWidth(), label = { Text("Sezon") }, singleLine = true, isError = season == null, supportingText = notYear(season),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -285,14 +293,15 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (stage in Stage.entries) FilterChip(crop.stage == stage, { crop = crop.copy(stage = stage) }, { Text(stage.label) })
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DayButton(crop.grownFrom, "Od kiedy", clearable = true) {
-                crop = crop.copy(grownFrom = it)
-                // A new one is of the season it begins in.
-                if (!known && it != null) year = "${it.year}"
-            }
-            DayButton(crop.grownTo, "Do kiedy", clearable = true) { crop = crop.copy(grownTo = it) }
+        snapshot.garden.growingHints.of(crop.stage)?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium) }
+        // Over the winter the year is said in both, also when one of them is this year.
+        val winter = now.grownFrom != null && now.grownTo != null && now.grownFrom.year != now.grownTo.year
+        ClearableDayField("Początek uprawy", crop.grownFrom, "Wybierz datę", withYear = winter) {
+            crop = crop.copy(grownFrom = it)
+            // A new one is of the season it begins in.
+            if (!known && it != null) year = "${it.year}"
         }
+        ClearableDayField("Planowany koniec uprawy", crop.grownTo, "Wybierz datę", withYear = winter) { crop = crop.copy(grownTo = it) }
         if (wrong) Mistake("Koniec jest przed początkiem.")
         for (clash in clashes) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(NEAR)) {
             val end = clash.other.grownTo
@@ -319,22 +328,40 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
             crop.notes.orEmpty(), { crop = crop.copy(notes = it.take(4000).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { Text("Notatka (opcjonalnie)") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
-        for (entry in entries.of(crop)) Row(verticalAlignment = Alignment.CenterVertically) {
+        val linked = entries.of(crop)
+        if (linked.isNotEmpty()) Text("W kalendarzu", color = Muted, style = MaterialTheme.typography.bodyMedium)
+        for (entry in linked) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(entry.text, Modifier.weight(1f))
             IconButton({ crop = crop.copy(taskIds = crop.taskIds - entry.id, eventIds = crop.eventIds - entry.id) }) { Icon(Icons.Rounded.Close, "Odłącz") }
         }
-        if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text("Połącz z wpisem z kalendarza") }
-        crop.grownFrom?.let { from ->
+        if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text(if (linked.isEmpty()) "Połącz z wpisem z kalendarza" else "Połącz z innym wpisem") }
+        // Work that is linked already isn't offered again.
+        val offered = listOf(TaskKind.Sowing, TaskKind.Planting).filter { kind -> snapshot.tasks.none { it.id in crop.taskIds && it.kind == kind } }
+        crop.grownFrom?.takeIf { offered.isNotEmpty() }?.let { from ->
             Text("Wpisz też do kalendarza na ${from.short()}:", color = Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (kind in listOf(TaskKind.Sowing, TaskKind.Planting)) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
+                for (kind in offered) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
             }
         }
     }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }) { crop = crop.copy(speciesId = it.id); choosing = false }
     if (linking) EntryPicker(entries.offeredTo(now), { linking = false }) {
+        // Linked by hand, it isn't added once more.
+        if (work != null && snapshot.tasks.any { task -> task.id == it.id && task.kind == work }) work = null
         crop = if (it.isTask) crop.copy(taskIds = crop.taskIds + it.id) else crop.copy(eventIds = crop.eventIds + it.id)
         linking = false
+    }
+}
+
+/** What was learnt about the plant in an earlier season, only to be read. */
+@Composable
+private fun Learnt(snapshot: Snapshot, species: String, year: Int) {
+    val notes = remember(snapshot.seasonNotes, species, year) { snapshot.learntAbout(species, year) }
+    if (notes.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Paper).padding(12.dp), Arrangement.spacedBy(NEAR)) {
+        for (note in notes.take(3)) {
+            Text("$NOTE_ICON Wniosek z sezonu ${note.year}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            LongText(note.text, lines = 3)
+        }
     }
 }
 

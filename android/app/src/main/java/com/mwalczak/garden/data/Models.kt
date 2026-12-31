@@ -169,6 +169,24 @@ data class MoonAdvice(val quarters: List<Quarter> = emptyList(), val restDay: St
     data class Quarter(val icon: String, val name: String, val period: String, val advice: String)
 }
 
+/** What the server advises for planning crops, and words for tastes. */
+@Serializable
+data class GrowingHints(val stages: Stages = Stages(), val tastes: List<Tastes> = emptyList()) {
+    @Serializable
+    data class Stages(val before: String = "", val main: String = "", val after: String = "")
+
+    /** For species whose names begin with one of `names`, or of one of the `kinds`; for all without both. */
+    @Serializable
+    data class Tastes(val names: List<String> = emptyList(), val kinds: List<PlantKind> = emptyList(), val words: List<String> = emptyList())
+
+    fun of(stage: Stage) = when (stage) { Stage.Before -> stages.before; Stage.Main -> stages.main; Stage.After -> stages.after }.ifEmpty { null }
+
+    /** The first that fit. */
+    fun tastesOf(species: Species?): List<String> = tastes.firstOrNull { one ->
+        one.names.isEmpty() && one.kinds.isEmpty() || species != null && (species.kind in one.kinds || one.names.any { plain(species.name).startsWith(plain(it)) })
+    }?.words.orEmpty()
+}
+
 /** Where the garden is, for sunrise and the like. */
 @Serializable
 data class Location(val place: String, val latitude: Double, val longitude: Double, val timeZone: String)
@@ -207,6 +225,7 @@ data class Garden(
     val restPhases: List<MoonPhase> = listOf(MoonPhase.NewMoon, MoonPhase.FullMoon),
     /** This and the rest is missing in what an older version of the app saved. */
     val moonAdvice: MoonAdvice = MoonAdvice(),
+    val growingHints: GrowingHints = GrowingHints(),
     /** From January. */
     val yearlyDates: List<YearlyDate> = emptyList(),
     /** In how many years before a crop the same species in the bed is pointed out; 0 for never. */

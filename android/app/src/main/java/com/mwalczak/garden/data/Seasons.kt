@@ -17,11 +17,20 @@ data class SeasonNote(
     val plantId: String? = null,
     /** Instead of a plant or a species. */
     val eventId: String? = null,
+    /** Important, so before the others. */
+    val pinned: Boolean = false,
 ) {
     val subject get() = Subject(speciesId.orEmpty(), plantId)
 
     /** About a plant itself, or about a species and all of its plants. */
     fun isOf(subject: Subject) = if (subject.plantId != null) plantId == subject.plantId else speciesId == subject.speciesId
+}
+
+/** What was learnt about a species and its plants before the season of `year`: in the last one with any, and what is pinned from earlier ones. */
+fun Snapshot.learntAbout(speciesId: String, year: Int): List<SeasonNote> {
+    val before = seasonNotes.filter { speciesId.isNotEmpty() && (it.speciesId == speciesId || plants[it.plantId]?.speciesId == speciesId) && it.year < year }
+    val last = before.maxOfOrNull { it.year }
+    return before.filter { it.pinned || it.year == last }.sortedWith(compareByDescending<SeasonNote> { it.pinned }.thenByDescending { it.year })
 }
 
 /** The first sign of one name in each year, latest first. */

@@ -241,6 +241,7 @@ object FakeServer : Dispatcher() {
     @Volatile var utilities = Utilities()
     @Volatile var months = SAMPLE.months
     @Volatile var beds = SAMPLE.beds
+    @Volatile var tasks = SAMPLE.tasks
     @Volatile var seeds = emptyList<SeedPacket>()
     @Volatile var harvests = emptyList<Harvest>()
     @Volatile var purchases = emptyList<Purchase>()
@@ -328,7 +329,7 @@ object FakeServer : Dispatcher() {
             path.endsWith("/sections") -> answer(request.body!!.utf8(), 201)
             "/sections/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.garden.sections[1].copy(name = "Rabata", places = emptyList())))
             path.endsWith("/tasks") && request.method == "POST" -> answer(request.body!!.utf8().replaceFirst("{", """{"id":"new-task","""), 201)
-            path.endsWith("/tasks") -> answer(json.encodeToString(SAMPLE.tasks))
+            path.endsWith("/tasks") -> answer(json.encodeToString(tasks))
             "/photos/" in path && request.method == "PATCH" -> if ("harvest_id" in changes.last()) {
                 val harvest = json.parseToJsonElement(changes.last()).jsonObject["harvest_id"]?.jsonPrimitive?.contentOrNull
                 photos = photos.map { if (it.id == path.substringAfterLast('/')) it.copy(harvestId = harvest) else it }
@@ -343,7 +344,7 @@ object FakeServer : Dispatcher() {
             "/crops/" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"bed_id":"b1","id":"${path.substringAfterLast('/')}","""))
             "/yearly-dates" in path -> if (request.method == "DELETE") answer("", 204) else answer(request.body!!.utf8().replaceFirst("{", """{"id":"${if (request.method == "POST") "d2" else "d1"}","""))
             path.endsWith("/season-notes") -> if (request.method == "POST") answer(request.body!!.utf8(), 201) else answer(json.encodeToString(SAMPLE.seasonNotes))
-            "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = "Siać w marcu")))
+            "/season-notes/" in path -> if (request.method == "DELETE") answer("", 204) else answer(json.encodeToString(SAMPLE.seasonNotes.first().copy(text = if ("pinned\":true" in request.body!!.utf8()) SAMPLE.seasonNotes.first().text else "Siać w marcu", pinned = "pinned\":true" in request.body!!.utf8())))
             path.endsWith("/weather/forecast") -> if (weatherGone) answer("", 502) else answer("""{"source":"Open-Meteo.com","forecast":{"now":{"temperature":-1.4,"conditions":"snow"},"days":[{"day":"${LocalDate.now()}","temp_min":-4.6,"temp_max":1.2,"precipitation":3.4,"precipitation_chance":80,"conditions":"snow","wind":18.4,"gusts":41},{"day":"${LocalDate.now().plusDays(1)}","temp_min":0.4,"temp_max":3.6,"precipitation":0,"precipitation_chance":5,"conditions":"clear"}]}}""")
             path.endsWith("/weather") -> {
                 val from = LocalDate.parse(request.url.queryParameter("from"))
@@ -566,6 +567,7 @@ class TestApp : GardenApp(), Configuration.Provider {
         FakeServer.utilities = Utilities()
         FakeServer.months = SAMPLE.months
         FakeServer.beds = SAMPLE.beds
+        FakeServer.tasks = SAMPLE.tasks
         FakeServer.seeds = emptyList()
         FakeServer.harvests = emptyList()
         FakeServer.purchases = emptyList()
@@ -1863,7 +1865,16 @@ class ScreensTest {
         picture("season-note", "Z sezonu")
         save()
         await("Kupić agrowłókninę")
-        tap("Większe odstępy między krzakami")
+        screen.onAllNodesWithContentDescription("Menu wniosku").onLast().performClick()
+        await("Przypnij")
+        tap("Przypnij")
+        screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/season-notes/n1" in FakeServer.requests }
+        assertTrue("\"pinned\":true" in FakeServer.changes.last())
+        await("Przypięte")
+        picture("season-notes-pinned")
+        screen.onAllNodesWithContentDescription("Menu wniosku").onFirst().performClick()
+        await("Odepnij")
+        tap("Edytuj")
         await("Wniosek na przyszły sezon")
         tap("Usuń")
         screen.waitUntil(10_000) { "DELETE /v1/gardens/g1/season-notes/n1" in FakeServer.requests }
@@ -1909,7 +1920,7 @@ class ScreensTest {
     }
 
     /** A button at the end of a sheet's form. */
-    private fun tapSheet(text: String) = ready(screen.onAllNodesWithText(text)) { it.last() }.onLast().performClick()
+    private fun tapSheet(text: String) = ready(screen.onAllNodesWithText(text)) { it.last() }.onLast().also { runCatching { it.performScrollTo() } }.performClick()
 
     @Test
     fun `seeds in the bank, sown and bought again`() {
@@ -2000,8 +2011,86 @@ class ScreensTest {
         assertTrue(FakeServer.requests.none { it == "POST /v1/gardens/g1/photos" })
         tapIcon("Wstecz")
         openMore("Zbiory i smaki")
-        await("średni smak")
+        await("Pomidor")
         picture("harvests")
+    }
+
+    @Test
+    fun `an album of harvests with photos, filters and a cover`() {
+        val year = LocalDate.now().year - 1
+        val long = "Pierwsze były drobne, ale z każdym tygodniem lepsze. ".repeat(8).trim()
+        FakeServer.harvests = listOf(
+            Harvest("h1", "tomato-s", null, "Malinowy", harvestedOn = LocalDate.of(year, 7, 12), lastOn = LocalDate.of(year, 9, 30), taste = 4, cropSize = CropSize.Abundant, growAgain = GrowAgain.Yes, notes = long),
+            Harvest("h2", "apple-s", null, harvestedOn = LocalDate.of(year - 1, 9, 10), taste = 5, growAgain = GrowAgain.Maybe),
+        )
+        FakeServer.photos = listOf("f1", "f2").mapIndexed { i, id -> Photo(id, "tomato-s", null, LocalDate.of(year, 7, 12 + i), harvestId = "h1") }
+        refresh()
+        openMore("Zbiory i smaki")
+        await("12 lipca – 30 września $year (81 dni)")
+        await("1/2")
+        picture("album")
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Czytaj więcej"))).performScrollToNode(hasText("Czytaj więcej"))
+        tap("Czytaj więcej")
+        await("Zwiń")
+        tapIcon("Zmień zbiór")
+        await("Okres zbiorów")
+        picture("harvest-edit", "Zbiór")
+        screen.onNodeWithText("Ustaw jako okładkę").performScrollTo().performClick()
+        screen.onNodeWithText("Cechy smaku").performScrollTo().performClick()
+        screen.onNodeWithText("słodki").performScrollTo().performClick()
+        screen.onNodeWithText("soczysty").performScrollTo().performClick()
+        picture("harvest-traits", "Zbiór")
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/harvests/h1" in FakeServer.requests }
+        FakeServer.changes.last().let { assertTrue(it, "\"traits\":[\"słodki\",\"soczysty\"]" in it && "\"cover_photo_id\":\"f2\"" in it && "\"last_on\":\"$year-09-30\"" in it && long in it) }
+        await("słodki, soczysty")
+        // Of one season, only those to be planted again, the best first.
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasContentDescription("Zmień zbiór"))).performScrollToNode(hasText("Wszystkie"))
+        tap("${year - 1}")
+        await("Może posadzę ponownie")
+        screen.onNode(hasText("Posadzę ponownie") and hasClickAction()).performClick()
+        await("Nie ma takiego zbioru.")
+        screen.onNode(hasText("Wszystkie") and hasClickAction()).performClick()
+        await("81 dni")
+        tap("Sortuj: data")
+        tap("Smak")
+        await("Sortuj: smak")
+        picture("album-taste")
+    }
+
+    @Test
+    fun `a crop with its sowing in the calendar and what was learnt before`() {
+        val year = LocalDate.now().year + 1
+        val sowing = SAMPLE.tasks.first().copy(id = "sow", kind = TaskKind.Sowing, notes = "Skrzynia", speciesId = "tomato-s", plantId = null, dueOn = LocalDate.of(year, 3, 1), doneOn = null)
+        FakeServer.tasks = FakeServer.tasks + sowing
+        FakeServer.beds = listOf(Bed("b1", "front", "☀️", crops = listOf(Crop("k1", "b1", "tomato-s", year, Stage.Main, LocalDate.of(year, 3, 1), LocalDate.of(year + 1, 2, 1), taskIds = listOf("sow")))))
+        refresh()
+        openMore("Grządki i skrzynie")
+        await("☀️ Miejsce bez nazwy")
+        tap("Dodaj nazwę")
+        await("Ikona ☀️ zostanie przed nazwą.")
+        typeInto("Nazwa skrzyni lub grządki", "Słoneczna")
+        picture("bed-name", "Zmień miejsce")
+        save()
+        screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/beds/b1" in FakeServer.requests }
+        assertTrue("\"name\":\"☀️ Słoneczna\"" in FakeServer.changes.last())
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Zmień miejsce").fetchSemanticsNodes().isEmpty() }
+        tapIcon("Pomidor, planowana")
+        await("Wniosek z sezonu 2025")
+        await("Większe odstępy między krzakami")
+        await("1 mar $year")
+        await("1 lut ${year + 1}")
+        await("Najważniejsza uprawa sezonu")
+        await("W kalendarzu")
+        assertEquals(0, screen.onAllNodes(hasText("Siew") and hasClickAction()).fetchSemanticsNodes().size)
+        picture("crop-learnt", "Początek uprawy")
+        screen.onNodeWithText("Połącz z innym wpisem").performScrollTo()
+        picture("crop-linked", "W kalendarzu")
+        // Another plant, another hint.
+        screen.onNodeWithText("Co rośnie").performScrollTo().performClick()
+        await("Co dodajesz na plan?")
+        screen.onAllNodesWithText("Lawenda").onLast().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Wniosek z sezonu 2025", substring = true).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -2014,11 +2103,16 @@ class ScreensTest {
         refresh()
         openMore("Grządki i skrzynie")
         await("Skrzynia przy tarasie")
+        awaitIcon("Lawenda, planowana, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
+        await("Wolne: ")
+        picture("timeline-ahead")
+        tap("Cały rok")
         tapIcon("Następny rok")
         await("Wolne: 1 sty – 31 mar, 21 cze – 31 gru")
         picture("timeline")
         tap("Skrzynia przy tarasie")
         await("Oś czasu")
+        tap("Cały rok")
         tapIcon("Następny rok")
         awaitIcon("Lawenda, planowana, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
         picture("timeline-bed")
@@ -3443,7 +3537,7 @@ class ScreensTest {
         openMore("Zbiory i smaki"); awaitIcon("Zapisz zbiór"); tapIcon("Zapisz zbiór"); look("harvest", "Nowy zbiór"); tapIcon("Wstecz")
         openMore("Grządki i skrzynie"); await("Skrzynia przy tarasie"); picture("large-beds")
         tap("Miesiąc"); screen.waitForIdle(); picture("large-beds-month"); tap("Cały rok")
-        tap("Skrzynia przy tarasie"); await("Oś czasu")
+        tap("Skrzynia przy tarasie"); await("Oś czasu"); tap("Cały rok")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Pomidor, ", substring = true))
         picture("large-timeline")
         tapIcon("Pomidor, "); look("crop", "Co rosło tu wcześniej")

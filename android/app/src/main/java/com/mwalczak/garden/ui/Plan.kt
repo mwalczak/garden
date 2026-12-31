@@ -75,7 +75,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.CellPosition
 import com.mwalczak.garden.data.Finding
@@ -811,7 +810,7 @@ private fun BedPlacingPanel(bed: Bed, size: Pair<Double, Double>, onSize: (Pair<
     var width by remember { mutableStateOf(decimal(size.first.toFloat())) }
     var height by remember { mutableStateOf(decimal(size.second.toFloat())) }
     fun metres(text: String) = text.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.2..200.0 }
-    Text("Przesuń plan tak, żeby ramka trafiła na: ${bed.name}.")
+    Text("Przesuń plan tak, żeby ramka trafiła na: ${bed.title}.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val numbers = KeyboardOptions(keyboardType = KeyboardType.Decimal)
         OutlinedTextField(
@@ -834,7 +833,7 @@ private fun BedPanel(snapshot: Snapshot, bed: Bed, section: GardenSection?, onCl
     val ui = LocalUi.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("$BED_ICON ${bed.name}", style = MaterialTheme.typography.titleMedium)
+            Text(bed.title, style = MaterialTheme.typography.titleMedium)
             val latest = bed.crops.firstOrNull { !it.isPlanned(LocalDate.now()) }?.year
             Text(if (latest == null) "Nic jeszcze nie zapisano." else "$latest: ${snapshot.line(bed.crops.filter { it.year == latest })}", color = Muted, style = MaterialTheme.typography.bodyMedium)
         }

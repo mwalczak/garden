@@ -53,7 +53,7 @@ private const val TALL = 0.92f
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Sheet(
-    title: String, onClose: () -> Unit, info: String? = null, gap: Dp = 8.dp, tall: Boolean = false,
+    title: String, onClose: () -> Unit, info: String? = null, gap: Dp = 8.dp, tall: Boolean = false, /** Beside the title. */ menu: @Composable () -> Unit = {},
     state: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     /** Closed without its button: slid down, touched beside, or left by going back. */ onSlid: () -> Unit = onClose, content: @Composable ColumnScope.() -> Unit,
 ) = ModalBottomSheet(onSlid, sheetState = state, containerColor = Card) {
@@ -64,6 +64,7 @@ fun Sheet(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             if (info != null) InfoButton(info)
+            menu()
             IconButton(onClose) { Icon(Icons.Rounded.Close, "Zamknij") }
         }
         content()
