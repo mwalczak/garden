@@ -267,7 +267,8 @@ lasted belongs to the year of its first day. The costs (`data/Purchases.kt`) add
 purchases, the prices of tools, services and work, each once: a purchase linked with a tool on the day it was bought replaces its price.
 
 The timeline of beds (`data/CropTimeline.kt`, `ui/CropTimeline.kt`) works out whether a crop is planned, growing or finished, when a bed
-is free and which crops overlap. Its warnings explain and never stop saving. The hints in its form and
+is free and which crops overlap. Its warnings explain and never stop saving. Touching free time opens the form of a new crop
+that begins then, on the first free day of the month unless one month is shown. The hints in its form and
 the words for tastes come from the garden's `growing_hints`; the conclusions shown there are those of the plant's last earlier season
 and the pinned ones.
 

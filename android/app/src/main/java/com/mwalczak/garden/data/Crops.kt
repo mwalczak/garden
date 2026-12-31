@@ -66,13 +66,6 @@ data class Crop(
     /** Grown on purpose together with another one, so sharing the place with it is no mistake. */
     val companion: Boolean = false,
 ) {
-    /** The seasons it was in the bed, e.g. "wiosna–lato"; null when no day is known. */
-    val seasons: String?
-        get() {
-            val (first, last) = (grownFrom ?: grownTo ?: return null) to (grownTo ?: grownFrom!!)
-            return listOf(seasonOf(first), seasonOf(last)).distinct().joinToString("–")
-        }
-
     /** E.g. "10 marca – 5 maja 2026", or what is known of it. */
     val days: String?
         get() = when {
@@ -83,10 +76,12 @@ data class Crop(
             else -> null
         }
 
+    /** With the year at both dates, e.g. "10 mar 2026 – 5 maj 2026". */
+    val fullDays: String?
+        get() = if (grownFrom != null && grownTo != null && grownFrom != grownTo) "${grownFrom.withYear()} – ${grownTo.withYear()}" else (grownFrom ?: grownTo)?.let { if (grownFrom == null) "do ${it.withYear()}" else if (grownTo == null) "od ${it.withYear()}" else it.withYear() }
+
     fun isPlanned(today: LocalDate) = if (grownFrom != null) grownFrom > today else year > today.year
 }
-
-private fun seasonOf(day: LocalDate) = listOf("zima", "wiosna", "lato", "jesień")[day.monthValue % 12 / 3]
 
 /** The latest of the `rest` years before that of `crop` in which its species grew in the bed, which crop rotation avoids. */
 fun Bed.repeated(crop: Crop, rest: Int): List<Int> =
@@ -110,13 +105,13 @@ fun Snapshot.line(crops: List<Crop>): String =
     crops.joinToString { (nameOf(Subject(it.speciesId)) ?: "Roślina") + if (it.stage == Stage.Main) "" else " (${it.stage.label.lowercase(POLISH)})" }
 
 /** An entry of the calendar a crop can be linked with. */
-data class CropEntry(val id: String, val isTask: Boolean, val day: LocalDate, val text: String)
+data class CropEntry(val id: String, val isTask: Boolean, val day: LocalDate, val text: String, /** E.g. "🌱 Sadzenie". */ val what: String)
 
 fun Snapshot.cropEntries(): List<CropEntry> = tasks.map { task ->
     val (name, notes) = task.heading()
     val day = task.doneOn ?: task.dueOn
-    CropEntry(task.id, true, day, listOfNotNull("${task.icon} $name, ${day.short()}", nameOf(Subject(task.speciesId.orEmpty(), task.plantId)), notes?.take(60)).joinToString(" · "))
-} + events.map { CropEntry(it.id, false, it.day, "${it.icon} ${it.name}, ${it.day.short()}") }
+    CropEntry(task.id, true, day, listOfNotNull("${task.icon} $name, ${day.short()}", nameOf(Subject(task.speciesId.orEmpty(), task.plantId)), notes?.take(60)).joinToString(" · "), "${task.icon} $name")
+} + events.map { CropEntry(it.id, false, it.day, "${it.icon} ${it.name}, ${it.day.short()}", "${it.icon} ${it.name}") }
 
 /** The entries of `crop`; one deleted in the meantime is left out. */
 fun List<CropEntry>.of(crop: Crop) = filter { it.id in if (it.isTask) crop.taskIds else crop.eventIds }

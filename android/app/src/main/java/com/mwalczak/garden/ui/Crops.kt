@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -31,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,12 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mwalczak.garden.data.BED_ICON
 import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Crop
@@ -61,6 +63,7 @@ import com.mwalczak.garden.data.TaskKind
 import com.mwalczak.garden.data.count
 import com.mwalczak.garden.data.cropEntries
 import com.mwalczak.garden.data.free
+import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.learntAbout
 import com.mwalczak.garden.data.line
 import com.mwalczak.garden.data.matches
@@ -143,9 +146,9 @@ fun BedScreen(snapshot: Snapshot, id: String) {
             }
             item("timeline") {
                 Column {
-                    Section("Oś czasu", info = "Pasek pokazuje, kiedy uprawa zajmuje miejsce. Dotknij go, żeby zmienić daty. Uprawa bez daty końca zajmuje miejsce do końca sezonu. Plan nie zmienia historii nasadzeń na planie ogrodu.")
+                    Section("Oś czasu", info = "Pasek pokazuje, kiedy uprawa zajmuje miejsce. Dotknij go, żeby zmienić daty, a wolnego miejsca, żeby coś na nie zaplanować. Uprawa bez daty końca zajmuje miejsce do końca sezonu. Plan nie zmienia historii nasadzeń na planie ogrodu.")
                     PeriodBar(period)
-                    BedTimeline(snapshot, bed, period) { ui.crop = newCrop(bed, it.from.year).copy(grownFrom = it.from) }
+                    BedTimeline(snapshot, bed, period, planned = true)
                 }
             }
             if (plants.isNotEmpty()) item("plants") {
@@ -162,23 +165,45 @@ fun BedScreen(snapshot: Snapshot, id: String) {
             if (bed.crops.isEmpty()) item("none") { Text("Zapisz, co tu rosło albo rośnie. Przy planowaniu kolejnych nasadzeń zobaczysz wcześniejsze uprawy.", Modifier.padding(top = 16.dp), color = Muted) }
             for ((year, crops) in bed.crops.byYear()) {
                 item("year $year") { Section("$year") }
-                items(crops, { it.id }) { crop ->
-                    val species = snapshot.species[crop.speciesId]
-                    Column {
-                        Fact(
-                            { Text(species?.emoji.orEmpty()) }, species?.name.orEmpty(),
-                            listOfNotNull(crop.stage.label, snapshot.stateOf(crop, today).label, crop.days, crop.seasons, "współuprawa".takeIf { crop.companion }).joinToString(" · "), Modifier, crop.notes, whole = true, end = { CorrectButton(species) },
-                        ) { ui.crop = crop }
-                        for (entry in entries.of(crop)) TextButton(
-                            { openEntry(ui, snapshot, entry) }, Modifier.padding(start = 52.dp), shape = RectangleShape, contentPadding = PaddingValues(0.dp),
-                        ) { Text(entry.text) }
-                    }
-                }
+                items(crops, { it.id }) { crop -> CropCard(snapshot, crop, entries.of(crop), today) }
             }
         }
     }
     if (deleting) Confirm("Usunąć miejsce?", if (bed.crops.isEmpty()) "Zniknie z listy i z planu." else "Zniknie razem z całą historią upraw. Tego nie da się cofnąć.", "Usuń", { deleting = false }) {
         ui.act { ui.app.gardens.deleteBed(bed.id) }
+    }
+}
+
+/** One crop with when it grows, what stage it is and its entries in the calendar; touching it opens the form. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CropCard(snapshot: Snapshot, crop: Crop, entries: List<CropEntry>, today: LocalDate) {
+    val ui = LocalUi.current
+    val species = snapshot.species[crop.speciesId]
+    Surface({ ui.crop = crop }, Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = MaterialTheme.shapes.large, color = Card) {
+        Column(Modifier.padding(start = 16.dp, top = NEAR, end = NEAR, bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Text(species?.emoji ?: "🌱", fontSize = 28.sp)
+                Text(species?.name ?: "Roślina", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                CorrectButton(species)
+            }
+            Column(Modifier.padding(end = 12.dp), Arrangement.spacedBy(NEAR)) {
+                Text(crop.fullDays ?: "Bez dat")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp, 6.dp).stage(crop.stage))
+                        Text(crop.stage.label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text(snapshot.stateOf(crop, today).label, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    if (crop.companion) Text("🤝 współuprawa", style = MaterialTheme.typography.bodyMedium)
+                }
+                crop.notes?.let { LongText(it) }
+            }
+            // One link needs no name of what it leads to.
+            for (entry in entries) TextButton({ openEntry(ui, snapshot, entry) }, contentPadding = PaddingValues(0.dp)) {
+                Text(if (entries.size == 1) "Zobacz wpis w kalendarzu" else "Zobacz w kalendarzu: ${entry.what}")
+            }
+        }
     }
 }
 
@@ -229,6 +254,8 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
     var crop by remember { mutableStateOf(first) }
     var year by remember { mutableStateOf("${first.year}") }
     var work by remember { mutableStateOf<TaskKind?>(null) }
+    // As the first day of the crop until another one is chosen.
+    var workOn by remember { mutableStateOf<LocalDate?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -246,9 +273,9 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         val saved = now.copy(notes = now.notes?.trim()?.ifEmpty { null })
         ui.act({ onClose(); then() }, { problem = it }) {
             ui.app.gardens.saveCrop(saved)
-            val from = saved.grownFrom
-            work?.takeIf { from != null }?.let { kind ->
-                val task = ui.app.gardens.workOfCrop(bed, saved, kind)
+            val from = workOn ?: saved.grownFrom
+            if (from != null) work?.let { kind ->
+                val task = ui.app.gardens.workOfCrop(bed, saved, kind, from)
                 // It isn't added again when linking it failed.
                 work = null
                 crop = crop.copy(taskIds = crop.taskIds + task.id)
@@ -262,7 +289,7 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
         OutlinedButton({ submit { save { if (end != null) ui.crop = newCrop(bed, end.plusDays(1).year).copy(grownFrom = end.plusDays(1)) } } }, Modifier.fillMaxWidth(), enabled = !ui.busy) { Text("Zapisz i zaplanuj następną") }
     }
     val saving = Saving(crop.speciesId.isNotEmpty() && season != null && !wrong, problem = problem, other = withNext.takeIf { now.grownTo != null && !wrong }, deletion = deletion) { save {} }
-    EditSheet(bed.title, listOf(crop, year, work), onClose, saving) {
+    EditSheet(bed.title, listOf(crop, year, work, workOn), onClose, saving) {
         WithCorrection(snapshot.species[crop.speciesId]) { ChoiceField("Co rośnie", snapshot.nameOf(Subject(crop.speciesId)) ?: "Wybierz roślinę", Icons.Rounded.ArrowDropDown, Modifier.weight(1f)) { choosing = true } }
         Lacking(crop.speciesId.isEmpty(), "Wybierz, co rośnie.")
         Learnt(snapshot, crop.speciesId, now.year)
@@ -329,19 +356,31 @@ fun CropSheet(snapshot: Snapshot, first: Crop, onClose: () -> Unit) {
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         val linked = entries.of(crop)
-        if (linked.isNotEmpty()) Text("W kalendarzu", color = Muted, style = MaterialTheme.typography.bodyMedium)
-        for (entry in linked) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(entry.text, Modifier.weight(1f))
-            IconButton({ crop = crop.copy(taskIds = crop.taskIds - entry.id, eventIds = crop.eventIds - entry.id) }) { Icon(Icons.Rounded.Close, "Odłącz") }
-        }
-        if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text(if (linked.isEmpty()) "Połącz z wpisem z kalendarza" else "Połącz z innym wpisem") }
         // Work that is linked already isn't offered again.
         val offered = listOf(TaskKind.Sowing, TaskKind.Planting).filter { kind -> snapshot.tasks.none { it.id in crop.taskIds && it.kind == kind } }
-        crop.grownFrom?.takeIf { offered.isNotEmpty() }?.let { from ->
-            Text("Wpisz też do kalendarza na ${from.short()}:", color = Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (kind in offered) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
+        val adding: @Composable () -> Unit = {
+            if (entries.isNotEmpty()) OutlinedButton({ linking = true }) { Text(if (linked.isEmpty()) "Połącz z wpisem z kalendarza" else "Połącz z innym wpisem") }
+            crop.grownFrom?.takeIf { offered.isNotEmpty() }?.let { from ->
+                Text(if (linked.isEmpty()) "Wpisz też do kalendarza (opcjonalnie):" else "Wpisz do kalendarza coś nowego:", color = Muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (kind in offered) FilterChip(work == kind, { work = if (work == kind) null else kind }, { Text("${kind.icon} ${kind.label}") })
+                }
+                if (work != null) DayField("Dzień: ${work?.label?.lowercase()}", workOn ?: from) { workOn = it }
             }
+        }
+        if (linked.isEmpty()) adding() else {
+            Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Paper).padding(12.dp)) {
+                Text("Połączono z kalendarzem", fontWeight = FontWeight.Bold)
+                for (entry in linked) {
+                    Text("${entry.what}, ${entry.day.full()}", Modifier.padding(top = NEAR))
+                    TextButton({ crop = crop.copy(taskIds = crop.taskIds - entry.id, eventIds = crop.eventIds - entry.id) }, contentPadding = PaddingValues(0.dp)) {
+                        Icon(Icons.Rounded.Close, null, Modifier.padding(end = NEAR).size(18.dp))
+                        Text("Odłącz wpis")
+                    }
+                }
+                Text("Po odłączeniu wpis zostaje w kalendarzu.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            }
+            Details("Dodaj inną czynność", listOf(work?.label)) { adding() }
         }
     }
     if (choosing) SpeciesPicker(snapshot, { choosing = false }) { crop = crop.copy(speciesId = it.id); choosing = false }

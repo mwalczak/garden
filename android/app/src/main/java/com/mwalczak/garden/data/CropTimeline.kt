@@ -57,6 +57,25 @@ fun Bed.takenUntil(day: LocalDate): LocalDate? {
     return next.minusDays(1).takeIf { next > day }
 }
 
+/** Free time in the bed from its first day; `to` is null when nothing is planned after it. */
+data class FreeTime(val from: LocalDate, val to: LocalDate?)
+
+/** When the bed is free from `day` on, each time whole, also when it ends in a later year. The last one has no end. */
+fun Bed.freeFrom(day: LocalDate): List<FreeTime> {
+    val last = crops.mapNotNull { it.taken?.to }.maxOrNull()?.takeIf { it >= day } ?: return listOf(FreeTime(day, null))
+    return free(Days(day, last.plusDays(WORTH.toLong()))).let { all -> all.dropLast(1).map { FreeTime(it.from, it.to) } + FreeTime(all.last().from, null) }
+}
+
+/**
+ * What to propose after `day` of the bed's timeline was touched, or null when it is taken then. By the `month` it is the month's first
+ * free day, since a finger can't point at one day there. It ends before the crop that follows.
+ */
+fun Bed.offeredAt(day: LocalDate, within: Days, month: Boolean): Days? {
+    val free = free(within).firstOrNull { day in it.from..it.to } ?: return null
+    val from = if (month) maxOf(day.withDayOfMonth(1), free.from) else day
+    return Days(from, freeFrom(from).first().to ?: LocalDate.MAX)
+}
+
 /** Crops of the season of `year` without any day, which can't be put on the timeline. */
 fun Bed.undated(year: Int): List<Crop> = crops.filter { it.year == year && it.taken == null }
 

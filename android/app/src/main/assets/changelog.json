@@ -1054,5 +1054,16 @@
       "Wnioski są na czytelnych kartach, a najważniejsze przypniesz na górze listy z menu ⋮.",
       "Gdy planujesz uprawę, przy wybranej roślinie zobaczysz wniosek z wcześniejszego sezonu."
     ]
+  },
+  {
+    "id": 104,
+    "date": "2026-12-31",
+    "title": "Planowanie prosto z osi czasu",
+    "items": [
+      "W „Płodozmianie” dotknij wolnego miejsca na osi, a otworzy się formularz z tym terminem. Nic nie zapisze się samo.",
+      "Na osi są skróty miesięcy i nazwy roślin, a kolorowy pasek pokazuje przedplon, plon główny i poplon. Pod spodem osobno przeczytasz, do kiedy grządka jest zajęta i od kiedy wolna.",
+      "Każda uprawa ma własną kartę z datami, rodzajem, notatką i odnośnikiem „Zobacz wpis w kalendarzu”.",
+      "Przy uprawie połączonej z kalendarzem widać, z czym jest połączona. Inne czynności, także z inną datą, są pod „Dodaj inną czynność”, a „Odłącz wpis” zostawia wpis w kalendarzu."
+    ]
   }
 ]

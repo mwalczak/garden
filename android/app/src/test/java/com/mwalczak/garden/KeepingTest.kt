@@ -124,12 +124,34 @@ class KeepingTest {
         assertEquals(listOf(Days(day("2027-04-01"), day("2027-12-30"))), bed.free(ahead))
         assertEquals("1 kwi 2027 – 30 gru 2027", bed.free(ahead).single().said(ahead))
         assertNull(bed.takenUntil(day("2027-04-01")))
+        assertEquals(listOf(FreeTime(day("2027-04-01"), null)), bed.freeFrom(last))
+        assertEquals(listOf(FreeTime(last, null)), Bed("b", "front", "Skrzynia").freeFrom(last))
         assertNull(bed.takenUntil(day("2026-10-01")))
         // The next crop begins before a week passes.
         val next = Crop("2", "b", "tomato-s", 2027, grownFrom = day("2027-04-04"), grownTo = day("2027-09-30"))
         assertEquals(day("2027-09-30"), bed.copy(crops = listOf(phacelia, next)).takenUntil(last))
         assertEquals(day("2027-03-31"), bed.copy(crops = listOf(phacelia, next.copy(grownFrom = day("2027-05-01")))).takenUntil(last))
         assertEquals("1 maj 2020", phacelia.copy(grownFrom = day("2020-05-01"), grownTo = day("2020-05-01")).days)
+    }
+
+    @Test
+    fun `free time touched on the timeline`() {
+        val bed = Bed("b", "front", "Skrzynia", crops = listOf(
+            Crop("1", "b", "lavender-s", 2027, Stage.Before, day("2027-03-01"), day("2027-05-31")), Crop("2", "b", "tomato-s", 2027, Stage.After, day("2027-09-15"), day("2027-10-31")),
+        ))
+        val today = day("2026-12-31")
+        val ahead = Days(today, day("2027-12-30"))
+        assertEquals(listOf("Wolna do 28 lutego 2027", "Wolna od 1 czerwca do 14 września 2027", "Wolna od 1 listopada 2027"), bed.freeFrom(today).map { it.said(today) })
+        assertEquals("Wolna, nic nie zaplanowano", Bed("b", "front", "Skrzynia").freeFrom(today).single().said(today))
+        assertEquals("Wolna od 1 grudnia 2026 do 14 stycznia 2027", FreeTime(day("2026-12-01"), day("2027-01-14")).said(day("2026-11-01")))
+        assertEquals(Days(day("2027-06-01"), day("2027-09-14")), bed.offeredAt(day("2027-06-09"), ahead, month = true))
+        assertEquals(Days(day("2027-07-01"), day("2027-09-14")), bed.offeredAt(day("2027-07-30"), ahead, month = true))
+        assertEquals(Days(day("2027-06-09"), day("2027-09-14")), bed.offeredAt(day("2027-06-09"), Days(day("2027-06-01"), day("2027-06-30")), month = false))
+        assertEquals(Days(today, day("2027-02-28")), bed.offeredAt(today, ahead, month = true))
+        assertEquals(Days(day("2027-11-01"), LocalDate.MAX), bed.offeredAt(day("2027-11-02"), ahead, month = true))
+        assertNull(bed.offeredAt(day("2027-05-31"), ahead, month = true))
+        assertEquals("1 mar 2027 – 31 maj 2027", bed.crops[0].fullDays)
+        assertEquals(listOf("od 1 mar 2027", "do 31 maj 2027", "1 mar 2027", null), listOf(bed.crops[0].copy(grownTo = null), bed.crops[0].copy(grownFrom = null), bed.crops[0].copy(grownTo = day("2027-03-01")), bed.crops[0].copy(grownFrom = null, grownTo = null)).map { it.fullDays })
     }
 
     @Test

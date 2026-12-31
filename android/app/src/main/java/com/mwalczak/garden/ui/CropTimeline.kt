@@ -3,13 +3,16 @@ package com.mwalczak.garden.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +27,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,14 +40,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -57,13 +63,17 @@ import com.mwalczak.garden.data.Bed
 import com.mwalczak.garden.data.Crop
 import com.mwalczak.garden.data.CropState
 import com.mwalczak.garden.data.Days
+import com.mwalczak.garden.data.FreeTime
 import com.mwalczak.garden.data.POLISH
 import com.mwalczak.garden.data.Snapshot
+import com.mwalczak.garden.data.Stage
 import com.mwalczak.garden.data.dayAndMonth
 import com.mwalczak.garden.data.free
+import com.mwalczak.garden.data.freeFrom
 import com.mwalczak.garden.data.full
 import com.mwalczak.garden.data.isOne
 import com.mwalczak.garden.data.monthName
+import com.mwalczak.garden.data.offeredAt
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.stateOf
 import com.mwalczak.garden.data.taken
@@ -71,6 +81,7 @@ import com.mwalczak.garden.data.takenUntil
 import com.mwalczak.garden.data.title
 import com.mwalczak.garden.data.undated
 import com.mwalczak.garden.data.withYear
+import com.mwalczak.garden.data.withoutYear
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -115,6 +126,10 @@ fun PeriodBar(period: Period) = Column {
             Box(Modifier.size(20.dp, 14.dp).bar(state))
             Text(state.label, style = MaterialTheme.typography.bodySmall)
         }
+        for (stage in Stage.entries) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(24.dp, 6.dp).stage(stage))
+            Text(stage.label.lowercase(POLISH), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -130,20 +145,31 @@ private fun Modifier.bar(state: CropState): Modifier {
     }
 }
 
+val Stage.colour get() = when (this) { Stage.Before -> Butter; Stage.Main -> Rose; Stage.After -> Sky }
+
+/** A strip that tells the stage also without colours: at the beginning, all along or at the end. */
+fun Modifier.stage(stage: Stage) = drawBehind {
+    val round = CornerRadius(size.height / 2)
+    drawRoundRect(Line.copy(alpha = 0.6f), cornerRadius = round)
+    val part = if (stage == Stage.Main) size.width else size.width * 0.4f
+    drawRoundRect(stage.colour, Offset(if (stage == Stage.After) size.width - part else 0f, 0f), Size(part, size.height), round)
+}
+
 /** The narrowest bar has room for the picture of the plant. */
 private val NARROWEST = 30.dp
 
 /**
- * When the place is taken in the time of `period`: a bar for each crop, one below another where they share days, and what is free
- * in words. Touching a bar opens its crop; `onFree` plans something for the free time.
+ * When the place is taken in the time of `period`: a bar for each crop, one below another where they share days, and until when it is
+ * taken and free in words. Touching a bar opens its crop, and free time the form of a new one; with `planned` there is a button for it too.
  */
 @Composable
-fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate = LocalDate.now(), onFree: ((Days) -> Unit)? = null) {
+fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate = LocalDate.now(), planned: Boolean = false) {
     val ui = LocalUi.current
     val time = period.days(today)
     val shown = remember(bed, time) { bed.crops.mapNotNull { crop -> crop.taken?.shared(time)?.let { crop to it } }.sortedBy { it.second.from } }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = BESIDE)) {
         val width = maxWidth
+        val density = LocalDensity.current
         fun at(day: LocalDate): Dp = width * ChronoUnit.DAYS.between(time.from, day).toInt() / time.count
         // Crops that touch each other on the screen go to separate rows.
         val rows = ArrayList<Dp>()
@@ -164,14 +190,31 @@ fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate =
                 if (at(newYear) > 40.dp) Text("${time.from.year}", color = Ink, softWrap = false, style = MaterialTheme.typography.labelMedium)
                 Text("${newYear.year}", Modifier.offset(minOf(at(newYear), width - 40.dp)), color = Ink, softWrap = false, style = MaterialTheme.typography.labelMedium)
             }
-            Box(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-                for ((i, day) in parts.withIndex()) {
-                    // The rest of a month may be too short for its letter.
-                    val room = (parts.getOrNull(i + 1)?.let(::at) ?: width) - at(day)
-                    if (room >= 14.dp) Text(if (period.whole) monthName(day.monthValue).take(1).uppercase(POLISH) else "${day.dayOfMonth}", Modifier.offset(at(day)), color = Muted, softWrap = false, style = MaterialTheme.typography.labelSmall)
+            val usual = MaterialTheme.typography.labelSmall
+            val measurer = rememberTextMeasurer()
+            // "sty", "lut", "mar" where they all fit side by side, a little smaller if need be; else their first letters.
+            val months = parts.map { monthOf(it) }
+            val rooms = parts.mapIndexed { i, day -> (parts.getOrNull(i + 1)?.let(::at) ?: width) - at(day) }
+            fun long(text: String, style: TextStyle) = with(density) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp() }
+            val named = if (!period.whole) null else remember(width, parts, usual, density) {
+                listOf(usual, usual.copy(fontSize = 11.sp), usual.copy(fontSize = 10.sp)).firstOrNull { style ->
+                    parts.indices.all { i -> long(months[i], style) + 2.dp <= rooms[i] || parts[i].dayOfMonth > 1 || i == parts.lastIndex }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(ROW * maxOf(rows.size, 1)).clip(MaterialTheme.shapes.small).background(Paper).drawBehind {
+            Box(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+                for ((i, day) in parts.withIndex()) {
+                    val text = if (!period.whole) "${day.dayOfMonth}" else if (named != null) months[i] else months[i].take(1).uppercase(POLISH)
+                    // The rest of a month may be too short for its name.
+                    val fits = if (named != null) long(text, named) <= rooms[i] else rooms[i] >= 14.dp
+                    if (fits) Text(text, Modifier.offset(at(day)), color = Muted, softWrap = false, style = named ?: usual)
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(ROW * maxOf(rows.size, 1)).clip(MaterialTheme.shapes.small).background(Paper).pointerInput(bed, time) {
+                detectTapGestures { touch ->
+                    val day = time.from.plusDays((touch.x / size.width * time.count).toLong().coerceIn(0, time.count - 1L))
+                    bed.offeredAt(day, time, period.whole)?.let { ui.crop = newCrop(bed, it) }
+                }
+            }.drawBehind {
                 for (day in parts.drop(1)) at(day).toPx().let { if (day == newYear) drawLine(Ink, Offset(it, 0f), Offset(it, size.height), 2.dp.toPx()) else drawLine(Line, Offset(it, 0f), Offset(it, size.height), 1.dp.toPx()) }
             }) {
                 for (bar in bars) CropBar(snapshot, bar, today) { ui.crop = bar.crop }
@@ -179,21 +222,41 @@ fun BedTimeline(snapshot: Snapshot, bed: Bed, period: Period, today: LocalDate =
             }
         }
     }
-    val free = remember(bed, time) { bed.free(time) }
+    val from = maxOf(time.from, today)
     // What is over can't be used.
-    val ahead = free.filter { it.to >= today }.map { Days(maxOf(it.from, today), it.to) }
-    val until = remember(bed, time) { if (time.to < today) null else bed.takenUntil(maxOf(time.from, today)) }
-    Column(Modifier.padding(top = NEAR)) {
+    val free = remember(bed, time, from) { if (time.to < from) emptyList() else bed.freeFrom(from).filter { it.from <= time.to } }
+    val until = remember(bed, time, from) { if (time.to < from) null else bed.takenUntil(from) }
+    Column(Modifier.padding(top = BESIDE), Arrangement.spacedBy(NEAR)) {
         val undated = if (period.whole) (time.from.year..time.to.year).flatMap { bed.undated(it) } else emptyList()
         if (undated.isNotEmpty()) Text("Bez dat: ${undated.map { snapshot.species[it.speciesId]?.name ?: "Roślina" }.distinct().joinToString()}. Dopisz je, żeby zobaczyć wolny czas.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-        if (until != null) Text("Grządka zajęta do ${until.full()}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        if (onFree == null) { if (ahead.isNotEmpty()) Text("Wolne: ${ahead.joinToString { it.said(time) }}", style = MaterialTheme.typography.bodyMedium) }
-        else for (days in ahead) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(BESIDE), Alignment.CenterVertically) {
-            Text("Wolne: ${days.said(time)}", Modifier.weight(1f))
-            TextButton({ onFree(days) }) { Text("Zaplanuj") }
-        }
+        if (until != null) Marked(Orange, "Zajęta do ${until.full()}")
+        for (one in free) Marked(Leaf, one.said(from))
+        if (planned) free.firstOrNull()?.let { one -> OutlinedButton({ ui.crop = newCrop(bed, Days(one.from, one.to ?: LocalDate.MAX)) }) { Text("Zaplanuj kolejną uprawę") } }
     }
 }
+
+/** A line of its own with a coloured mark. */
+@Composable
+private fun Marked(colour: Color, text: String) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(BESIDE)) {
+    Box(Modifier.width(4.dp).fillMaxHeight().background(colour, RoundedCornerShape(2.dp)))
+    Text(text, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+}
+
+/** E.g. "Wolna od 1 czerwca do 14 września 2027"; what is free on the first day looked at has no beginning. */
+fun FreeTime.said(first: LocalDate): String {
+    val end = to?.let { "do ${it.full()}" }
+    return when {
+        from <= first -> if (end == null) "Wolna, nic nie zaplanowano" else "Wolna $end"
+        end == null -> "Wolna od ${from.full()}"
+        else -> "Wolna od ${if (from.year == to.year) from.withoutYear() else from.full()} $end"
+    }
+}
+
+/** A crop that would grow in the free time; without its end when nothing follows. Nothing is saved yet. */
+private fun newCrop(bed: Bed, time: Days) = newCrop(bed, time.from.year).copy(grownFrom = time.from, grownTo = time.to.takeIf { it < LocalDate.MAX })
+
+/** E.g. "sty" and "wrz". */
+private fun monthOf(day: LocalDate) = monthName(day.monthValue).take(3)
 
 private fun fullTimeOf(days: Days) = "${days.from.withYear()} – ${days.to.withYear()}"
 
@@ -216,16 +279,18 @@ private class Bar(val crop: Crop, val days: Days, val start: Dp, val long: Dp, v
 private fun CropBar(snapshot: Snapshot, bar: Bar, today: LocalDate, onClick: () -> Unit) {
     val state = snapshot.stateOf(bar.crop, today)
     val species = snapshot.species[bar.crop.speciesId]
-    val said = listOfNotNull(species?.name ?: "Roślina", state.label, bar.crop.days).joinToString(", ")
+    val said = listOfNotNull(species?.name ?: "Roślina", state.label, bar.crop.stage.label.lowercase(POLISH), bar.crop.days).joinToString(", ")
     Box(Modifier.offset(bar.start, ROW * bar.row).size(bar.long, ROW).clickable(onClickLabel = "Zmień uprawę", role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = said; role = Role.Button; onClick { onClick(); true } }) {
-        Row(Modifier.fillMaxSize().padding(1.dp, 5.dp).bar(state).padding(horizontal = NEAR), Arrangement.spacedBy(NEAR), Alignment.CenterVertically) {
-            Text(species?.emoji ?: "🌱", maxLines = 1, softWrap = false, fontSize = 16.sp)
-            // The whole name or none: a few letters of it tell nothing.
-            val name = species?.name ?: "Roślina"
-            val room = with(LocalDensity.current) { (bar.long - 16.dp - 24.sp.toDp()).toPx() }
+        Row(Modifier.fillMaxSize().padding(1.dp, 5.dp).bar(state).padding(start = NEAR, end = NEAR, bottom = 6.dp), Arrangement.spacedBy(NEAR), Alignment.CenterVertically) {
+            Text(species?.emoji ?: "🌱", maxLines = 1, softWrap = false, fontSize = 16.sp, lineHeight = 18.sp)
+            // A whole word or none: a few letters tell nothing.
+            val room = with(LocalDensity.current) { (bar.long - 12.dp - 21.sp.toDp()).toPx() }
             val measurer = rememberTextMeasurer()
-            val style = listOf(MaterialTheme.typography.bodySmall, MaterialTheme.typography.labelSmall).firstOrNull { measurer.measure(name, it, maxLines = 1, softWrap = false).size.width <= room }
-            if (style != null) Text(name, color = if (state == CropState.Finished) Muted else Ink, maxLines = 1, softWrap = false, style = style)
+            val styles = listOf(12.sp, 11.sp, 10.sp).map { MaterialTheme.typography.bodySmall.copy(fontSize = it, lineHeight = 16.sp) }
+            val name = (species?.name ?: "Roślina").let { listOf(it, it.substringBefore(' ')) }.firstOrNull { one -> measurer.measure(one, styles.last(), maxLines = 1, softWrap = false).size.width <= room }
+            val style = name?.let { one -> styles.first { it == styles.last() || measurer.measure(one, it, maxLines = 1, softWrap = false).size.width <= room } }
+            if (name != null && style != null) Text(name, color = if (state == CropState.Finished) Muted else Ink, maxLines = 1, softWrap = false, style = style)
         }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp, 9.dp).height(4.dp).stage(bar.crop.stage))
     }
 }

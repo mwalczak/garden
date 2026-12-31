@@ -76,6 +76,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
@@ -613,6 +614,9 @@ class ScreensTest {
     }
 
     /** A folded part of a plant's card. */
+    /** By its name in the list: in the middle of the card is the timeline, where a touch plans a crop. */
+    private fun openBed(name: String) = screen.onAllNodesWithText(name, substring = true, useUnmergedTree = true).onFirst().performClick()
+
     private fun openPart(title: String) {
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title) and hasClickAction())
         screen.onNode(hasText(title) and hasClickAction()).performClick()
@@ -2084,16 +2088,27 @@ class ScreensTest {
         await("1 mar $year")
         await("1 lut ${year + 1}")
         await("Najważniejsza uprawa sezonu")
-        await("W kalendarzu")
-        assertEquals(0, screen.onAllNodes(hasText("Siew") and hasClickAction()).fetchSemanticsNodes().size)
+        await("Połączono z kalendarzem")
+        await("🌰 Siew, 1 marca $year")
+        // Nothing looks like a step that is still to be done.
+        assertEquals(0, screen.onAllNodes((hasText("Siew") or hasText("Sadzenie")) and hasClickAction()).fetchSemanticsNodes().size)
         picture("crop-learnt", "Początek uprawy")
+        screen.onNodeWithText("Dodaj inną czynność").performScrollTo().performClick()
         screen.onNodeWithText("Połącz z innym wpisem").performScrollTo()
-        picture("crop-linked", "W kalendarzu")
+        screen.onNode(hasText("Sadzenie", substring = true) and hasClickAction()).performScrollTo().performClick()
+        await("Dzień: sadzenie")
+        picture("crop-linked", "Połączono z kalendarzem")
+        screen.onNode(hasText("🌱 Sadzenie") and hasClickAction()).performScrollTo().performClick()
         // Another plant, another hint.
         screen.onNodeWithText("Co rośnie").performScrollTo().performClick()
         await("Co dodajesz na plan?")
         screen.onAllNodesWithText("Lawenda").onLast().performClick()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Wniosek z sezonu 2025", substring = true).fetchSemanticsNodes().isEmpty() }
+        // Without choosing anything else, saving adds no work to the calendar.
+        tapSheet("Zapisz")
+        screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/crops/k1" in FakeServer.requests }
+        assertTrue("\"task_ids\":[\"sow\"]" in FakeServer.changes.last())
+        assertTrue(FakeServer.requests.none { it == "POST /v1/gardens/g1/tasks" })
     }
 
     @Test
@@ -2106,22 +2121,38 @@ class ScreensTest {
         refresh()
         openMore("Grządki i skrzynie")
         await("Skrzynia przy tarasie")
-        awaitIcon("Lawenda, planowana, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
-        await("Wolne: ")
+        awaitIcon("Lawenda, planowana, przedplon, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
+        await("Wolna od 21 czerwca $year")
         picture("timeline-ahead")
         tap("Cały rok")
         tapIcon("Następny rok")
-        await("Wolne: 1 sty – 31 mar, 21 cze – 31 gru")
+        await("Wolna do 31 marca $year")
+        await("Wolna od 21 czerwca $year")
         picture("timeline")
-        tap("Skrzynia przy tarasie")
+        openBed("Skrzynia przy tarasie")
         await("Oś czasu")
         tap("Cały rok")
         tapIcon("Następny rok")
-        awaitIcon("Lawenda, planowana, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
+        awaitIcon("Lawenda, planowana, przedplon, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
         picture("timeline-bed")
-        tapLast("Zaplanuj")
-        await("Co rosło tu wcześniej")
+        // The button begins with the first free time, which ends before the lettuce; nothing is saved by opening the form.
+        screen.onNodeWithText("Zaplanuj kolejną uprawę").performScrollTo().performClick()
         await("Wolne w $year: 1 sty – ")
+        await(LocalDate.of(year, 3, 31).short())
+        screen.onAllNodesWithContentDescription("Zamknij").onLast().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Co rośnie").fetchSemanticsNodes().isEmpty() }
+        // Touching July right of the bar begins on its first day, and June on the first free one.
+        fun touch(day: LocalDate) {
+            val bar = screen.onNodeWithContentDescription("Lawenda, planowana", substring = true).fetchSemanticsNode().boundsInRoot
+            val perDay = bar.width / 81
+            screen.onRoot().performTouchInput { click(Offset(bar.left + perDay * (ChronoUnit.DAYS.between(LocalDate.of(year, 4, 1), day) + 0.5f), bar.center.y)) }
+        }
+        touch(LocalDate.of(year, 7, 9))
+        await(LocalDate.of(year, 7, 1).short())
+        screen.onAllNodesWithContentDescription("Zamknij").onLast().performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Co rośnie").fetchSemanticsNodes().isEmpty() }
+        touch(LocalDate.of(year, 6, 25))
+        await("Co rosło tu wcześniej")
         await(LocalDate.of(year, 6, 21).short())
         tap("Co rośnie")
         await("Co dodajesz na plan?")
@@ -2131,12 +2162,12 @@ class ScreensTest {
         tapSheet("Zapisz")
         screen.waitUntil(10_000) { "POST /v1/gardens/g1/beds/b1/crops" in FakeServer.requests }
         FakeServer.bodies.last().let { assertTrue(it, "\"grown_from\":\"$year-06-21\"" in it && "\"companion\":false" in it && "\"year\":$year" in it) }
-        await("Wolne: 1 sty – 31 mar")
+        await("Wolna do 31 marca $year")
         // Too early, which is explained and can be put right; growing together on purpose is no mistake.
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Co rośnie").fetchSemanticsNodes().isEmpty() }
         FakeServer.beds = FakeServer.beds.map { it.copy(crops = it.crops + Crop("k3", "b1", "tomato-s", year, Stage.Main, LocalDate.of(year, 6, 10), LocalDate.of(year, 9, 30))) }
         runBlocking { app.gardens.refresh() }
-        awaitIcon("Pomidor, planowana, 10 cze – ${LocalDate.of(year, 9, 30).short()}")
+        awaitIcon("Pomidor, planowana, plon główny, 10 cze – ${LocalDate.of(year, 9, 30).short()}")
         picture("timeline-overlap")
         tapIcon("Pomidor, planowana")
         await("Miejsce jest wtedy zajęte")
@@ -2179,9 +2210,12 @@ class ScreensTest {
         tap("Płodozmian")
         await("Skrzynia przy tarasie")
         picture("beds")
-        tap("Skrzynia przy tarasie")
-        await("Dwa krzaki obok siebie")
+        openBed("Skrzynia przy tarasie")
         picture("bed")
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Oś czasu"))).performScrollToNode(hasText("Dwa krzaki obok siebie"))
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Dwa krzaki obok siebie"))).performScrollToNode(hasText("Zobacz wpis w kalendarzu"))
+        picture("bed-crops")
+        screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("Dwa krzaki obok siebie"))).performScrollToIndex(0)
         val next = LocalDate.now().year + 1
         tap("Zaplanuj na $next")
         await("Co rosło tu wcześniej")
@@ -2192,7 +2226,7 @@ class ScreensTest {
         tap("Połącz z wpisem z kalendarza")
         await("Wybierz pracę albo wydarzenie")
         screen.onAllNodesWithText("Pierwszy przymrozek", substring = true).onLast().performScrollTo().performClick()
-        awaitIcon("Odłącz")
+        await("Odłącz wpis")
         picture("crop", "Co rosło tu wcześniej")
         screen.onNodeWithText("Zapisz").performScrollTo().performClick()
         await("planowana")
@@ -2202,7 +2236,7 @@ class ScreensTest {
         // A bed that isn't on the plan gets its place there.
         tapIcon("Wstecz")
         await("Szklarnia, lewa strona")
-        tap("Szklarnia, lewa strona")
+        openBed("Szklarnia, lewa strona")
         await("Zaznacz na planie")
         tap("Zaznacz na planie")
         await("Zaznacz tutaj")
@@ -3540,7 +3574,7 @@ class ScreensTest {
         openMore("Zbiory i smaki"); awaitIcon("Zapisz zbiór"); tapIcon("Zapisz zbiór"); look("harvest", "Nowy zbiór"); tapIcon("Wstecz")
         openMore("Grządki i skrzynie"); await("Skrzynia przy tarasie"); picture("large-beds")
         tap("Miesiąc"); screen.waitForIdle(); picture("large-beds-month"); tap("Cały rok")
-        tap("Skrzynia przy tarasie"); await("Oś czasu"); tap("Cały rok")
+        openBed("Skrzynia przy tarasie"); await("Oś czasu"); tap("Cały rok")
         screen.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Pomidor, ", substring = true))
         picture("large-timeline")
         tapIcon("Pomidor, "); look("crop", "Co rosło tu wcześniej")

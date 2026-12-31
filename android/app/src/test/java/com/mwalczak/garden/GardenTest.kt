@@ -646,7 +646,6 @@ class GardenTest {
         assertEquals(listOf(2026, 2025, 2022), bed.repeated(crop("", "tomato", 2027), 5))
         assertEquals(emptyList<Int>(), bed.repeated(crop("", "tomato", 2027), 0))
         assertEquals(listOf(2025), bed.repeated(bed.crops[0], 3))
-        assertEquals("wiosna–lato", crop("", "", 2026, "2026-03-10", "2026-07-01").seasons)
         assertEquals("10 mar – ${day("2026-07-01").short()}", crop("", "", 2026, "2026-03-10", "2026-07-01").days)
         assertEquals(listOf(true, true, false), listOf(crop("", "", 2027), crop("", "", 2026, "2026-07-01"), crop("", "", 2026)).map { it.isPlanned(day("2026-06-01")) })
 

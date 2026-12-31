@@ -400,8 +400,7 @@ class GardenStore(private val dir: File, private val api: Api, private val sendW
     }
 
     /** Sowing or planting a crop on its first day; done, unless that is still to come. The same work written down before isn't added again. */
-    suspend fun workOfCrop(bed: Bed, crop: Crop, kind: TaskKind): Task {
-        val from = checkNotNull(crop.grownFrom)
+    suspend fun workOfCrop(bed: Bed, crop: Crop, kind: TaskKind, from: LocalDate): Task {
         val there = _state.value.snapshot?.tasks?.firstOrNull { it.kind == kind && it.speciesId == crop.speciesId && it.notes == bed.name && (it.doneOn == from || it.doneOn == null && it.dueOn == from) }
         if (there != null) return there
         val fields = body("kind" to kind.name.lowercase(), "notes" to bed.name, "species_id" to crop.speciesId, "due_on" to from, "done_on" to from.takeIf { it <= LocalDate.now() })
