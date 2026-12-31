@@ -68,10 +68,6 @@ pub use yearly_dates::insert_default as insert_default_dates;
 
 use crate::AppState;
 
-/// The guide AI agents follow, served with this server's URL filled in.
-const AGENT_GUIDE: &str = include_str!("../../skills/garden/SKILL.md");
-const AGENT_GUIDE_PATH: &str = "/skills/garden/SKILL.md";
-
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -83,15 +79,14 @@ measured in metres, whose square metres are painted with zones), its own list of
 the areas, and **tasks**: care work that is planned, done and optionally repeated. The **calendar** brings together \
 what was planted, the tasks and the user's own **events** in a range of dates; **yearly dates** are what it reminds of every year. **Season notes** are conclusions for the next season. **Sections** are its numbered parts, of any shape, such as a vegetable garden. **Beds** are places on the areas with the history of their **crops**, for crop rotation. **Utilities** are water and power on the plan, with drip **circuits**. **Photos** show how plants grow over the years. Deleted plants and photos stay in the **trash** for 30 days. **Plan versions** are what the plan looked like before. **Occurrences** \
 of pests and diseases (**problems**) on plants or in sections have their **treatments**, with the user's own **products**, and **checks**. The **shopping list** is what to buy for the garden, and **expenses** are small purchases. **Seeds** are the packets the user has. **Harvests** say what was picked and how it tasted. **Equipment** is the tools and machines with their service and papers. **Sightings** are animals seen in the garden. **Tags** can be put on most of it, and each user has their own **favourites**.\n\n\
-**AI agents:** chats such as Claude and ChatGPT connect to `/mcp` over the Model Context Protocol and sign the user in with Google. \
-Each user also has an agent key (`GET /v1/me/agent-key`), sent the same way as a session token. Read the \
-guide at `/skills/garden/SKILL.md`. Species, plants and tasks have `batch` operations for many changes at once.\n\n\
+**Chats** such as Claude and ChatGPT connect to `/mcp` over the Model Context Protocol and sign the user in with Google. \
+Species, plants and tasks have `batch` operations for many changes at once.\n\n\
 **Reports** are ideas and bugs concerning the app itself; they are kept in PMO, the issue tracker.",
     ),
     modifiers(&BearerAuth),
     security(("session" = [])),
     tags(
-        (name = "auth", description = "Signing in and out, and access for AI agents"),
+        (name = "auth", description = "Signing in and out, and access for chats"),
         (name = "gardens", description = "The caller's gardens"),
         (name = "areas", description = "Rectangles of ground and what covers them"),
         (name = "sections", description = "Numbered parts of the garden, of any shape, for its plants and photos"),
@@ -135,7 +130,6 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(auth::google).layer(DefaultBodyLimit::max(auth::MAX_SIGN_IN)))
         .routes(routes!(auth::sign_out))
         .routes(routes!(auth::me))
-        .routes(routes!(auth::agent_key, auth::reset_agent_key))
         .routes(routes!(oauth::connections))
         .routes(routes!(oauth::disconnect))
         .routes(routes!(gardens::list, gardens::create))
@@ -247,7 +241,7 @@ fn api_router() -> OpenApiRouter<AppState> {
 pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
     let (_, mut doc) = api_router().split_for_parts();
     doc.servers = Some(vec![utoipa::openapi::Server::new(public_url.unwrap_or("/"))]);
-    // Every operation needs a session or an agent key, except those declared with `security(())`. Responses declared without a
+    // Every operation needs a session, except those declared with `security(())`. Responses declared without a
     // description get the standard one for their status.
     let error = |description: &str| {
         ResponseBuilder::new()
@@ -263,7 +257,7 @@ pub fn openapi(public_url: Option<&str>) -> utoipa::openapi::OpenApi {
             if !public {
                 responses
                     .entry("401".to_owned())
-                    .or_insert_with(|| error("Missing, invalid or expired session or agent key").into());
+                    .or_insert_with(|| error("Missing, invalid or expired session").into());
                 responses
                     .entry("429".to_owned())
                     .or_insert_with(|| error("Too many requests; see `Retry-After`").into());
@@ -285,7 +279,6 @@ pub fn app(state: AppState) -> Router {
     // As `Bytes`, which are shared: the router is cloned for each connection.
     let doc = openapi(state.public_url.as_deref()).to_json().expect("OpenAPI document serializes");
     let doc = Bytes::from(doc);
-    let guide = Bytes::from(AGENT_GUIDE.replace("<API_URL>", state.public_url.as_deref().unwrap_or("")));
     let origins: Vec<HeaderValue> = state.web_origins.iter().filter_map(|o| o.parse().ok()).collect();
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list(origins))
@@ -300,10 +293,6 @@ pub fn app(state: AppState) -> Router {
         .merge(chats)
         .route("/healthz", get(|| async { "ok" }))
         .route("/openapi.json", get(move || async move { ([(header::CONTENT_TYPE, "application/json")], doc) }))
-        .route(
-            AGENT_GUIDE_PATH,
-            get(move || async move { ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], guide) }),
-        )
         .route("/", get(|| async { Redirect::to("/docs") }))
         .route("/docs", get(docs))
         .layer(cors)

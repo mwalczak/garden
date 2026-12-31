@@ -63,7 +63,7 @@ function SignedInApp() {
           <img src="/icon.svg" alt="" width="28" height="28" /> Ogród
         </Link>
         <span className="who">{user.name ?? user.email}</span>
-        <Link to="/agent" className="top-link">Agent AI</Link>
+        <Link to="/agent" className="top-link">Czat AI</Link>
         <Link to="/zglos" className="top-link">Zgłoś problem</Link>
         <button className="quiet" onClick={signOut}>Wyloguj</button>
       </header>

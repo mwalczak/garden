@@ -1,19 +1,15 @@
----
-name: garden
-description: Work on a user's garden in the Garden app with their agent key - its list of plants (add, translate, describe), the plan (areas, zones, plants on them) and the care calendar (watering, pruning, sowing...), pests and diseases of plants and what was done about them, one record at a time or many at once. Use when a user gives you a Garden agent key or asks for changes in their garden at garden.walczaki.com.
----
-
 # Garden: a guide for AI agents
 
-Garden is an app for planning a garden and its care calendar. The API is at `<API_URL>`; every operation and field is
-described in `<API_URL>/openapi.json` (for people: `<API_URL>/docs`). This guide is what you need for most work.
+The guide gives operations as `METHOD /path` with a body. Do them with the tools:
 
-Send `Authorization: Bearer <key>` with every request, and JSON bodies with `Content-Type: application/json`. The key
-starts with `garden_agent_` and acts as the user: you can do whatever they can, except see or reset the key. Check it
-with `GET /v1/me`. Never put the key in a URL, a file you share, or a message to anyone else.
-
-The app is in Polish. Speak to the user in their language, and write names and notes in Polish unless they ask for
-another language.
+- `GET`: `read_garden` with the `path` and its query. It shows pictures too. Lists can be long: narrow them with the filters, with
+  `fields` and with `limit`.
+- `POST`, `PUT`, `PATCH`: `change_garden` with `method`, `path` and `body`. For operations that take a form, give its fields in
+  `body` in the same way, without the file.
+- `DELETE`: `delete_from_garden`. In place of `"delete": […]` in a batch, give it the path of the batch and the `ids`.
+- Sending a file (a photo, a document): `file_upload_address` gives an address for a program that can send it. When you can't run
+  one, ask the user to add the photo in the app.
+- All fields of an operation: `describe_api` with its path.
 
 ## Ground rules
 
@@ -270,14 +266,13 @@ harvests or a history of pests and diseases can't be deleted, nor can a problem 
   the moon's phases in `"rest_phases"` (`new_moon`, `first_quarter`, `full_moon`, `last_quarter`) are for rest: the calendar
   advises against sowing and planting then.
 - `POST /v1/gardens {"name": "…", "areas": [{"name": "…", "width": 20, "height": 12}]}`, `PATCH G {"name": "…"}`
-- Sharing (the owner's agent only): `GET G/sharing`, `POST G/members {"email": "…"}`, `PUT G/public-link`.
+- Sharing (only for the owner): `GET G/sharing`, `POST G/members {"email": "…"}`, `PUT G/public-link`.
 - Ideas and bugs about the app itself, only when the user asks you to report one: `GET /v1/reports/options`, look for the
   same one with `GET /v1/reports?q=…`, then `POST /v1/reports` as a form (`multipart/form-data`) with `type`, `title`,
   `description` and `platform`. Other users can read reports, so leave private things out.
 
 ## Errors
 
-They look like `{"error": "conflict", "message": "…"}`. 400 or 422: something in the request is wrong, the message says what.
-401: the key is wrong or was reset; ask the user for the new one. 403: only the owner, or only the user in the app, can
-do this. 404: no such record in this garden. 409: it clashes with what is there. 429: wait as many seconds as
-`Retry-After` says; use batches.
+They look like `{"error": "conflict", "message": "…"}`; a tool gives the number and the message. 400 or 422: something in the
+request is wrong, the message says what. 403: only the owner, or only the user in the app, can do this. 404: no such record in
+this garden. 409: it clashes with what is there. 429: wait as many seconds as it says; use batches.

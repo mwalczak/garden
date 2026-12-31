@@ -11,8 +11,6 @@ export type TaskKind =
   | 'protecting' | 'other'
 
 export interface User { id: string; email: string; name: string | null }
-/** The key for the user's AI agents; `key` is null when the server can no longer show it. */
-export interface AgentKey { key: string | null; created_at: string; last_used_at: string | null }
 /** A chat, such as Claude, that the user let into their gardens. */
 export interface Connection { id: string; name: string; connected_at: string; last_used_at: string | null }
 /** `viewer`: through the public link, without an account. */
@@ -431,8 +429,6 @@ export const api = {
   me: () => call<User>('GET', '/v1/me'),
   connections: () => call<Connection[]>('GET', '/v1/me/connections'),
   disconnect: (id: string) => call<void>('DELETE', `/v1/me/connections/${id}`),
-  agentKey: () => call<AgentKey>('GET', '/v1/me/agent-key'),
-  resetAgentKey: () => call<AgentKey>('POST', '/v1/me/agent-key'),
 
   gardens: () => call<GardenSummary[]>('GET', '/v1/gardens'),
   createGarden: (body: { name: string; areas: NewArea[] }) => call<Garden>('POST', '/v1/gardens', body),

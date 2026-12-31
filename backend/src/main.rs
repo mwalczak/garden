@@ -70,7 +70,7 @@ async fn serve() -> Result<()> {
         sealer: match &config.key_secret {
             Some(secret) => garden_api::sealed::Sealer::from_hex(secret)?,
             None => {
-                tracing::warn!("KEY_SECRET is not set; agent keys can be shown only until the next restart");
+                tracing::warn!("KEY_SECRET is not set; a chat's sign-in can't outlast a restart");
                 garden_api::sealed::Sealer::new(rand::random())
             }
         },

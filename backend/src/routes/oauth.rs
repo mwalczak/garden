@@ -25,7 +25,7 @@ use crate::{
     oauth::{ACCESS_SECONDS, Client, Offer, allow, exchange, is_local, revoke},
 };
 
-/// The only thing to ask for: what an agent may do.
+/// The only thing to ask for: what the user can do, except giving access.
 pub const SCOPE: &str = "garden";
 const GOOGLE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const COOKIE: &str = "__Host-garden_oauth";
@@ -375,7 +375,7 @@ pub struct Connection {
 #[utoipa::path(
     get, operation_id = "listConnections", path = "/v1/me/connections", tag = "auth",
     responses((status = 200, body = [Connection]),
-              (status = 403, body = ErrorBody, description = "Called by an agent"))
+              (status = 403, body = ErrorBody, description = "Called by a chat"))
 )]
 pub async fn connections(State(state): State<AppState>, user: SignedInUser) -> ApiResult<Json<Vec<Connection>>> {
     let all = sqlx::query_as(
@@ -392,7 +392,7 @@ pub async fn connections(State(state): State<AppState>, user: SignedInUser) -> A
 /// End a chat's access at once.
 #[utoipa::path(
     delete, operation_id = "disconnect", path = "/v1/me/connections/{id}", tag = "auth", params(("id" = Uuid, Path)),
-    responses((status = 204), (status = 403, body = ErrorBody, description = "Called by an agent"))
+    responses((status = 204), (status = 403, body = ErrorBody, description = "Called by a chat"))
 )]
 pub async fn disconnect(
     State(state): State<AppState>,

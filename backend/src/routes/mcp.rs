@@ -1,5 +1,5 @@
 //! The gardens for chats (Claude, ChatGPT), over the Model Context Protocol. There are too many operations for a tool each, so
-//! the tools take the path of one, as the guide for agents gives it, and pass it on to the same router that everyone uses. What
+//! the tools take the path of one, as the guide gives it, and pass it on to the same router that everyone uses. What
 //! the API can do, a chat can do at once, with the same checks. Reading, changing and deleting are separate tools, so that a
 //! user can let a chat do one of them without asking.
 use std::{fmt::Write, sync::Arc};
@@ -35,7 +35,7 @@ use serde_json::{Map, Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use super::{AGENT_GUIDE, icons, oauth::SCOPE, openapi};
+use super::{icons, oauth::SCOPE, openapi};
 use crate::{
     AppState,
     auth::Principal,
@@ -45,6 +45,8 @@ use crate::{
 
 /// The rules a chat gets with the tools.
 const RULES: &str = include_str!("../../skills/garden/MCP.md");
+/// What a garden consists of and how to work on it.
+const GUIDE: &str = include_str!("../../skills/garden/GUIDE.md");
 /// The longest answer in characters: chats take little more, and it is a lot of reading for them already.
 const MAX_ANSWER: usize = 60_000;
 /// The largest picture shown to a chat; the app's own have about 0.5 MB.
@@ -363,7 +365,7 @@ impl Server {
     /// The answer of a tool, or `None` when there is no such tool.
     async fn call(&self, name: &str, user: Principal, arguments: Value) -> Option<ApiResult<ContentBlock>> {
         Some(match name {
-            "garden_guide" => Ok(ContentBlock::text(guide())),
+            "garden_guide" => Ok(ContentBlock::text(GUIDE)),
             "describe_api" => self.describe(arguments).map(ContentBlock::text),
             "read_garden" => self.read(user, arguments).await,
             "change_garden" => self.change(user, arguments).await.map(ContentBlock::text),
@@ -558,27 +560,6 @@ fn form(body: &Value) -> ApiResult<(String, Vec<u8>)> {
     Ok((format!("{FORM}; boundary={end}"), form.into_bytes()))
 }
 
-/// The guide for agents without how to connect with a key, which a chat doesn't need.
-fn guide() -> String {
-    let rest = AGENT_GUIDE.find("## Ground rules").map_or(AGENT_GUIDE, |at| &AGENT_GUIDE[at..]);
-    format!(
-        "# Garden: a guide for AI agents
-
-The guide gives operations as `METHOD /path` with a body. Do them with the tools:
-
-- `GET`: `read_garden` with the `path` and its query. It shows pictures too. Lists can be long: narrow them with the filters, with
-  `fields` and with `limit`.
-- `POST`, `PUT`, `PATCH`: `change_garden` with `method`, `path` and `body`. For operations that take a form, give its fields in
-  `body` in the same way, without the file.
-- `DELETE`: `delete_from_garden`. In place of `\"delete\": […]` in a batch, give it the path of the batch and the `ids`.
-- Sending a file (a photo, a document): `file_upload_address` gives an address for a program that can send it. When you can't run
-  one, ask the user to add the photo in the app.
-- `<API_URL>` and keys are not needed here. All fields of an operation: `describe_api` with its path.
-
-{rest}"
-    )
-}
-
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
@@ -721,7 +702,7 @@ mod tests {
         let at = |path: String| operations.at(&path).map(|(template, _)| template.to_owned());
         assert_eq!(at(format!("/v1/gardens/{id}/plants/batch")).unwrap(), "/v1/gardens/{garden_id}/plants/batch");
         assert_eq!(at(format!("/v1/gardens/{id}/plants/{id}")).unwrap(), "/v1/gardens/{garden_id}/plants/{id}");
-        for hidden in ["/v1/me/agent-key", "/v1/me/connections", "/v1/auth/google", "/v1/nothing"] {
+        for hidden in ["/v1/me/connections", "/v1/auth/google", "/v1/nothing"] {
             assert_eq!(at(hidden.to_owned()), None);
         }
         assert!(operations.describe("/v1/gardens/{garden_id}/plants").unwrap().contains("planted_on"));
@@ -733,11 +714,5 @@ mod tests {
             assert!(address(wrong).is_err(), "{wrong}");
         }
         assert_eq!(of(&address("/v1/places?q=Góra Kalwaria").unwrap()), "/v1/places?q=G%C3%B3ra%20Kalwaria");
-    }
-
-    #[test]
-    fn the_guide_has_no_keys() {
-        let guide = guide();
-        assert!(guide.contains("## Ground rules") && !guide.contains("garden_agent_"));
     }
 }

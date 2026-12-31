@@ -37,11 +37,11 @@ pub struct AppState {
     pub public_url: Option<String>,
     /// Origins of the web app, allowed to call the API from a browser.
     pub web_origins: Vec<String>,
-    /// Requests per session or agent key per minute.
+    /// Requests per session or chat per minute.
     pub rate_limiter: Arc<ratelimit::RateLimiter>,
     /// Sign-in with Google; `None` when `GOOGLE_CLIENT_ID` is not set.
     pub google: Option<Arc<google::GoogleAuth>>,
-    /// Encrypts agent keys, so people can see theirs again (`KEY_SECRET`).
+    /// Encrypts what a chat carries: its request for access, and addresses for files (`KEY_SECRET`).
     pub sealer: sealed::Sealer,
     /// Where reports go; `None` when `PMO_API_URL` or `PMO_API_KEY` is not set.
     pub pmo: Option<Arc<pmo::Pmo>>,

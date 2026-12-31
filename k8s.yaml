@@ -100,7 +100,7 @@ spec:
               valueFrom: { secretKeyRef: { name: garden, key: GOOGLE_CLIENT_ID } }
             - name: SEED_OWNER_EMAIL
               valueFrom: { secretKeyRef: { name: garden, key: SEED_OWNER_EMAIL } }
-            # Encrypts agent keys, so people can see theirs again; made once on the server by the deploy.
+            # Encrypts what chats carry, such as a request for access; made once on the server by the deploy.
             - name: KEY_SECRET
               valueFrom: { secretKeyRef: { name: garden-keys, key: KEY_SECRET } }
             # Ideas and bugs reported in the app go to PMO. Empty values turn reporting off.

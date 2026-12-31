@@ -8,14 +8,14 @@ pub struct Config {
     pub public_url: Option<String>,
     /// Origins of the web app, for CORS.
     pub web_origins: Vec<String>,
-    /// Requests per session or agent key per minute; 0 turns limiting off.
+    /// Requests per session or chat per minute; 0 turns limiting off.
     pub rate_limit_per_minute: u32,
     /// OAuth client ID for sign-in with Google; without it, nobody can sign in.
     pub google_client_id: Option<String>,
     /// Who gets the "Veggie Palace" starting garden.
     pub seed_owner_email: Option<String>,
-    /// 64 hex characters for encrypting agent keys. Without it a random one is used, and agent keys made before a
-    /// restart keep working but can no longer be shown.
+    /// 64 hex characters for encrypting what a chat carries: its request for access, and addresses for files. Without it a
+    /// random one is used, and those made before a restart stop working.
     pub key_secret: Option<String>,
     /// PMO, the issue tracker that ideas and bugs go to; without its URL and key, reporting is unavailable.
     pub pmo_api_url: Option<String>,

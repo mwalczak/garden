@@ -1,12 +1,10 @@
-//! Sessions, agent keys and the authenticated caller.
+//! Sessions and the authenticated caller.
 //!
 //! A session token is `garden_` and 32 random bytes; only its SHA-256 is stored. Web and mobile apps get one by
 //! signing in with Google and send it as `Authorization: Bearer <token>`.
 //!
-//! Each user also has one key for their AI agents, `garden_agent_` and 32 random bytes, sent the same way. It does not
-//! expire, but the user can reset it. It gives access to everything except the key itself.
-//!
-//! A chat connected over MCP can do the same as an agent, with tokens of its own (`oauth.rs`) that work only there.
+//! A chat connected over MCP gets tokens of its own (`oauth.rs`), which work only there. It can do everything its user can,
+//! except see or give access.
 use axum::{
     extract::{FromRequestParts, RawPathParams},
     http::{HeaderMap, header, request::Parts},
@@ -18,10 +16,9 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::{AppState, error::ApiError, sealed::Sealer};
+use crate::{AppState, error::ApiError};
 
 const SESSION_DAYS: i64 = 90;
-const AGENT_KEY_PREFIX: &str = "garden_agent_";
 
 #[derive(Serialize, ToSchema)]
 pub struct Session {
@@ -56,49 +53,6 @@ pub async fn create_session(db: &mut PgConnection, user_id: Uuid) -> sqlx::Resul
     Ok(Session { token, expires_at })
 }
 
-/// A user's key for their AI agents.
-#[derive(Serialize, ToSchema)]
-pub struct AgentKey {
-    /// Send as `Authorization: Bearer <key>`. `null` if it can't be shown any more, because the server's secret
-    /// changed: reset it.
-    pub key: Option<String>,
-    pub created_at: DateTime<Utc>,
-    /// To the minute.
-    pub last_used_at: Option<DateTime<Utc>>,
-}
-
-/// The user's agent key, made if they have none.
-pub async fn agent_key(db: &mut PgConnection, sealer: &Sealer, user_id: Uuid) -> sqlx::Result<AgentKey> {
-    // Two first requests at once: the second keeps the first one's key.
-    insert_agent_key(&mut *db, sealer, user_id).await?;
-    let (sealed, created_at, last_used_at): (Vec<u8>, _, _) =
-        sqlx::query_as("SELECT sealed, created_at, last_used_at FROM agent_keys WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_one(db)
-            .await?;
-    Ok(AgentKey { key: sealer.open(&sealed), created_at, last_used_at })
-}
-
-/// Replaces the user's agent key; the old one stops working. Run it in a transaction.
-pub async fn reset_agent_key(db: &mut PgConnection, sealer: &Sealer, user_id: Uuid) -> sqlx::Result<AgentKey> {
-    sqlx::query("DELETE FROM agent_keys WHERE user_id = $1").bind(user_id).execute(&mut *db).await?;
-    agent_key(db, sealer, user_id).await
-}
-
-async fn insert_agent_key(db: &mut PgConnection, sealer: &Sealer, user_id: Uuid) -> sqlx::Result<()> {
-    let key = random_token(AGENT_KEY_PREFIX);
-    sqlx::query(
-        "INSERT INTO agent_keys (user_id, id, hash, sealed) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id) DO NOTHING",
-    )
-    .bind(user_id)
-    .bind(Uuid::now_v7())
-    .bind(hash_token(&key))
-    .bind(sealer.seal(&key))
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
 /// The user with this e-mail, created if needed.
 pub async fn ensure_user(db: &mut PgConnection, email: &str) -> sqlx::Result<Uuid> {
     sqlx::query_scalar(
@@ -111,14 +65,14 @@ pub async fn ensure_user(db: &mut PgConnection, email: &str) -> sqlx::Result<Uui
     .await
 }
 
-/// Who is calling: a user, from an app or through their AI agent.
+/// Who is calling: a user, from an app or through a chat.
 #[derive(Clone, Debug, sqlx::FromRow)]
 pub struct Principal {
     pub id: Uuid,
     pub email: String,
-    /// The session, or when `is_agent` the agent key or the chat's grant.
+    /// The session, or when `is_chat` its grant.
     pub credential_id: Uuid,
-    pub is_agent: bool,
+    pub is_chat: bool,
 }
 
 fn bearer(headers: &HeaderMap) -> Result<&str, ApiError> {
@@ -131,10 +85,10 @@ fn bearer(headers: &HeaderMap) -> Result<&str, ApiError> {
 }
 
 impl Principal {
-    /// The user of a chat connected over MCP, by its access token. Neither a session nor an agent key works here.
+    /// The user of a chat connected over MCP, by its access token. A session does not work here.
     pub async fn of_chat(headers: &HeaderMap, state: &AppState) -> Result<Self, ApiError> {
         let user: Self = sqlx::query_as(
-            "SELECT u.id, u.email, g.id AS credential_id, true AS is_agent
+            "SELECT u.id, u.email, g.id AS credential_id, true AS is_chat
              FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id
              WHERE t.hash = $1 AND t.kind = 'access' AND t.expires_at > now()",
         )
@@ -148,7 +102,7 @@ impl Principal {
     /// The user of a chat that still has access, by its grant: for an address the chat was given to send a file to.
     pub async fn of_grant_id(grant_id: Uuid, state: &AppState) -> Result<Self, ApiError> {
         let user: Self = sqlx::query_as(
-            "SELECT u.id, u.email, g.id AS credential_id, true AS is_agent
+            "SELECT u.id, u.email, g.id AS credential_id, true AS is_chat
              FROM oauth_grants g JOIN users u ON u.id = g.user_id
              WHERE g.id = $1 AND EXISTS (SELECT FROM oauth_tokens WHERE grant_id = g.id AND expires_at > now())",
         )
@@ -181,33 +135,20 @@ impl FromRequestParts<AppState> for Principal {
             return Ok(user.clone());
         }
         let token = bearer(&parts.headers)?;
-        let query = if token.starts_with(AGENT_KEY_PREFIX) {
-            "SELECT u.id, u.email, k.id AS credential_id, true AS is_agent
-             FROM agent_keys k JOIN users u ON u.id = k.user_id WHERE k.hash = $1"
-        } else {
-            "SELECT u.id, u.email, s.id AS credential_id, false AS is_agent
-             FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = $1 AND s.expires_at > now()"
-        };
-        let user: Self = sqlx::query_as(query)
-            .bind(hash_token(token))
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or(ApiError::Unauthorized)?;
+        let user: Self = sqlx::query_as(
+            "SELECT u.id, u.email, s.id AS credential_id, false AS is_chat
+             FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = $1 AND s.expires_at > now()",
+        )
+        .bind(hash_token(token))
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
         state.rate_limiter.check(user.credential_id).map_err(ApiError::TooManyRequests)?;
-        if user.is_agent {
-            sqlx::query(
-                "UPDATE agent_keys SET last_used_at = now()
-                 WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')",
-            )
-            .bind(user.credential_id)
-            .execute(&state.db)
-            .await?;
-        }
         Ok(user)
     }
 }
 
-/// A user signed in to an app, not their agent: for signing out and the agent key itself.
+/// A user signed in to an app, not a chat: for signing out and for who has access.
 #[derive(Clone, Debug)]
 pub struct SignedInUser {
     pub id: Uuid,
@@ -219,8 +160,8 @@ impl FromRequestParts<AppState> for SignedInUser {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let user = Principal::from_request_parts(parts, state).await?;
-        if user.is_agent {
-            return Err(ApiError::Forbidden("an agent can't do this; the user can, in the app".to_owned()));
+        if user.is_chat {
+            return Err(ApiError::Forbidden("a chat can't do this; the user can, in the app".to_owned()));
         }
         Ok(Self { id: user.id, session_id: user.credential_id })
     }

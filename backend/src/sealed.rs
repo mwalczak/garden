@@ -1,11 +1,11 @@
-//! Encrypts the few secrets the app must show again (people's agent keys), with the server's `KEY_SECRET`.
+//! Encrypts what a chat carries and must not read or change, with the server's `KEY_SECRET`.
 
 use chacha20poly1305::{
     ChaCha20Poly1305, Key, Nonce,
     aead::{Aead, KeyInit},
 };
 
-/// A 32-byte secret for sealing; keep it out of the database so a copy of the database alone reveals no keys.
+/// A 32-byte secret for sealing; keep it out of the database.
 #[derive(Clone)]
 pub struct Sealer(ChaCha20Poly1305);
 
@@ -52,8 +52,8 @@ mod tests {
     #[test]
     fn round_trip() {
         let sealer = Sealer::new([7; 32]);
-        let sealed = sealer.seal("garden_agent_secret");
-        assert_eq!(sealer.open(&sealed).as_deref(), Some("garden_agent_secret"));
+        let sealed = sealer.seal("a secret");
+        assert_eq!(sealer.open(&sealed).as_deref(), Some("a secret"));
         assert_eq!(Sealer::new([8; 32]).open(&sealed), None);
         assert_eq!(sealer.open(&sealed[..5]), None);
     }

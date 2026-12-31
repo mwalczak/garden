@@ -549,52 +549,6 @@ async fn public_link(db: PgPool) {
 }
 
 #[sqlx::test]
-async fn agent_keys(db: PgPool) {
-    let app = TestApp::new(db);
-    let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
-    let (garden, ..) = app.garden(&ola).await;
-    let path = "/v1/me/agent-key";
-    let key_of = |v: &Value| v["key"].as_str().unwrap().to_owned();
-
-    let first = app.get(path, &ola).await;
-    let key = key_of(&first);
-    assert!(key.starts_with("garden_agent_") && first["last_used_at"].is_null(), "{first}");
-    assert_eq!(key_of(&app.get(path, &ola).await), key, "it can be shown again");
-    let jans_key = key_of(&app.get(path, &jan).await);
-    assert_ne!(jans_key, key);
-
-    // It acts as its user, and only in their gardens.
-    assert_eq!(app.get("/v1/me", &key).await["email"], "ola@example.com");
-    app.post(&format!("{garden}/tasks"), &key, json!({ "kind": "watering", "due_on": "2026-05-01" })).await;
-    assert_eq!(app.call(Method::GET, &garden, &jans_key, Value::Null).await.0, StatusCode::NOT_FOUND);
-    assert!(app.get(path, &ola).await["last_used_at"].is_string());
-
-    // The key itself is the user's business.
-    for (method, path) in [(Method::GET, path), (Method::POST, path), (Method::POST, "/v1/auth/sign-out")] {
-        let (status, _) = app.call(method.clone(), path, &key, Value::Null).await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
-    }
-
-    let new_key = key_of(&app.post(path, &ola, Value::Null).await);
-    assert_ne!(new_key, key);
-    assert_eq!(app.call(Method::GET, "/v1/me", &key, Value::Null).await.0, StatusCode::UNAUTHORIZED);
-    app.get("/v1/me", &new_key).await;
-    app.get("/v1/me", &jans_key).await;
-    app.get("/v1/me", &ola).await;
-}
-
-#[sqlx::test]
-async fn agent_guide(db: PgPool) {
-    let app = TestApp::new(db);
-    let request = Request::builder().uri("/skills/garden/SKILL.md").body(Body::empty()).unwrap();
-    let response = app.router.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let guide = response.into_body().collect().await.unwrap().to_bytes();
-    let guide = std::str::from_utf8(&guide).unwrap();
-    assert!(guide.starts_with("---\nname: garden\n") && !guide.contains("<API_URL>"));
-}
-
-#[sqlx::test]
 async fn species_batch(db: PgPool) {
     let app = TestApp::new(db);
     let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
@@ -2242,7 +2196,6 @@ async fn icons(db: PgPool) {
     let (ola, jan) = (app.user("ola@example.com").await, app.user("jan@example.com").await);
     let (garden, _, species) = app.garden(&ola).await;
     let (jans, _, jans_species) = app.garden(&jan).await;
-    let key = app.get("/v1/me/agent-key", &ola).await["key"].as_str().unwrap().to_owned();
     let icons = format!("{garden}/icons");
     let empty = app.get(&icons, &ola).await;
     assert_eq!(empty["icons"], json!([]));
@@ -2254,11 +2207,11 @@ async fn icons(db: PgPool) {
     };
     let artichoke =
         json!({ "name": "Karczoch żółty", "kind": "vegetable", "keywords": ["artichoke"], "svg": svg("green") });
-    let (status, icon) = app.call(Method::POST, &icons, &key, artichoke.clone()).await;
+    let (status, icon) = app.call(Method::POST, &icons, &ola, artichoke.clone()).await;
     assert_eq!(status, StatusCode::CREATED, "{icon}");
     assert_eq!((&icon["key"], &icon["own"]), (&json!("own-karczoch-zolty"), &json!(true)));
     // The same picture is not added twice, also as a PNG.
-    let (status, same) = app.call(Method::POST, &icons, &key, artichoke).await;
+    let (status, same) = app.call(Method::POST, &icons, &ola, artichoke).await;
     assert_eq!((status, &same), (StatusCode::OK, &icon));
     let image = format!("{icons}/own-karczoch-zolty/image");
     let png = app.file(&image, &ola).await;
@@ -2285,7 +2238,7 @@ async fn icons(db: PgPool) {
     }
 
     let one = format!("{garden}/species/{species}");
-    let (status, given) = app.call(Method::PATCH, &one, &key, json!({ "icon_key": icon["key"] })).await;
+    let (status, given) = app.call(Method::PATCH, &one, &ola, json!({ "icon_key": icon["key"] })).await;
     assert_eq!((status, &given["icon_key"]), (StatusCode::OK, &icon["key"]));
     let (_, renamed) = app.call(Method::PATCH, &one, &ola, json!({ "name": "Coś innego", "kind": "tree" })).await;
     assert_eq!((&renamed["icon_key"], &renamed["emoji"]), (&icon["key"], &given["emoji"]));
@@ -2296,7 +2249,7 @@ async fn icons(db: PgPool) {
         .call(
             Method::PATCH,
             &format!("{icons}/own-karczoch-zolty"),
-            &key,
+            &ola,
             json!({ "name": "Karczoch", "svg": svg("blue") }),
         )
         .await;
@@ -2344,7 +2297,7 @@ async fn icons(db: PgPool) {
 
     // Without its icon a species has its emoji.
     assert_eq!(
-        app.call(Method::DELETE, &format!("{icons}/own-karczoch-zolty"), &key, Value::Null).await.0,
+        app.call(Method::DELETE, &format!("{icons}/own-karczoch-zolty"), &ola, Value::Null).await.0,
         StatusCode::NO_CONTENT
     );
     let left = app.get(&format!("{garden}/species"), &ola).await;
@@ -3704,8 +3657,7 @@ async fn a_chats_access_is_renewed_and_ended(db: PgPool) {
     for path in ["/v1/gardens", "/v1/me", "/v1/me/connections"] {
         assert_eq!(app.call(Method::GET, path, &access, Value::Null).await.0, StatusCode::UNAUTHORIZED, "{path}");
     }
-    let key = app.post("/v1/me/agent-key", &ola, Value::Null).await["key"].as_str().unwrap().to_owned();
-    for other in [&ola, &key, &refresh] {
+    for other in [&ola, &refresh] {
         assert_eq!(app.mcp(other, "tools/list", json!({})).await.0, StatusCode::UNAUTHORIZED);
     }
 
@@ -3782,7 +3734,7 @@ async fn a_chat_works_on_the_users_gardens(db: PgPool) {
     assert!(delete(json!({ "path": jans })).await.unwrap_err().starts_with("404"));
     app.get(&jans, &jan).await;
     // Her access itself isn't the chat's.
-    for path in ["/v1/me/agent-key", "/v1/me/connections", "/healthz", "/openapi.json"] {
+    for path in ["/v1/me/connections", "/healthz", "/openapi.json"] {
         assert!(read(path.to_owned()).await.is_err(), "{path}");
     }
 

@@ -139,7 +139,7 @@ jobs:
         run: |
           # The database password is made once on the server and never leaves it. Don't delete the garden-db secret:
           # the database keeps the password it was created with.
-          # KEY_SECRET encrypts agent keys and is made the same way; without garden-keys, people would have to reset theirs.
+          # KEY_SECRET, which encrypts what chats carry, is made the same way.
           ssh "debian@$VPS_HOST" \
             'export KUBECONFIG=$HOME/.kube/config
              # Before anything changes: k8s.yaml needs this, see "Middleware" there.

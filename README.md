@@ -140,15 +140,11 @@ to scale and keep track of what was planted and what needs doing.
 - **Chats (MCP)**: Claude, ChatGPT and Claude Code connect to `https://garden-api.walczaki.com/mcp`, and the user agrees and signs in
   with Google (OAuth 2.1 with PKCE, `oauth.rs` and `routes/oauth.rs`). A chat can do everything its user can, except see or give
   access. Its few tools (`routes/mcp.rs`) take the path of an operation and pass it on to the same router, so a new operation works
-  there at once; describe it in the [guide](backend/skills/garden/SKILL.md), which chats read too. The rules for chats are in
+  there at once; describe it in the [guide](backend/skills/garden/GUIDE.md), which chats read too. The rules for chats are in
   [MCP.md](backend/skills/garden/MCP.md). Only descriptions of chats from `chatgpt.com`, `claude.ai` and `claude.com` are read. An
   access token lasts an hour and works only at `/mcp`; a refresh token works once, and one that comes back later ends the
   connection. Only their hashes are stored. Files are sent to a sealed address that works for 15 minutes. The web app shows
-  the connected chats at `/agent` and ends their access.
-- **Agent key**: the older way: each user has one key for their AI agents, shown at `/agent` inside a prompt to paste, and can
-  reset it. It allows the same as a chat. The guide is served at `/skills/garden/SKILL.md`; species, plants and tasks have `batch`
-  operations for many changes at once, done all together or not at all. Only the key's hash and a copy encrypted with
-  the server's `KEY_SECRET` are stored.
+  the connected chats at `/agent`, with how to connect one, and ends their access. There are no API keys.
 - **Report**: an idea or a bug concerning the app itself, sent from `/zglos`. Reports live in
   [PMO](https://github.com/mwalczak/pmo), project `GARDEN`, which also sets what can be reported. The API passes them on
   with its own key (`/v1/reports`), as the signed-in user. The Android app opens `/zglos?platform=android`.
