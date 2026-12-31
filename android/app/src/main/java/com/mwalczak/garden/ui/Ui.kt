@@ -1,5 +1,7 @@
 package com.mwalczak.garden.ui
 
+import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -30,7 +32,9 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -131,7 +135,15 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start, befor
     @Serializable data class Before(val stack: List<Screen>, val tab: Tab)
 
     val stack = mutableStateListOf<Screen>().apply { addAll(start) }
-    var tab by mutableStateOf(tab)
+    private var shownTab by mutableStateOf(tab)
+    var tab
+        get() = shownTab
+        set(tab) {
+            if (tab != shownTab) onLeave()
+            shownTab = tab
+        }
+    /** Called just before another screen is shown, but for `leave`. */
+    var onLeave: () -> Unit = {}
     /** The plan fills the screen. */
     var wholePlan by mutableStateOf(false)
     /** Plants are being moved on the plan, until that is saved or given up. */
@@ -160,19 +172,33 @@ class Nav(start: List<Screen> = listOf(Screen.Home), tab: Tab = Tab.Start, befor
         private set
 
     fun open(screen: Screen) {
+        onLeave()
         stack += screen
     }
 
     fun back() {
+        onLeave()
+        leave()
+    }
+
+    /** Back from what isn't there any more. What was just said about it is still to be read. */
+    fun leave() {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
     /** Takes the current screen's place. */
     fun replace(screen: Screen) {
+        onLeave()
+        renew(screen)
+    }
+
+    /** The same after what is shown became something else. What was just said about it is still to be read. */
+    fun renew(screen: Screen) {
         stack[stack.lastIndex] = screen
     }
 
     fun home(tab: Tab = this.tab) {
+        onLeave()
         stack.clear()
         stack += Screen.Home
         this.tab = tab
@@ -285,8 +311,8 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
             when {
                 problem == null -> then()
                 onProblem != null -> onProblem(problem)
-                again -> say(problem, "Ponów") { act(then, null, change) }
-                else -> say(problem)
+                again -> say(problem, "Ponów", stays = true) { act(then, null, change) }
+                else -> say(problem, stays = true)
             }
         }
     }
@@ -294,11 +320,27 @@ class Ui(val app: GardenApp, val nav: Nav, val snackbar: SnackbarHostState, priv
     /** Says what was just saved, with a way to take it back. */
     fun undoable(message: String, undo: suspend () -> Unit) = say(message, "Cofnij") { act(change = undo) }
 
-    fun say(message: String, action: String? = null, onAction: () -> Unit = {}) {
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val length = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long
-            if (snackbar.showSnackbar(message, action, duration = length) == SnackbarResult.ActionPerformed) onAction()
+    private var saying: Job? = null
+    private var staying = false
+
+    init {
+        nav.onLeave = { if (!staying) saying?.cancel() }
+    }
+
+    /**
+     * Shows a message in place of the one before, for a moment or until another screen is opened. One that `stays`, such as that
+     * something wasn't saved, is shown longer and over any screen.
+     */
+    fun say(message: String, action: String? = null, stays: Boolean = false, onAction: () -> Unit = {}) {
+        saying?.cancel()
+        staying = stays
+        // The time is counted here, because the bars of different screens would each count it from the beginning.
+        val time = if (stays) if (action == null) 6_000 else 10_000 else if (action == null) 4_000 else 3_000
+        // As long as the phone is set to give for reading or for reaching a button.
+        val what = AccessibilityManager.FLAG_CONTENT_TEXT or if (action == null) 0 else AccessibilityManager.FLAG_CONTENT_CONTROLS
+        val longer = if (Build.VERSION.SDK_INT < 29) time else app.getSystemService(AccessibilityManager::class.java).getRecommendedTimeoutMillis(time, what)
+        saying = scope.launch {
+            if (withTimeoutOrNull(longer.toLong()) { snackbar.showSnackbar(message, action, duration = SnackbarDuration.Indefinite) } == SnackbarResult.ActionPerformed) onAction()
         }
     }
 }

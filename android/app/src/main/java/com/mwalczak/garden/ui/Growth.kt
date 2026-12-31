@@ -45,7 +45,7 @@ import com.mwalczak.garden.data.since
 fun GrowthScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, id: String) {
     val ui = LocalUi.current
     val plant = snapshot.plants[id]
-    LaunchedEffect(plant == null) { if (plant == null) ui.nav.back() }
+    LaunchedEffect(plant == null) { if (plant == null) ui.nav.leave() }
     val species = snapshot.species[plant?.speciesId] ?: return
     if (plant == null) return
     val subject = Subject(species.id, id)

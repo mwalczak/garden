@@ -160,7 +160,7 @@ fun EquipmentCardScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String
     val one = snapshot.equipment.firstOrNull { it.id == id }
     var editing by remember { mutableStateOf<TaskEdit?>(null) }
     // Deleted in the meantime, here or by someone else.
-    LaunchedEffect(one == null) { if (one == null) ui.nav.back() }
+    LaunchedEffect(one == null) { if (one == null) ui.nav.leave() }
     if (one == null) return
     val about = About(equipmentId = id)
     val planned = remember(snapshot, id) { snapshot.tasks.filter { it.equipmentId == id && it.doneOn == null }.inOrder() }

@@ -161,7 +161,7 @@ fun ProductScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String, toda
     val ui = LocalUi.current
     val product = snapshot.health.product(id)
     // Deleted in the meantime, here or by someone else.
-    LaunchedEffect(product == null) { if (product == null) ui.nav.back() }
+    LaunchedEffect(product == null) { if (product == null) ui.nav.leave() }
     if (product == null) return
     val about = About(productId = id)
     val uses = snapshot.health.usesOf(id)

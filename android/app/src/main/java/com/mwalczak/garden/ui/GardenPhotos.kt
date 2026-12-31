@@ -101,7 +101,7 @@ fun GardenPhotosScreen(snapshot: Snapshot, all: List<ShownPhoto>, section: Strin
 fun PhotosOfEquipmentScreen(snapshot: Snapshot, all: List<ShownPhoto>, equipmentId: String) {
     val one = snapshot.equipment.firstOrNull { it.id == equipmentId }
     val ui = LocalUi.current
-    LaunchedEffect(one == null) { if (one == null) ui.nav.back() }
+    LaunchedEffect(one == null) { if (one == null) ui.nav.leave() }
     if (one != null) Gallery(snapshot, all, PhotoFilter(), Modifier, tab = false, of = one)
 }
 

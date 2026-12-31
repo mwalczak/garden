@@ -108,7 +108,7 @@ fun BedCard(snapshot: Snapshot, bed: Bed, period: Period) {
 fun BedScreen(snapshot: Snapshot, id: String) {
     val ui = LocalUi.current
     val bed = snapshot.beds.firstOrNull { it.id == id }
-    LaunchedEffect(bed == null) { if (bed == null && ui.nav.current == Screen.BedHistory(id)) ui.nav.back() }
+    LaunchedEffect(bed == null) { if (bed == null && ui.nav.current == Screen.BedHistory(id)) ui.nav.leave() }
     if (bed == null) return
     val today = LocalDate.now()
     val plants = remember(snapshot, bed) { snapshot.plantsWithoutCrop(bed) }

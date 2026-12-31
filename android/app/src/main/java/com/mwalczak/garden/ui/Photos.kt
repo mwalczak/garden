@@ -129,7 +129,7 @@ fun ViewerScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Screen
         screen.only?.toHashSet() ?: (screen.filter?.let { snapshot.photosOf(allPhotos, it) } ?: tool?.let { allPhotos.of(it) } ?: allPhotos.of(screen.subject, screen.about)).mapTo(HashSet()) { it.photo.id }
     }
     val photos = remember(allPhotos, fitting, changed) { allPhotos.filter { it.photo.id in fitting || it.photo.id in changed } }
-    LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.back() }
+    LaunchedEffect(photos.isEmpty()) { if (photos.isEmpty()) ui.nav.leave() }
     if (photos.isEmpty()) return
     Turning()
     val pager = rememberPagerState(photos.indexOfFirst { it.photo.id == screen.photoId }.coerceAtLeast(0)) { photos.size }

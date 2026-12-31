@@ -88,7 +88,7 @@ fun CompareScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, screen: Scree
     /** Of many plants, not of one. */
     val anything = chosen != null && about == null && subject.speciesId.isEmpty()
     val photos = remember(allPhotos, screen) { if (anything) snapshot.photosOf(allPhotos, PhotoFilter()) else allPhotos.of(subject, about) }
-    LaunchedEffect(photos.size) { if (photos.size < 2) ui.nav.back() }
+    LaunchedEffect(photos.size) { if (photos.size < 2) ui.nav.leave() }
     if (photos.size < 2) return
     // `photos` go from the oldest.
     val first = remember { photos.filter { chosen == null || it.photo.id in chosen } }

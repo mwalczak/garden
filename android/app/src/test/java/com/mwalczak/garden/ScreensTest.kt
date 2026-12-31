@@ -3433,6 +3433,23 @@ class ScreensTest {
         tapIcon("Przywróć na listę: Biohumus")
         awaitIcon("Kupione: Biohumus")
         assertEquals("""{"bought_on":null}""", FakeServer.changes.last())
+        // Only the latest message is shown, for three seconds.
+        fun said(text: String) = screen.onAllNodesWithText(text).fetchSemanticsNodes().size
+        await("Znów do kupienia: Biohumus.")
+        screen.waitForIdle()
+        assertEquals(listOf(0, 1), listOf(said("Kupione: Sekator."), said("Cofnij")))
+        screen.mainClock.advanceTimeBy(3_500)
+        screen.waitForIdle()
+        assertEquals(listOf(0, 0, 0), listOf(said("Kupione: Sekator."), said("Znów do kupienia: Biohumus."), said("Cofnij")))
+        // It doesn't go along to another screen.
+        tapIcon("Kupione: Biohumus")
+        await("Kupione: Biohumus.")
+        tapLast("Start")
+        screen.waitForIdle()
+        assertEquals(0, said("Kupione: Biohumus."))
+        openMore("Lista zakupów")
+        await("Lawenda wąskolistna")
+        assertEquals(0, said("Kupione: Biohumus."))
         tapIcon("Dodaj do listy zakupów")
         await("Co kupić")
         tapLast("Środek")

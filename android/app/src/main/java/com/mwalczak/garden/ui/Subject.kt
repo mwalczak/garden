@@ -119,9 +119,9 @@ fun SubjectScreen(snapshot: Snapshot, allPhotos: List<ShownPhoto>, subject: Subj
     // Deleted in the meantime, here or by someone else.
     val gone = moved == null && (species == null || (chosen != null && plant == null))
     LaunchedEffect(gone, moved) {
-        if (moved != null) ui.nav.replace(Screen.Page(Subject(moved, chosen), startInGallery))
+        if (moved != null) ui.nav.renew(Screen.Page(Subject(moved, chosen), startInGallery))
         else if (gone && species != null && chosen != subject.plantId) chosen = null
-        else if (gone) ui.nav.back()
+        else if (gone) ui.nav.leave()
     }
     if (gone || moved != null || species == null) return
 

@@ -391,7 +391,7 @@ fun OccurrenceScreen(snapshot: Snapshot, photos: List<ShownPhoto>, id: String) {
     val health = snapshot.health
     val o = health.occurrence(id)
     // Deleted in the meantime, here or by someone else.
-    LaunchedEffect(o == null) { if (o == null) ui.nav.back() }
+    LaunchedEffect(o == null) { if (o == null) ui.nav.leave() }
     if (o == null) return
     val about = About(occurrenceId = o.id)
     val pictures = remember(photos, o) { photos.of(o.subject, about) }

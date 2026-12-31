@@ -1065,5 +1065,13 @@
       "Każda uprawa ma własną kartę z datami, rodzajem, notatką i odnośnikiem „Zobacz wpis w kalendarzu”.",
       "Przy uprawie połączonej z kalendarzem widać, z czym jest połączona. Inne czynności, także z inną datą, są pod „Dodaj inną czynność”, a „Odłącz wpis” zostawia wpis w kalendarzu."
     ]
+  },
+  {
+    "id": 105,
+    "date": "2026-12-31",
+    "title": "Komunikaty znikają na czas",
+    "items": [
+      "Komunikat z przyciskiem „Cofnij” znika po 3 sekundach, a po przejściu na inny ekran od razu. Widać zawsze tylko ostatni, więc „Cofnij” dotyczy tego, o czym czytasz."
+    ]
   }
 ]
