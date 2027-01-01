@@ -1461,7 +1461,8 @@ class ScreensTest {
         picture("calendar-months", "Wybierz miesiąc")
         screen.onNode(hasScrollToNodeAction() and hasAnyDescendant(hasText("${LocalDate.now().year}")) and hasAnyAncestor(isDialog())).performScrollToNode(hasText("2022"))
         screen.onNodeWithText("2022").performClick()
-        tap("sty")
+        // In January the calendar under it has the word too.
+        tapLast("sty")
         await("Styczeń 2022")
         tapIcon("15 stycznia")
         val list = screen.onAllNodes(hasScrollToNodeAction()).onFirst()
@@ -2119,6 +2120,9 @@ class ScreensTest {
         screen.waitUntil(10_000) { "PATCH /v1/gardens/g1/beds/b1" in FakeServer.requests }
         assertTrue("\"name\":\"☀️ Słoneczna\"" in FakeServer.changes.last())
         screen.waitUntil(10_000) { screen.onAllNodesWithText("Zmień miejsce").fetchSemanticsNodes().isEmpty() }
+        // The 12 months from today may end before it.
+        tap("Cały rok")
+        tapIcon("Następny rok")
         tapIcon("Pomidor, planowana")
         await("Wniosek z sezonu 2025")
         await("Większe odstępy między krzakami")
@@ -2158,11 +2162,10 @@ class ScreensTest {
         refresh()
         openMore("Grządki i skrzynie")
         await("Skrzynia przy tarasie")
-        awaitIcon("Lawenda, planowana, przedplon, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
-        await("Wolna od 21 czerwca $year")
-        picture("timeline-ahead")
+        // The 12 months from today may end before it.
         tap("Cały rok")
         tapIcon("Następny rok")
+        awaitIcon("Lawenda, planowana, przedplon, 1 kwi – ${LocalDate.of(year, 6, 20).short()}")
         await("Wolna do 31 marca $year")
         await("Wolna od 21 czerwca $year")
         picture("timeline")
@@ -5392,12 +5395,12 @@ class ScreensTest {
         await("🍎 Jabłoń")
         picture("import-chosen")
 
-        // One is taken out, and the rest of the choices stay.
-        val tiles = { screen.onAllNodesWithContentDescription("Usuń z wyboru") }
-        assertEquals(4, tiles().fetchSemanticsNodes().size)
-        tiles()[1].performClick()
+        // One is taken out, and the rest of the choices stay. Not all may be on the screen, when they are of more months.
+        val left = { app.photoImport.state.value!!.photos.size }
+        assertEquals(4, left())
+        screen.onAllNodesWithContentDescription("Usuń z wyboru")[1].performClick()
         await("Zapisz: 1 zdjęcie")
-        assertEquals(3, tiles().fetchSemanticsNodes().size)
+        assertEquals(3, left())
         await("🍎 Jabłoń")
         // Nothing is saved before the question about the copy.
         tap("Zapisz: 1 zdjęcie")
