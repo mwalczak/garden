@@ -1082,5 +1082,15 @@
       "Na Start → Lista „Zdjęcie”, „Roślina” i „Problem” są obok siebie w jednym rzędzie, a podpisy „Prace na dziś” i „Aktywne problemy” mieszczą się w jednej linii.",
       "„Zapisz zbiór” w podglądzie zdjęcia widać tylko wtedy, gdy zdjęcie ma oznaczoną roślinę."
     ]
+  },
+  {
+    "id": 107,
+    "date": "2027-01-01",
+    "title": "Kalendarzowe pory roku i cała zima naraz",
+    "items": [
+      "W Dzienniku ogrodu i Galerii pory roku mają teraz stałe daty: wiosna 21.03–21.06, lato 22.06–22.09, jesień 23.09–21.12, zima 22.12–20.03. Widać je po wybraniu pory roku.",
+      "Można wybrać jedną zimę na przełomie lat, np. „Zima 2026/2027”, albo przeglądać wszystkie zimy razem. Tak samo działa wiosna, lato i jesień.",
+      "Dotychczasowe zdjęcia i wpisy trafiły do właściwych pór roku same, a ich daty się nie zmieniły."
+    ]
   }
 ]

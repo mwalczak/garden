@@ -2,6 +2,7 @@ package com.mwalczak.garden.data
 
 import java.time.LocalDate
 import java.time.Month
+import java.time.MonthDay
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.serialization.SerialName
@@ -19,18 +20,38 @@ data class Sighting(
 }
 
 @Serializable
-enum class Season(val label: String, val first: Int) {
-    @SerialName("spring") Spring("wiosna", 3),
-    @SerialName("summer") Summer("lato", 6),
-    @SerialName("autumn") Autumn("jesień", 9),
-    @SerialName("winter") Winter("zima", 12);
+enum class Season(val label: String, /** All of them, of every year. */ val every: String, /** When animals are seen: the first of its three whole months. */ val first: Int, /** Its first day in the calendar; it lasts until the next one begins. */ val from: MonthDay) {
+    @SerialName("spring") Spring("wiosna", "Wszystkie wiosny", 3, MonthDay.of(3, 21)),
+    @SerialName("summer") Summer("lato", "Wszystkie lata", 6, MonthDay.of(6, 22)),
+    @SerialName("autumn") Autumn("jesień", "Wszystkie jesienie", 9, MonthDay.of(9, 23)),
+    @SerialName("winter") Winter("zima", "Wszystkie zimy", 12, MonthDay.of(12, 22));
 
-    /** Its three months, from 1. */
-    val months get() = List(3) { (first - 1 + it) % 12 + 1 }
+    /** The first and the last day of the one that began in `year`; winter ends in the next one. */
+    fun days(year: Int): Pair<LocalDate, LocalDate> {
+        val next = entries[(ordinal + 1) % entries.size].from
+        return from.atYear(year) to next.atYear(if (this == Winter) year + 1 else year).minusDays(1)
+    }
+
+    /** E.g. "zima · 22.12–20.03", or of one year "Zima 2026/2027 · 22.12.2026–20.03.2027". */
+    fun dated(year: Int?): String {
+        val (first, last) = days(year ?: 2025)
+        if (year == null) return "$label · ${first.format(numbers)}–${last.format(numbers)}"
+        val years = if (first.year == last.year) "$year" else "$year/${last.year}"
+        return "${label.replaceFirstChar { it.uppercase() }} $years · ${first.format(numbersAndYear)}–${last.format(numbersAndYear)}"
+    }
 }
 
-/** By whole months, so winter is from December to February. */
-val LocalDate.season: Season get() = Season.entries.first { monthValue in it.months }
+private val numbers = DateTimeFormatter.ofPattern("dd.MM", POLISH)
+private val numbersAndYear = DateTimeFormatter.ofPattern("dd.MM.yyyy", POLISH)
+
+/** By the calendar, with the same days every year. */
+val LocalDate.season: Season get() = MonthDay.from(this).let { day -> Season.entries.lastOrNull { it.from <= day } ?: Season.Winter }
+
+/** The year its season began in: for January, the one before. */
+val LocalDate.seasonYear: Int get() = if (this < Season.Spring.from.atYear(year)) year - 1 else year
+
+/** E.g. "jesień, zima" for days of December, as they come. */
+fun seasonsOf(days: List<LocalDate>): String = days.sorted().map { it.season.label }.distinct().joinToString()
 
 /** How the form asks when an animal was seen. It offers no periods, but keeps one saved before, or through the API. */
 @Serializable

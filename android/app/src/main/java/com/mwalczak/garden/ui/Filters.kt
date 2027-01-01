@@ -34,8 +34,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.mwalczak.garden.data.GardenSection
+import com.mwalczak.garden.data.PhotoFilter
+import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.count
+import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.seasonYear
+import java.time.LocalDate
 
 /** One thing a list is filtered by, and how to take it back. */
 class Criterion(val label: String, val drop: () -> Unit)
@@ -88,6 +93,20 @@ private fun FilterPanel(title: String, found: Int, active: Boolean, onClear: () 
             TextButton(onClear, enabled = active) { Text("Wyczyść") }
         }
     }
+
+/** The season with its dates, and which one of those there is something from; without a season, the caller offers years. */
+@Composable
+fun SeasonFilter(days: List<LocalDate>, filter: PhotoFilter, onFilter: (PhotoFilter) -> Unit) {
+    // A year stays only with something from it: a winter isn't of the same days as its year.
+    fun choose(season: Season?) = filter.copy(season = season).let { new -> onFilter(if (days.any(new::fits)) new else new.copy(year = null)) }
+    Chips("Pora roku", Season.entries.map { it to it.label }, filter.season, clearable = true, onPick = ::choose)
+    val season = filter.season ?: return
+    Column {
+        if (filter.year == null) Text(season.dated(null).replaceFirstChar { it.uppercase() }, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        val years = (days.filter { it.season == season }.map { it.seasonYear } + listOfNotNull(filter.year)).distinct().sortedDescending()
+        Pick(season.every, season.every, years.map { it to season.dated(it) }, filter.year) { onFilter(filter.copy(year = it)) }
+    }
+}
 
 /** A list with something in it, of which nothing fits. */
 @Composable

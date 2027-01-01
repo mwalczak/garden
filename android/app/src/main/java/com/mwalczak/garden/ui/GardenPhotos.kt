@@ -73,7 +73,6 @@ import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.NO_PLANT
 import com.mwalczak.garden.data.NO_SECTION
 import com.mwalczak.garden.data.PhotoFilter
-import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Species
@@ -87,6 +86,7 @@ import com.mwalczak.garden.data.partsOf
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.photosOf
 import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.seasonsOf
 import com.mwalczak.garden.data.stillThere
 import com.mwalczak.garden.data.title
 import java.time.YearMonth
@@ -264,7 +264,7 @@ private fun Gallery(snapshot: Snapshot, all: List<ShownPhoto>, first: PhotoFilte
                                 Arrangement.spacedBy(BESIDE), Alignment.CenterVertically,
                             ) {
                                 Text(month.title().substringBefore(' '), style = MaterialTheme.typography.titleMedium)
-                                Text("${month.atDay(1).season.label} · ${photos.size}", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                                Text("${seasonsOf(photos.map { it.photo.takenOn })} · ${photos.size}", color = Muted, style = MaterialTheme.typography.bodyMedium)
                             }
                             Fold(closed, month.title()) { fold(listOf(month), !closed) }
                         }
@@ -345,12 +345,12 @@ private const val NAMED = 4
 private fun PhotoFilters(snapshot: Snapshot, all: List<ShownPhoto>, filter: PhotoFilter, onFilter: (PhotoFilter) -> Unit) {
     val photos = remember(snapshot, all) { snapshot.photosOf(all, PhotoFilter()) }
     val days = remember(photos) { photos.map { it.photo.takenOn } }
-    Chips("Pora roku", Season.entries.map { it to it.label }, filter.season, clearable = true) { onFilter(filter.copy(season = it)) }
-    // Within the season, if one is chosen.
-    val months = days.filter { filter.season == null || it.season == filter.season }.map { it.monthValue }.distinct().sorted()
+    SeasonFilter(days, filter, onFilter)
+    // Within the season, if one is chosen, and as they come in it.
+    val months = days.filter { filter.season == null || it.season == filter.season }.map { it.monthValue }.distinct().sortedBy { (it + 12 - (filter.season?.first ?: 1)) % 12 }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pick("Dowolny miesiąc", "Dowolny miesiąc", months.map { it to MONTHS[it - 1] }, filter.month) { onFilter(filter.copy(month = it)) }
-        Pick("Dowolny rok", "Dowolny rok", days.map { it.year }.distinct().sortedDescending().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
+        if (filter.season == null) Pick("Dowolny rok", "Dowolny rok", days.map { it.year }.distinct().sortedDescending().map { it to "$it" }, filter.year) { onFilter(filter.copy(year = it)) }
         SectionPick(snapshot, filter.section, listOf(NO_SECTION to "Bez strefy")) { onFilter(filter.copy(section = it)) }
         PlantPick(snapshot, "Zdjęcia której rośliny?", filter.species, photos.groupingBy { it.photo.speciesId }.eachCount(), photos.size, ::photoCount) { onFilter(filter.copy(species = it)) }
     }

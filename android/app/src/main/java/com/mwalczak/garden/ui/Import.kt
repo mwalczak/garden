@@ -83,7 +83,7 @@ import com.mwalczak.garden.data.matches
 import com.mwalczak.garden.data.ofPlant
 import com.mwalczak.garden.data.photoCount
 import com.mwalczak.garden.data.plantName
-import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.seasonsOf
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.subject
 import com.mwalczak.garden.data.suggestedSection
@@ -251,7 +251,7 @@ private fun Preview(snapshot: Snapshot, state: ImportState, shared: Boolean) {
                 val uris = some.mapTo(HashSet()) { it.uri }
                 val chosen = some.all { it.chosen }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(month?.let { "${it.title()} · ${it.atDay(1).season.label}" } ?: "Bez daty", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text(month?.let { "${it.title()} · ${seasonsOf(photos.mapNotNull { one -> one.takenOn })}" } ?: "Bez daty", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton({ import.choose(uris, !chosen) }) { Text(if (chosen) "Odznacz" else "Zaznacz") }
                 }
             }

@@ -1,5 +1,6 @@
 package com.mwalczak.garden.data
 
+import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
 import kotlinx.serialization.Serializable
@@ -9,8 +10,9 @@ import kotlinx.serialization.Serializable
 data class PhotoFilter(
     /** Words of the plant's name, the note, the section, the work or the event. */
     val search: String = "",
+    /** With a season, the year it began in, so that a winter is one period: 2026 is the winter of 2026/2027. */
     val year: Int? = null,
-    /** Of the day a photo was taken, in any year. */
+    /** Of the day a photo was taken. */
     val season: Season? = null,
     /** From 1; without a year, the same month of every year. */
     val month: Int? = null,
@@ -26,6 +28,9 @@ data class PhotoFilter(
     /** Neither a section nor a plant was given to them. */
     val unmarked get() = section == NO_SECTION && species == NO_PLANT
     val any get() = this != PhotoFilter()
+
+    /** Whether the day is of the year and the season. */
+    fun fits(day: LocalDate) = (season == null || day.season == season) && (year == null || year == if (season == null) day.year else day.seasonYear)
 }
 
 /** Stands for photos of no plant where photos are chosen by plant. */
@@ -38,8 +43,7 @@ fun Snapshot.photosOf(all: List<ShownPhoto>, filter: PhotoFilter): List<ShownPho
     val words by lazy { photoWords() }
     return all.filter { (photo) ->
         !photo.ofThing &&
-            (filter.year == null || photo.takenOn.year == filter.year) &&
-            (filter.season == null || photo.takenOn.season == filter.season) &&
+            filter.fits(photo.takenOn) &&
             (filter.month == null || photo.takenOn.monthValue == filter.month) &&
             (filter.section == null || photo.sectionId == filter.section.takeIf { it != NO_SECTION }) &&
             (filter.species == null || photo.speciesId == if (filter.species == NO_PLANT) "" else filter.species) &&
@@ -61,8 +65,7 @@ data class FilterPart(val label: String, val without: PhotoFilter)
 
 fun Snapshot.partsOf(filter: PhotoFilter): List<FilterPart> = listOfNotNull(
     filter.search.trim().takeIf { it.isNotEmpty() }?.let { FilterPart("„$it”", filter.copy(search = "")) },
-    filter.year?.let { FilterPart("$it", filter.copy(year = null)) },
-    filter.season?.let { FilterPart(it.label, filter.copy(season = null)) },
+    filter.season?.let { FilterPart(it.dated(filter.year), filter.copy(season = null, year = null)) } ?: filter.year?.let { FilterPart("$it", filter.copy(year = null)) },
     filter.month?.let { FilterPart(MONTHS[it - 1], filter.copy(month = null)) },
     if (filter.unmarked) FilterPart("Bez oznaczeń", filter.copy(section = null, species = null)) else null,
     filter.section?.takeIf { !filter.unmarked }?.let { id ->

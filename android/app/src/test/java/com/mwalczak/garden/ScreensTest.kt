@@ -159,6 +159,7 @@ import com.mwalczak.garden.data.json
 import com.mwalczak.garden.data.long
 import com.mwalczak.garden.data.money
 import com.mwalczak.garden.data.season
+import com.mwalczak.garden.data.seasonYear
 import com.mwalczak.garden.data.sharedPhotos
 import com.mwalczak.garden.data.short
 import com.mwalczak.garden.data.shownPhotos
@@ -795,9 +796,10 @@ class ScreensTest {
         tap("Filtry")
         await("Filtry dziennika")
         tapLast(then.season.label)
-        tapLast("${then.year}")
+        tap(then.season.every)
+        tapLast(then.season.dated(then.seasonYear))
         tap("Pokaż wyniki")
-        await("Filtry (2)")
+        await("Filtry (1)")
         await("Pień owinięty")
         picture("journal-season")
         screen.onNode(hasSetTextAction()).performTextInput("nic takiego")
@@ -3214,11 +3216,12 @@ class ScreensTest {
         tap("Galeria")
         await("Wszystkie: 60 zdjęć")
         val grid = screen.onNode(hasScrollToIndexAction())
-        val seen = { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().size }
-        val before = seen()
+        // Not how many are seen: that depends on how the months fall today.
+        val width = { screen.onAllNodesWithContentDescription("Zdjęcie: ", substring = true).fetchSemanticsNodes().first().size.width }
+        val before = width()
         tapIcon("Mniejsze miniatury")
         tapIcon("Mniejsze miniatury")
-        screen.waitUntil(10_000) { seen() > before }
+        screen.waitUntil(10_000) { width() < before }
         assertEquals(5, Session(screen.activity.application).columns)
         picture("gallery-small")
         // The same with two fingers.
@@ -4930,7 +4933,7 @@ class ScreensTest {
     @Test
     fun `photos by season, also after their date changes`() {
         val may = LocalDate.of(LocalDate.now().year - 1, 5, 10)
-        FakeServer.photos = listOf(Photo("m1", "basil-s", null, may), Photo("m2", "tomato-s", null, may.minusMonths(2)), Photo("m3", "apple-s", null, may.plusMonths(3)))
+        FakeServer.photos = listOf(Photo("m1", "basil-s", null, may), Photo("m2", "tomato-s", null, may.minusMonths(1)), Photo("m3", "apple-s", null, may.plusMonths(3)))
         (RuntimeEnvironment.getApplication() as GardenApp).let { app -> kotlinx.coroutines.runBlocking { app.gardens.refresh() } }
         await("Podlewanie")
         tap("Galeria")
@@ -4940,7 +4943,7 @@ class ScreensTest {
         tapLast("wiosna")
         await("Pokaż wyniki (2)")
         tap("Dowolny miesiąc")
-        await("marzec")
+        await("kwiecień")
         // Only months of the season.
         assertEquals(0, screen.onAllNodesWithText("sierpień").fetchSemanticsNodes().size)
         tapLast("maj")
@@ -5209,6 +5212,43 @@ class ScreensTest {
         tapIcon("Zrób zdjęcie rośliny")
         await("Zdjęcie rośliny")
         picture("camera")
+    }
+
+    @Test
+    fun `one winter over two years in the gallery and the journal`() {
+        val year = LocalDate.now().year - 2
+        val days = listOf(LocalDate.of(year - 1, 12, 30), LocalDate.of(year, 12, 21), LocalDate.of(year, 12, 22), LocalDate.of(year + 1, 1, 1), LocalDate.of(year + 1, 3, 20), LocalDate.of(year + 1, 3, 21))
+        FakeServer.photos = days.mapIndexed { i, day -> Photo("w$i", "", null, day, notes = "Na przełomie") }
+        (RuntimeEnvironment.getApplication() as GardenApp).let { app -> kotlinx.coroutines.runBlocking { app.gardens.refresh() } }
+        val winter = "Zima $year/${year + 1} · 22.12.$year–20.03.${year + 1}"
+        await("Podlewanie")
+        tap("Galeria")
+        await("Wszystkie: 6 zdjęć")
+        openFilters()
+        tapLast("zima")
+        await("Zima · 22.12–20.03")
+        await("Pokaż wyniki (4)")
+        picture("season-every", "Filtry zdjęć")
+        tap("Wszystkie zimy")
+        tapLast(winter)
+        await("Pokaż wyniki (3)")
+        picture("season-one", "Filtry zdjęć")
+        closeFilters()
+        await("Wyniki: 3 zdjęcia")
+        picture("season-gallery")
+        // Off with one touch.
+        tapIcon("Usuń filtr: $winter")
+        await("Wszystkie: 6 zdjęć")
+        openMore("Dziennik ogrodu")
+        openFilters("Filtry dziennika")
+        tapLast("zima")
+        tap("Wszystkie zimy")
+        tapLast(winter)
+        tap("Pokaż wyniki")
+        // Beside what else was done in the garden that winter.
+        screen.onNode(hasSetTextAction()).performTextInput("na przełomie")
+        await("Wyniki: 3 dni")
+        picture("season-journal")
     }
 
     @Test

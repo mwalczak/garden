@@ -28,7 +28,6 @@ import com.mwalczak.garden.data.JournalDay
 import com.mwalczak.garden.data.MarkKind
 import com.mwalczak.garden.data.Marked
 import com.mwalczak.garden.data.PhotoFilter
-import com.mwalczak.garden.data.Season
 import com.mwalczak.garden.data.ShownPhoto
 import com.mwalczak.garden.data.Snapshot
 import com.mwalczak.garden.data.Subject
@@ -77,8 +76,8 @@ private fun JournalFilters(snapshot: Snapshot, photos: List<ShownPhoto>, filter:
     val all = remember(snapshot, photos) { snapshot.journal(photos) }
     val plants = remember(all) { snapshot.speciesIn(all, photos) }
     val years = remember(all) { all.map { it.day.year }.distinct() }
-    Chips("Pora roku", Season.entries.map { it to it.label }, filter.season, clearable = true) { onFilter(filter.copy(season = it)) }
-    if (years.isNotEmpty()) Chips("Rok", years.map { it to "$it" }, filter.year, clearable = true) { onFilter(filter.copy(year = it)) }
+    SeasonFilter(all.map { it.day }, filter, onFilter)
+    if (filter.season == null && years.isNotEmpty()) Chips("Rok", years.map { it to "$it" }, filter.year, clearable = true) { onFilter(filter.copy(year = it)) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionPick(snapshot, filter.section) { onFilter(filter.copy(section = it)) }
         PlantPick(snapshot, "Wpisy o której roślinie?", filter.species, plants, all.size, { count(it, "dzień", "dni", "dni") }) { onFilter(filter.copy(species = it)) }

@@ -193,7 +193,8 @@ arrives. What the API refuses, or work that someone else has done on another day
 the user decides. Changing and deleting what the server has needs a connection, so that nobody's changes are overwritten.
 Every list that can be searched has the same bar (`FilterBar` in `ui/Filters.kt`): words, and a panel at the bottom whose filters
 work together. The gallery and the journal share theirs (`PhotoFilter`): season, year, section, plant and words of names and notes. The season of a photo
-comes from the day it was taken, by whole months (spring is March to May), and isn't kept anywhere.
+or an entry comes from its day, by the calendar with the same days every year (`Season` in `data/Sightings.kt`: winter is from 22 December to 20 March),
+and isn't kept anywhere. With a season, the year is the one it began in, so a winter is one period, e.g. 2026/2027.
 
 Painting zones and arranging areas stay in the web app. Wide areas are shown upright, and a new plant or a bed is placed by
 moving the plan under a fixed mark. The plan can fill the screen. No gesture moves plants until editing is turned on; then they

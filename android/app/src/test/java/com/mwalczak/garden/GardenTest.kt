@@ -127,6 +127,8 @@ import com.mwalczak.garden.data.repeated
 import com.mwalczak.garden.data.sameName
 import com.mwalczak.garden.data.season
 import com.mwalczak.garden.data.seasonNames
+import com.mwalczak.garden.data.seasonYear
+import com.mwalczak.garden.data.seasonsOf
 import com.mwalczak.garden.data.sectionsFromPhotos
 import com.mwalczak.garden.data.sectionsOf
 import com.mwalczak.garden.data.shiftBetween
@@ -447,9 +449,9 @@ class GardenTest {
         for (season in Season.entries) {
             val every = SAMPLE.journal(photos, PhotoFilter(season = season))
             assertEquals(all.filter { it.day.season == season }, every)
-            // The year is chosen apart from the season.
-            val years = every.map { it.day.year }.distinct()
-            for (year in years) assertEquals(every.filter { it.day.year == year }, SAMPLE.journal(photos, PhotoFilter(season = season, year = year)))
+            // With a season, the year is that of its beginning.
+            val years = every.map { it.day.seasonYear }.distinct()
+            for (year in years) assertEquals(every.filter { it.day.seasonYear == year }, SAMPLE.journal(photos, PhotoFilter(season = season, year = year)))
         }
         val apple = SAMPLE.journal(photos, PhotoFilter(species = "apple-s"))
         assertTrue(apple.flatMap { it.photos }.all { it.photo.speciesId == "apple-s" } && apple.all { it.sightings.isEmpty() })
@@ -744,6 +746,37 @@ class GardenTest {
     }
 
     @Test
+    fun `seasons of the calendar, with a winter over two years`() {
+        // Every day belongs to one season, also in a leap year, and the days of each follow one another.
+        for (year in 2023..2028) for (season in Season.entries) {
+            val (first, last) = season.days(year)
+            val days = generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.toList()
+            assertTrue(days.all { it.season == season && it.seasonYear == year })
+            assertTrue(first.minusDays(1).season != season && last.plusDays(1).season != season)
+        }
+        assertEquals(Season.Winter to 2027, day("2028-02-29").let { it.season to it.seasonYear })
+        assertEquals(listOf("wiosna · 21.03–21.06", "lato · 22.06–22.09", "jesień · 23.09–21.12", "zima · 22.12–20.03"), Season.entries.map { it.dated(null) })
+        assertEquals("Zima 2026/2027 · 22.12.2026–20.03.2027", Season.Winter.dated(2026))
+        assertEquals("jesień, zima", seasonsOf(listOf(day("2026-12-30"), day("2026-12-05"))))
+        // The same days in the gallery and in the journal, of photos and of work.
+        val days = listOf("2025-12-22", "2026-12-21", "2026-12-22", "2027-01-01", "2027-03-20", "2027-03-21").map(::day)
+        val photos = days.map { ShownPhoto(Photo("$it", "", takenOn = it)) }
+        val garden = SAMPLE.copy(tasks = days.map { SAMPLE.tasks.first().copy(id = "w$it", dueOn = it, doneOn = it) })
+        fun both(filter: PhotoFilter): List<LocalDate> {
+            val shown = garden.photosOf(photos, filter).map { it.photo.takenOn }
+            val journal = garden.journal(photos, filter, day("2027-04-01"))
+            assertEquals(shown, journal.filter { it.photos.isNotEmpty() }.map { it.day }.sorted())
+            assertEquals(shown, journal.filter { one -> one.entries.any { it is Entry.Work } }.map { it.day }.sorted())
+            return shown
+        }
+        assertEquals(days.subList(2, 5), both(PhotoFilter(season = Season.Winter, year = 2026)))
+        assertEquals(listOf(days[0]) + days.subList(2, 5), both(PhotoFilter(season = Season.Winter)))
+        assertEquals(listOf(days[1]), both(PhotoFilter(season = Season.Autumn)))
+        assertEquals(listOf(days[5]), both(PhotoFilter(season = Season.Spring, year = 2027)))
+        assertEquals(days.subList(3, 6), both(PhotoFilter(year = 2027)))
+    }
+
+    @Test
     fun `filters of photos work together`() {
         val photos = listOf(
             Photo("a", "lavender-s", takenOn = day("2026-05-01"), notes = "Przycięta", sectionId = "z2"),
@@ -757,12 +790,12 @@ class GardenTest {
         assertEquals(listOf("ab", "b", "cd"), listOf(PhotoFilter(month = 5), PhotoFilter(month = 5, year = 2025), PhotoFilter(month = 6)).map(::ids))
         assertEquals(listOf("bd", "cd", "d", "b"), listOf(PhotoFilter(section = NO_SECTION), PhotoFilter(species = NO_PLANT), PhotoFilter(section = NO_SECTION, species = NO_PLANT), PhotoFilter(section = NO_SECTION, species = "lavender-s")).map(::ids))
         // A season of every year, of one, and narrowed to a month.
-        assertEquals(listOf("ab", "b", "cd", "ab", ""), listOf(PhotoFilter(season = Season.Spring), PhotoFilter(season = Season.Spring, year = 2025), PhotoFilter(season = Season.Summer), PhotoFilter(season = Season.Spring, month = 5), PhotoFilter(season = Season.Spring, month = 6)).map(::ids))
+        assertEquals(listOf("abcd", "bc", "", "ab", "cd"), listOf(PhotoFilter(season = Season.Spring), PhotoFilter(season = Season.Spring, year = 2025), PhotoFilter(season = Season.Summer), PhotoFilter(season = Season.Spring, month = 5), PhotoFilter(season = Season.Spring, month = 6)).map(::ids))
         assertEquals("zzwwwllljjjz", (1..12).joinToString("") { LocalDate.of(2026, it, 28).season.label.take(1) })
         // A name, a note without its accents, and a section.
         assertEquals(listOf("ab", "a", "d", "c", ""), listOf("lawenda", "przycieta law", "snieg", "warzywnik", "róża").map { ids(PhotoFilter(search = it)) })
         val filter = PhotoFilter("x", 2025, Season.Summer, 6, NO_SECTION, NO_PLANT)
-        assertEquals(listOf("„x”", "2025", "lato", "czerwiec", "Bez oznaczeń"), SAMPLE.partsOf(filter).map { it.label })
+        assertEquals(listOf("„x”", "Lato 2025 · 22.06.2025–22.09.2025", "czerwiec", "Bez oznaczeń"), SAMPLE.partsOf(filter).map { it.label })
         assertEquals(PhotoFilter("x", 2025, Season.Summer, 6), SAMPLE.partsOf(filter).last().without)
         assertEquals(PhotoFilter(section = "z1"), SAMPLE.stillThere(PhotoFilter(section = "z1", species = "gone")))
     }
